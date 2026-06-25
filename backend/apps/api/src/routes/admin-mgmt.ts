@@ -1,0 +1,635 @@
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import type { FastifyInstance } from 'fastify';
+import { prisma, UserRole } from '@connected-care/db';
+import {
+  adminCreateDoctorSchema,
+  adminCreateStaffSchema,
+  adminInviteAssistantSchema,
+  loadEnv,
+} from '@connected-care/backend-shared';
+import { requireRole } from '../plugins/auth-guard.js';
+import { parsePagination, paginatedResponse } from '../lib/pagination.js';
+
+export async function adminMgmtRoutes(app: FastifyInstance) {
+  app.get('/admin/organization', { preHandler: requireRole('admin', 'backend_admin') }, async (request) => {
+    const org = await prisma.organization.findUnique({
+      where: { id: request.user.orgId },
+      include: { subscription: true, _count: { select: { users: true, patients: true, chambers: true } } },
+    });
+    if (!org) throw Object.assign(new Error('Organization not found'), { statusCode: 404 });
+    return {
+      id: org.id,
+      slug: org.slug,
+      name: org.name,
+      supportPhone: org.supportPhone,
+      timezone: org.timezone,
+      settings: org.settings,
+      themeTokens: org.themeTokens,
+      featureFlags: org.featureFlags,
+      counts: org._count,
+      subscription: org.subscription,
+    };
+  });
+
+  app.patch('/admin/organization', { preHandler: requireRole('admin', 'backend_admin') }, async (request) => {
+    const body = request.body as {
+      name?: string;
+      supportPhone?: string;
+      timezone?: string;
+    };
+    const org = await prisma.organization.update({
+      where: { id: request.user.orgId },
+      data: {
+        ...(body.name !== undefined && { name: body.name }),
+        ...(body.supportPhone !== undefined && { supportPhone: body.supportPhone }),
+        ...(body.timezone !== undefined && { timezone: body.timezone }),
+        ...(body.timezone !== undefined && { timezone: body.timezone }),
+      },
+    });
+    return org;
+  });
+
+  app.post('/admin/doctors', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const body = adminCreateDoctorSchema.parse(request.body);
+    const existing = await prisma.user.findFirst({
+      where: { organizationId: request.user.orgId, phone: body.phone, role: UserRole.doctor },
+    });
+    if (existing) {
+      return reply.status(409).send({ error: { code: 'DUPLICATE', message: 'A doctor with this phone already exists in your clinic' } });
+    }
+
+    const init = body.name
+      .split(' ')
+      .map((p) => p[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+    const passwordHash = await bcrypt.hash(body.password, 10);
+
+    const user = await prisma.user.create({
+      data: {
+        organizationId: request.user.orgId,
+        phone: body.phone,
+        passwordHash,
+        role: UserRole.doctor,
+        name: body.name,
+        email: body.email,
+        doctorProfile: {
+          create: {
+            spec: body.specialty,
+            bmdc: body.bmdc,
+            init,
+            grad: 'linear-gradient(135deg, #8CB9F3, #252B60)',
+          },
+        },
+      },
+      include: { doctorProfile: true },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        organizationId: request.user.orgId,
+        actorId: request.user.sub,
+        actorName: request.user.name,
+        actorRole: 'admin',
+        action: 'doctor.create',
+        target: user.doctorProfile!.id,
+        detail: body.name,
+      },
+    });
+
+    return reply.status(201).send({
+      id: user.doctorProfile!.id,
+      userId: user.id,
+      name: user.name,
+      phone: user.phone,
+      email: user.email,
+      spec: user.doctorProfile!.spec,
+    });
+  });
+
+  app.post('/admin/staff', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const body = adminCreateStaffSchema.parse(request.body);
+    const existing = await prisma.user.findFirst({
+      where: { organizationId: request.user.orgId, phone: body.phone, role: UserRole.admin },
+    });
+    if (existing) {
+      return reply.status(409).send({ error: { code: 'DUPLICATE', message: 'An admin with this phone already exists' } });
+    }
+
+    const passwordHash = await bcrypt.hash(body.password, 10);
+    const user = await prisma.user.create({
+      data: {
+        organizationId: request.user.orgId,
+        phone: body.phone,
+        passwordHash,
+        role: UserRole.admin,
+        name: body.name,
+        email: body.email,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        organizationId: request.user.orgId,
+        actorId: request.user.sub,
+        actorName: request.user.name,
+        actorRole: 'admin',
+        action: 'staff.create',
+        target: user.id,
+        detail: `${body.name} · ${body.role}`,
+      },
+    });
+
+    return reply.status(201).send({ id: user.id, name: user.name, phone: user.phone, role: user.role });
+  });
+
+  app.post('/admin/staff/invites', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const body = adminInviteAssistantSchema.parse(request.body);
+    const doctor = await prisma.doctorProfile.findFirst({
+      where: { id: body.doctorId, user: { organizationId: request.user.orgId } },
+    });
+    if (!doctor) {
+      return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Doctor not found in your organization' } });
+    }
+
+    const token = `inv_${crypto.randomBytes(16).toString('hex')}`;
+    const expiresAt = new Date(Date.now() + 7 * 86400000);
+    const invite = await prisma.assistantInvite.create({
+      data: {
+        token,
+        organizationId: request.user.orgId,
+        doctorId: doctor.id,
+        phone: body.phone,
+        name: body.name,
+        chamberIds: body.chamberIds,
+        perms: body.perms,
+        expiresAt,
+      },
+    });
+
+    const env = loadEnv();
+    const inviteUrl = `${env.PUBLIC_WEB_URL.replace(/\/$/, '')}/register?invite=${token}`;
+
+    await prisma.auditLog.create({
+      data: {
+        organizationId: request.user.orgId,
+        actorId: request.user.sub,
+        actorName: request.user.name,
+        actorRole: 'admin',
+        action: 'assistant.invite',
+        target: invite.id,
+        detail: `${body.name} · ${inviteUrl}`,
+      },
+    });
+
+    return reply.status(201).send({ status: 'pending', inviteToken: token, inviteUrl, expiresAt: expiresAt.toISOString() });
+  });
+
+  app.patch('/admin/doctors/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = request.body as { name?: string; spec?: string; bmdc?: string; active?: boolean };
+    const doctor = await prisma.doctorProfile.findFirst({
+      where: { id, user: { organizationId: request.user.orgId } },
+      include: { user: true },
+    });
+    if (!doctor) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Doctor not found' } });
+
+    if (body.name !== undefined || body.active !== undefined) {
+      await prisma.user.update({
+        where: { id: doctor.userId },
+        data: {
+          ...(body.name !== undefined && { name: body.name }),
+          ...(body.active !== undefined && { active: body.active }),
+        },
+      });
+    }
+    const updated = await prisma.doctorProfile.update({
+      where: { id },
+      data: {
+        ...(body.spec !== undefined && { spec: body.spec }),
+        ...(body.bmdc !== undefined && { bmdc: body.bmdc }),
+      },
+      include: { user: { select: { id: true, name: true, phone: true, email: true, active: true } } },
+    });
+    return {
+      id: updated.id,
+      name: updated.user.name,
+      phone: updated.user.phone,
+      email: updated.user.email,
+      active: updated.user.active,
+      spec: updated.spec,
+      bmdc: updated.bmdc,
+    };
+  });
+
+  app.delete('/admin/doctors/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const doctor = await prisma.doctorProfile.findFirst({
+      where: { id, user: { organizationId: request.user.orgId } },
+    });
+    if (!doctor) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Doctor not found' } });
+    await prisma.user.update({ where: { id: doctor.userId }, data: { active: false } });
+    return reply.status(204).send();
+  });
+
+  app.get('/admin/doctors', { preHandler: requireRole('admin', 'backend_admin') }, async (request) => {
+    const doctors = await prisma.doctorProfile.findMany({
+      where: { user: { organizationId: request.user.orgId } },
+      include: {
+        user: { select: { id: true, name: true, phone: true, email: true, active: true } },
+        chambers: { select: { id: true, name: true, city: true } },
+        subscription: { include: { plan: { select: { name: true } } } },
+        _count: { select: { assistantLinks: true } },
+      },
+    });
+    const ACTIVE = new Set(['active', 'trialing']);
+    return doctors.map((d) => ({
+      id: d.id,
+      userId: d.userId,
+      name: d.user.name,
+      phone: d.user.phone,
+      email: d.user.email,
+      active: d.user.active,
+      spec: d.spec,
+      bmdc: d.bmdc,
+      chambers: d.chambers,
+      assistantCount: d._count.assistantLinks,
+      subscription: {
+        // No row yet → trialing (new doctors start active until admin sets billing).
+        status: d.subscription?.status ?? 'trialing',
+        active: ACTIVE.has(d.subscription?.status ?? 'trialing'),
+        planId: d.subscription?.planId ?? null,
+        planName: d.subscription?.plan?.name ?? null,
+        renewsAt: d.subscription?.renewsAt?.toISOString() ?? null,
+        note: d.subscription?.note ?? null,
+      },
+    }));
+  });
+
+  app.patch('/admin/doctors/:id/subscription', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = z
+      .object({
+        status: z.enum(['active', 'trialing', 'past_due', 'cancelled']),
+        planId: z.string().nullable().optional(),
+        renewsAt: z.string().nullable().optional(),
+        note: z.string().max(500).nullable().optional(),
+      })
+      .parse(request.body);
+
+    const doctor = await prisma.doctorProfile.findFirst({
+      where: { id, user: { organizationId: request.user.orgId } },
+      include: { user: { select: { name: true } } },
+    });
+    if (!doctor) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Doctor not found' } });
+
+    if (body.planId) {
+      const plan = await prisma.subscriptionPlan.findUnique({ where: { id: body.planId } });
+      if (!plan) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Plan not found' } });
+    }
+
+    const renews = body.renewsAt !== undefined ? (body.renewsAt ? new Date(body.renewsAt) : null) : undefined;
+    const sub = await prisma.doctorSubscription.upsert({
+      where: { doctorId: id },
+      create: {
+        doctorId: id,
+        status: body.status,
+        planId: body.planId ?? null,
+        renewsAt: renews ?? null,
+        note: body.note ?? null,
+        updatedById: request.user.sub,
+      },
+      update: {
+        status: body.status,
+        ...(body.planId !== undefined && { planId: body.planId }),
+        ...(renews !== undefined && { renewsAt: renews }),
+        ...(body.note !== undefined && { note: body.note }),
+        updatedById: request.user.sub,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        organizationId: request.user.orgId,
+        actorId: request.user.sub,
+        actorName: request.user.name,
+        actorRole: 'admin',
+        action: 'doctor.subscription.update',
+        target: id,
+        detail: `${doctor.user.name} → ${body.status}${body.note ? ` (${body.note})` : ''}`,
+      },
+    }).catch(() => undefined);
+
+    return { ok: true, status: sub.status };
+  });
+
+  app.get('/admin/prescriptions', { preHandler: requireRole('admin', 'doctor') }, async (request) => {
+    const { limit, offset } = parsePagination(request.query as { page?: string; limit?: string; offset?: string });
+    const where = { patient: { organizationId: request.user.orgId } };
+    const [rx, total] = await Promise.all([
+      prisma.prescription.findMany({
+        where,
+        include: {
+          patient: { select: { id: true, name: true } },
+          lines: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        skip: offset,
+      }),
+      prisma.prescription.count({ where }),
+    ]);
+    const items = rx.map((p) => ({
+      id: p.id,
+      patientId: p.patientId,
+      patientName: p.patient.name,
+      doctorId: p.doctorId,
+      dx: p.dx,
+      status: p.status,
+      issuedAt: p.issuedAt,
+      createdAt: p.createdAt,
+      lineCount: p.lines.length,
+      lines: p.lines,
+    }));
+    return paginatedResponse(items, total, limit, offset);
+  });
+
+  app.patch('/admin/users/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = request.body as { name?: string; email?: string; active?: boolean };
+    const user = await prisma.user.findFirst({
+      where: { id, organizationId: request.user.orgId },
+    });
+    if (!user) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+    const updated = await prisma.user.update({
+      where: { id },
+      data: {
+        ...(body.name !== undefined && { name: body.name }),
+        ...(body.email !== undefined && { email: body.email }),
+        ...(body.active !== undefined && { active: body.active }),
+      },
+    });
+    return { id: updated.id, name: updated.name, email: updated.email, role: updated.role, active: updated.active };
+  });
+
+  app.get('/admin/chambers', { preHandler: requireRole('admin', 'doctor') }, async (request) => {
+    const chambers = await prisma.chamber.findMany({
+      where: { organizationId: request.user.orgId },
+      include: { doctor: { include: { user: { select: { name: true } } } } },
+      orderBy: { name: 'asc' },
+    });
+    return chambers.map((c) => ({
+      id: c.id,
+      name: c.name,
+      city: c.city,
+      address: c.address,
+      schedule: c.schedule,
+      doctorId: c.doctorId,
+      doctorName: c.doctor?.user.name ?? null,
+    }));
+  });
+
+  app.post('/admin/chambers', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const body = request.body as {
+      name: string;
+      city: string;
+      address: string;
+      schedule: string;
+      doctorId?: string;
+    };
+    const chamber = await prisma.chamber.create({
+      data: {
+        organizationId: request.user.orgId,
+        name: body.name,
+        city: body.city,
+        address: body.address,
+        schedule: body.schedule,
+        doctorId: body.doctorId,
+      },
+    });
+    await prisma.queueState.create({ data: { chamberId: chamber.id } });
+    return reply.status(201).send(chamber);
+  });
+
+  app.patch('/admin/chambers/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = request.body as {
+      name?: string;
+      city?: string;
+      address?: string;
+      schedule?: string;
+      doctorId?: string | null;
+    };
+    const existing = await prisma.chamber.findFirst({
+      where: { id, organizationId: request.user.orgId },
+    });
+    if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Chamber not found' } });
+    const chamber = await prisma.chamber.update({
+      where: { id },
+      data: {
+        ...(body.name !== undefined && { name: body.name }),
+        ...(body.city !== undefined && { city: body.city }),
+        ...(body.address !== undefined && { address: body.address }),
+        ...(body.schedule !== undefined && { schedule: body.schedule }),
+        ...(body.doctorId !== undefined && { doctorId: body.doctorId }),
+      },
+    });
+    return chamber;
+  });
+
+  app.delete('/admin/chambers/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const existing = await prisma.chamber.findFirst({
+      where: { id, organizationId: request.user.orgId },
+    });
+    if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Chamber not found' } });
+    await prisma.chamber.delete({ where: { id } });
+    await prisma.auditLog.create({
+      data: {
+        organizationId: request.user.orgId,
+        actorId: request.user.sub,
+        actorName: request.user.name ?? 'Admin',
+        actorRole: 'admin',
+        action: 'chamber.deleted',
+        target: id,
+        detail: existing.name,
+      },
+    });
+    return { ok: true };
+  });
+
+  app.get('/admin/export/patients.csv', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const patients = await prisma.patient.findMany({
+      where: { organizationId: request.user.orgId },
+      orderBy: { name: 'asc' },
+    });
+    const header = 'id,name,phone,age,sex,blood\n';
+    const rows = patients.map((p) => `${p.id},"${p.name.replace(/"/g, '""')}",${p.phone},${p.age},${p.sex},${p.blood}`).join('\n');
+    return reply.header('Content-Type', 'text/csv').header('Content-Disposition', 'attachment; filename=patients.csv').send(header + rows);
+  });
+
+  app.get('/admin/export/prescriptions.csv', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const rx = await prisma.prescription.findMany({
+      where: { patient: { organizationId: request.user.orgId } },
+      include: { patient: { select: { name: true } }, lines: true },
+      orderBy: { createdAt: 'desc' },
+      take: 1000,
+    });
+    const header = 'id,patient,status,dx,lineCount,issuedAt\n';
+    const rows = rx
+      .map((r) => `${r.id},"${r.patient.name.replace(/"/g, '""')}",${r.status},"${(r.dx ?? '').replace(/"/g, '""')}",${r.lines.length},${r.issuedAt?.toISOString() ?? ''}`)
+      .join('\n');
+    return reply.header('Content-Type', 'text/csv').header('Content-Disposition', 'attachment; filename=prescriptions.csv').send(header + rows);
+  });
+
+  app.post('/admin/drugs', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const body = request.body as {
+      name: string;
+      generic: string;
+      strength: string;
+      form: string;
+      manufacturer: string;
+      priceBdt?: number;
+    };
+    const drug = await prisma.drug.create({
+      data: {
+        organizationId: request.user.orgId,
+        name: body.name,
+        generic: body.generic,
+        strength: body.strength,
+        form: body.form,
+        manufacturer: body.manufacturer,
+        priceBdt: body.priceBdt,
+      },
+    });
+    return reply.status(201).send(drug);
+  });
+
+  app.patch('/admin/drugs/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = request.body as Partial<{
+      name: string;
+      generic: string;
+      strength: string;
+      form: string;
+      manufacturer: string;
+      priceBdt: number;
+    }>;
+    const existing = await prisma.drug.findFirst({
+      where: { id, organizationId: request.user.orgId },
+    });
+    if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Org drug not found or read-only global entry' } });
+    const drug = await prisma.drug.update({ where: { id }, data: body });
+    return drug;
+  });
+
+  app.delete('/admin/drugs/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const existing = await prisma.drug.findFirst({
+      where: { id, organizationId: request.user.orgId },
+    });
+    if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Org drug not found or read-only global entry' } });
+    await prisma.drug.delete({ where: { id } });
+    await prisma.auditLog.create({
+      data: {
+        organizationId: request.user.orgId,
+        actorId: request.user.sub,
+        actorName: request.user.name,
+        actorRole: request.user.role,
+        action: 'drug.deleted',
+        target: id,
+        detail: existing.name,
+      },
+    });
+    return { ok: true };
+  });
+
+  app.get('/admin/api-map', { preHandler: requireRole('admin', 'backend_admin') }, async () => ({
+    groups: [
+      {
+        name: 'Auth & security',
+        endpoints: [
+          'POST /auth/login',
+          'POST /auth/2fa/complete',
+          'GET /auth/2fa/status',
+          'POST /auth/otp/verify',
+          'GET /auth/me',
+        ],
+      },
+      {
+        name: 'Clinical',
+        endpoints: [
+          'GET /patients',
+          'GET /patients/search',
+          'GET /patients/:id/vitals/history',
+          'POST /patients/:id/vitals',
+          'GET /patients/:id/messages',
+          'POST /patients/:id/messages',
+          'GET /prescriptions',
+          'POST /prescriptions/:id/issue',
+          'POST /prescriptions/:id/void',
+          'GET /clinical-docs/referrals',
+        ],
+      },
+      {
+        name: 'Queue & appointments',
+        endpoints: [
+          'GET /queue/state',
+          'POST /queue/check-in',
+          'GET /appointments',
+          'GET /appointment-slots',
+          'POST /appointments/:id/cancel',
+          'POST /appointments/:id/reschedule',
+          'GET /appointments/:id/teleconsult',
+        ],
+      },
+      {
+        name: 'Patient app (/me)',
+        endpoints: [
+          'GET /me',
+          'GET /me/queue',
+          'GET /me/appointments',
+          'POST /me/appointments/request',
+          'GET /me/messages',
+          'GET /me/record-shares',
+        ],
+      },
+      {
+        name: 'Platform & integrations',
+        endpoints: [
+          'GET /integrations',
+          'PUT /integrations/webhooks',
+          'PUT /integrations/ai',
+          'GET /platform/organizations',
+          'GET /platform/patients',
+          'GET /platform/prescriptions',
+          'GET /platform/reports',
+          'GET /platform/export/patients.csv',
+          'GET /platform/export/prescriptions.csv',
+          'GET /platform/messages',
+          'POST /platform/notifications/broadcast',
+          'POST /platform/drugs/import',
+          'PATCH /platform/drugs/:id',
+          'GET /search',
+          'GET /patients/:id/family',
+        ],
+      },
+      {
+        name: 'Messaging & AI',
+        endpoints: ['GET /messages/inbox', 'POST /ai/chat', 'GET /record-shares/lookup', 'POST /record-shares/import'],
+      },
+      {
+        name: 'Billing',
+        endpoints: [
+          'GET /billing/payments',
+          'GET /billing/payments/:id/receipt',
+          'GET /platform/payments/:id/receipt',
+          'GET /desk/billing/:appointmentId/receipt',
+        ],
+      },
+    ],
+  }));
+}

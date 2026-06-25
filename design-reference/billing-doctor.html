@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Subscription & Billing · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { margin-bottom:20px; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .bill-grid { display:grid; grid-template-columns:1.3fr 1fr; gap:18px; align-items:start; }
+  .plan { padding:22px; }
+  .plan-top { display:flex; align-items:flex-start; gap:14px; margin-bottom:18px; }
+  .plan-badge { font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--color-primary); background:var(--tint-primary); padding:4px 11px; border-radius:999px; }
+  .plan h2 { font-size:26px; margin:10px 0 2px; }
+  .plan .price { font-size:15px; color:var(--color-muted); }
+  .plan .price b { color:var(--color-heading); font-size:22px; }
+  .plan-feats { list-style:none; padding:0; margin:18px 0; display:flex; flex-direction:column; gap:11px; }
+  .plan-feats li { display:flex; gap:10px; font-size:14px; color:var(--color-text); }
+  .plan-feats svg { width:18px; height:18px; color:var(--color-success); flex-shrink:0; }
+  .usage-row { display:flex; align-items:center; justify-content:space-between; padding:11px 0; border-bottom:1px solid var(--color-border); font-size:13.5px; }
+  .usage-row:last-child { border-bottom:none; }
+  .usage-row .t { color:var(--color-text); }
+  .bar-track { height:7px; background:var(--color-surface); border-radius:999px; overflow:hidden; width:130px; }
+  .bar-fill { height:100%; border-radius:999px; background:var(--color-primary); }
+  .pm { display:flex; align-items:center; gap:13px; padding:14px 0; }
+  .pm .cardico { width:46px; height:32px; border-radius:6px; background:linear-gradient(135deg,#2E3577,#252B60); display:grid; place-items:center; color:#fff; font-size:10px; font-weight:700; flex-shrink:0; }
+  table { width:100%; border-collapse:collapse; }
+  thead th { text-align:left; font-size:11.5px; font-weight:600; color:var(--color-muted); text-transform:uppercase; letter-spacing:.05em; padding:11px 16px; border-bottom:1px solid var(--color-border); background:var(--color-bg-soft); }
+  thead th:last-child { text-align:right; }
+  tbody td { padding:12px 16px; border-bottom:1px solid var(--color-border); font-size:13.5px; }
+  tbody tr:last-child td { border-bottom:none; }
+  .amt { text-align:right; font-weight:600; color:var(--color-heading); font-variant-numeric:tabular-nums; }
+  .dl { color:var(--color-primary); font-weight:600; cursor:pointer; }
+  @media (max-width:1080px){ .bill-grid{grid-template-columns:1fr;} }
+  @media (max-width:680px){ table.responsive thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)} table.responsive tr{display:block;border:1px solid var(--color-border);border-radius:12px;margin-bottom:10px;padding:4px} table.responsive td{display:flex;justify-content:space-between;border:none;padding:8px 12px;text-align:right} table.responsive td::before{content:attr(data-label);font-size:11.5px;font-weight:600;color:var(--color-muted);text-transform:uppercase} }
+</style>
+</head>
+<body data-page="settings">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Subscription & Billing"></header>
+    <main class="content pagefade">
+      <div class="page-h"><h1>Subscription &amp; Billing</h1><p>Manage your plan, payment method, and invoices</p></div>
+
+      <div class="bill-grid">
+        <div>
+          <section class="card plan" style="margin-bottom:18px">
+            <div class="plan-top">
+              <div style="flex:1">
+                <span class="plan-badge">Current plan</span>
+                <h2>Clinic Pro</h2>
+                <div class="price"><b>৳ 4,500</b> / month · renews 1 Jul 2026</div>
+              </div>
+              <span class="badge b-success"><i class="d"></i>Active</span>
+            </div>
+            <ul class="plan-feats">
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Up to 5 doctors &amp; unlimited patients</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Live queue, prescriptions &amp; reports</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Patient app &amp; SMS reminders</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>AI assistant &amp; analytics</li>
+            </ul>
+            <div style="display:flex;gap:10px">
+              <button class="btn btn-primary" onclick="ccToast('Opening plan options…')">Upgrade plan</button>
+              <button class="btn btn-ghost" onclick="ccConfirm({title:'Cancel subscription?',message:'Your clinic keeps Pro features until 1 Jul 2026, then moves to the free tier.',confirm:'Cancel plan',danger:true}).then(ok=>{if(ok)ccToast('Cancellation scheduled for 1 Jul 2026')})">Cancel plan</button>
+            </div>
+          </section>
+
+          <section class="card" style="overflow:hidden">
+            <div class="card-h"><h3>Billing history</h3></div>
+            <table class="responsive">
+              <thead><tr><th>Invoice</th><th>Date</th><th>Plan</th><th>Status</th><th>Amount</th><th></th></tr></thead>
+              <tbody>
+                <tr><td data-label="Invoice" class="tnum muted">#CC-2026-06</td><td data-label="Date">1 Jun 2026</td><td data-label="Plan">Clinic Pro</td><td data-label="Status"><span class="badge b-success"><i class="d"></i>Paid</span></td><td class="amt" data-label="Amount">৳ 4,500</td><td data-label="" style="text-align:right"><span class="dl" onclick="ccToast('Invoice downloaded')">PDF</span></td></tr>
+                <tr><td data-label="Invoice" class="tnum muted">#CC-2026-05</td><td data-label="Date">1 May 2026</td><td data-label="Plan">Clinic Pro</td><td data-label="Status"><span class="badge b-success"><i class="d"></i>Paid</span></td><td class="amt" data-label="Amount">৳ 4,500</td><td data-label="" style="text-align:right"><span class="dl" onclick="ccToast('Invoice downloaded')">PDF</span></td></tr>
+                <tr><td data-label="Invoice" class="tnum muted">#CC-2026-04</td><td data-label="Date">1 Apr 2026</td><td data-label="Plan">Clinic Pro</td><td data-label="Status"><span class="badge b-success"><i class="d"></i>Paid</span></td><td class="amt" data-label="Amount">৳ 4,500</td><td data-label="" style="text-align:right"><span class="dl" onclick="ccToast('Invoice downloaded')">PDF</span></td></tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+
+        <div>
+          <section class="card" style="margin-bottom:18px">
+            <div class="card-h"><h3>Payment method</h3></div>
+            <div class="card-pad">
+              <div class="pm">
+                <div class="cardico">VISA</div>
+                <div style="flex:1"><div style="font-weight:600;color:var(--color-heading);font-size:14px">•••• •••• •••• 4291</div><div style="font-size:12.5px;color:var(--color-muted)">Expires 09 / 28</div></div>
+              </div>
+              <button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="ccToast('Opening card form…')">Update card</button>
+              <div style="font-size:12px;color:var(--color-muted);margin-top:12px;display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;color:var(--color-mint)"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5z"/></svg>Also supports bKash &amp; Nagad</div>
+            </div>
+          </section>
+          <section class="card">
+            <div class="card-h"><h3>This month's usage</h3></div>
+            <div class="card-pad">
+              <div class="usage-row"><span class="t">Doctors</span><div style="display:flex;align-items:center;gap:11px"><div class="bar-track"><div class="bar-fill" style="width:80%"></div></div><b style="color:var(--color-heading)">4 / 5</b></div></div>
+              <div class="usage-row"><span class="t">SMS reminders</span><div style="display:flex;align-items:center;gap:11px"><div class="bar-track"><div class="bar-fill" style="width:62%;background:var(--color-blue)"></div></div><b style="color:var(--color-heading)">1,240</b></div></div>
+              <div class="usage-row"><span class="t">Patients</span><div style="display:flex;align-items:center;gap:11px"><span class="badge b-mint"><i class="d"></i>Unlimited</span></div></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="assets/ux.js"></script>
+<script src="assets/shell.js"></script>
+</body>
+</html>

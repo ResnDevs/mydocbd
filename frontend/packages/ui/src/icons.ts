@@ -1,0 +1,51 @@
+import {
+  LayoutDashboard,
+  ListOrdered,
+  Users,
+  Calendar,
+  Pill,
+  Search,
+  Clock,
+  BarChart3,
+  Bot,
+  User,
+  Settings,
+  CreditCard,
+  HelpCircle,
+  UserPlus,
+  Upload,
+  Building2,
+  FileText,
+  Smartphone,
+  Layers,
+  type LucideIcon,
+} from 'lucide-react';
+
+const iconMap: Record<string, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  queue: ListOrdered,
+  patients: Users,
+  appts: Calendar,
+  rx: Pill,
+  drug: Search,
+  followup: Clock,
+  analytics: BarChart3,
+  ai: Bot,
+  profile: User,
+  settings: Settings,
+  billing: CreditCard,
+  help: HelpCircle,
+  register: UserPlus,
+  upload: Upload,
+  doctors: Pill,
+  staff: Users,
+  chambers: Building2,
+  audit: FileText,
+  history: FileText,
+  mobile: Smartphone,
+  cms: Layers,
+};
+
+export function getNavIcon(name?: string): LucideIcon {
+  return (name && iconMap[name]) || LayoutDashboard;
+}

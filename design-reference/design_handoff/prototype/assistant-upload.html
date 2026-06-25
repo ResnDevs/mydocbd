@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Upload Reports · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { margin-bottom:18px; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .upgrid { display:grid; grid-template-columns:1fr 360px; gap:18px; align-items:start; }
+
+  .patient-pick { display:flex; align-items:center; gap:12px; padding:14px 16px; }
+  .patient-pick .av { width:46px; height:46px; font-size:15px; }
+  .patient-pick .nm { font-weight:700; color:var(--color-heading); font-size:15px; }
+  .patient-pick .meta { font-size:12.5px; color:var(--color-muted); }
+
+  .dropzone { border:2px dashed var(--color-border); border-radius:14px; padding:36px 20px; text-align:center; background:var(--color-bg-soft); transition:border-color .15s, background .15s; cursor:pointer; }
+  .dropzone:hover, .dropzone.drag { border-color:var(--color-mint); background:var(--tint-mint); }
+  .dropzone .ic { width:60px; height:60px; border-radius:16px; background:var(--color-bg); color:#3F7A68; display:grid; place-items:center; margin:0 auto 12px; box-shadow:var(--shadow-card); }
+  .dropzone .ic svg { width:28px; height:28px; }
+  .dropzone h4 { font-size:15px; margin-bottom:4px; }
+  .dropzone p { font-size:12.5px; color:var(--color-muted); }
+
+  .file-row { display:flex; align-items:center; gap:13px; padding:13px 16px; border-bottom:1px solid var(--color-border); }
+  .file-row:last-child { border-bottom:none; }
+  .file-thumb { width:40px; height:48px; border-radius:7px; background:var(--color-bg-soft); border:1px solid var(--color-border); display:grid; place-items:center; color:var(--color-primary); flex-shrink:0; }
+  .file-thumb svg { width:18px; height:18px; }
+  .file-row .fn { font-weight:600; color:var(--color-heading); font-size:13.5px; }
+  .file-row .fm { font-size:12px; color:var(--color-muted); }
+  .progress { height:5px; background:var(--color-surface); border-radius:999px; overflow:hidden; margin-top:6px; width:160px; }
+  .progress span { display:block; height:100%; background:var(--color-success); border-radius:999px; }
+
+  .field { margin-bottom:13px; }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:80; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .upgrid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body data-page="upload">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Upload Reports"></header>
+    <main class="content pagefade">
+      <div class="page-h"><h1>Upload Reports</h1><p>Attach lab reports, imaging, and documents to a patient's record — instantly visible to the doctor</p></div>
+
+      <div class="upgrid">
+        <div>
+          <section class="card" style="margin-bottom:16px">
+            <div class="card-h"><h3>1 · Patient</h3><a class="btn btn-soft btn-sm" style="margin-left:auto" href="assistant-register.html">Change</a></div>
+            <div class="patient-pick">
+              <div class="av avatar-init" style="background:var(--tint-blue);color:#2563A8">SI</div>
+              <div style="flex:1"><div class="nm">Md. Shahidul Islam <span class="muted" style="font-weight:500;font-size:13px">· P-1042</span></div><div class="meta">52y, M · Token A-12 · in consultation now</div></div>
+              <span class="badge b-blue"><i class="d"></i>Active visit</span>
+            </div>
+          </section>
+
+          <section class="card" style="margin-bottom:16px">
+            <div class="card-h"><h3>2 · Add files</h3></div>
+            <div class="card-pad">
+              <div class="dropzone" id="dz" onclick="addFiles()">
+                <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg></div>
+                <h4>Drag &amp; drop, or tap to browse</h4>
+                <p>PDF, JPG, PNG · lab reports, X-ray, ECG, prescriptions · up to 20 MB each</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" id="filesCard" style="display:none">
+            <div class="card-h"><h3>Files</h3><span class="badge b-mint" style="margin-left:auto"><i class="d"></i><span id="fcount">0</span></span></div>
+            <div id="fileList"></div>
+          </section>
+        </div>
+
+        <section class="card" style="position:sticky;top:calc(var(--topbar-h) + 16px)">
+          <div class="card-h"><h3>3 · Details</h3></div>
+          <div class="card-pad">
+            <div class="field"><label style="font-size:12.5px;font-weight:600;color:var(--color-heading);display:block;margin-bottom:6px">Report type</label>
+              <select class="input"><option>Lab — Lipid Profile</option><option>Lab — HbA1c</option><option>Lab — CBC</option><option>Imaging — Chest X-ray</option><option>Cardiac — ECG</option><option>Cardiac — Echo</option><option>Other</option></select>
+            </div>
+            <div class="field"><label style="font-size:12.5px;font-weight:600;color:var(--color-heading);display:block;margin-bottom:6px">Diagnostic center</label>
+              <select class="input"><option>Popular Diagnostics, Dhanmondi</option><option>Ibn Sina, Dhanmondi</option><option>Labaid, Dhanmondi</option><option>Square Hospital</option><option>In-chamber</option></select>
+            </div>
+            <div class="field"><label style="font-size:12.5px;font-weight:600;color:var(--color-heading);display:block;margin-bottom:6px">Date collected</label>
+              <input class="input" type="date" value="2026-05-31" />
+            </div>
+            <div class="field"><label style="font-size:12.5px;font-weight:600;color:var(--color-heading);display:block;margin-bottom:6px">Note to doctor (optional)</label>
+              <textarea class="input" rows="2" placeholder="e.g. Troponin slightly raised"></textarea>
+            </div>
+            <label style="display:flex;align-items:center;gap:9px;font-size:13px;color:var(--color-text);margin:6px 0 16px;cursor:pointer">
+              <input type="checkbox" checked style="width:17px;height:17px;accent-color:var(--color-primary)"> Notify doctor &amp; patient
+            </label>
+            <button class="btn btn-primary btn-lg" style="width:100%" onclick="upload()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg> Upload to record</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/assistant-shell.js"></script>
+<script>
+const SAMPLE=[
+  ['Lipid_Profile_Popular.pdf','PDF · 248 KB'],
+  ['ECG_strip.jpg','JPG · 1.2 MB'],
+  ['Troponin_I.pdf','PDF · 96 KB'],
+];
+let files=[];
+function addFiles(){
+  if(files.length>=SAMPLE.length){ toast('Demo: all sample files added'); return; }
+  files.push(SAMPLE[files.length]);
+  render();
+}
+function render(){
+  document.getElementById('filesCard').style.display = files.length?'block':'none';
+  document.getElementById('fcount').textContent=files.length;
+  document.getElementById('fileList').innerHTML=files.map((f,i)=>`
+    <div class="file-row">
+      <div class="file-thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div>
+      <div style="flex:1"><div class="fn">${f[0]}</div><div class="fm">${f[1]} · ready</div><div class="progress"><span style="width:100%"></span></div></div>
+      <button class="iconbtn-sm" onclick="files.splice(${i},1);render()" style="width:34px;height:34px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-bg);color:var(--color-danger);display:grid;place-items:center"><svg viewBox="0 0 24 24" width="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>`).join('');
+}
+const dz=document.getElementById('dz');
+['dragover','dragenter'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('drag');}));
+['dragleave','drop'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.remove('drag');}));
+dz.addEventListener('drop',()=>addFiles());
+function toast(m){ const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2400); }
+function upload(){ if(!files.length){ toast('Add at least one file first'); return; } toast(files.length+' report(s) uploaded to Md. Shahidul Islam · doctor notified'); files=[]; render(); }
+</script>
+</body>
+</html>

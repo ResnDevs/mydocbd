@@ -1,0 +1,17 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.cursor
+*.md
+!backend/docs/DEPLOYMENT.md
+design-reference
+terminals
+.env
+backend/.env
+**/.env
+**/android
+**/ios
+uploads
+**/*.log
+.DS_Store

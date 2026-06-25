@@ -1,0 +1,251 @@
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import jwt from '@fastify/jwt';
+import multipart from '@fastify/multipart';
+import rateLimit from '@fastify/rate-limit';
+import websocket from '@fastify/websocket';
+import { loadEnv } from '@connected-care/backend-shared';
+import { prisma } from '@connected-care/db';
+import { authRoutes } from './routes/auth.js';
+import { cmsRoutes } from './routes/cms.js';
+import { patientRoutes } from './routes/patients.js';
+import { queueRoutes } from './routes/queue.js';
+import { appointmentRoutes } from './routes/appointments.js';
+import { reviewRoutes } from './routes/reviews.js';
+import { intakeRoutes } from './routes/intake.js';
+import { meRoutes } from './routes/me.js';
+import { patientHealthRoutes } from './routes/patient-health.js';
+import { availabilityRoutes } from './routes/availability.js';
+import { doctorChamberRoutes } from './routes/doctor-chambers.js';
+import { assistantRoutes } from './routes/assistants.js';
+import { dashboardRoutes } from './routes/dashboard.js';
+import { notificationRoutes } from './routes/notifications.js';
+import { drugRoutes } from './routes/drugs.js';
+import { aiRoutes } from './routes/ai.js';
+import { adminMgmtRoutes } from './routes/admin-mgmt.js';
+import { prescriptionRoutes } from './routes/prescriptions.js';
+import { paymentRoutes } from './routes/payments.js';
+import { platformRoutes } from './routes/platform.js';
+import { orgRoutes } from './routes/org.js';
+import { integrationRoutes } from './routes/integrations.js';
+import { deskRoutes } from './routes/desk.js';
+import { messageRoutes } from './routes/messages.js';
+import { pushRoutes } from './routes/push.js';
+import { clinicalDocsRoutes } from './routes/clinical-docs.js';
+import { recordShareRoutes } from './routes/record-share.js';
+import { searchRoutes } from './routes/search.js';
+import { bloodSupportRoutes } from './routes/blood-support.js';
+import { jitsiJwtConfigured } from './lib/jitsi-jwt.js';
+import { assessProductionSecurity, logProductionWarnings } from './lib/production-security.js';
+import { getIntegrationSettings, getPlatformOrgId } from './services/integrations.js';
+import { runAppointmentReminders, runMedicineReminders } from './services/reminders.js';
+import { runPlatformBackup, shouldRunScheduledBackup } from './services/backups.js';
+import { requireAuth } from './plugins/auth-guard.js';
+import { userPayload } from './services/auth.js';
+import { getQueuePayload } from './services/queue.js';
+import { Redis } from 'ioredis';
+import { getRedis } from './lib/redis.js';
+
+const env = loadEnv();
+logProductionWarnings();
+
+const app = Fastify({ logger: true });
+
+const corsOrigin = env.CORS_ORIGIN
+  ? env.CORS_ORIGIN.split(',').map((s) => s.trim())
+  : env.NODE_ENV === 'production'
+    ? [env.PUBLIC_WEB_URL]
+    : true;
+await app.register(cors, { origin: corsOrigin });
+await app.register(jwt, { secret: env.JWT_SECRET, sign: { expiresIn: '7d' } });
+await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
+await app.register(websocket);
+
+app.addHook('onSend', async (_request, reply, payload) => {
+  reply.header('X-Content-Type-Options', 'nosniff');
+  reply.header('X-Frame-Options', 'DENY');
+  reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (env.NODE_ENV === 'production') {
+    reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    reply.header(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https: wss:; frame-ancestors 'none'",
+    );
+  }
+  return payload;
+});
+
+app.get('/', async () => ({
+  service: 'Connected Care API',
+  version: 'v1',
+  docs: 'backend/docs/03-api-contract.md',
+  health: '/health',
+  api: '/api/v1',
+  endpoints: {
+    health: 'GET /health',
+    auth: 'POST /api/v1/auth/login · POST /api/v1/auth/otp/verify',
+    content: 'GET /api/v1/content?locale=en&namespace=patient',
+    theme: 'GET /api/v1/theme',
+  },
+  frontend: 'Run npm run dev for the web app at http://localhost:5173',
+}));
+
+app.get('/health', async () => {
+  let db: 'up' | 'down' = 'down';
+  let redis: 'up' | 'down' | 'optional' = 'optional';
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    db = 'up';
+  } catch {
+    db = 'down';
+  }
+  try {
+    await getRedis().ping();
+    redis = 'up';
+  } catch {
+    redis = 'optional';
+  }
+  const [patients, users, prescriptions] = await Promise.all([
+    prisma.patient.count().catch(() => 0),
+    prisma.user.count().catch(() => 0),
+    prisma.prescription.count().catch(() => 0),
+  ]);
+  let integrations: Record<string, boolean> | null = null;
+  try {
+    const platformId = await getPlatformOrgId();
+    if (platformId) {
+      const s = await getIntegrationSettings(platformId);
+      integrations = {
+        sms: s.sms.configured,
+        email: s.email.configured,
+        payment: s.payment.configured,
+        storage: s.storage.configured,
+        push: s.push.configured,
+        bkash: s.bkash.configured,
+        nagad: s.nagad.configured,
+        rocket: s.rocket?.configured ?? false,
+        jitsiJwt: jitsiJwtConfigured(),
+      };
+    }
+  } catch {
+    integrations = null;
+  }
+  if (integrations && integrations.jitsiJwt === undefined) {
+    integrations.jitsiJwt = jitsiJwtConfigured();
+  }
+  return {
+    ok: db === 'up',
+    service: 'connected-care-api',
+    db,
+    redis,
+    version: 'v1',
+    uptimeSec: Math.floor(process.uptime()),
+    counts: { patients, users, prescriptions },
+    integrations,
+    security: assessProductionSecurity(),
+  };
+});
+
+await app.register(
+  async (api) => {
+    await api.register(rateLimit, {
+      global: true,
+      max: 200,
+      timeWindow: '1 minute',
+    });
+    await authRoutes(api);
+
+    api.get('/auth/me', { preHandler: requireAuth }, async (request) => {
+      const user = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        include: { organization: true, assistantProfile: { include: { context: true } } },
+      });
+      if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404 });
+      return { user: userPayload(user, { name: user.organization.name, slug: user.organization.slug }) };
+    });
+
+    await cmsRoutes(api);
+    await patientRoutes(api);
+    await queueRoutes(api);
+    await appointmentRoutes(api);
+    await reviewRoutes(api);
+    await intakeRoutes(api);
+    await meRoutes(api);
+    await patientHealthRoutes(api);
+    await availabilityRoutes(api);
+    await doctorChamberRoutes(api);
+    await assistantRoutes(api);
+    await dashboardRoutes(api);
+    await notificationRoutes(api);
+    await drugRoutes(api);
+    await aiRoutes(api);
+    await adminMgmtRoutes(api);
+    await prescriptionRoutes(api);
+    await paymentRoutes(api);
+    await platformRoutes(api);
+    await orgRoutes(api);
+    await integrationRoutes(api);
+    await deskRoutes(api);
+    await messageRoutes(api);
+    await pushRoutes(api);
+    await clinicalDocsRoutes(api);
+    await recordShareRoutes(api);
+    await searchRoutes(api);
+    await bloodSupportRoutes(api);
+
+    api.get('/ws/queue', { websocket: true }, (socket, request) => {
+      const { chamberId, token } = request.query as { chamberId?: string; token?: string };
+      if (!chamberId || !token) {
+        socket.close();
+        return;
+      }
+
+      let sub: Redis | null = null;
+      try {
+        const redis = new Redis(env.REDIS_URL);
+        sub = redis.duplicate();
+        sub.subscribe(`queue:${chamberId}`).catch(() => undefined);
+
+        sub.on('message', (_ch: string, message: string) => {
+          socket.send(message);
+        });
+
+        getQueuePayload(chamberId).then((payload) => {
+          socket.send(JSON.stringify({ type: 'queue.updated', payload }));
+        });
+
+        socket.on('close', () => {
+          sub?.unsubscribe();
+          sub?.quit();
+        });
+      } catch {
+        getQueuePayload(chamberId).then((payload) => {
+          socket.send(JSON.stringify({ type: 'queue.updated', payload }));
+        });
+      }
+    });
+  },
+  { prefix: '/api/v1' },
+);
+
+const REMINDER_INTERVAL_MS = 30 * 60 * 1000;
+const runReminderJobs = () => {
+  runAppointmentReminders().catch((err) => app.log.error(err, 'appointment reminder job failed'));
+  runMedicineReminders().catch((err) => app.log.error(err, 'medicine reminder job failed'));
+  shouldRunScheduledBackup()
+    .then((due) => {
+      if (due) return runPlatformBackup({ source: 'scheduled', triggeredByName: 'System cron' });
+    })
+    .catch((err) => app.log.error(err, 'scheduled backup job failed'));
+};
+setInterval(runReminderJobs, REMINDER_INTERVAL_MS);
+void runReminderJobs();
+
+try {
+  await app.listen({ port: env.PORT, host: '0.0.0.0' });
+  console.log(`API listening on http://localhost:${env.PORT}`);
+} catch (err) {
+  app.log.error(err);
+  process.exit(1);
+}

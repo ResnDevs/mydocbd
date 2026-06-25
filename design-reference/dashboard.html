@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dashboard · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .greet { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:22px; flex-wrap:wrap; }
+  .greet h1 { font-size:26px; }
+  .greet p { margin:4px 0 0; color:var(--color-muted); font-size:14px; }
+  .quick { display:flex; gap:10px; flex-wrap:wrap; }
+
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:22px; }
+  .kpi { padding:18px; display:flex; flex-direction:column; gap:10px; position:relative; overflow:hidden; }
+  .kpi .ico { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; }
+  .kpi .ico svg { width:20px; height:20px; stroke-width:2; }
+  .kpi .val { font-size:30px; font-weight:700; color:var(--color-heading); letter-spacing:-0.02em; line-height:1; }
+  .kpi .lbl { font-size:13px; color:var(--color-muted); font-weight:500; }
+  .kpi .trend { font-size:12px; font-weight:600; display:inline-flex; align-items:center; gap:4px; }
+
+  .grid2 { display:grid; grid-template-columns:1.7fr 1fr; gap:18px; align-items:start; }
+  .grid2b { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:18px; align-items:start; }
+
+  .qrow { display:flex; align-items:center; gap:14px; padding:13px 20px; border-bottom:1px solid var(--color-border); transition:background .12s; }
+  .qrow:last-child { border-bottom:none; }
+  .qrow:hover { background:var(--color-bg-soft); }
+  .token { width:42px; height:42px; border-radius:10px; display:grid; place-items:center; font-weight:700; font-size:15px; flex-shrink:0; }
+  .qrow .nm { font-weight:600; color:var(--color-heading); font-size:14px; }
+  .qrow .meta { font-size:12.5px; color:var(--color-muted); }
+  .qrow .act { margin-left:auto; display:flex; gap:8px; align-items:center; }
+
+  .appt { display:flex; align-items:center; gap:13px; padding:12px 20px; border-bottom:1px solid var(--color-border); }
+  .appt:last-child { border-bottom:none; }
+  .appt .time { font-weight:700; color:var(--color-heading); font-size:13.5px; width:62px; flex-shrink:0; font-variant-numeric:tabular-nums; }
+  .appt .nm { font-weight:600; color:var(--color-heading); font-size:13.5px; }
+  .appt .meta { font-size:12px; color:var(--color-muted); }
+
+  .list-item { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--color-border); transition:background .12s; cursor:pointer; }
+  .list-item:last-child { border-bottom:none; }
+  .list-item:hover { background:var(--color-bg-soft); }
+  .mini-bars { display:flex; align-items:flex-end; gap:9px; height:120px; padding:8px 4px 0; }
+  .mini-bars .bar { flex:1; background:var(--tint-primary); border-radius:6px 6px 3px 3px; position:relative; transition:background .15s; }
+  .mini-bars .bar:hover { background:var(--color-blue); }
+  .mini-bars .bar.hl { background:var(--color-primary); }
+  .bar-labels { display:flex; gap:9px; padding:6px 4px 0; }
+  .bar-labels span { flex:1; text-align:center; font-size:11px; color:var(--color-muted); font-weight:500; }
+
+  .stat-line { display:flex; align-items:center; justify-content:space-between; padding:11px 0; border-bottom:1px solid var(--color-border); }
+  .stat-line:last-child { border-bottom:none; }
+  .stat-line .t { font-size:13.5px; color:var(--color-text); font-weight:500; }
+  .bar-track { height:7px; background:var(--color-surface); border-radius:999px; overflow:hidden; width:130px; }
+  .bar-fill { height:100%; border-radius:999px; }
+
+  @media (max-width:1080px){ .kpis{grid-template-columns:repeat(2,1fr);} .grid2,.grid2b{grid-template-columns:1fr;} }
+</style>
+</head>
+<body data-page="dashboard">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Dashboard"></header>
+    <main class="content pagefade">
+
+      <div class="greet">
+        <div>
+          <h1>Good morning, Dr. Ahmed</h1>
+          <p>Saturday, 31 May 2026 · Popular Diagnostics, Dhanmondi Chamber · <span class="bn">শুভ সকাল</span></p>
+        </div>
+        <div class="quick">
+          <a class="btn btn-ghost" href="queue.html" onclick="callNext(event)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg> Call next patient</a>
+          <a class="btn btn-primary" href="prescription.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> New Prescription</a>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="card kpi">
+          <div class="ico" style="background:var(--tint-blue);color:#2563A8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></div>
+          <div class="val tnum">24</div>
+          <div class="lbl">Today's appointments</div>
+          <div class="trend" style="color:var(--color-success)">▲ 6 vs yesterday</div>
+        </div>
+        <div class="card kpi">
+          <div class="ico" style="background:var(--tint-yellow);color:#8A7515"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.5"/><circle cx="3.5" cy="12" r="1.5"/><circle cx="3.5" cy="18" r="1.5"/></svg></div>
+          <div class="val tnum">7</div>
+          <div class="lbl">Waiting in queue</div>
+          <div class="trend muted">Avg wait ~14 min</div>
+        </div>
+        <div class="card kpi">
+          <div class="ico" style="background:var(--tint-success);color:#15803D"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6 9 17l-5-5"/></svg></div>
+          <div class="val tnum">11</div>
+          <div class="lbl">Completed today</div>
+          <div class="trend" style="color:var(--color-success)">On track for 24</div>
+        </div>
+        <div class="card kpi">
+          <div class="ico" style="background:var(--tint-orange);color:#C2410C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <div class="val tnum">4</div>
+          <div class="lbl">Overdue follow-ups</div>
+          <div class="trend" style="color:var(--color-orange)">Needs attention</div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <section class="card">
+          <div class="card-h">
+            <h3>Live Queue</h3>
+            <span class="badge b-orange"><i class="d"></i>7 waiting</span>
+            <a class="btn btn-soft btn-sm" style="margin-left:auto" href="queue.html">Open queue</a>
+          </div>
+          <div>
+            <div class="qrow">
+              <div class="token" style="background:var(--color-primary);color:#fff">A-12</div>
+              <div>
+                <div class="nm">Md. Shahidul Islam · <span class="muted" style="font-weight:500">52y, M</span></div>
+                <div class="meta">Follow-up · Hypertension · Checked in 10:42</div>
+              </div>
+              <div class="act"><span class="badge b-blue"><i class="d"></i>In consultation</span><a class="btn btn-ghost btn-sm" href="patient-history.html">History</a></div>
+            </div>
+            <div class="qrow">
+              <div class="token" style="background:var(--tint-yellow);color:#8A7515">A-13</div>
+              <div>
+                <div class="nm">Rokeya Begum · <span class="muted" style="font-weight:500">61y, F</span></div>
+                <div class="meta">New visit · Chest pain · Waiting 8 min</div>
+              </div>
+              <div class="act"><span class="badge b-yellow"><i class="d"></i>Waiting</span><a class="btn btn-primary btn-sm" href="queue.html">Call</a></div>
+            </div>
+            <div class="qrow">
+              <div class="token" style="background:var(--tint-yellow);color:#8A7515">A-14</div>
+              <div>
+                <div class="nm">Tanvir Hasan · <span class="muted" style="font-weight:500">34y, M</span></div>
+                <div class="meta">Report review · Lipid profile · Waiting 12 min</div>
+              </div>
+              <div class="act"><span class="badge b-yellow"><i class="d"></i>Waiting</span><a class="btn btn-ghost btn-sm" href="queue.html">Call</a></div>
+            </div>
+            <div class="qrow">
+              <div class="token" style="background:var(--tint-yellow);color:#8A7515">A-15</div>
+              <div>
+                <div class="nm">Nasrin Akter · <span class="muted" style="font-weight:500">29y, F</span></div>
+                <div class="meta">New visit · Palpitation · Waiting 15 min</div>
+              </div>
+              <div class="act"><span class="badge b-yellow"><i class="d"></i>Waiting</span><a class="btn btn-ghost btn-sm" href="queue.html">Call</a></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h3>Up next</h3><span class="sub" style="margin-left:auto">Today</span></div>
+          <div>
+            <div class="appt"><div class="time">11:30</div><div style="flex:1"><div class="nm">Farhana Yasmin</div><div class="meta">New patient · Echo review</div></div><span class="badge b-success"><i class="d"></i>Approved</span></div>
+            <div class="appt"><div class="time">11:50</div><div style="flex:1"><div class="nm">Abdul Karim</div><div class="meta">Follow-up · Post-MI</div></div><span class="badge b-success"><i class="d"></i>Approved</span></div>
+            <div class="appt"><div class="time">12:15</div><div style="flex:1"><div class="nm">Shirin Sultana</div><div class="meta">New · Hypertension</div></div><span class="badge b-yellow"><i class="d"></i>Pending</span></div>
+            <div class="appt"><div class="time">12:40</div><div style="flex:1"><div class="nm">Jahangir Alam</div><div class="meta">Report · Stress test</div></div><span class="badge b-success"><i class="d"></i>Approved</span></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid2b">
+        <section class="card">
+          <div class="card-h"><h3>Patients this week</h3><span class="sub" style="margin-left:auto">142 total</span></div>
+          <div class="card-pad" style="padding-top:14px">
+            <div class="mini-bars">
+              <div class="bar" style="height:55%"></div>
+              <div class="bar" style="height:72%"></div>
+              <div class="bar" style="height:48%"></div>
+              <div class="bar" style="height:84%"></div>
+              <div class="bar" style="height:66%"></div>
+              <div class="bar hl" style="height:96%"></div>
+              <div class="bar" style="height:30%"></div>
+            </div>
+            <div class="bar-labels"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h3>Most common diagnoses</h3><span class="sub" style="margin-left:auto">30 days</span></div>
+          <div class="card-pad" style="padding-top:6px">
+            <div class="stat-line"><span class="t">Essential Hypertension</span><div style="display:flex;align-items:center;gap:12px"><div class="bar-track"><div class="bar-fill" style="width:88%;background:var(--color-primary)"></div></div><b class="tnum" style="color:var(--color-heading);width:28px;text-align:right">88</b></div></div>
+            <div class="stat-line"><span class="t">Type 2 Diabetes Mellitus</span><div style="display:flex;align-items:center;gap:12px"><div class="bar-track"><div class="bar-fill" style="width:64%;background:var(--color-blue)"></div></div><b class="tnum" style="color:var(--color-heading);width:28px;text-align:right">61</b></div></div>
+            <div class="stat-line"><span class="t">Ischemic Heart Disease</span><div style="display:flex;align-items:center;gap:12px"><div class="bar-track"><div class="bar-fill" style="width:45%;background:var(--color-mint)"></div></div><b class="tnum" style="color:var(--color-heading);width:28px;text-align:right">43</b></div></div>
+            <div class="stat-line"><span class="t">Dyslipidemia</span><div style="display:flex;align-items:center;gap:12px"><div class="bar-track"><div class="bar-fill" style="width:33%;background:var(--color-yellow)"></div></div><b class="tnum" style="color:var(--color-heading);width:28px;text-align:right">31</b></div></div>
+            <div class="stat-line"><span class="t">Atrial Fibrillation</span><div style="display:flex;align-items:center;gap:12px"><div class="bar-track"><div class="bar-fill" style="width:20%;background:var(--color-pink)"></div></div><b class="tnum" style="color:var(--color-heading);width:28px;text-align:right">19</b></div></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid2b">
+        <section class="card">
+          <div class="card-h"><h3>New reports uploaded</h3><span class="badge b-blue" style="margin-left:auto"><i class="d"></i>3 new</span></div>
+          <div>
+            <div class="list-item" onclick="location.href='patient-history.html'"><div class="avatar-init" style="width:36px;height:36px;background:var(--tint-blue);color:#2563A8;font-size:13px">SI</div><div style="flex:1"><div style="font-weight:600;color:var(--color-heading);font-size:13.5px">Md. Shahidul Islam</div><div class="meta" style="font-size:12px;color:var(--color-muted)">ECG + Troponin I · uploaded by Assistant</div></div><span class="muted" style="font-size:12px">18m ago</span></div>
+            <div class="list-item" onclick="location.href='patient-history.html'"><div class="avatar-init" style="width:36px;height:36px;background:var(--tint-mint);color:#3F7A68;font-size:13px">TH</div><div style="flex:1"><div style="font-weight:600;color:var(--color-heading);font-size:13.5px">Tanvir Hasan</div><div class="meta" style="font-size:12px;color:var(--color-muted)">Lipid Profile · Popular Diagnostics</div></div><span class="muted" style="font-size:12px">1h ago</span></div>
+            <div class="list-item" onclick="location.href='patient-history.html'"><div class="avatar-init" style="width:36px;height:36px;background:var(--tint-pink);color:#8a3556;font-size:13px">RB</div><div style="flex:1"><div style="font-weight:600;color:var(--color-heading);font-size:13.5px">Rokeya Begum</div><div class="meta" style="font-size:12px;color:var(--color-muted)">Chest X-ray PA view · Ibn Sina</div></div><span class="muted" style="font-size:12px">2h ago</span></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h3>Overdue follow-ups</h3><span class="badge b-orange" style="margin-left:auto"><i class="d"></i>4 overdue</span></div>
+          <div>
+            <div class="list-item" onclick="location.href='patient-history.html'"><div class="avatar-init" style="width:36px;height:36px;background:var(--tint-orange);color:#C2410C;font-size:13px">AK</div><div style="flex:1"><div style="font-weight:600;color:var(--color-heading);font-size:13.5px">Abdul Karim · <span class="muted" style="font-weight:500">68y</span></div><div class="meta" style="font-size:12px;color:var(--color-muted)">Post-MI review · due 24 May</div></div><button class="btn btn-cta btn-sm" onclick="event.stopPropagation();remindFU(this)">Remind</button></div>
+            <div class="list-item" onclick="location.href='patient-history.html'"><div class="avatar-init" style="width:36px;height:36px;background:var(--tint-orange);color:#C2410C;font-size:13px">MB</div><div style="flex:1"><div style="font-weight:600;color:var(--color-heading);font-size:13.5px">Momtaz Begum · <span class="muted" style="font-weight:500">57y</span></div><div class="meta" style="font-size:12px;color:var(--color-muted)">BP check · due 26 May</div></div><button class="btn btn-cta btn-sm" onclick="event.stopPropagation();remindFU(this)">Remind</button></div>
+            <div class="list-item" onclick="location.href='patient-history.html'"><div class="avatar-init" style="width:36px;height:36px;background:var(--tint-orange);color:#C2410C;font-size:13px">SH</div><div style="flex:1"><div style="font-weight:600;color:var(--color-heading);font-size:13.5px">Sabbir Hossain · <span class="muted" style="font-weight:500">45y</span></div><div class="meta" style="font-size:12px;color:var(--color-muted)">Lipid recheck · due 28 May</div></div><button class="btn btn-cta btn-sm" onclick="event.stopPropagation();remindFU(this)">Remind</button></div>
+          </div>
+        </section>
+      </div>
+
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast" style="position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--color-primary-dark);color:#fff;padding:12px 20px;border-radius:10px;font-size:13.5px;font-weight:500;box-shadow:var(--shadow-modal);opacity:0;transition:.25s;z-index:80;display:flex;align-items:center;gap:10px"></div>
+<script src="assets/ux.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+function dtoast(m){ const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.style.opacity='1'; t.style.transform='translateX(-50%) translateY(0)'; clearTimeout(t._t); t._t=setTimeout(()=>{t.style.opacity='0';t.style.transform='translateX(-50%) translateY(20px)';},2200); }
+function remindFU(btn){ const row=btn.closest('.list-item'); const nm=row.querySelector('div[style*="font-weight:600"]').textContent.split('·')[0].trim(); btn.textContent='Sent ✓'; btn.classList.remove('btn-cta'); btn.classList.add('btn-soft'); btn.disabled=true; dtoast('Reminder sent to '+nm); }
+function callNext(e){ e&&e.preventDefault(); dtoast('Calling next patient — opening queue…'); setTimeout(()=>location.href='queue.html',700); }
+</script>
+</body>
+</html>

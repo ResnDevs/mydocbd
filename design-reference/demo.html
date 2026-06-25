@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Guided Demo · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<link rel="stylesheet" href="assets/demo.css" />
+<template id="__bundler_thumbnail">
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100" height="100" fill="#13122A"/>
+  <rect x="30" y="30" width="40" height="40" rx="11" fill="url(#cg)"/>
+  <text x="50" y="59" font-family="Inter,sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#13122A">C</text>
+  <defs><linearGradient id="cg" x1="30" y1="30" x2="70" y2="70" gradientUnits="userSpaceOnUse"><stop stop-color="#8CB9F3"/><stop offset="1" stop-color="#A6CCC1"/></linearGradient></defs>
+</svg>
+</template>
+</head>
+<body class="demo-body">
+  <div class="demo-top">
+    <div class="logo">C</div>
+    <div><div class="bn">Connected Care</div><div class="bs">Guided walkthrough</div></div>
+    <div class="right">
+      <a class="btn btn-ghost btn-sm" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.18)" href="index.html">All portals</a>
+      <a class="btn btn-ghost btn-sm" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.18)" href="website.html">Public site</a>
+    </div>
+  </div>
+
+  <div class="demo-hero">
+    <span class="badge b-mint"><i class="d"></i>5-step journey · ~3 minutes</span>
+    <h1>Follow one patient <span class="accent">across the whole clinic</span></h1>
+    <p>This is the connected story end-to-end: Md. Shahidul Islam arrives at the front desk and walks out with a prescription already on his phone. Open each step in order.</p>
+  </div>
+
+  <div class="flow">
+    <div class="flow-track">
+
+      <div class="step">
+        <div class="step-num"><div class="step-dot" style="background:var(--tint-mint);color:#3F7A68">1</div></div>
+        <div class="step-card">
+          <div class="step-role" style="color:#A6CCC1"><span class="pip" style="background:#A6CCC1"></span>Assistant · Front desk</div>
+          <h3>Register &amp; check in the patient</h3>
+          <p>Reception searches by phone first — Shahidul already exists, so no duplicate record. They check him into the live queue and a token is assigned.</p>
+          <div class="what">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Search-or-create</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Token A-19 assigned</span>
+          </div>
+          <a class="step-go" href="assistant-register.html">Open registration <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num"><div class="step-dot" style="background:var(--tint-yellow);color:#8A7515">2</div></div>
+        <div class="step-card">
+          <div class="step-role" style="color:#EDD768"><span class="pip" style="background:#EDD768"></span>Assistant · Queue</div>
+          <h3>Manage the waiting room</h3>
+          <p>The queue updates live and mirrors instantly on the doctor's screen. Reception can reorder, skip, or call patients — everyone sees the same order.</p>
+          <div class="what">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Live, shared queue</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Reorder &amp; check-in</span>
+          </div>
+          <a class="step-go" href="assistant-queue.html">Open queue management <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num"><div class="step-dot" style="background:var(--tint-blue);color:#2563A8">3</div></div>
+        <div class="step-card">
+          <div class="step-role" style="color:#8CB9F3"><span class="pip" style="background:#8CB9F3"></span>Doctor · Consultation</div>
+          <h3>Review the full history</h3>
+          <p>The doctor opens Shahidul's record — every past visit, prescription, and lab report in one timeline. The clinical AI can summarise it in a sentence.</p>
+          <div class="what">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Unified timeline</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>AI record summary</span>
+          </div>
+          <a class="step-go" href="patient-history.html">Open patient history <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num"><div class="step-dot" style="background:var(--tint-primary);color:var(--color-primary)">4</div></div>
+        <div class="step-card">
+          <div class="step-role" style="color:#A9B0E0"><span class="pip" style="background:var(--color-primary)"></span>Doctor · Prescribe</div>
+          <h3>Write &amp; issue the prescription</h3>
+          <p>Diagnosis, investigations, and medicines go in with a few taps — searching real Bangladeshi brands. A clean BMDC-style Rx is ready to print or send instantly.</p>
+          <div class="what">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Live Rx preview</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Print to PDF</span>
+          </div>
+          <a class="step-go" href="prescription.html">Open prescription builder <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num"><div class="step-dot" style="background:var(--tint-pink);color:#8a3556">5</div></div>
+        <div class="step-card">
+          <div class="step-role" style="color:#E6C3CC"><span class="pip" style="background:#E6C3CC"></span>Patient · Mobile app</div>
+          <h3>It's already on the patient's phone</h3>
+          <p>Before Shahidul leaves the chamber, the prescription, medicines, and next follow-up are in his app — in Bangla, with reminders and an AI assistant to answer questions.</p>
+          <div class="what">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Bilingual app</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Reminders + AI</span>
+          </div>
+          <a class="step-go" href="patient.html">Open patient app <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="demo-foot">
+    <div class="demo-cta">
+      <h2>That's the loop — one record, every role</h2>
+      <p>The clinic administrator sees all of it roll up: patient volume, revenue, and doctor performance across branches.</p>
+      <div class="row">
+        <a class="btn btn-cta btn-lg" href="admin.html">Open Admin Console</a>
+        <a class="btn btn-ghost btn-lg" style="background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)" href="index.html">Back to all portals</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Connected Care · Platform</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  body { background:var(--color-primary-dark); }
+  .wrap { min-height:100vh; display:flex; flex-direction:column; }
+  .top { padding:28px 40px; display:flex; align-items:center; gap:13px; }
+  .logo { width:42px; height:42px; border-radius:12px; background:linear-gradient(135deg,var(--color-blue),var(--color-mint)); display:grid; place-items:center; color:var(--color-primary-dark); font-weight:700; font-size:20px; }
+  .brand { color:#fff; font-weight:700; font-size:18px; letter-spacing:-0.01em; }
+  .brand-sub { color:#7C82A6; font-size:12px; }
+
+  .hero { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px 24px 60px; }
+  .hero .badge { margin-bottom:20px; white-space:nowrap; }
+  .hero h1 { color:#fff; font-size:clamp(34px,5vw,52px); line-height:1.08; letter-spacing:-0.03em; max-width:780px; }
+  .hero h1 .accent { background:linear-gradient(120deg,var(--color-mint),var(--color-blue)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero p { color:#A9AEC9; font-size:17px; max-width:560px; margin:18px 0 0; line-height:1.6; }
+
+  .cards { display:grid; grid-template-columns:repeat(2,1fr); gap:20px; max-width:760px; width:100%; margin:48px auto 0; }
+  .pcard { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); border-radius:20px; padding:28px; text-align:left; transition:transform .18s, background .18s, border-color .18s; display:flex; flex-direction:column; }
+  .pcard:hover { transform:translateY(-4px); background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.22); }
+  .pcard .pic { width:54px; height:54px; border-radius:15px; display:grid; place-items:center; margin-bottom:18px; }
+  .pcard .pic svg { width:27px; height:27px; stroke-width:1.9; }
+  .pcard h3 { color:#fff; font-size:20px; margin-bottom:8px; }
+  .pcard .desc { color:#A9AEC9; font-size:13.5px; line-height:1.6; flex:1; }
+  .pcard .feats { list-style:none; padding:0; margin:16px 0 20px; display:flex; flex-direction:column; gap:8px; }
+  .pcard .feats li { color:#C5C9DE; font-size:13px; display:flex; align-items:center; gap:9px; }
+  .pcard .feats svg { width:15px; height:15px; color:var(--color-mint); flex-shrink:0; }
+  .pcard .go { display:inline-flex; align-items:center; gap:8px; color:#fff; font-weight:600; font-size:14px; padding:11px 18px; border-radius:10px; background:rgba(255,255,255,.1); align-self:flex-start; transition:background .15s; }
+  .pcard:hover .go { background:var(--color-primary); }
+  .pcard .go svg { width:16px; height:16px; transition:transform .15s; }
+  .pcard:hover .go svg { transform:translateX(3px); }
+
+  .foot { text-align:center; padding:24px; color:#5A6090; font-size:12.5px; }
+  .foot .bn { color:#7C82A6; }
+  @media (max-width:880px){ .cards{grid-template-columns:1fr; max-width:420px;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="logo">C</div>
+    <div><div class="brand">Connected Care</div><div class="brand-sub">Healthcare platform · Bangladesh</div></div>
+    <div style="margin-left:auto;display:flex;gap:10px">
+      <a class="btn btn-ghost btn-sm" style="background:rgba(166,204,193,.16);color:#A6CCC1;border-color:rgba(166,204,193,.3)" href="demo.html">▸ Guided demo</a>
+      <a class="btn btn-ghost btn-sm" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.18)" href="website.html">Public site</a>
+      <a class="btn btn-ghost btn-sm" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.18)" href="login.html">Log in</a>
+    </div>
+  </div>
+
+  <div class="hero">
+    <span class="badge b-mint"><i class="d"></i>Production-ready prototype</span>
+    <h1>One record, <span class="accent">connected</span><br>across every role of care</h1>
+    <p>Doctors prescribe, assistants manage the front desk, and patients carry their full history in their pocket — all in sync. Choose a portal to explore.</p>
+
+    <div class="cards">
+      <a class="pcard" href="dashboard.html">
+        <div class="pic" style="background:rgba(140,185,243,.16);color:#8CB9F3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 3v9a4 4 0 0 0 8 0V3H5zM5 8h8M14 14l6 6M20 14l-6 6"/></svg></div>
+        <h3>Doctor Portal</h3>
+        <div class="desc">Run a clinic day end-to-end — live queue, full patient timeline, and a fast prescription builder.</div>
+        <ul class="feats">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Unified medical history (3 views)</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Prescription builder + drug search</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Queue, analytics, follow-ups</li>
+        </ul>
+        <span class="go">Open portal <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+
+      <a class="pcard" href="assistant.html">
+        <div class="pic" style="background:rgba(166,204,193,.18);color:#A6CCC1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></div>
+        <h3>Assistant Portal</h3>
+        <div class="desc">The front desk — register patients without duplicates, manage the queue, and upload reports.</div>
+        <ul class="feats">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Search-or-create registration</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Check-in &amp; token assignment</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Report upload &amp; request triage</li>
+        </ul>
+        <span class="go">Open portal <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+
+      <a class="pcard" href="patient.html">
+        <div class="pic" style="background:rgba(230,195,204,.2);color:#E6C3CC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></div>
+        <h3>Patient Portal</h3>
+        <div class="desc">Mobile-first and bilingual — patients track medicines, history, and appointments in Bangla or English.</div>
+        <ul class="feats">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>EN / বাংলা everywhere</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Medicine reminders &amp; adherence</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>AI assistant &amp; Rx scanning</li>
+        </ul>
+        <span class="go">Open portal <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+
+      <a class="pcard" href="admin.html">
+        <div class="pic" style="background:rgba(237,215,104,.18);color:#EDD768"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 21h18M5 21V7l8-4 8 4v14M9 9h.01M9 13h.01M15 9h.01M15 13h.01"/></svg></div>
+        <h3>Admin Console</h3>
+        <div class="desc">Run the whole clinic group — doctors, staff, branches, revenue, and platform settings.</div>
+        <ul class="feats">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Clinic-wide KPIs &amp; revenue</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Manage doctors &amp; chambers</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Staff roles &amp; clinic settings</li>
+        </ul>
+        <span class="go">Open console <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a>
+    </div>
+  </div>
+
+  <div class="foot">Connected Care · sample data uses Dhaka chambers &amp; Bangladeshi medicine brands · <span class="bn">সংযুক্ত স্বাস্থ্যসেবা</span></div>
+</div>
+</body>
+</html>

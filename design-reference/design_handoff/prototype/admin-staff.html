@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Staff & Roles · Connected Care Admin</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:20px; flex-wrap:wrap; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
+
+  table { width:100%; border-collapse:collapse; }
+  thead th { text-align:left; font-size:11.5px; font-weight:600; color:var(--color-muted); text-transform:uppercase; letter-spacing:.05em; padding:13px 18px; border-bottom:1px solid var(--color-border); background:var(--color-bg-soft); }
+  thead th:last-child { text-align:right; }
+  tbody td { padding:13px 18px; border-bottom:1px solid var(--color-border); font-size:13.5px; vertical-align:middle; }
+  tbody tr:last-child td { border-bottom:none; }
+  tbody tr:hover { background:var(--color-bg-soft); }
+  .uname { display:flex; align-items:center; gap:12px; }
+  .uname .av { width:38px; height:38px; font-size:13px; }
+  .uname .nm { font-weight:600; color:var(--color-heading); font-size:14px; }
+  .uname .em { font-size:12px; color:var(--color-muted); }
+  .roletag { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; padding:4px 11px; border-radius:999px; }
+  .cell-act { text-align:right; }
+  .toggle { width:40px; height:23px; border-radius:999px; background:var(--color-surface); position:relative; cursor:pointer; transition:background .18s; border:none; display:inline-block; vertical-align:middle; }
+  .toggle::after { content:''; position:absolute; top:2px; left:2px; width:19px; height:19px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.2); transition:transform .18s; }
+  .toggle.on { background:var(--color-success); }
+  .toggle.on::after { transform:translateX(17px); }
+
+  .roles-info { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px; }
+  .ri { padding:15px; }
+  .ri h4 { font-size:14px; display:flex; align-items:center; gap:8px; margin-bottom:7px; }
+  .ri .dot { width:9px; height:9px; border-radius:50%; }
+  .ri p { font-size:12px; color:var(--color-muted); line-height:1.5; }
+  .ri .cnt { font-size:22px; font-weight:700; color:var(--color-heading); margin-top:8px; }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:80; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .roles-info{grid-template-columns:1fr 1fr;} .hide-sm{display:none;} }
+</style>
+</head>
+<body data-page="staff">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Staff & Roles"></header>
+    <main class="content pagefade">
+      <div class="page-h">
+        <div><h1>Staff &amp; Roles</h1><p>Manage who can access the platform and what they can do</p></div>
+        <button class="btn btn-primary" onclick="toast('Invite form opened')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> Invite staff</button>
+      </div>
+
+      <div class="roles-info">
+        <div class="card ri"><h4><span class="dot" style="background:var(--color-blue)"></span>Doctor</h4><p>Full clinical access — prescriptions, records, own analytics.</p><div class="cnt tnum">6</div></div>
+        <div class="card ri"><h4><span class="dot" style="background:var(--color-mint)"></span>Assistant</h4><p>Register, queue, upload reports, confirm appointments.</p><div class="cnt tnum">4</div></div>
+        <div class="card ri"><h4><span class="dot" style="background:var(--color-yellow)"></span>Accountant</h4><p>Billing &amp; revenue only — no clinical records.</p><div class="cnt tnum">2</div></div>
+        <div class="card ri"><h4><span class="dot" style="background:var(--color-primary)"></span>Admin</h4><p>Everything, including staff &amp; clinic settings.</p><div class="cnt tnum">1</div></div>
+      </div>
+
+      <div class="filters" id="filters">
+        <button class="chip active" data-f="all">All staff <span class="cnt">13</span></button>
+        <button class="chip" data-f="Doctor">Doctors <span class="cnt">6</span></button>
+        <button class="chip" data-f="Assistant">Assistants <span class="cnt">4</span></button>
+        <button class="chip" data-f="Accountant">Accountants <span class="cnt">2</span></button>
+        <button class="chip" data-f="Admin">Admins <span class="cnt">1</span></button>
+      </div>
+
+      <section class="card" style="overflow:hidden">
+        <table>
+          <thead><tr><th>Name</th><th class="hide-sm">Role</th><th class="hide-sm">Branch</th><th class="hide-sm">Last active</th><th>Access</th><th></th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/admin-shell.js"></script>
+<script>
+const STAFF=[
+  {n:'Dr. Rezaul Ahmed', em:'rezaul.ahmed@clinic.bd', role:'Doctor', branch:'Dhanmondi', last:'2m ago', on:true, av:['#8CB9F3','#252B60']},
+  {n:'Dr. Sadia Karim', em:'sadia.karim@clinic.bd', role:'Doctor', branch:'Dhanmondi', last:'1h ago', on:true, av:['#A6CCC1','#3F7A68']},
+  {n:'Nusrat Ara', em:'nusrat.ara@clinic.bd', role:'Assistant', branch:'Dhanmondi', last:'just now', on:true, av:['#E6C3CC','#8a3556']},
+  {n:'Tania Sultana', em:'tania.s@clinic.bd', role:'Assistant', branch:'Uttara', last:'18m ago', on:true, av:['#EDD768','#8A7515']},
+  {n:'Kamrul Islam', em:'kamrul.i@clinic.bd', role:'Accountant', branch:'All', last:'Yesterday', on:true, av:['#8CB9F3','#2563A8']},
+  {n:'Mahfuz Rahman', em:'mahfuz.r@clinic.bd', role:'Admin', branch:'All', last:'now', on:true, av:['#EDD768','#8A7515']},
+  {n:'Dr. Farzana Kabir', em:'farzana.k@clinic.bd', role:'Doctor', branch:'Agrabad', last:'3d ago', on:false, av:['#A6CCC1','#2C5749']},
+  {n:'Rina Akter', em:'rina.akter@clinic.bd', role:'Assistant', branch:'Agrabad', last:'2d ago', on:true, av:['#E6C3CC','#8a3556']},
+];
+const roleColor={Doctor:['var(--tint-blue)','#2563A8'],Assistant:['var(--tint-mint)','#3F7A68'],Accountant:['var(--tint-yellow)','#8A7515'],Admin:['var(--tint-primary)','var(--color-primary)']};
+function ini(n){ return n.replace('Dr. ','').split(' ').slice(0,2).map(x=>x[0]).join(''); }
+let filter='all';
+function render(){
+  const rows=STAFF.filter(s=>filter==='all'||s.role===filter);
+  document.getElementById('tbody').innerHTML=rows.map((s,i)=>`
+    <tr>
+      <td><div class="uname"><div class="av avatar-init" style="background:linear-gradient(135deg,${s.av[0]},${s.av[1]})">${ini(s.n)}</div><div><div class="nm">${s.n}</div><div class="em">${s.em}</div></div></div></td>
+      <td class="hide-sm"><span class="roletag" style="background:${roleColor[s.role][0]};color:${roleColor[s.role][1]}">${s.role}</span></td>
+      <td class="hide-sm">${s.branch}</td>
+      <td class="hide-sm muted">${s.last}</td>
+      <td><button class="toggle ${s.on?'on':''}" onclick="toggle(${STAFF.indexOf(s)},this)"></button></td>
+      <td class="cell-act"><button class="btn btn-ghost btn-sm" onclick="toast('Editing ${s.n.replace('Dr. ','').split(' ')[0]}’s permissions')">Edit</button></td>
+    </tr>`).join('');
+}
+function toggle(i,btn){ STAFF[i].on=!STAFF[i].on; btn.classList.toggle('on'); toast(STAFF[i].n.replace('Dr. ','')+(STAFF[i].on?' access enabled':' access disabled')); }
+document.getElementById('filters').addEventListener('click',e=>{ const c=e.target.closest('.chip'); if(!c)return; document.querySelectorAll('#filters .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); filter=c.dataset.f; render(); });
+function toast(m){ const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
+render();
+</script>
+</body>
+</html>

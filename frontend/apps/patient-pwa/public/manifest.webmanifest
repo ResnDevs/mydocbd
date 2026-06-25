@@ -1,0 +1,10 @@
+{
+  "name": "Connected Care — Patient Portal",
+  "short_name": "Patient",
+  "description": "Medicines, prescriptions, reports and appointments for patients",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F7FA",
+  "theme_color": "#13122A",
+  "lang": "en"
+}

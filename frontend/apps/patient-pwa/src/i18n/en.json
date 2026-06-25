@@ -1,0 +1,295 @@
+{
+  "nav": {
+    "home": "Home",
+    "medicines": "Medicines",
+    "history": "History",
+    "carePlan": "Care plan",
+    "appointments": "Appointments",
+    "profile": "Profile"
+  },
+  "lang": {
+    "en": "EN",
+    "bn": "বাং"
+  },
+  "stage": {
+    "badge": "Patient Portal · Mobile",
+    "title": "Connected Care for patients",
+    "description": "Mobile-first, Bangla-friendly. Patients see their medicines, prescriptions, reports and appointments — all in one place, connected to their doctor.",
+    "hintTabs": "Tap the bottom tabs · toggle EN / বাং top-right",
+    "hintFab": "Tap the center button for quick actions",
+    "desktopLink": "Desktop version"
+  },
+  "greeting": {
+    "morning": "Good morning"
+  },
+  "home": {
+    "upcomingAppointment": "Upcoming appointment",
+    "cardiologyChamber": "Cardiology · Dhanmondi Chamber",
+    "viewDetails": "View details",
+    "reschedule": "Reschedule",
+    "rescheduleRequested": "Reschedule requested",
+    "book": "Book",
+    "scanRx": "Scan Rx",
+    "askAi": "Ask AI",
+    "reports": "Reports",
+    "todaysMedicines": "Today's medicines",
+    "treatmentPlan": "Your treatment plan",
+    "seeAll": "See all",
+    "latestPrescription": "Latest prescription",
+    "latestRxMeta": "12 Mar 2026 · Hypertension, Diabetes"
+  },
+  "carePlan": {
+    "title": "Your care plan",
+    "subtitle": "Doctor-issued guidance to help you get better",
+    "loading": "Loading your care plan…",
+    "diagnosis": "Current diagnosis",
+    "noDiagnosis": "No diagnosis on file yet",
+    "doctorNote": "Doctor's note",
+    "lifestyle": "Lifestyle advice",
+    "rules": "Rules to follow",
+    "fromDoctor": "From your doctor's prescriptions — not AI advice",
+    "medicineSchedule": "Medicine schedule",
+    "morning": "Morning",
+    "afternoon": "Afternoon",
+    "evening": "Evening",
+    "allergyWarning": "Allergy warning",
+    "viewPrescription": "View full prescription"
+  },
+  "medicines": {
+    "title": "My Medicines",
+    "subtitle": "Track your daily doses",
+    "todaysAdherence": "Today's adherence",
+    "allTaken": "All doses taken — great job!",
+    "dosesRemaining": "{{count}} dose(s) remaining",
+    "morning": "Morning",
+    "noon": "Noon",
+    "night": "Night",
+    "markedTaken": "Marked as taken ✓"
+  },
+  "medicalHistory": {
+    "title": "Medical History",
+    "subtitle": "Prescriptions, diagnoses, reports & care plan",
+    "loading": "Loading your records…",
+    "homeSection": "My Medical Records",
+    "tabs": {
+      "prescriptions": "Prescriptions",
+      "problems": "Diagnosis & Problems",
+      "reports": "Lab Reports",
+      "carePlan": "Care Plan"
+    },
+    "cards": {
+      "prescriptions": "My Prescriptions",
+      "problems": "My Diagnosis & Problems",
+      "reports": "My Reports",
+      "carePlan": "My Care Plan",
+      "onFile": "on file",
+      "none": "None yet",
+      "carePlanMeta": "Advice & follow-up"
+    },
+    "medicines": "Medicines",
+    "advice": "Doctor's advice",
+    "notes": "Clinical notes",
+    "viewFullRx": "View full prescription",
+    "emptyPrescriptions": "No prescriptions yet — they will appear here after your doctor issues them.",
+    "emptyProblems": "No diagnoses recorded yet.",
+    "emptyReports": "No lab reports yet — upload one or ask your clinic to add results.",
+    "emptyCarePlan": "Your care plan will appear here once you have prescriptions and follow-ups.",
+    "active": "active",
+    "sourceCondition": "Ongoing condition",
+    "sourcePrescription": "From prescription",
+    "sourceVisit": "From visit",
+    "open": "Open",
+    "uploadReport": "Upload lab report",
+    "uploading": "Uploading…",
+    "reportUploaded": "Report uploaded",
+    "uploadFailed": "Upload failed",
+    "careConditions": "Active conditions",
+    "careAdvice": "Latest advice",
+    "careMedicines": "Current medicines",
+    "careFollowUp": "Next follow-up",
+    "openFailed": "Could not open file"
+  },
+  "history": {
+    "title": "Health History",
+    "subtitle": "Your complete medical journey",
+    "filterAll": "All",
+    "filterPrescriptions": "Prescriptions",
+    "filterReports": "Reports",
+    "filterVisits": "Visits",
+    "filterScan": "Scan Rx",
+    "openingRecord": "Opening record…",
+    "types": {
+      "prescription": "Prescription",
+      "report": "Report",
+      "visit": "Visit",
+      "scannedRx": "Scanned Rx"
+    },
+    "items": {
+      "rx1Title": "Dr. Rezaul Ahmed",
+      "rx1Desc": "Hypertension & diabetes — 3 medicines, follow-up in 3 months.",
+      "report1Title": "Lipid Profile + HbA1c",
+      "report1Desc": "Uploaded at Popular Diagnostics, Dhanmondi.",
+      "appt1Title": "Consultation — Dr. Ahmed",
+      "appt1Desc": "Dhanmondi Chamber. Token A-12.",
+      "scan1Title": "Old Rx — Square Hospital",
+      "scan1Desc": "You uploaded a previous prescription.",
+      "rx2Title": "Dr. Sadia Karim",
+      "rx2Desc": "Diabetes first diagnosis — Metformin started."
+    }
+  },
+  "appointments": {
+    "title": "Appointments",
+    "subtitle": "Book and manage your visits",
+    "upcoming": "Upcoming",
+    "upcomingDetail": "12 Jun 2026 · 12:00 PM · Dhanmondi",
+    "confirmed": "Confirmed",
+    "bookDoctor": "Book a doctor",
+    "book": "Book",
+    "requestSent": "Request sent — pending doctor approval"
+  },
+  "profile": {
+    "blood": "Blood",
+    "bp": "BP",
+    "allergy": "Allergy",
+    "personalDetails": "Personal details",
+    "familyProfiles": "Family profiles",
+    "familyCount": "3 members",
+    "notifications": "Notifications",
+    "notificationsSub": "Medicine & appointment alerts",
+    "language": "Language",
+    "languageSub": "English / বাংলা",
+    "security": "Security",
+    "securitySub": "PIN, trusted devices",
+    "switchDoctor": "Switch to Doctor Portal",
+    "opening": "Opening…"
+  },
+  "doctors": {
+    "rezaul": {
+      "spec": "Cardiology",
+      "chamber": "Popular, Dhanmondi"
+    },
+    "sadia": {
+      "spec": "Endocrinology",
+      "chamber": "Labaid, Dhanmondi"
+    },
+    "mahbub": {
+      "spec": "Internal Medicine",
+      "chamber": "Square, Panthapath"
+    }
+  },
+  "meds": {
+    "amdocal": {
+      "when": "After breakfast"
+    },
+    "comet": {
+      "whenMorning": "After breakfast",
+      "whenNight": "After dinner"
+    },
+    "atova": {
+      "when": "At bedtime"
+    }
+  },
+  "alerts": {
+    "title": "Alerts",
+    "medicineTime": "Time for your medicine",
+    "medicineDetail": "Comet XR — after dinner",
+    "apptConfirmed": "Appointment confirmed",
+    "apptDetail": "Dr. Ahmed · 12 Jun, 12:00 PM",
+    "newReport": "New report available",
+    "reportDetail": "Lipid Profile uploaded",
+    "followup": "Follow-up reminder",
+    "followupDetail": "Visit due 12 Jun 2026"
+  },
+  "quickActions": {
+    "title": "Quick actions",
+    "bookAppointment": "Book appointment",
+    "scanUpload": "Scan / upload Rx",
+    "askAssistant": "Ask AI assistant",
+    "uploadReport": "Upload report",
+    "searchMedicine": "Search medicine",
+    "drugSearch": "Drug search"
+  },
+  "chat": {
+    "title": "AI Assistant",
+    "greeting": "Hi! I can explain your records, medicine timing, and appointments. I can't give medical advice — please ask your doctor for that. 😊",
+    "disclaimer": "Answers come only from your own records. Not a substitute for medical advice.",
+    "placeholder": "Type your question…",
+    "fromRecords": "From your own records",
+    "fallback": "For anything about your treatment, please confirm with Dr. Ahmed. You can also tap a question above.",
+    "qa": {
+      "q1": "When should I take my medicine?",
+      "a1": "Today you have Comet XR (Metformin) after dinner and Atova (Atorvastatin) at bedtime. You already took your morning doses. 💊",
+      "src1": "From your active prescription (12 Mar 2026)",
+      "q2": "What is my next follow-up?",
+      "a2": "Your next follow-up with Dr. Rezaul Ahmed is on 12 June 2026 at 12:00 PM, Dhanmondi Chamber.",
+      "src2": "From your appointments",
+      "q3": "What did my doctor advise?",
+      "a3": "Dr. Ahmed advised: low-salt diet, home blood pressure monitoring, and a 30-minute walk daily.",
+      "src3": "From your prescription advice"
+    }
+  },
+  "scan": {
+    "title": "Scan / upload prescription",
+    "takePhoto": "Take a photo",
+    "takePhotoHint": "Capture your old prescription clearly",
+    "camera": "Camera",
+    "upload": "Upload",
+    "cameraOpening": "Camera opening…",
+    "chooseFile": "Choose a file",
+    "info": "Scanned prescriptions are saved to your history only. They are marked unverified and never used as treatment advice."
+  },
+  "book": {
+    "title": "Book appointment",
+    "selectDate": "Select date",
+    "selectTime": "Select time",
+    "reason": "Reason for visit",
+    "reasonPlaceholder": "e.g. BP follow-up, chest discomfort…",
+    "request": "Request appointment"
+  },
+  "desktop": {
+    "brand": "Connected Care",
+    "subtitle": "Patient Portal",
+    "nextAppointment": "Next appointment",
+    "noUpcoming": "No upcoming appointments",
+    "activeMedicines": "Active medicines",
+    "reportsOnFile": "Reports on file",
+    "upcomingFollowup": "Upcoming follow-up",
+    "recentActivity": "Recent activity",
+    "all": "All",
+    "dosesTaken": "{{done}} of {{total}} doses taken today",
+    "filterScanned": "Scanned",
+    "nothingTitle": "Nothing here yet",
+    "nothingMessage": "Records in this category will appear here.",
+    "bookNew": "Book a new appointment",
+    "bookNewSub": "Choose a doctor to request a visit.",
+    "cardiologyChamber": "Cardiology · Dhanmondi Chamber",
+    "fullName": "Full name",
+    "patientId": "Patient ID",
+    "ageSex": "Age / Sex",
+    "bloodGroup": "Blood group",
+    "phone": "Phone",
+    "conditions": "Conditions",
+    "conditionsValue": "Hypertension, Type 2 Diabetes",
+    "allergies": "Allergies",
+    "penicillin": "Penicillin",
+    "settings": "Settings",
+    "logOut": "Log out",
+    "openMobile": "Open mobile app",
+    "askAi": "Ask AI",
+    "healthAssistant": "Health Assistant",
+    "assistantSub": "Answers from your own records",
+    "chatGreeting": "Assalamu alaikum 👋 I can help with your medicines, reports and appointments — all from your own record. Tap a question below.",
+    "noAlerts": "No new alerts right now",
+    "titles": {
+      "home": "Home",
+      "medicines": "My Medicines",
+      "history": "Medical History",
+      "appointments": "Appointments",
+      "profile": "My Profile"
+    },
+    "bookRequested": "Appointment requested with {{name}}"
+  },
+  "toast": {
+    "markedTaken": "Marked as taken"
+  }
+}

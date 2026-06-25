@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Register Patient · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { margin-bottom:18px; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .reggrid { display:grid; grid-template-columns:1fr 360px; gap:18px; align-items:start; }
+
+  .step-banner { display:flex; align-items:center; gap:10px; background:var(--tint-blue); border-radius:12px; padding:12px 16px; font-size:13px; color:#2563A8; margin-bottom:16px; }
+  .step-banner svg { width:18px; height:18px; flex-shrink:0; }
+
+  .bigsearch { display:flex; align-items:center; gap:12px; background:var(--color-bg); border:1px solid var(--color-border); border-radius:12px; padding:14px 18px; box-shadow:var(--shadow-card); margin-bottom:6px; transition:border-color .15s, box-shadow .15s; }
+  .bigsearch:focus-within { border-color:var(--color-mint); box-shadow:0 0 0 3px var(--tint-mint); }
+  .bigsearch svg { width:20px; height:20px; color:var(--color-muted); stroke-width:2; }
+  .bigsearch input { border:none; outline:none; background:none; flex:1; font-size:16px; color:var(--color-text); font-family:inherit; }
+  .search-hint { font-size:12.5px; color:var(--color-muted); margin:0 0 16px 4px; }
+
+  .match-card { display:flex; align-items:center; gap:14px; padding:14px 16px; border-bottom:1px solid var(--color-border); transition:background .12s; }
+  .match-card:last-child { border-bottom:none; }
+  .match-card:hover { background:var(--color-bg-soft); }
+  .match-card .av { width:46px; height:46px; font-size:15px; flex-shrink:0; }
+  .match-card .nm { font-weight:600; color:var(--color-heading); font-size:14.5px; }
+  .match-card .meta { font-size:12.5px; color:var(--color-muted); margin-top:2px; }
+
+  .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .form-grid .full { grid-column:1/-1; }
+  .seg { display:inline-flex; border:1px solid var(--color-border); border-radius:8px; overflow:hidden; }
+  .seg button { border:none; background:var(--color-bg); padding:10px 16px; font-size:13.5px; font-weight:600; color:var(--color-muted); border-right:1px solid var(--color-border); font-family:inherit; }
+  .seg button:last-child { border-right:none; }
+  .seg button.on { background:var(--color-primary); color:#fff; }
+  .card-h .num { width:24px; height:24px; border-radius:7px; background:var(--tint-mint); color:#3F7A68; display:grid; place-items:center; font-size:12px; font-weight:700; }
+
+  .summary .av { width:54px; height:54px; font-size:17px; margin:0 auto 10px; }
+  .summary-rows { margin-top:8px; }
+  .srow { display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--color-border); font-size:13.5px; }
+  .srow:last-child { border-bottom:none; }
+  .srow .k { color:var(--color-muted); }
+  .srow .v { color:var(--color-heading); font-weight:600; }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:80; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .reggrid{grid-template-columns:1fr;} .form-grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body data-page="register">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Register Patient"></header>
+    <main class="content pagefade">
+      <div class="page-h"><h1>Register Patient</h1><p>Always search first — avoid creating duplicate records</p></div>
+
+      <div class="reggrid">
+        <div>
+          <div class="step-banner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>Step 1 — Search by phone or name. If the patient already exists, open their record instead of registering again.</div>
+
+          <label class="bigsearch">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="search" placeholder="Phone number or full name…" autocomplete="off" />
+          </label>
+          <p class="search-hint">Try “01711” or “Shahidul” to see an existing match · clear to register new</p>
+
+          <section class="card" id="matchCard" style="overflow:hidden;margin-bottom:16px;display:none">
+            <div class="card-h"><h3>Existing patients found</h3><span class="badge b-mint" style="margin-left:auto"><i class="d"></i><span id="matchCount">0</span> match</span></div>
+            <div id="matchList"></div>
+          </section>
+
+          <section class="card" id="formCard">
+            <div class="card-h"><span class="num">2</span><h3>New patient details</h3><span class="sub" style="margin-left:auto">All fields except NID optional</span></div>
+            <div class="card-pad">
+              <div class="form-grid">
+                <div class="field full"><label>Full name</label><input class="input" id="f-name" placeholder="e.g. Rokeya Begum" aria-describedby="e-name" /><span class="ferr" id="e-name"></span></div>
+                <div class="field"><label>Phone number</label><input class="input" id="f-phone" placeholder="01XXXXXXXXX" inputmode="numeric" aria-describedby="e-phone" /><span class="ferr" id="e-phone"></span></div>
+                <div class="field"><label>Date of birth</label><input class="input" id="f-dob" type="date" /></div>
+                <div class="field"><label>Sex</label>
+                  <div class="seg" id="sexSeg"><button class="on" data-v="Male">Male</button><button data-v="Female">Female</button><button data-v="Other">Other</button></div>
+                </div>
+                <div class="field"><label>Blood group</label>
+                  <select class="input" id="f-blood"><option value="">Unknown</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>O+</option><option>O-</option><option>AB+</option><option>AB-</option></select>
+                </div>
+                <div class="field full"><label>Address (area, city)</label><input class="input" id="f-addr" placeholder="e.g. Dhanmondi, Dhaka" /></div>
+                <div class="field"><label>NID / Birth reg. (optional)</label><input class="input" placeholder="National ID" /></div>
+                <div class="field"><label>Known allergies</label><input class="input" id="f-allergy" placeholder="e.g. Penicillin · None" /></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="card summary" style="position:sticky;top:calc(var(--topbar-h) + 16px)">
+          <div class="card-h"><h3>Registration summary</h3></div>
+          <div class="card-pad">
+            <div style="text-align:center;margin-bottom:6px">
+              <div class="av avatar-init" id="s-av" style="background:linear-gradient(135deg,#A6CCC1,#3F7A68)">?</div>
+              <div style="font-weight:700;color:var(--color-heading);font-size:16px" id="s-name">New patient</div>
+              <div class="muted" style="font-size:12.5px" id="s-id">ID assigned on save</div>
+            </div>
+            <div class="summary-rows">
+              <div class="srow"><span class="k">Phone</span><span class="v" id="s-phone">—</span></div>
+              <div class="srow"><span class="k">Sex</span><span class="v" id="s-sex">Male</span></div>
+              <div class="srow"><span class="k">Blood group</span><span class="v" id="s-blood">—</span></div>
+              <div class="srow"><span class="k">Address</span><span class="v" id="s-addr">—</span></div>
+              <div class="srow"><span class="k">Allergies</span><span class="v" id="s-allergy">—</span></div>
+              <div class="srow"><span class="k">Assigned doctor</span><span class="v">Dr. Ahmed</span></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:9px;margin-top:16px">
+              <button class="btn btn-primary btn-lg" onclick="register()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg> Register & add to queue</button>
+              <button class="btn btn-ghost" onclick="register(true)">Register only</button>
+            </div>
+            <div class="step-banner" style="margin:16px 0 0;background:var(--tint-mint);color:#3F7A68"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Z"/><path d="M8 12l3 3 5-6"/></svg>An SMS with the patient app link is sent on registration.</div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/ux.js"></script>
+<script src="assets/assistant-shell.js"></script>
+<script>
+const EXISTING = [
+  {id:'P-1042', n:'Md. Shahidul Islam', ph:'01711 042 309', a:'52y, M', last:'12 Mar 2026', av:['var(--tint-blue)','#2563A8']},
+  {id:'P-0987', n:'Rokeya Begum', ph:'01819 776 540', a:'61y, F', last:'05 Apr 2026', av:['var(--tint-pink)','#8a3556']},
+  {id:'P-1101', n:'Tanvir Hasan', ph:'01612 330 118', a:'34y, M', last:'28 May 2026', av:['var(--tint-mint)','#3F7A68']},
+];
+function ini(n){ return n.split(' ').filter(x=>/[A-Z]/.test(x[0])).slice(-2).map(x=>x[0]).join(''); }
+let sex='Male';
+
+const si=document.getElementById('search');
+si.addEventListener('input', ()=>{
+  const q=si.value.trim().toLowerCase();
+  const mc=document.getElementById('matchCard');
+  if(!q){ mc.style.display='none'; document.getElementById('f-name').value=''; syncSummary(); return; }
+  const res=EXISTING.filter(p=>(p.n+' '+p.ph).toLowerCase().includes(q));
+  if(res.length){
+    mc.style.display='block';
+    document.getElementById('matchCount').textContent=res.length;
+    document.getElementById('matchList').innerHTML=res.map(p=>`
+      <div class="match-card">
+        <div class="av avatar-init" style="background:${p.av[0]};color:${p.av[1]}">${ini(p.n)}</div>
+        <div style="flex:1"><div class="nm">${p.n} <span class="muted" style="font-weight:500">· ${p.id}</span></div><div class="meta">${p.ph} · ${p.a} · last visit ${p.last}</div></div>
+        <div style="display:flex;gap:7px"><a class="btn btn-ghost btn-sm" href="patient-history.html">Open record</a><button class="btn btn-primary btn-sm" onclick="checkin('${p.n}')">Check in</button></div>
+      </div>`).join('');
+  } else { mc.style.display='none'; }
+  // pre-fill name if looks like a name
+  if(/[a-z]/i.test(q) && !/\d/.test(q)) document.getElementById('f-name').value=si.value;
+  else document.getElementById('f-phone').value=si.value;
+  syncSummary();
+});
+
+document.getElementById('sexSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return; document.querySelectorAll('#sexSeg button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); sex=b.dataset.v; syncSummary(); });
+['f-name','f-phone','f-blood','f-addr','f-allergy'].forEach(id=>document.getElementById(id).addEventListener('input',syncSummary));
+
+function syncSummary(){
+  const name=document.getElementById('f-name').value.trim();
+  document.getElementById('s-name').textContent=name||'New patient';
+  document.getElementById('s-av').textContent=name?ini(name):'?';
+  document.getElementById('s-phone').textContent=document.getElementById('f-phone').value.trim()||'—';
+  document.getElementById('s-sex').textContent=sex;
+  document.getElementById('s-blood').textContent=document.getElementById('f-blood').value||'—';
+  document.getElementById('s-addr').textContent=document.getElementById('f-addr').value.trim()||'—';
+  document.getElementById('s-allergy').textContent=document.getElementById('f-allergy').value.trim()||'—';
+}
+function toast(m){ const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2400); }
+function fieldErr(id,msg){ const f=document.getElementById('f-'+id), e=document.getElementById('e-'+id); if(msg){ f.classList.add('invalid'); e.textContent=msg; } else { f.classList.remove('invalid'); e.textContent=''; } return !msg; }
+function validateReg(){
+  const name=document.getElementById('f-name').value.trim();
+  const phone=document.getElementById('f-phone').value.replace(/\s/g,'');
+  let ok=true;
+  ok = fieldErr('name', name? '' : 'Patient name is required') && ok;
+  ok = fieldErr('phone', /^01[0-9]{9}$/.test(phone)? '' : 'Enter a valid 11-digit number (01XXXXXXXXX)') && ok;
+  return ok;
+}
+['f-name','f-phone'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{ if(document.getElementById(id).classList.contains('invalid')) validateReg(); }));
+function register(only){
+  if(!validateReg()){ ccToast('Please fix the highlighted fields','err'); const bad=document.querySelector('.input.invalid'); if(bad)bad.focus(); return; }
+  const name=document.getElementById('f-name').value.trim();
+  if(only){ ccToast(name+' registered · ID P-1305 assigned'); } else { ccToast(name+' registered · added to queue as A-19'); setTimeout(()=>location.href='assistant-queue.html',900); } }
+function checkin(n){ toast(n+' checked in · token A-19 assigned'); setTimeout(()=>location.href='assistant-queue.html',900); }
+syncSummary();
+</script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+/* A4 print layout — from design-reference/prescription.html */
+.rxdoc { display: none; }
+
+@media print {
+  @page { size: A4; margin: 0; }
+  body { background: #fff !important; }
+  .portal-shell,
+  .portal-sidebar,
+  .portal-topbar,
+  .rxhead,
+  .rxgrid > div:first-child,
+  .preview-actions,
+  .autosave,
+  .patient-mobile-chrome,
+  .rx-public-actions { display: none !important; }
+  .rxgrid { display: block !important; }
+  .preview-wrap { position: static !important; }
+  .rxsheet { display: none !important; }
+  .rxdoc { display: block !important; position: absolute; inset: 0; z-index: 9999; }
+  html, body { margin: 0; padding: 0; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+.rxdoc-page {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 0;
+  background: #fff;
+  color: #1a1f3d;
+  display: flex;
+  flex-direction: column;
+}
+.rxdoc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 18mm 16mm 8mm;
+  border-bottom: 3px solid var(--color-primary);
+}
+.rxdoc-doc .dn { font-size: 21px; font-weight: 700; color: var(--color-primary-dark); }
+.rxdoc-doc .dq { font-size: 12px; color: #555; margin-top: 3px; }
+.rxdoc-clinic { text-align: right; font-size: 11.5px; color: #555; line-height: 1.6; }
+.rxdoc-clinic .cn { font-size: 15px; font-weight: 700; color: var(--color-primary-dark); }
+.rxdoc-pt {
+  display: flex;
+  gap: 30px;
+  padding: 8mm 16mm;
+  border-bottom: 1px dashed #bbb;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+.rxdoc-pt .k { color: #888; }
+.rxdoc-pt .v { color: #1a1f3d; font-weight: 600; }
+.rxdoc-allergy {
+  margin: 6mm 16mm 0;
+  padding: 8px 12px;
+  background: #ffede3;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c2410c;
+  display: inline-block;
+}
+.rxdoc-body {
+  flex: 1;
+  padding: 8mm 16mm;
+  display: grid;
+  grid-template-columns: 38mm 1fr;
+  gap: 8mm;
+}
+.rxdoc-left { border-right: 1px solid #e3e3e3; padding-right: 6mm; }
+.rxdoc-sym {
+  font-family: Georgia, serif;
+  font-size: 46px;
+  color: var(--color-primary);
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 10px;
+}
+.rxdoc h6 {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #999;
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+.rxdoc-sec { margin-bottom: 7mm; }
+.rxdoc-dx { font-size: 13.5px; color: #1a1f3d; font-weight: 600; line-height: 1.5; }
+.rxdoc-med {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px dotted #ddd;
+  font-size: 13px;
+  break-inside: avoid;
+}
+.rxdoc-med .l b { color: #1a1f3d; font-size: 13.5px; }
+.rxdoc-med .l small { color: #888; display: block; margin-top: 1px; }
+.rxdoc-med .r { white-space: nowrap; color: #333; font-weight: 600; text-align: right; }
+.rxdoc-adv { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: #333; }
+.rxdoc-foot {
+  padding: 8mm 16mm 14mm;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-top: 1px solid #e3e3e3;
+  margin-top: auto;
+}
+.rxdoc-foot .fl { font-size: 11.5px; color: #555; }
+.rxdoc-sig { text-align: center; }
+.rxdoc-sig .line { width: 130px; border-top: 1px solid #1a1f3d; margin-bottom: 4px; }
+.rxdoc-sig .t { font-size: 11px; color: #777; }
+
+.rx-issue-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(19, 18, 42, 0.55);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 24px;
+}
+.rx-issue-modal .cmodal {
+  background: var(--color-bg);
+  border-radius: var(--radius-modal, 16px);
+  box-shadow: var(--shadow-modal, 0 24px 48px rgba(0, 0, 0, 0.18));
+  width: 100%;
+  max-width: 440px;
+  overflow: hidden;
+  padding: 28px 24px;
+  text-align: center;
+}
+.rx-issue-modal .ok-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--tint-mint);
+  color: var(--color-success);
+  display: grid;
+  place-items: center;
+  margin: 0 auto 16px;
+  font-size: 28px;
+  font-weight: 700;
+}
+.rx-issue-modal .sms-note {
+  font-size: 13px;
+  color: var(--color-muted);
+  margin: 12px 0 20px;
+  line-height: 1.5;
+}
+.rx-issue-modal .modal-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+.rx-public-page {
+  min-height: 100vh;
+  background: var(--color-bg-soft);
+  padding: 24px 16px 48px;
+}
+.rx-public-inner { max-width: 800px; margin: 0 auto; }
+.rx-public-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}

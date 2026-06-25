@@ -1,0 +1,49 @@
+/* Connected Care — documented token reference (mirrors assets/tokens.css).
+   Import tokens.css in product code; this file documents the system. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap');
+
+:root {
+  /* ---- Brand ---- */
+  --color-primary:      #252B60;  /* primary actions, active nav */
+  --color-primary-dark: #13122A;  /* sidebar, dark hero panels */
+
+  /* ---- Neutrals / ink ---- */
+  --color-heading: #20275A;  /* headings */
+  --color-text:    #4F5177;  /* body */
+  --color-muted:   #7E85A2;  /* secondary / captions */
+  --color-border:  #DCE3EA;  /* hairlines */
+  --color-surface: #EEF1F5;  /* control track */
+  --color-bg-soft: #F5F7FA;  /* app canvas */
+  --color-bg:      #FFFFFF;  /* surfaces */
+
+  /* ---- Care accents ---- */
+  --color-mint:   #A6CCC1;
+  --color-blue:   #8CB9F3;
+  --color-pink:   #E6C3CC;
+  --color-yellow: #EDD768;
+  --color-cta:    #F3C4D5;  /* soft pink CTA */
+  --color-orange: #FF7A3D;  /* attention / overdue */
+
+  /* ---- Semantic ---- */
+  --color-success: #22C55E;
+  --color-danger:  #EF4444;
+
+  /* ---- Status tints (soft badge fills) ---- */
+  --tint-success: #E6F7ED; --tint-orange: #FFEDE3; --tint-yellow: #FBF6DC;
+  --tint-blue: #E7F0FD; --tint-mint: #E8F2EE; --tint-pink: #FAEEF1; --tint-primary: #ECEEF6;
+
+  /* ---- Type ---- */
+  --font:    'Inter', system-ui, sans-serif;
+  --font-bn: 'Hind Siliguri', 'Inter', sans-serif;
+
+  /* base sizes (px): h1 26 / h2 24 / h3 15 / kpi 30 / body 14 / small 12.5 / micro 11.5 */
+
+  /* ---- Radii ---- */
+  --radius-btn: 8px; --radius-card: 12px; --radius-modal: 16px; --radius-input: 8px; --radius-pill: 999px;
+
+  /* ---- Elevation ---- */
+  --shadow-card:       0 1px 4px rgba(37,43,96,.08);
+  --shadow-card-hover: 0 6px 20px rgba(37,43,96,.12);
+  --shadow-modal:      0 8px 32px rgba(37,43,96,.16);
+  --shadow-dropdown:   0 4px 16px rgba(37,43,96,.12);
+}

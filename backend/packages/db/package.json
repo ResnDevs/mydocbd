@@ -1,0 +1,33 @@
+{
+  "name": "@connected-care/db",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "generate": "dotenv -e ../../.env -- prisma generate",
+    "migrate": "dotenv -e ../../.env -- prisma migrate deploy",
+    "baseline": "dotenv -e ../../.env -- tsx prisma/baseline-migrations.ts",
+    "push": "dotenv -e ../../.env -- prisma db push --accept-data-loss",
+    "db:push": "npm run push",
+    "seed": "dotenv -e ../../.env -- tsx prisma/seed.ts",
+    "db:seed": "npm run seed",
+    "import-medicines": "dotenv -e ../../.env -- tsx prisma/import-bd-medicines.ts",
+    "db:import-medicines": "npm run import-medicines"
+  },
+  "dependencies": {
+    "@connected-care/backend-shared": "*",
+    "@connected-care/cms": "*",
+    "@prisma/client": "^5.22.0",
+    "bcryptjs": "^2.4.3",
+    "csv-parse": "^6.2.1"
+  },
+  "devDependencies": {
+    "dotenv-cli": "^7.4.4",
+    "prisma": "^5.22.0",
+    "tsx": "^4.19.2"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  }
+}

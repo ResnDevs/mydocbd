@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Drug Search · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { margin-bottom:18px; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .bigsearch { display:flex; align-items:center; gap:12px; background:var(--color-bg); border:1px solid var(--color-border); border-radius:12px; padding:14px 18px; box-shadow:var(--shadow-card); margin-bottom:14px; transition:border-color .15s, box-shadow .15s; }
+  .bigsearch:focus-within { border-color:var(--color-blue); box-shadow:0 0 0 3px var(--tint-blue); }
+  .bigsearch svg { width:20px; height:20px; color:var(--color-muted); stroke-width:2; }
+  .bigsearch input { border:none; outline:none; background:none; flex:1; font-size:16px; color:var(--color-text); font-family:inherit; }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px; }
+
+  .drugcols { display:grid; grid-template-columns:1fr 300px; gap:18px; align-items:start; }
+  .drug-card { padding:16px 18px; margin-bottom:12px; display:flex; gap:16px; align-items:flex-start; transition:box-shadow .14s, border-color .14s; }
+  .drug-card:hover { box-shadow:var(--shadow-card-hover); border-color:#c9d3df; }
+  .drug-ico { width:46px; height:46px; border-radius:11px; background:var(--tint-mint); color:#3F7A68; display:grid; place-items:center; flex-shrink:0; }
+  .drug-ico svg { width:23px; height:23px; stroke-width:2; }
+  .drug-main { flex:1; min-width:0; }
+  .drug-top { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  .drug-brand { font-size:16px; font-weight:700; color:var(--color-heading); }
+  .drug-strength { font-size:13px; color:var(--color-primary); font-weight:600; }
+  .drug-gen { font-size:13px; color:var(--color-text); margin-top:2px; }
+  .drug-gen b { color:var(--color-heading); }
+  .drug-meta { display:flex; gap:16px; margin-top:10px; flex-wrap:wrap; }
+  .drug-meta div { font-size:12.5px; color:var(--color-muted); }
+  .drug-meta b { color:var(--color-heading); font-weight:600; }
+  .drug-right { display:flex; flex-direction:column; align-items:flex-end; gap:10px; flex-shrink:0; }
+  .drug-price { font-size:18px; font-weight:700; color:var(--color-heading); }
+  .drug-price small { font-size:11px; color:var(--color-muted); font-weight:500; }
+  .fav-btn { width:34px; height:34px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-bg); display:grid; place-items:center; color:var(--color-muted); }
+  .fav-btn.on { color:#C9AE2E; background:var(--tint-yellow); border-color:transparent; }
+  .fav-btn svg { width:17px; height:17px; }
+  .alts { margin-top:12px; padding-top:12px; border-top:1px dashed var(--color-border); }
+  .alts-lbl { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--color-muted); font-weight:700; margin-bottom:7px; }
+  .alt-pills { display:flex; flex-wrap:wrap; gap:7px; }
+  .alt-pill { font-size:12.5px; padding:4px 11px; border-radius:999px; background:var(--color-bg-soft); border:1px solid var(--color-border); color:var(--color-text); }
+  .alt-pill:hover { border-color:var(--color-blue); color:var(--color-primary); }
+  .alt-pill b { color:var(--color-heading); }
+
+  .aside-card { margin-bottom:16px; }
+  .recent-item { display:flex; align-items:center; gap:11px; padding:11px 16px; border-bottom:1px solid var(--color-border); cursor:pointer; }
+  .recent-item:last-child { border-bottom:none; }
+  .recent-item:hover { background:var(--color-bg-soft); }
+  .recent-item .rn { font-weight:600; color:var(--color-heading); font-size:13.5px; }
+  .recent-item .rg { font-size:12px; color:var(--color-muted); }
+  .recent-item .rx-cnt { margin-left:auto; font-size:12px; color:var(--color-muted); font-weight:600; }
+  .added-flash { animation: addedflash .5s ease; }
+  @keyframes addedflash { 0%{ background:var(--tint-success); } 100%{ background:var(--color-bg); } }
+  .rx-tray {
+    position:fixed; right:32px; bottom:28px; width:330px; background:var(--color-bg);
+    border:1px solid var(--color-border); border-radius:16px; box-shadow:var(--shadow-modal);
+    z-index:70; overflow:hidden; transform:translateY(140%); transition:transform .28s cubic-bezier(.4,0,.2,1);
+  }
+  .rx-tray.show { transform:translateY(0); }
+  .rx-tray-h { display:flex; align-items:center; gap:10px; padding:13px 16px; background:var(--color-primary-dark); color:#fff; }
+  .rx-tray-h .ti { width:30px; height:30px; border-radius:8px; background:rgba(255,255,255,.12); display:grid; place-items:center; }
+  .rx-tray-h .ti svg { width:16px; height:16px; }
+  .rx-tray-h h4 { color:#fff; font-size:14px; font-weight:600; }
+  .rx-tray-h .cnt { font-size:11.5px; color:#A9AEC9; }
+  .rx-tray-h .clr { margin-left:auto; background:none; border:none; color:#A9AEC9; font-size:12px; font-weight:600; }
+  .rx-tray-h .clr:hover { color:#fff; }
+  .rx-tray-list { max-height:230px; overflow-y:auto; }
+  .tray-row { display:flex; align-items:center; gap:11px; padding:11px 16px; border-bottom:1px solid var(--color-border); }
+  .tray-row:last-child { border-bottom:none; }
+  .tray-row .tn { font-weight:600; color:var(--color-heading); font-size:13.5px; }
+  .tray-row .tg { font-size:11.5px; color:var(--color-muted); }
+  .tray-row .trm { margin-left:auto; width:26px; height:26px; border-radius:7px; border:1px solid var(--color-border); background:var(--color-bg); color:var(--color-danger); display:grid; place-items:center; }
+  .tray-row .trm svg { width:14px; height:14px; }
+  .rx-tray-f { padding:13px 16px; border-top:1px solid var(--color-border); }
+  @media (max-width:1080px){ .drugcols{grid-template-columns:1fr;} .rx-tray{ right:16px; left:16px; width:auto; } }
+</style>
+</head>
+<body data-page="drug">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Drug Search"></header>
+    <main class="content pagefade">
+      <div class="page-h"><h1>Drug Search</h1><p>Bangladesh medicine database · search by brand, generic, manufacturer, or class</p></div>
+
+      <label class="bigsearch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="search" placeholder="Search medicines — Amlodipine, Napa, Square, statin…" autocomplete="off" />
+        <kbd class="kbd">/</kbd>
+      </label>
+
+      <div class="filters" id="filters">
+        <button class="chip active" data-f="all">All</button>
+        <button class="chip" data-f="Antihypertensive">Antihypertensive</button>
+        <button class="chip" data-f="Antidiabetic">Antidiabetic</button>
+        <button class="chip" data-f="Statin">Statin</button>
+        <button class="chip" data-f="PPI">PPI</button>
+        <button class="chip" data-f="Analgesic">Analgesic</button>
+      </div>
+
+      <div class="drugcols">
+        <div id="results"></div>
+        <div>
+          <section class="card aside-card">
+            <div class="card-h"><h3>Frequently prescribed</h3></div>
+            <div class="recent-item" onclick="setSearch('Amdocal')"><div class="avatar-init" style="width:34px;height:34px;background:var(--tint-mint);color:#3F7A68;font-size:12px">A</div><div><div class="rn">Amdocal</div><div class="rg">Amlodipine 10mg</div></div><span class="rx-cnt">142×</span></div>
+            <div class="recent-item" onclick="setSearch('Comet')"><div class="avatar-init" style="width:34px;height:34px;background:var(--tint-blue);color:#2563A8;font-size:12px">C</div><div><div class="rn">Comet XR</div><div class="rg">Metformin 1000mg</div></div><span class="rx-cnt">118×</span></div>
+            <div class="recent-item" onclick="setSearch('Atova')"><div class="avatar-init" style="width:34px;height:34px;background:var(--tint-pink);color:#8a3556;font-size:12px">A</div><div><div class="rn">Atova</div><div class="rg">Atorvastatin 20mg</div></div><span class="rx-cnt">96×</span></div>
+            <div class="recent-item" onclick="setSearch('Seclo')"><div class="avatar-init" style="width:34px;height:34px;background:var(--tint-yellow);color:#8A7515;font-size:12px">S</div><div><div class="rn">Seclo</div><div class="rg">Omeprazole 20mg</div></div><span class="rx-cnt">71×</span></div>
+          </section>
+          <section class="card">
+            <div class="card-h"><h3>Your favorites</h3><span class="badge b-yellow" style="margin-left:auto"><i class="d"></i><span id="favCount">0</span></span></div>
+            <div id="favList" style="padding:14px 16px"><p class="muted" style="font-size:13px;margin:0">Star a medicine to pin it here for fast prescribing.</p></div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="rx-tray" id="rxTray">
+  <div class="rx-tray-h">
+    <div class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3v9a4 4 0 0 0 8 0V3H5zM5 8h8"/></svg></div>
+    <div><h4>Prescription tray</h4><div class="cnt" id="trayCount">0 medicines</div></div>
+    <button class="clr" onclick="clearTray()">Clear</button>
+  </div>
+  <div class="rx-tray-list" id="trayList"></div>
+  <div class="rx-tray-f"><button class="btn btn-primary" style="width:100%" onclick="sendToRx()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg> Send to prescription</button></div>
+</div>
+
+<script src="assets/shell.js"></script>
+<script>
+const DB = [
+  {b:'Amdocal',s:'10mg',g:'Amlodipine',m:'Square Pharma',f:'Tablet',cls:'Antihypertensive',p:'8.00',alts:[['Amlovas','5mg'],['Camlodin','5mg'],['Amdocal','5mg']]},
+  {b:'Comet XR',s:'1000mg',g:'Metformin HCl',m:'Eskayef',f:'Tablet (XR)',cls:'Antidiabetic',p:'9.50',alts:[['Comet','500mg'],['Diabet','500mg'],['Metfo','850mg']]},
+  {b:'Atova',s:'20mg',g:'Atorvastatin',m:'Beximco',f:'Tablet',cls:'Statin',p:'12.00',alts:[['Lipitor','10mg'],['Ator','10mg'],['Xorvas','20mg']]},
+  {b:'Seclo',s:'20mg',g:'Omeprazole',m:'Square Pharma',f:'Capsule',cls:'PPI',p:'5.50',alts:[['Losectil','20mg'],['Omep','20mg']]},
+  {b:'Napa',s:'500mg',g:'Paracetamol',m:'Beximco',f:'Tablet',cls:'Analgesic',p:'1.20',alts:[['Ace','500mg'],['Fast','500mg'],['Reset','500mg']]},
+  {b:'Cardipro',s:'5mg',g:'Bisoprolol',m:'Incepta',f:'Tablet',cls:'Antihypertensive',p:'7.00',alts:[['Bicor','5mg'],['Prolol','2.5mg']]},
+  {b:'Glimer',s:'2mg',g:'Glimepiride',m:'ACME',f:'Tablet',cls:'Antidiabetic',p:'4.00',alts:[['Amaryl','2mg'],['Secrin','2mg']]},
+  {b:'Maxpro',s:'20mg',g:'Esomeprazole',m:'Renata',f:'Capsule',cls:'PPI',p:'7.00',alts:[['Nexum','20mg'],['Esoz','20mg']]},
+  {b:'Rosuva',s:'10mg',g:'Rosuvastatin',m:'Healthcare',f:'Tablet',cls:'Statin',p:'10.00',alts:[['Crestor','10mg'],['Rosutin','5mg']]},
+  {b:'Indever',s:'10mg',g:'Propranolol',m:'ACI',f:'Tablet',cls:'Antihypertensive',p:'2.50',alts:[['Inderal','10mg']]},
+];
+let favs=new Set(), filter='all', q='';
+function render(){
+  const rows=DB.filter(d=>{
+    const okF=filter==='all'||d.cls===filter;
+    const okQ=!q||(d.b+' '+d.g+' '+d.m+' '+d.cls).toLowerCase().includes(q.toLowerCase());
+    return okF&&okQ;
+  });
+  document.getElementById('results').innerHTML = rows.length? rows.map(d=>{
+    const id=d.b.replace(/\s/g,'');
+    return `<div class="card drug-card">
+      <div class="drug-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7Z"/><path d="m8.5 8.5 7 7"/></svg></div>
+      <div class="drug-main">
+        <div class="drug-top"><span class="drug-brand">${d.b}</span><span class="drug-strength">${d.s}</span><span class="badge b-mint"><i class="d"></i>${d.cls}</span></div>
+        <div class="drug-gen">Generic: <b>${d.g}</b></div>
+        <div class="drug-meta"><div>Manufacturer <b>${d.m}</b></div><div>Form <b>${d.f}</b></div></div>
+        <div class="alts"><div class="alts-lbl">Same generic / alternatives</div><div class="alt-pills">${d.alts.map(a=>`<span class="alt-pill"><b>${a[0]}</b> ${a[1]}</span>`).join('')}</div></div>
+      </div>
+      <div class="drug-right">
+        <button class="fav-btn ${favs.has(id)?'on':''}" onclick="toggleFav('${id}','${d.b}','${d.g} ${d.s}')"><svg viewBox="0 0 24 24" fill="${favs.has(id)?'currentColor':'none'}" stroke="currentColor" stroke-width="2"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg></button>
+        <div class="drug-price">৳ ${d.p}<small> /unit</small></div>
+        <button class="btn btn-primary btn-sm" onclick="addToTray('${id}')">${tray.has(id)?'Added ✓':'Add to Rx'}</button>
+      </div>
+    </div>`;
+  }).join('') : '<div class="card" style="padding:48px;text-align:center"><p class="muted">No medicine matches your search.</p></div>';
+}
+function toggleFav(id,b,g){ if(favs.has(id))favs.delete(id); else favs.add(id); renderFavs(b,g); render(); }
+function renderFavs(){
+  document.getElementById('favCount').textContent=favs.size;
+  const fl=document.getElementById('favList');
+  if(!favs.size){ fl.innerHTML='<p class="muted" style="font-size:13px;margin:0">Star a medicine to pin it here for fast prescribing.</p>'; return; }
+  fl.style.padding='0';
+  fl.innerHTML=[...favs].map(id=>{ const d=DB.find(x=>x.b.replace(/\s/g,'')===id); return `<div class="recent-item" onclick="setSearch('${d.b}')"><div class="avatar-init" style="width:34px;height:34px;background:var(--tint-yellow);color:#8A7515;font-size:12px">${d.b[0]}</div><div><div class="rn">${d.b}</div><div class="rg">${d.g} ${d.s}</div></div><button class="btn btn-soft btn-sm" style="margin-left:auto" onclick="event.stopPropagation();addToTray('${id}')">Add</button></div>`; }).join('');
+}
+
+let tray=new Set();
+function addToTray(id){ if(tray.has(id))tray.delete(id); else tray.add(id); renderTray(); render(); }
+function removeTray(id){ tray.delete(id); renderTray(); render(); }
+function clearTray(){ tray.clear(); renderTray(); render(); }
+function renderTray(){
+  const el=document.getElementById('rxTray');
+  el.classList.toggle('show', tray.size>0);
+  if(!tray.size) return;
+  document.getElementById('trayCount').textContent = tray.size+(tray.size===1?' medicine':' medicines');
+  document.getElementById('trayList').innerHTML=[...tray].map(id=>{ const d=DB.find(x=>x.b.replace(/\s/g,'')===id); return `
+    <div class="tray-row"><div><div class="tn">${d.b} <span class="tg">${d.s}</span></div><div class="tg">${d.g}</div></div>
+    <button class="trm" onclick="removeTray('${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>`; }).join('');
+}
+function sendToRx(){ const names=[...tray].map(id=>DB.find(x=>x.b.replace(/\s/g,'')===id).b).join(', '); location.href='prescription.html'; }
+function setSearch(v){ document.getElementById('search').value=v; q=v; render(); }
+document.getElementById('filters').addEventListener('click',e=>{ const c=e.target.closest('.chip'); if(!c)return; document.querySelectorAll('#filters .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); filter=c.dataset.f; render(); });
+const si=document.getElementById('search'); si.addEventListener('input',e=>{q=e.target.value;render();});
+document.addEventListener('keydown',e=>{ if(e.key==='/'&&document.activeElement!==si){e.preventDefault();si.focus();} });
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Patient Portal · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<link rel="stylesheet" href="assets/patient-desktop.css" />
+</head>
+<body>
+<div class="pd">
+  <aside class="pd-side">
+    <div class="pd-brand">
+      <div class="pd-logo">C</div>
+      <div><div class="pd-bname">Connected Care</div><div class="pd-bsub">Patient Portal</div></div>
+    </div>
+    <nav class="pd-nav" id="pdNav"></nav>
+    <div class="pd-foot">
+      <a class="pd-doc" href="#" onclick="event.preventDefault();pgo('profile')">
+        <div class="pd-av avatar-init">শ</div>
+        <div style="min-width:0"><div class="pd-dn" id="pdDocName">Md. Shahidul Islam</div><div class="pd-dr">P-1042</div></div>
+      </a>
+    </div>
+  </aside>
+
+  <div class="pd-main">
+    <header class="pd-top" id="pdTop">
+      <h2 id="pdTitle">Home</h2>
+      <span class="sp"></span>
+      <div class="tools" style="display:flex;align-items:center;gap:10px"></div>
+    </header>
+    <main class="pd-content"><div id="pdContent"></div></main>
+  </div>
+</div>
+
+<!-- AI launcher -->
+<button id="pchatFab" onclick="openPChat()" style="position:fixed;right:28px;bottom:28px;z-index:60;display:flex;align-items:center;gap:9px;background:var(--color-primary);color:#fff;border:none;border-radius:999px;padding:13px 20px;font-family:inherit;font-weight:600;font-size:14px;box-shadow:0 10px 28px rgba(37,43,96,.32);cursor:pointer">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:19px;height:19px"><path d="M12 2a3 3 0 0 1 3 3v1h1a3 3 0 0 1 3 3 3 3 0 0 1 0 6 3 3 0 0 1-3 3h-1v-2M9 6V5a3 3 0 0 1 3-3M9 6H8a3 3 0 0 0-3 3 3 3 0 0 0 0 6 3 3 0 0 0 3 3h1v-2"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/></svg>
+  <span>Ask AI</span>
+</button>
+
+<!-- AI chat panel -->
+<div class="pchat-bg" id="pchatBg" onclick="closePChat()"></div>
+<aside class="pchat" id="pchat" role="dialog" aria-label="AI assistant">
+  <div class="pchat-h">
+    <div class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 1 3 3v1h1a3 3 0 0 1 3 3 3 3 0 0 1 0 6 3 3 0 0 1-3 3h-1v-2M9 6V5a3 3 0 0 1 3-3M9 6H8a3 3 0 0 0-3 3 3 3 0 0 0 0 6 3 3 0 0 0 3 3h1v-2"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/></svg></div>
+    <div><h3>Health Assistant</h3><div class="s">Answers from your own records</div></div>
+    <button class="pchat-x" onclick="closePChat()" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:17px;height:17px"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  </div>
+  <div class="pchat-body" id="pchatBody">
+    <div class="pbub ai">Assalamu alaikum 👋 I can help with your medicines, reports and appointments — all from your own record. Tap a question below.</div>
+  </div>
+  <div class="pchat-sugg" id="pchatSugg"></div>
+  <div class="pchat-foot">
+    <input id="pchatInput" placeholder="Type a question…" onkeydown="if(event.key==='Enter')pSend()" />
+    <button onclick="pSend()" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
+  </div>
+</aside>
+
+<script src="assets/ux.js"></script>
+<script src="assets/patient-data.js"></script>
+<script src="assets/patient-desktop.js"></script>
+</body>
+</html>

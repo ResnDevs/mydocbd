@@ -1,0 +1,21 @@
+self.addEventListener('push', (event) => {
+  let data = { title: 'Connected Care', body: '' };
+  try {
+    data = event.data ? event.data.json() : data;
+  } catch {
+    data.body = event.data?.text() ?? '';
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title ?? 'Connected Care', {
+      body: data.body ?? '',
+      icon: '/favicon.ico',
+      data: { url: data.url ?? '/app/dashboard' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url ?? '/app/dashboard';
+  event.waitUntil(clients.openWindow(url));
+});

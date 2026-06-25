@@ -1,0 +1,101 @@
+import { Link } from 'react-router-dom';
+import { Badge, Card, PageHeader } from '@connected-care/ui';
+import { DoctorPortal } from '../../layouts/DoctorPortal';
+import { PageState } from '../../components/PageState';
+import { usePortalT, usePortalLocale } from '../../context/PortalI18nContext';
+import { useChamberId, useQueueActions, useQueueState } from '../../hooks/clinical';
+
+export default function QueuePage() {
+  const t = usePortalT();
+  const isBn = usePortalLocale() === 'bn';
+  const { chamberName } = useChamberId();
+  const { data, isLoading, error, refetch } = useQueueState();
+  const { callNext, complete, skip } = useQueueActions();
+
+  const current = data?.current;
+  const waiting = data?.waiting ?? [];
+  const currentPatientId = (current as { patientId?: string } | null)?.patientId;
+
+  return (
+    <DoctorPortal activePage="queue" title="Queue" breadcrumb="Queue">
+      <PageHeader
+        title={t('queue.title', 'Live queue')}
+        subtitle={`${waiting.length} ${t('common.waitingCount', 'waiting')}${chamberName ? ` · ${chamberName}` : ''}`}
+        actions={
+          <>
+            <Link to="/app/prescribe/new" className={`btn btn-soft${isBn ? ' bn' : ''}`}>
+              {t('prescription.walkInRx', 'Walk-in prescribe')}
+            </Link>
+            <button type="button" className={`btn btn-ghost${isBn ? ' bn' : ''}`} onClick={() => skip.mutate()} disabled={!current || skip.isPending}>
+              {t('queue.skip', 'Skip current')}
+            </button>
+            <button type="button" className={`btn btn-primary${isBn ? ' bn' : ''}`} onClick={() => callNext.mutate()} disabled={waiting.length === 0 || callNext.isPending}>
+              {t('queue.callNext', 'Call next patient')}
+            </button>
+          </>
+        }
+      />
+      <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
+        {current && (
+          <div className="card" style={{ marginBottom: 18, borderLeft: '4px solid var(--color-primary)' }}>
+            <div className="card-h">
+              <h3>{t('queue.nowConsulting', 'Now consulting')}</h3>
+              <Badge variant="blue">{t('common.inProgress', 'In progress')}</Badge>
+            </div>
+            <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+              <div className="token" style={{ width: 52, height: 52, borderRadius: 12, background: 'var(--color-primary)', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 18 }}>
+                {current.token}
+              </div>
+              <div style={{ flex: 1, minWidth: 160 }}>
+                <div style={{ fontWeight: 700, fontSize: 17 }}>{current.name}</div>
+                <div style={{ color: 'var(--color-muted)', fontSize: 13 }}>{current.meta}</div>
+                {current.initialDiagnosis && (
+                  <div style={{ fontSize: 12.5, color: 'var(--color-primary)', marginTop: 4, fontWeight: 600 }}>
+                    {t('common.initialDx', 'Initial diagnosis')}: {current.initialDiagnosis}
+                  </div>
+                )}
+              </div>
+              {currentPatientId && (
+                <>
+                  <Link to={`/app/patients/${currentPatientId}`} className="btn btn-ghost btn-sm">{t('common.history', 'History')}</Link>
+                  <Link to={`/app/prescribe/${currentPatientId}`} className="btn btn-primary btn-sm">{t('common.prescribe', 'Prescribe')}</Link>
+                </>
+              )}
+              <button type="button" className="btn btn-soft btn-sm" onClick={() => complete.mutate()} disabled={complete.isPending}>
+                {t('queue.completeVisit', 'Complete visit')}
+              </button>
+            </div>
+          </div>
+        )}
+        <Card>
+          <div className="card-h">
+            <h3>{t('queue.waiting', 'Waiting')}</h3>
+            <Badge variant="yellow">{waiting.length}</Badge>
+          </div>
+          {waiting.length === 0 ? (
+            <p className="text-muted" style={{ padding: 20 }}>{t('queue.queueEmpty', 'Queue is empty.')}</p>
+          ) : (
+            waiting.map((e) => {
+              const pid = (e as { patientId?: string }).patientId;
+              return (
+                <div key={e.id} className="qrow">
+                  <div className="token">{e.token}</div>
+                  <div style={{ flex: 1 }}>
+                    <div className="nm">{e.name}</div>
+                    <div className="meta">{e.meta}</div>
+                    {e.initialDiagnosis && (
+                      <div style={{ fontSize: 12.5, color: 'var(--color-primary)', marginTop: 4, fontWeight: 600 }}>
+                        {t('common.initialDx', 'Initial diagnosis')}: {e.initialDiagnosis}
+                      </div>
+                    )}
+                  </div>
+                  {pid && <Link to={`/app/patients/${pid}`} className="btn btn-ghost btn-sm">{t('common.open', 'Open')}</Link>}
+                </div>
+              );
+            })
+          )}
+        </Card>
+      </PageState>
+    </DoctorPortal>
+  );
+}

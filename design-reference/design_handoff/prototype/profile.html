@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Profile · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { margin-bottom:18px; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .pf-grid { display:grid; grid-template-columns:340px 1fr; gap:18px; align-items:start; }
+
+  .pf-card { padding:24px; text-align:center; }
+  .pf-av { width:96px; height:96px; font-size:34px; margin:0 auto 14px; background:linear-gradient(135deg,#8CB9F3,#252B60); }
+  .pf-name { font-size:20px; font-weight:700; color:var(--color-heading); }
+  .pf-spec { font-size:13.5px; color:var(--color-muted); margin-top:3px; }
+  .pf-badges { display:flex; gap:7px; justify-content:center; margin:14px 0 18px; flex-wrap:wrap; }
+  .pf-contact { text-align:left; border-top:1px solid var(--color-border); padding-top:16px; }
+  .pf-contact .row { display:flex; align-items:center; gap:11px; padding:8px 0; font-size:13.5px; color:var(--color-text); }
+  .pf-contact svg { width:16px; height:16px; color:var(--color-muted); flex-shrink:0; }
+
+  .stat-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:18px; }
+  .ss { padding:16px; text-align:center; }
+  .ss .n { font-size:26px; font-weight:700; color:var(--color-heading); line-height:1; }
+  .ss .l { font-size:12px; color:var(--color-muted); margin-top:6px; }
+
+  .sched-row { display:flex; align-items:center; gap:14px; padding:13px 20px; border-bottom:1px solid var(--color-border); }
+  .sched-row:last-child { border-bottom:none; }
+  .sched-day { width:54px; font-weight:700; color:var(--color-heading); font-size:13px; }
+  .sched-time { font-size:13.5px; color:var(--color-text); }
+  .sched-place { margin-left:auto; font-size:12.5px; color:var(--color-muted); }
+  .sched-off { color:var(--color-muted); font-style:italic; }
+
+  .sig-box { border:1px dashed var(--color-border); border-radius:12px; padding:20px; text-align:center; background:var(--color-bg-soft); }
+  .sig-script { font-family:Georgia,serif; font-style:italic; font-size:28px; color:var(--color-primary-dark); }
+  @media (max-width:1080px){ .pf-grid{grid-template-columns:1fr;} .stat-strip{grid-template-columns:1fr 1fr;} }
+</style>
+</head>
+<body data-page="profile">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Profile"></header>
+    <main class="content pagefade">
+      <div class="page-h"><h1>My Profile</h1><p>Your public details, chamber schedule, and prescription signature</p></div>
+
+      <div class="pf-grid">
+        <section class="card pf-card">
+          <div class="pf-av avatar-init">RA</div>
+          <div class="pf-name">Dr. Rezaul Ahmed</div>
+          <div class="pf-spec">MBBS, MD (Cardiology)</div>
+          <div class="pf-badges"><span class="badge b-success"><i class="d"></i>BMDC verified</span><span class="badge b-blue"><i class="d"></i>Cardiology</span></div>
+          <div class="pf-contact">
+            <div class="row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2 4.2 2 2 0 0 1 4 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9Z"/></svg>01711 000 100</div>
+            <div class="row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>rezaul.ahmed@clinic.bd</div>
+            <div class="row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Popular Diagnostics, Dhanmondi, Dhaka</div>
+            <div class="row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5z"/></svg>BMDC Reg. No. A-48217</div>
+          </div>
+          <a class="btn btn-ghost" style="width:100%;margin-top:16px" href="doctor-settings.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg> Edit profile</a>
+        </section>
+
+        <div>
+          <div class="stat-strip">
+            <div class="card ss"><div class="n tnum">486</div><div class="l">Patients this month</div></div>
+            <div class="card ss"><div class="n tnum">9</div><div class="l">Years on platform</div></div>
+            <div class="card ss"><div class="n tnum">4.9</div><div class="l">Patient rating</div></div>
+          </div>
+
+          <section class="card" style="margin-bottom:18px">
+            <div class="card-h"><h3>Chamber schedule</h3><span class="sub" style="margin-left:auto">Dhanmondi</span></div>
+            <div>
+              <div class="sched-row"><span class="sched-day">Sat</span><span class="sched-time">6:00 PM – 9:00 PM</span><span class="sched-place">Popular, Dhanmondi</span></div>
+              <div class="sched-row"><span class="sched-day">Sun</span><span class="sched-time">6:00 PM – 9:00 PM</span><span class="sched-place">Popular, Dhanmondi</span></div>
+              <div class="sched-row"><span class="sched-day">Mon</span><span class="sched-time">6:00 PM – 9:00 PM</span><span class="sched-place">Popular, Dhanmondi</span></div>
+              <div class="sched-row"><span class="sched-day">Tue</span><span class="sched-time sched-off">Off day</span></div>
+              <div class="sched-row"><span class="sched-day">Wed</span><span class="sched-time">6:00 PM – 9:00 PM</span><span class="sched-place">Popular, Dhanmondi</span></div>
+              <div class="sched-row"><span class="sched-day">Thu</span><span class="sched-time">5:00 PM – 8:00 PM</span><span class="sched-place">Popular, Dhanmondi</span></div>
+              <div class="sched-row"><span class="sched-day">Fri</span><span class="sched-time sched-off">Off day</span></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-h"><h3>Prescription signature</h3><button class="btn btn-soft btn-sm" style="margin-left:auto">Replace</button></div>
+            <div class="card-pad">
+              <div class="sig-box">
+                <div class="sig-script">Dr. Rezaul Ahmed</div>
+                <div class="muted" style="font-size:12px;margin-top:8px">Appears on every printed &amp; digital prescription</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="assets/shell.js"></script>
+</body>
+</html>

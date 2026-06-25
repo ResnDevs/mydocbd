@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Connected Care — One record, connected across every role of care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<link rel="stylesheet" href="assets/landing.css?v=9" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="assets/landing-mocks.css" />
+<template id="__bundler_thumbnail" data-bg-color="#13122A">
+  <svg viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg">
+    <rect width="1200" height="800" fill="#13122A"/>
+    <rect x="500" y="300" width="200" height="200" rx="56" fill="url(#g)"/>
+    <text x="600" y="470" font-family="Inter,sans-serif" font-size="150" font-weight="700" text-anchor="middle" fill="#13122A">C</text>
+    <defs><linearGradient id="g" x1="500" y1="300" x2="700" y2="500" gradientUnits="userSpaceOnUse"><stop stop-color="#8CB9F3"/><stop offset="1" stop-color="#A6CCC1"/></linearGradient></defs>
+  </svg>
+</template>
+</head>
+<body class="lp">
+
+<!-- NAV -->
+<header class="lpnav">
+  <div class="lpnav-in">
+    <div class="logo">C</div>
+    <span class="brand">Connected Care</span>
+    <nav class="lpnav-links">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#roles">For your clinic</a>
+      <a href="#preview">Product</a>
+    </nav>
+    <div class="lpnav-cta">
+      <a class="lpbtn lpbtn-ghost" href="login.html">Log in</a>
+      <a class="lpbtn lpbtn-primary" href="onboarding.html">Get started</a>
+    </div>
+  </div>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="wrap">
+    <span class="pill"><span class="newtag">New</span>Trusted by 400+ clinics in Bangladesh</span>
+    <h1><span class="l1">One patient record,</span><br><span class="serif">connected across every role of care</span></h1>
+    <p class="sub">Connected Care links doctors, assistants and patients around a single medical record — live queues, complete history, and a Bangla patient app. No more lost prescriptions or duplicate files.</p>
+    <div class="hero-cta">
+      <a class="lpbtn lpbtn-primary lpbtn-lg" href="onboarding.html">Get started <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="lpbtn lpbtn-ghost lpbtn-lg" href="demo.html">Book a demo</a>
+    </div>
+    <div class="hero-trust">
+      <span>✓ No card required</span>
+      <span>✓ Set up in <b>a day</b></span>
+      <span>✓ <b>BMDC-aligned</b> prescriptions</span>
+    </div>
+
+    <div class="hero-shot reveal">
+      <div class="mock-browser hero-mk mk">
+        <div class="mkbar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="mkurl">app.connectedcare.com.bd/dashboard</span></div>
+        <div class="mkbody" style="text-align:left">
+          <div class="dm-top">
+            <div><div class="dm-greet">Good morning, Dr. Ahmed<span class="sm">Saturday, 31 May 2026 · Dhanmondi Chamber</span></div></div>
+            <div class="dm-cta"><span class="dm-pill" style="background:#fff;border:1px solid var(--color-border);color:var(--color-text)">Call next patient</span><span class="dm-pill" style="background:var(--color-primary);color:#fff">+ New Prescription</span></div>
+          </div>
+          <div class="dm-kpis">
+            <div class="mk-card dm-kpi"><div class="ic" style="background:var(--tint-blue);color:#2563A8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></div><div class="v">24</div><div class="l">Today's appointments</div><div class="t" style="color:var(--color-success)">▲ 6 vs yesterday</div></div>
+            <div class="mk-card dm-kpi"><div class="ic" style="background:var(--tint-yellow);color:#8A7515"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.5"/><circle cx="3.5" cy="12" r="1.5"/><circle cx="3.5" cy="18" r="1.5"/></svg></div><div class="v">7</div><div class="l">Waiting in queue</div><div class="t" style="color:var(--color-muted)">Avg ~14 min</div></div>
+            <div class="mk-card dm-kpi"><div class="ic" style="background:var(--tint-success);color:#15803D"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6 9 17l-5-5"/></svg></div><div class="v">11</div><div class="l">Completed today</div><div class="t" style="color:var(--color-success)">On track</div></div>
+            <div class="mk-card dm-kpi"><div class="ic" style="background:var(--tint-orange);color:#C2410C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div class="v">4</div><div class="l">Overdue follow-ups</div><div class="t" style="color:var(--color-orange)">Needs attention</div></div>
+          </div>
+          <div class="mk-card dm-q">
+            <div class="mk-h"><h4>Live Queue</h4><span class="mk-badge b-orange"><i></i>7 waiting</span></div>
+            <div class="qrow"><div class="tok" style="background:var(--color-primary);color:#fff">A-12</div><div style="flex:1"><div class="nm">Md. Shahidul Islam</div><div class="mt">Follow-up · Hypertension</div></div><span class="mk-badge b-blue"><i></i>In consultation</span></div>
+            <div class="qrow"><div class="tok" style="background:var(--tint-yellow);color:#8A7515">A-13</div><div style="flex:1"><div class="nm">Rokeya Begum</div><div class="mt">New visit · Chest pain</div></div><span class="mk-badge b-yellow"><i></i>Waiting</span></div>
+            <div class="qrow"><div class="tok" style="background:var(--tint-yellow);color:#8A7515">A-14</div><div style="flex:1"><div class="nm">Tanvir Hasan</div><div class="mt">Report review · Lipid profile</div></div><span class="mk-badge b-yellow"><i></i>Waiting</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TRUST LOGOS -->
+<section class="logos">
+  <div class="wrap">
+    <div class="lbl">Trusted by chambers &amp; diagnostic centers across Bangladesh</div>
+    <div class="logos-row">
+      <div class="logo-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l8-4 8 4v14"/></svg>Popular</div>
+      <div class="logo-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>Ibn Sina</div>
+      <div class="logo-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l8-4 8 4v14"/></svg>Labaid</div>
+      <div class="logo-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 2 2.4 7.4H22l-6 4.5 2.3 7.1-6.3-4.6L5.7 21 8 13.9 2 9.4h7.6z"/></svg>Square</div>
+      <div class="logo-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l8-4 8 4v14"/></svg>Medinova</div>
+    </div>
+  </div>
+</section>
+
+<!-- STATS -->
+<section class="stats">
+  <div class="wrap">
+    <div class="stats-grid">
+      <div class="stat reveal"><div class="n">3,184</div><div class="l">Patients seen / month</div></div>
+      <div class="stat reveal"><div class="n">~14<span style="font-size:22px">min</span></div><div class="l">Avg. wait, down 40%</div></div>
+      <div class="stat reveal"><div class="n">78%</div><div class="l">Follow-up completion</div></div>
+      <div class="stat reveal"><div class="n">1,920</div><div class="l">Patient app installs</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="section-pad bg-soft" id="features">
+  <div class="wrap">
+    <div class="shead">
+      <span class="pill primary"><i></i>Why Connected Care</span>
+      <h2 style="margin-top:14px">Everything about a patient, in one place</h2>
+      <p>From the first walk-in to every follow-up, prescriptions, lab reports and visits stay linked to one record your whole care team can see — so nothing falls through the cracks.</p>
+    </div>
+    <div class="feat-grid">
+      <div class="feat reveal"><div class="ic" style="background:var(--tint-blue);color:#2563A8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l3 2"/></svg></div><h3>Unified medical history</h3><p>Every prescription, report and visit on one timeline — readable three ways. Walk into any consultation already knowing the full story.</p></div>
+      <div class="feat reveal"><div class="ic" style="background:var(--tint-primary);color:var(--color-primary)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 3v9a4 4 0 0 0 8 0V3H5zM5 8h8M14 14l6 6M20 14l-6 6"/></svg></div><h3>Prescriptions in seconds</h3><p>Search real Bangladeshi brands, set dosing in taps, and print a clean BMDC-style Rx — or send it straight to the patient's phone.</p></div>
+      <div class="feat reveal"><div class="ic" style="background:var(--tint-yellow);color:#8A7515"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.5"/><circle cx="3.5" cy="12" r="1.5"/><circle cx="3.5" cy="18" r="1.5"/></svg></div><h3>Live, shared queue</h3><p>Reception checks patients in; the doctor's screen updates instantly. Shorter waits, calmer waiting rooms, no shouting tokens.</p></div>
+      <div class="feat reveal"><div class="ic" style="background:var(--tint-pink);color:#8a3556"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></div><h3>A patient app in Bangla</h3><p>Patients carry their medicines, reports and appointments in their pocket — bilingual, with reminders that keep them on track.</p></div>
+      <div class="feat reveal"><div class="ic" style="background:var(--tint-mint);color:#3F7A68"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2a3 3 0 0 1 3 3v1h1a3 3 0 0 1 3 3 3 3 0 0 1 0 6 3 3 0 0 1-3 3h-1v-2M9 6V5a3 3 0 0 1 3-3M9 6H8a3 3 0 0 0-3 3 3 3 0 0 0 0 6 3 3 0 0 0 3 3h1v-2"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/></svg></div><h3>AI that knows the record</h3><p>An assistant grounded only in the patient's own data — summarises history for doctors, answers patients in Bangla. Never guesses.</p></div>
+      <div class="feat reveal"><div class="ic" style="background:var(--tint-orange);color:#C2410C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>No missed follow-ups</h3><p>Automatic SMS and app reminders for patients due for review — recover revenue and keep chronic patients in care.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="section-pad" id="how">
+  <div class="wrap">
+    <div class="shead">
+      <span class="pill blue"><i></i>From sign-up to follow-up</span>
+      <h2 style="margin-top:14px">How Connected Care works</h2>
+      <p>Bring your chamber online in a day. Five steps from setup to a fully connected practice.</p>
+    </div>
+    <div class="steps-wrap">
+      <div class="steps">
+        <div class="step reveal"><span class="num">1</span><div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></div><h4>Sign up</h4><p>Create your clinic and verify with OTP — no card, no installs.</p></div>
+        <div class="step reveal"><span class="num">2</span><div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 21h18M5 21V7l8-4 8 4v14"/></svg></div><h4>Set up your clinic</h4><p>Add doctors, chambers and reception staff with the right roles.</p></div>
+        <div class="step reveal"><span class="num">3</span><div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.5"/><circle cx="3.5" cy="12" r="1.5"/><circle cx="3.5" cy="18" r="1.5"/></svg></div><h4>Run your day</h4><p>Register patients, manage the live queue, prescribe in seconds.</p></div>
+        <div class="step reveal"><span class="num">4</span><div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></div><h4>Patients stay connected</h4><p>Records, reminders and reports land in the patient's app automatically.</p></div>
+        <div class="step reveal"><span class="num">5</span><div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3v18h18"/><path d="M7 15l3-4 3 2 4-6"/></svg></div><h4>Track results</h4><p>See volume, revenue and follow-ups roll up in the admin console.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ROLES -->
+<section class="section-pad bg-soft" id="roles">
+  <div class="wrap">
+    <div class="shead">
+      <span class="pill"><i></i>One platform, four roles</span>
+      <h2 style="margin-top:14px">Made for everyone in the clinic</h2>
+      <p>Each role gets a focused workspace — all reading and writing to the same connected record.</p>
+    </div>
+
+    <!-- Doctor -->
+    <div class="role-row">
+      <div class="role-copy reveal">
+        <span class="pill blue"><i></i>For doctors</span>
+        <h3>Run your chamber from one screen</h3>
+        <p>The full patient timeline, a fast prescription builder, live queue and a clinical AI that recalls any record in a sentence.</p>
+        <ul>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Unified history in three views</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Prescription builder + drug search</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Queue, analytics &amp; follow-ups</li>
+        </ul>
+        <a class="lpbtn lpbtn-ghost" style="margin-top:22px" href="dashboard.html">Explore the doctor portal →</a>
+      </div>
+      <div class="reveal">
+        <div class="mock-browser mk">
+          <div class="mkbar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="mkurl">app.connectedcare.com.bd/patient/history</span></div>
+          <div class="mkbody" style="padding:0;background:#fff">
+            <div class="tm">
+              <div class="tm-phead">
+                <div class="mk-av" style="width:42px;height:42px;font-size:14px;background:linear-gradient(135deg,#8CB9F3,#252B60)">SI</div>
+                <div><div class="nm">Md. Shahidul Islam</div><div class="sub">52y · Male · B+ · Hypertension, T2DM</div></div>
+                <div class="tm-flags"><span class="mk-badge b-orange"><i></i>Penicillin allergy</span></div>
+              </div>
+              <div style="padding:14px 0 6px">
+                <div class="tm-event">
+                  <div class="tm-date"><div class="d">12</div><div class="m">Mar</div></div>
+                  <div class="tm-rail"><div class="tm-dot" style="background:var(--tint-primary);color:var(--color-primary)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 3v9a4 4 0 0 0 8 0V3H5zM5 8h8M14 14l6 6M20 14l-6 6"/></svg></div></div>
+                  <div class="tm-c"><div class="card"><div class="tt">Prescription · Dr. Ahmed</div><div class="ts">BP 148/92, up-titrated Amlodipine, added Metformin XR.</div><div class="tm-meds"><span class="tm-pill"><b>Amdocal</b> 10mg · 1+0+0</span><span class="tm-pill"><b>Comet XR</b> · 1+0+1</span></div></div></div>
+                </div>
+                <div class="tm-event">
+                  <div class="tm-date"><div class="d">12</div><div class="m">Mar</div></div>
+                  <div class="tm-rail"><div class="tm-dot" style="background:var(--tint-blue);color:#2563A8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div></div>
+                  <div class="tm-c"><div class="card"><div class="tt">Report uploaded</div><div class="ts">Lipid Profile + HbA1c · Popular Diagnostics</div></div></div>
+                </div>
+                <div class="tm-event">
+                  <div class="tm-date"><div class="d">15</div><div class="m">Dec</div></div>
+                  <div class="tm-rail"><div class="tm-dot" style="background:var(--tint-mint);color:#3F7A68"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></div></div>
+                  <div class="tm-c"><div class="card"><div class="tt">New diagnosis — Diabetes</div><div class="ts">Started Metformin 500mg. FBS 168, 2hABF 244.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Assistant -->
+    <div class="role-row flip">
+      <div class="role-copy reveal">
+        <span class="pill"><i></i>For reception</span>
+        <h3>The front desk, finally organised</h3>
+        <p>Register patients without duplicates, check them in with a tap, assign tokens, and upload reports straight to the record.</p>
+        <ul>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Search-or-create registration</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Live check-in &amp; token control</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Report uploads &amp; request triage</li>
+        </ul>
+        <a class="lpbtn lpbtn-ghost" style="margin-top:22px" href="assistant.html">Explore the assistant portal →</a>
+      </div>
+      <div class="reveal">
+        <div class="mock-browser mk">
+          <div class="mkbar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="mkurl">app.connectedcare.com.bd/queue</span></div>
+          <div class="mkbody">
+            <div class="qm-now">
+              <div class="top">
+                <div class="tok">A-12</div>
+                <div style="flex:1"><span class="mk-badge" style="background:rgba(140,185,243,.2);color:#cfe0fb"><i style="background:#8CB9F3"></i>Now in consultation</span><div class="nm">Md. Shahidul Islam</div><div class="sub">52y · M · Follow-up · Hypertension</div></div>
+              </div>
+            </div>
+            <div class="mk-card">
+              <div class="mk-h"><h4>Waiting</h4><span class="mk-badge b-yellow" style="margin-left:auto"><i></i>6 patients</span></div>
+              <div class="qm-wait"><div class="wt" style="background:var(--tint-pink);color:#8a3556">A-13</div><div style="flex:1"><div class="nm">Rokeya Begum</div><div class="mt">New · Chest pain · waited 8 min</div></div><span class="btn">Call</span></div>
+              <div class="qm-wait" style="border-top:1px solid var(--color-border)"><div class="wt" style="background:var(--tint-yellow);color:#8A7515">A-14</div><div style="flex:1"><div class="nm">Tanvir Hasan</div><div class="mt">Report review · waited 12 min</div></div><span class="btn g">Call</span></div>
+              <div class="qm-wait" style="border-top:1px solid var(--color-border)"><div class="wt" style="background:var(--tint-mint);color:#3F7A68">A-15</div><div style="flex:1"><div class="nm">Nasrin Akter</div><div class="mt">New · Palpitation · waited 15 min</div></div><span class="btn g">Call</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin -->
+    <div class="role-row">
+      <div class="role-copy reveal">
+        <span class="pill primary"><i></i>For administrators</span>
+        <h3>See the whole clinic at a glance</h3>
+        <p>Patient volume, revenue across branches, doctor performance and a full audit trail — everything that matters, rolled up.</p>
+        <ul>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Clinic-wide KPIs &amp; revenue</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Manage doctors, staff &amp; chambers</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Roles, permissions &amp; audit log</li>
+        </ul>
+        <a class="lpbtn lpbtn-ghost" style="margin-top:22px" href="admin.html">Explore the admin console →</a>
+      </div>
+      <div class="reveal">
+        <div class="mock-browser mk">
+          <div class="mkbar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="mkurl">app.connectedcare.com.bd/admin</span></div>
+          <div class="mkbody">
+            <div class="am-kpis">
+              <div class="mk-card am-kpi"><div class="l">Patients seen</div><div class="v">3,184</div><div class="t">▲ 14%</div></div>
+              <div class="mk-card am-kpi"><div class="l">Prescriptions</div><div class="v">2,941</div><div class="t">▲ 11%</div></div>
+              <div class="mk-card am-kpi"><div class="l">Revenue</div><div class="v">৳41.2L</div><div class="t">▲ 9%</div></div>
+              <div class="mk-card am-kpi"><div class="l">App installs</div><div class="v">1,920</div><div class="t">▲ 23%</div></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:12px">
+              <div class="mk-card" style="padding:0">
+                <div class="mk-h"><h4>Patient volume</h4></div>
+                <div class="am-bars"><div class="bar" style="height:55%"></div><div class="bar" style="height:72%"></div><div class="bar" style="height:48%"></div><div class="bar" style="height:84%"></div><div class="bar" style="height:66%"></div><div class="bar hl" style="height:96%"></div></div>
+              </div>
+              <div class="mk-card" style="padding:0">
+                <div class="mk-h"><h4>By branch</h4></div>
+                <div style="padding:8px 14px 12px">
+                  <div class="am-stat" style="border-top:none"><span class="t">Dhanmondi</span><div class="am-track"><div class="am-fill" style="width:90%;background:var(--color-primary)"></div></div></div>
+                  <div class="am-stat"><span class="t">Uttara</span><div class="am-track"><div class="am-fill" style="width:55%;background:var(--color-blue)"></div></div></div>
+                  <div class="am-stat"><span class="t">Agrabad</span><div class="am-track"><div class="am-fill" style="width:30%;background:var(--color-mint)"></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PRODUCT PREVIEW GALLERY -->
+<section class="section-pad" id="preview">
+  <div class="wrap">
+    <div class="shead">
+      <span class="pill blue"><i></i>See it in action</span>
+      <h2 style="margin-top:14px">A closer look at the product</h2>
+      <p>Real screens from Connected Care — the same interface your team uses every day.</p>
+    </div>
+    <div class="gallery">
+      <div class="mock-browser mk reveal" style="border-radius:14px">
+        <div class="mkbar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="mkurl">prescription</span></div>
+        <div class="mkbody" style="background:#fff">
+          <div style="border:1px solid var(--color-border);border-radius:12px;overflow:hidden">
+            <div style="background:var(--color-primary-dark);color:#fff;padding:13px 16px;display:flex;align-items:center;gap:11px"><div style="width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--color-blue),var(--color-mint));display:grid;place-items:center;color:var(--color-primary-dark);font-weight:700">℞</div><div><div style="font-size:13px;font-weight:700">Dr. Rezaul Ahmed</div><div style="font-size:10.5px;color:#A9AEC9">MBBS, MD · BMDC A-48217</div></div></div>
+            <div style="padding:14px 16px"><div style="font-family:Georgia,serif;font-size:26px;color:var(--color-primary);font-weight:700;line-height:1">℞</div>
+              <div style="margin-top:8px"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--color-muted);font-weight:700;margin-bottom:6px">Medicines</div>
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-bottom:1px dotted var(--color-border)"><span><b style="color:var(--color-heading)">1. Amdocal</b> <span style="color:var(--color-muted)">Amlodipine 10mg</span></span><span style="color:var(--color-text);font-weight:600">1-0-0 · 30d</span></div>
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-bottom:1px dotted var(--color-border)"><span><b style="color:var(--color-heading)">2. Comet XR</b> <span style="color:var(--color-muted)">Metformin 1000</span></span><span style="color:var(--color-text);font-weight:600">1-0-1 · 30d</span></div>
+                <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0"><span><b style="color:var(--color-heading)">3. Atova</b> <span style="color:var(--color-muted)">Atorvastatin 20mg</span></span><span style="color:var(--color-text);font-weight:600">0-0-1 · 30d</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="gcap"><div class="t">Prescription builder</div><div class="d">Live Rx preview, dose patterns, print to PDF</div></div>
+      </div>
+
+      <div class="mock-browser mk reveal" style="border-radius:14px">
+        <div class="mkbar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="mkurl">follow-up</span></div>
+        <div class="mkbody">
+          <div class="mk-card">
+            <div class="mk-h"><h4>Overdue follow-ups</h4><span class="mk-badge b-orange" style="margin-left:auto"><i></i>4 overdue</span></div>
+            <div class="qm-wait"><div class="mk-av" style="width:36px;height:36px;font-size:12px;background:var(--tint-orange);color:#C2410C">AK</div><div style="flex:1"><div class="nm">Abdul Karim · 68y</div><div class="mt">Post-MI review · due 24 May</div></div><span class="qm-wait" style="padding:0"><span class="btn" style="background:var(--color-cta);color:#8a3556">Remind</span></span></div>
+            <div class="qm-wait" style="border-top:1px solid var(--color-border)"><div class="mk-av" style="width:36px;height:36px;font-size:12px;background:var(--tint-orange);color:#C2410C">MB</div><div style="flex:1"><div class="nm">Momtaz Begum · 57y</div><div class="mt">BP check · due 26 May</div></div><span class="btn" style="background:var(--color-cta);color:#8a3556">Remind</span></div>
+            <div class="qm-wait" style="border-top:1px solid var(--color-border)"><div class="mk-av" style="width:36px;height:36px;font-size:12px;background:var(--tint-orange);color:#C2410C">SH</div><div style="flex:1"><div class="nm">Sabbir Hossain · 45y</div><div class="mt">Lipid recheck · due 28 May</div></div><span class="btn" style="background:var(--color-cta);color:#8a3556">Remind</span></div>
+          </div>
+        </div>
+        <div class="gcap"><div class="t">Follow-up reminders</div><div class="d">Automatic SMS &amp; app nudges — fewer missed reviews</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PATIENT APP BAND -->
+<section class="section-pad bg-soft">
+  <div class="wrap">
+    <div class="appband">
+      <div class="reveal">
+        <span class="pill"><i></i>For patients</span>
+        <h2 style="font-size:clamp(26px,3.6vw,36px);margin:14px 0 14px">Your health, in your pocket — in Bangla</h2>
+        <p style="font-size:16px;line-height:1.65;color:var(--color-text)">Patients see their medicines, prescriptions, reports and appointments in one app — bilingual, with reminders and an AI assistant that answers questions about their own record.</p>
+        <ul style="list-style:none;padding:0;margin:20px 0 0;display:flex;flex-direction:column;gap:11px">
+          <li style="display:flex;gap:11px;font-size:14.5px;color:var(--color-text)"><svg viewBox="0 0 24 24" width="19" fill="none" stroke="var(--color-success)" stroke-width="2.2" style="flex-shrink:0"><path d="M20 6 9 17l-5-5"/></svg>EN / বাংলা everywhere — built for real patients</li>
+          <li style="display:flex;gap:11px;font-size:14.5px;color:var(--color-text)"><svg viewBox="0 0 24 24" width="19" fill="none" stroke="var(--color-success)" stroke-width="2.2" style="flex-shrink:0"><path d="M20 6 9 17l-5-5"/></svg>Medicine reminders &amp; adherence tracking</li>
+          <li style="display:flex;gap:11px;font-size:14.5px;color:var(--color-text)"><svg viewBox="0 0 24 24" width="19" fill="none" stroke="var(--color-success)" stroke-width="2.2" style="flex-shrink:0"><path d="M20 6 9 17l-5-5"/></svg>Book visits &amp; scan old prescriptions</li>
+        </ul>
+        <a class="lpbtn lpbtn-primary" style="margin-top:24px" href="patient.html">Open the patient app <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="phone-shot reveal" style="filter:none">
+        <div class="phone-mk mk">
+          <div class="scr">
+            <div class="pm-status"><span>9:41</span><span class="dots"><span></span><span></span><span></span></span></div>
+            <div class="pm-hero">
+              <div class="pm-hi"><div class="av">শা</div><div><div class="g">Good morning</div><div class="n">Md. Shahidul Islam</div></div></div>
+              <div class="pm-lang"><span class="on">EN</span><span>বাং</span></div>
+              <div class="pm-appt"><div class="k">Upcoming appointment</div><div class="dr">Dr. Rezaul Ahmed</div><div class="sp">Cardiology · Dhanmondi Chamber</div><div class="when"><div>📅 12 Jun 2026</div><div>🕐 12:00 PM</div></div></div>
+            </div>
+            <div class="pm-sec">
+              <div class="lbl">Today's medicines</div>
+              <div class="pm-med"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7Z"/><path d="m8.5 8.5 7 7"/></svg></div><div><div class="nm">Amdocal 10mg</div><div class="ds">After breakfast · 1+0+0</div></div><span class="pill">Taken</span></div>
+              <div class="pm-med"><div class="ic" style="background:var(--tint-blue);color:#2563A8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7Z"/><path d="m8.5 8.5 7 7"/></svg></div><div><div class="nm">Comet XR 1000</div><div class="ds">After meal · 1+0+1</div></div><span class="pill" style="background:var(--tint-yellow);color:#8A7515">Due</span></div>
+            </div>
+            <div class="pm-tab">
+              <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Home</a>
+              <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.5 20.5 3.5 13.5a5 5 0 0 1 7-7l7 7a5 5 0 0 1-7 7Z"/></svg>Medicines</a>
+              <a class="plus" style="color:#fff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg></a>
+              <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History</a>
+              <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Profile</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- QUOTE -->
+<section class="section-pad">
+  <div class="wrap quote reveal">
+    <span class="pill primary" style="margin-bottom:22px"><i></i>Why clinics switch</span>
+    <blockquote>"Before, a patient's history lived in a paper file they often forgot. Now I open their record and see every prescription and report instantly — and they get it on their phone before they leave."</blockquote>
+    <div class="by"><b>Dr. Rezaul Ahmed</b> — Cardiologist, Popular Diagnostics, Dhanmondi</div>
+  </div>
+</section>
+
+<!-- FINAL CTA -->
+<section style="padding:20px 0 80px">
+  <div class="wrap">
+    <div class="cta reveal">
+      <h2>Bring your clinic online in a day</h2>
+      <p>Set up your chamber, invite your team, and start prescribing — your patients get the app automatically.</p>
+      <div class="hero-cta">
+        <a class="lpbtn lpbtn-cta lpbtn-lg" href="onboarding.html">Start free trial</a>
+        <a class="lpbtn lpbtn-light lpbtn-lg" href="demo.html">Take the guided tour</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <div class="brand-row"><div class="logo">C</div><span class="bn">Connected Care</span></div>
+        <p class="blurb">The connected healthcare platform for clinics in Bangladesh — one patient record, every role, in sync.</p>
+      </div>
+      <div><h5>Product</h5><ul><li><a href="#features">Features</a></li><li><a href="#how">How it works</a></li><li><a href="dashboard.html">Doctor portal</a></li><li><a href="patient.html">Patient app</a></li></ul></div>
+      <div><h5>Roles</h5><ul><li><a href="dashboard.html">Doctors</a></li><li><a href="assistant.html">Assistants</a></li><li><a href="admin.html">Admins</a></li><li><a href="demo.html">Guided demo</a></li></ul></div>
+      <div><h5>Get started</h5><ul><li><a href="onboarding.html">Sign up</a></li><li><a href="login.html">Log in</a></li><li><a href="index.html">All portals</a></li></ul></div>
+    </div>
+    <div class="foot-bot">
+      <span>© 2026 Connected Care · Dhaka, Bangladesh · <span class="bn" style="font-family:var(--font-bn)">সংযুক্ত স্বাস্থ্যসেবা</span></span>
+      <span>Demo with sample data — Dhaka &amp; Chittagong chambers</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+const io=new IntersectionObserver((es)=>{es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}})},{threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+</script>
+</body>
+</html>

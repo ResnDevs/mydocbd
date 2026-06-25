@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My Assistants · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:18px; flex-wrap:wrap; }
+  .page-h h1 { font-size:24px; } .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .ch-pills { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
+  .as-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
+  @media (max-width:880px){ .as-grid{ grid-template-columns:1fr; } }
+  .ascard { padding:18px; display:flex; flex-direction:column; gap:14px; }
+  .as-top { display:flex; align-items:center; gap:13px; }
+  .as-top .av { width:46px; height:46px; font-size:15px; flex-shrink:0; }
+  .as-top .nm { font-weight:700; color:var(--color-heading); font-size:15px; }
+  .as-top .em { font-size:12.5px; color:var(--color-muted); }
+  .as-sec { background:var(--color-bg-soft); border-radius:10px; padding:11px 13px; }
+  .as-sec h4 { font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--color-muted); margin-bottom:7px; font-weight:700; }
+  .chip-row { display:flex; flex-wrap:wrap; gap:6px; }
+  .miniptag { font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; background:var(--color-bg); border:1px solid var(--color-border); color:var(--color-text); }
+  .as-foot { display:flex; gap:8px; margin-top:auto; }
+  .as-foot .btn { flex:1; }
+  .other-docs { font-size:12px; color:var(--color-muted); margin-top:6px; }
+  .other-docs b { color:var(--color-heading); font-weight:600; }
+  /* invite modal */
+  .imodal-bg { position:fixed; inset:0; background:rgba(19,18,42,.55); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; z-index:120; padding:24px; }
+  .imodal-bg.show { display:flex; }
+  .imodal { background:var(--color-bg); border-radius:var(--radius-modal); box-shadow:var(--shadow-modal); width:100%; max-width:540px; max-height:90vh; overflow:hidden; display:flex; flex-direction:column; animation:ipop .2s ease; }
+  @keyframes ipop { from{transform:scale(.96)} to{transform:none} }
+  .imodal-h { display:flex; align-items:center; gap:11px; padding:17px 22px; border-bottom:1px solid var(--color-border); }
+  .imodal-h h3 { font-size:16px; }
+  .imodal-x { margin-left:auto; width:34px; height:34px; border-radius:8px; border:none; background:var(--color-bg-soft); display:grid; place-items:center; }
+  .imodal-x svg { width:17px; height:17px; }
+  .imodal-b { padding:22px; overflow-y:auto; display:flex; flex-direction:column; gap:16px; }
+  .imodal-f { padding:15px 22px; border-top:1px solid var(--color-border); display:flex; gap:10px; justify-content:flex-end; }
+  .chk { display:flex; align-items:flex-start; gap:11px; padding:11px 13px; border:1px solid var(--color-border); border-radius:10px; cursor:pointer; }
+  .chk:has(input:checked) { border-color:var(--color-primary); background:var(--tint-primary); }
+  .chk input { margin-top:2px; width:17px; height:17px; accent-color:var(--color-primary); flex-shrink:0; }
+  .chk .t { font-weight:600; color:var(--color-heading); font-size:13.5px; }
+  .chk .d { font-size:12px; color:var(--color-muted); margin-top:2px; line-height:1.5; }
+  .imodal-step-h { font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--color-muted); margin-bottom:8px; }
+  .ch-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  @media (max-width:560px){ .ch-grid{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body data-page="assistants">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="My Assistants"></header>
+    <main class="content pagefade">
+      <div class="page-h">
+        <div><h1>My Assistants</h1><p>Assign assistants to your chambers and control what each can do.</p></div>
+        <button class="btn btn-primary" onclick="openInvite()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg> Invite assistant</button>
+      </div>
+
+      <div class="ch-pills" id="chPills"></div>
+      <div class="as-grid" id="asGrid"></div>
+    </main>
+  </div>
+</div>
+
+<!-- Invite modal -->
+<div class="imodal-bg" id="iBg" onclick="if(event.target===this)closeInvite()">
+  <div class="imodal" role="dialog" aria-modal="true" aria-labelledby="iTitle">
+    <div class="imodal-h">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2" style="width:22px;height:22px"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+      <h3 id="iTitle">Invite an assistant</h3>
+      <button class="imodal-x" onclick="closeInvite()" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="imodal-b">
+      <div>
+        <div class="imodal-step-h">1 · Contact</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="field"><label>Email or mobile</label><input class="input" id="iContact" placeholder="email@clinic.bd or 01XXXXXXXXX" /><span class="ferr" id="e-iContact"></span></div>
+          <div class="field"><label>Name (optional)</label><input class="input" id="iName" placeholder="So they appear with a familiar name" /></div>
+        </div>
+      </div>
+      <div>
+        <div class="imodal-step-h">2 · Chambers they can manage</div>
+        <div class="ch-grid" id="iChambers"></div>
+        <span class="ferr" id="e-iChambers"></span>
+      </div>
+      <div>
+        <div class="imodal-step-h">3 · Permissions</div>
+        <div style="display:flex;flex-direction:column;gap:8px" id="iPerms"></div>
+      </div>
+    </div>
+    <div class="imodal-f">
+      <button class="btn btn-ghost" onclick="closeInvite()">Cancel</button>
+      <button class="btn btn-primary" onclick="sendInvite()">Send invite</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/ux.js"></script>
+<script src="assets/relationship-model.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+const ME = 'd-ahmed'; // current doctor — Dr. Rezaul Ahmed
+const MY_CHAMBERS = ['c-dhanmondi','c-gazipur','c-narayanganj']; // Dr. Ahmed's chambers
+let chamberFilter = 'all';
+
+function ini(n){ return n.replace(/^Dr\.\s+/,'').split(' ').filter(w=>/[A-Za-z]/.test(w[0])).slice(0,2).map(w=>w[0]).join(''); }
+
+function renderChamberPills(){
+  const wrap = document.getElementById('chPills');
+  const counts = { all: ASSISTANTS.filter(a=>a.links.some(l=>l.doctorId===ME)).length };
+  MY_CHAMBERS.forEach(cid => { counts[cid] = ASSISTANTS.filter(a=>a.links.some(l=>l.doctorId===ME && l.chamberIds.includes(cid))).length; });
+  wrap.innerHTML = `<button class="chip ${chamberFilter==='all'?'active':''}" onclick="setChamber('all')">All chambers <span class="cnt">${counts.all}</span></button>` +
+    MY_CHAMBERS.map(cid => { const c = findChamber(cid); return `<button class="chip ${chamberFilter===cid?'active':''}" onclick="setChamber('${cid}')">${c.name} <span class="cnt">${counts[cid]||0}</span></button>`; }).join('');
+}
+function setChamber(cid){ chamberFilter = cid; render(); }
+
+function renderGrid(){
+  const grid = document.getElementById('asGrid');
+  const items = ASSISTANTS.filter(a => a.links.some(l => l.doctorId===ME && (chamberFilter==='all' || l.chamberIds.includes(chamberFilter))));
+  if(!items.length){ grid.innerHTML = ccStateHTML({ title:'No assistants here yet', message:'Invite an assistant and assign them to this chamber to get started.', actions:'<button class="btn btn-primary btn-sm" onclick="openInvite()">Invite assistant</button>' }); return; }
+  grid.innerHTML = items.map(a => {
+    const link = a.links.find(l => l.doctorId===ME);
+    const chambers = link.chamberIds.map(findChamber).filter(Boolean);
+    const perms = permLabels(link.perms);
+    const otherDocs = a.links.filter(l => l.doctorId!==ME && l.status==='active').map(l => findDoctor(l.doctorId)?.name).filter(Boolean);
+    return `<section class="card ascard">
+      <div class="as-top">
+        <div class="av avatar-init" style="background:${a.grad}">${a.init}</div>
+        <div style="flex:1;min-width:0"><div class="nm">${a.name}</div><div class="em">${a.email} · ${a.phone}</div></div>
+        ${link.status==='pending' ? '<span class="badge b-yellow"><i class="d"></i>Invite pending</span>' : '<span class="badge b-success"><i class="d"></i>Active</span>'}
+      </div>
+      <div class="as-sec">
+        <h4>Chambers (${chambers.length})</h4>
+        <div class="chip-row">${chambers.map(c=>`<span class="miniptag">${c.name}</span>`).join('')}</div>
+      </div>
+      <div class="as-sec">
+        <h4>Permissions (${perms.length})</h4>
+        <div class="chip-row">${perms.slice(0,5).map(p=>`<span class="miniptag">${p}</span>`).join('')}${perms.length>5?`<span class="miniptag">+${perms.length-5} more</span>`:''}</div>
+      </div>
+      ${otherDocs.length ? `<div class="other-docs">Also works for <b>${otherDocs.join(', ')}</b></div>` : ''}
+      <div class="as-foot">
+        <button class="btn btn-ghost btn-sm" onclick="editAssistant('${a.id}')">Edit access</button>
+        <button class="btn btn-cta btn-sm" onclick="revokeAssistant('${a.id}','${a.name.replace(/'/g,"")}')">Revoke</button>
+      </div>
+    </section>`;
+  }).join('');
+}
+
+function render(){ renderChamberPills(); renderGrid(); }
+
+/* Invite flow */
+function openInvite(prefill){
+  document.getElementById('iBg').classList.add('show');
+  document.getElementById('iContact').value = prefill?.contact || '';
+  document.getElementById('iName').value = prefill?.name || '';
+  document.getElementById('iChambers').innerHTML = MY_CHAMBERS.map(cid => { const c = findChamber(cid); return `<label class="chk"><input type="checkbox" value="${cid}" ${prefill?.chambers?.includes(cid)?'checked':''}><div><div class="t">${c.name}</div><div class="d">${c.city} · ${c.schedule}</div></div></label>`; }).join('');
+  document.getElementById('iPerms').innerHTML = PERMS.map(p => `<label class="chk"><input type="checkbox" value="${p.key}" ${prefill?.perms?.includes(p.key)?'checked':(['appts','register','queue'].includes(p.key)?'checked':'')}><div><div class="t">${p.label}</div><div class="d">${p.desc}</div></div></label>`).join('');
+  setTimeout(()=>document.getElementById('iContact').focus(),50);
+}
+function closeInvite(){ document.getElementById('iBg').classList.remove('show'); ['e-iContact','e-iChambers'].forEach(id=>{const e=document.getElementById(id); if(e){e.textContent='';e.previousElementSibling?.classList?.remove('invalid');}}); }
+function ferr(id,msg){ const e=document.getElementById('e-'+id); if(!e)return!msg; e.textContent=msg||''; const f=document.getElementById(id); if(f) f.classList.toggle('invalid', !!msg); return !msg; }
+
+function sendInvite(){
+  const contact = document.getElementById('iContact').value.trim();
+  const name = document.getElementById('iName').value.trim() || 'New assistant';
+  const chambers = [...document.querySelectorAll('#iChambers input:checked')].map(i=>i.value);
+  const perms = [...document.querySelectorAll('#iPerms input:checked')].map(i=>i.value);
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+  const isPhone = /^01[0-9]{9}$/.test(contact.replace(/\s/g,''));
+  let ok = true;
+  ok = ferr('iContact', (isEmail||isPhone)? '' : 'Enter a valid email or 11-digit mobile') && ok;
+  ok = ferr('iChambers', chambers.length? '' : 'Select at least one chamber') && ok;
+  if(!ok){ ccToast('Please complete the highlighted fields','err'); return; }
+  // existing assistant by contact?
+  let a = ASSISTANTS.find(x => x.email===contact || x.phone===contact);
+  if(a){
+    const existing = a.links.find(l => l.doctorId===ME);
+    if(existing){ existing.chamberIds = [...new Set([...existing.chamberIds, ...chambers])]; existing.perms = [...new Set([...existing.perms, ...perms])]; existing.status = 'active'; }
+    else { a.links.push({ doctorId:ME, chamberIds:chambers, perms, status:'pending' }); }
+  } else {
+    const id = 'a-'+Math.random().toString(36).slice(2,7);
+    ASSISTANTS.push({ id, name, email: isEmail?contact:'—', phone: isPhone?contact:'—', init: ini(name)||'?', grad:'linear-gradient(135deg,#E6C3CC,#8a3556)', links:[{ doctorId:ME, chamberIds:chambers, perms, status:'pending' }] });
+  }
+  saveRelModel();
+  closeInvite();
+  ccToast('Invite sent to '+(isEmail?contact:'+88 '+contact));
+  render();
+}
+
+function editAssistant(id){
+  const a = findAssistant(id); const link = a.links.find(l=>l.doctorId===ME);
+  openInvite({ contact: a.email!=='—'?a.email:a.phone, name:a.name, chambers:link.chamberIds, perms:link.perms });
+}
+function revokeAssistant(id, name){
+  ccConfirm({ title:'Revoke access for '+name+'?', message:'They will be signed out and removed from your chambers. You can re-invite later.', confirm:'Revoke access', danger:true }).then(ok=>{
+    if(!ok) return;
+    const a = findAssistant(id); a.links = a.links.filter(l => l.doctorId!==ME);
+    if(!a.links.length) { const i = ASSISTANTS.indexOf(a); ASSISTANTS.splice(i,1); }
+    saveRelModel(); ccToast(name+' access revoked'); render();
+  });
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeInvite(); });
+
+render();
+</script>
+</body>
+</html>

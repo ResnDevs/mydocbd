@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Prescription Builder · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .content { max-width: 1320px; }
+
+  /* ===== Print document (hidden on screen) ===== */
+  .rxdoc { display:none; }
+  @media print {
+    @page { size: A4; margin: 0; }
+    body { background:#fff; }
+    .app, .topbar, .sidebar { display:none !important; }
+    .rxdoc { display:block !important; position:absolute; inset:0; }
+    html, body { margin:0; padding:0; }
+    * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  }
+  .rxdoc-page { width:210mm; min-height:297mm; margin:0 auto; padding:0; background:#fff; color:#1a1f3d; font-family:var(--font); display:flex; flex-direction:column; }
+  .rxdoc-head { display:flex; justify-content:space-between; align-items:flex-start; padding:18mm 16mm 8mm; border-bottom:3px solid var(--color-primary); }
+  .rxdoc-doc .dn { font-size:21px; font-weight:700; color:var(--color-primary-dark); }
+  .rxdoc-doc .dq { font-size:12px; color:#555; margin-top:3px; }
+  .rxdoc-doc .dr { font-size:11.5px; color:#777; margin-top:2px; }
+  .rxdoc-clinic { text-align:right; font-size:11.5px; color:#555; line-height:1.6; }
+  .rxdoc-clinic .cn { font-size:15px; font-weight:700; color:var(--color-primary-dark); }
+  .rxdoc-pt { display:flex; gap:30px; padding:8mm 16mm; border-bottom:1px dashed #bbb; font-size:12.5px; flex-wrap:wrap; }
+  .rxdoc-pt .k { color:#888; } .rxdoc-pt .v { color:#1a1f3d; font-weight:600; }
+  .rxdoc-allergy { margin:6mm 16mm 0; padding:8px 12px; background:#FFEDE3; border-radius:8px; font-size:12px; font-weight:600; color:#C2410C; display:inline-block; }
+  .rxdoc-body { flex:1; padding:8mm 16mm; display:grid; grid-template-columns:38mm 1fr; gap:8mm; }
+  .rxdoc-left { border-right:1px solid #e3e3e3; padding-right:6mm; }
+  .rxdoc-sym { font-family:Georgia,serif; font-size:46px; color:var(--color-primary); font-weight:700; line-height:1; margin-bottom:10px; }
+  .rxdoc h6 { font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:#999; margin:0 0 8px; font-weight:700; }
+  .rxdoc-sec { margin-bottom:7mm; }
+  .rxdoc-dx { font-size:13.5px; color:#1a1f3d; font-weight:600; line-height:1.5; }
+  .rxdoc-list { font-size:12.5px; color:#333; line-height:1.9; }
+  .rxdoc-med { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px dotted #ddd; font-size:13px; break-inside:avoid; }
+  .rxdoc-med .l b { color:#1a1f3d; font-size:13.5px; } .rxdoc-med .l small { color:#888; display:block; margin-top:1px; }
+  .rxdoc-med .r { white-space:nowrap; color:#333; font-weight:600; text-align:right; }
+  .rxdoc-adv { display:flex; flex-direction:column; gap:5px; font-size:12.5px; color:#333; }
+  .rxdoc-foot { padding:8mm 16mm 14mm; display:flex; justify-content:space-between; align-items:flex-end; border-top:1px solid #e3e3e3; margin-top:auto; }
+  .rxdoc-foot .fl { font-size:11.5px; color:#555; }
+  .rxdoc-foot .fl b { color:#1a1f3d; }
+  .rxdoc-sig { text-align:center; } .rxdoc-sig .line { width:48mm; border-top:1px solid #1a1f3d; margin-bottom:4px; } .rxdoc-sig .t { font-size:11px; color:#888; }
+  .rxdoc-watermark { text-align:center; font-size:10px; color:#aaa; padding:0 0 8mm; }
+
+  /* sticky patient header */
+  .rxhead { display:flex; align-items:center; gap:16px; padding:14px 20px; margin-bottom:16px; position:sticky; top:var(--topbar-h); z-index:20; border-left:4px solid var(--color-primary); }
+  .rxhead .av { width:48px; height:48px; font-size:17px; background:linear-gradient(135deg,#8CB9F3,#252B60); flex-shrink:0; }
+  .rxhead .nm { font-size:17px; font-weight:700; color:var(--color-heading); }
+  .rxhead .sub { font-size:12.5px; color:var(--color-muted); margin-top:2px; }
+  .rxhead .flags { display:flex; gap:6px; margin-left:8px; }
+  .mini-flag { font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; display:inline-flex; align-items:center; gap:4px; }
+  .mini-flag svg{ width:12px; height:12px; }
+  .rxhead .acts { margin-left:auto; display:flex; gap:8px; align-items:center; }
+
+  .rxgrid { display:grid; grid-template-columns:1fr 470px; gap:18px; align-items:start; }
+
+  .sec { margin-bottom:16px; }
+  .sec-h { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--color-border); }
+  .sec-h .num { width:24px; height:24px; border-radius:7px; background:var(--tint-primary); color:var(--color-primary); display:grid; place-items:center; font-size:12px; font-weight:700; }
+  .sec-h h3 { font-size:15px; }
+  .sec-h .cnt { margin-left:auto; font-size:12.5px; color:var(--color-muted); font-weight:500; }
+  .sec-b { padding:16px 18px; }
+
+  .tagrow { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .tag { display:inline-flex; align-items:center; gap:7px; background:var(--tint-primary); color:var(--color-primary); border:1px solid transparent; border-radius:999px; padding:6px 8px 6px 13px; font-size:13px; font-weight:600; }
+  .tag button { width:18px; height:18px; border-radius:50%; border:none; background:rgba(37,43,96,.12); color:var(--color-primary); display:grid; place-items:center; font-size:13px; line-height:1; }
+  .tag button:hover { background:rgba(37,43,96,.22); }
+  .suggrow { display:flex; flex-wrap:wrap; gap:7px; }
+  .sugg { font-size:12.5px; padding:5px 12px; border-radius:999px; border:1px dashed var(--color-border); background:var(--color-bg); color:var(--color-text); font-weight:500; }
+  .sugg:hover { border-style:solid; border-color:var(--color-blue); color:var(--color-primary); background:var(--tint-blue); }
+  .sugg b { color:var(--color-muted); font-weight:600; }
+  .addrow { display:flex; gap:8px; margin-top:12px; }
+  .addrow .input { flex:1; }
+
+  /* medicine search */
+  .medsearch { position:relative; }
+  .med-dd { position:absolute; top:calc(100% + 6px); left:0; right:0; background:var(--color-bg); border:1px solid var(--color-border); border-radius:12px; box-shadow:var(--shadow-dropdown); z-index:15; overflow:hidden; display:none; }
+  .med-dd.show { display:block; }
+  .med-opt { display:flex; align-items:center; gap:12px; padding:11px 14px; border-bottom:1px solid var(--color-border); cursor:pointer; }
+  .med-opt:last-child { border-bottom:none; }
+  .med-opt:hover { background:var(--color-bg-soft); }
+  .med-opt .mn { font-weight:600; color:var(--color-heading); font-size:13.5px; }
+  .med-opt .mg { font-size:12px; color:var(--color-muted); }
+  .med-opt .price { margin-left:auto; font-size:12.5px; color:var(--color-text); font-weight:600; }
+
+  .med-item { display:grid; grid-template-columns:1fr auto; gap:10px 14px; padding:13px 0; border-bottom:1px solid var(--color-border); align-items:center; }
+  .med-item:last-child { border-bottom:none; }
+  .med-item .mtitle { font-weight:600; color:var(--color-heading); font-size:14px; }
+  .med-item .mgen { font-size:12px; color:var(--color-muted); }
+  .dose-row { display:flex; gap:7px; align-items:center; grid-column:1/-1; flex-wrap:wrap; }
+  .dose-seg { display:inline-flex; border:1px solid var(--color-border); border-radius:8px; overflow:hidden; }
+  .dose-seg button { border:none; background:var(--color-bg); padding:6px 11px; font-size:12.5px; font-weight:600; color:var(--color-muted); border-right:1px solid var(--color-border); }
+  .dose-seg button:last-child { border-right:none; }
+  .dose-seg button.on { background:var(--color-primary); color:#fff; }
+  .dose-row select.input, .dose-row input.input { padding:6px 10px; width:auto; font-size:12.5px; }
+  .med-del { width:30px; height:30px; border-radius:7px; border:1px solid var(--color-border); background:var(--color-bg); color:var(--color-danger); display:grid; place-items:center; }
+  .med-del:hover { background:#FCEBEB; border-color:#f3b4b4; }
+  .med-del svg { width:15px; height:15px; }
+
+  /* live preview */
+  .preview-wrap { position:sticky; top:calc(var(--topbar-h) + 16px); }
+  .rxsheet { background:#fff; border:1px solid var(--color-border); border-radius:12px; box-shadow:var(--shadow-card); overflow:hidden; }
+  .rxsheet-h { background:var(--color-primary-dark); color:#fff; padding:18px 22px; display:flex; align-items:center; gap:14px; }
+  .rxsheet-h .logo { width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg,var(--color-blue),var(--color-mint)); display:grid; place-items:center; color:var(--color-primary-dark); font-weight:700; font-size:18px; }
+  .rxsheet-h .dn { font-size:15px; font-weight:700; }
+  .rxsheet-h .dd { font-size:11.5px; color:#A9AEC9; margin-top:1px; }
+  .rxsheet-pt { display:flex; justify-content:space-between; padding:13px 22px; border-bottom:1px dashed var(--color-border); font-size:12px; }
+  .rxsheet-pt .k { color:var(--color-muted); }
+  .rxsheet-pt .v { color:var(--color-heading); font-weight:600; }
+  .rxsheet-body { padding:18px 22px; min-height:280px; }
+  .rxsheet-body .rxsym { font-size:30px; color:var(--color-primary); font-weight:700; font-family:Georgia,serif; line-height:1; margin-bottom:10px; }
+  .pv-sec { margin-bottom:16px; }
+  .pv-sec h6 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--color-muted); margin-bottom:7px; font-weight:700; }
+  .pv-dx { font-size:13.5px; color:var(--color-heading); font-weight:600; }
+  .pv-med { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px dotted var(--color-border); font-size:13px; }
+  .pv-med:last-child { border-bottom:none; }
+  .pv-med .l b { color:var(--color-heading); }
+  .pv-med .l small { color:var(--color-muted); }
+  .pv-med .r { color:var(--color-text); white-space:nowrap; font-weight:500; }
+  .pv-list { font-size:13px; color:var(--color-text); }
+  .pv-list li { margin-bottom:3px; }
+  .pv-empty { color:var(--color-muted); font-size:13px; font-style:italic; }
+  .rxsheet-f { padding:14px 22px; border-top:1px solid var(--color-border); display:flex; justify-content:space-between; align-items:flex-end; }
+  .sig { text-align:center; }
+  .sig .line { width:130px; border-top:1px solid var(--color-heading); margin-bottom:4px; }
+  .sig .t { font-size:11px; color:var(--color-muted); }
+  .preview-actions { display:flex; gap:8px; margin-top:14px; }
+  .autosave { display:flex; align-items:center; gap:7px; font-size:12.5px; color:var(--color-success); font-weight:600; margin-top:12px; }
+  .autosave .pulse { width:8px; height:8px; border-radius:50%; background:var(--color-success); }
+
+  @media (max-width:1180px){ .rxgrid{ grid-template-columns:1fr; } .preview-wrap{ position:static; } }
+</style>
+</head>
+<body data-page="prescription">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Prescription Builder" data-crumb="Patients > Md. Shahidul Islam > New Prescription"></header>
+    <main class="content pagefade">
+
+      <div class="card rxhead">
+        <div class="av avatar-init">SI</div>
+        <div>
+          <div class="nm">Md. Shahidul Islam <span class="muted" style="font-weight:500;font-size:13px">· 52y, M · B+ · P-1042</span></div>
+          <div class="sub">Last visit 12 Mar 2026 · Hypertension, Type 2 Diabetes</div>
+        </div>
+        <div class="flags">
+          <span class="mini-flag" style="background:var(--tint-orange);color:#C2410C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Penicillin</span>
+        </div>
+        <div class="acts">
+          <a class="btn btn-ghost btn-sm" href="patient-history.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> History</a>
+          <button class="btn btn-ghost btn-sm">Last Rx</button>
+          <button class="btn btn-soft btn-sm">Use template ▾</button>
+        </div>
+      </div>
+
+      <div class="rxgrid">
+        <!-- LEFT: builder -->
+        <div>
+          <!-- diagnosis -->
+          <section class="card sec">
+            <div class="sec-h"><span class="num">1</span><h3>Diagnosis</h3><span class="cnt" id="dxCnt">2 added</span></div>
+            <div class="sec-b">
+              <div class="tagrow" id="dxTags"></div>
+              <div class="suggrow">
+                <button class="sugg" onclick="addDx('Essential Hypertension')">Essential Hypertension <b>+</b></button>
+                <button class="sugg" onclick="addDx('Type 2 Diabetes Mellitus')">Type 2 Diabetes Mellitus <b>+</b></button>
+                <button class="sugg" onclick="addDx('Dyslipidemia')">Dyslipidemia <b>+</b></button>
+                <button class="sugg" onclick="addDx('Ischemic Heart Disease')">Ischemic Heart Disease <b>+</b></button>
+              </div>
+              <div class="addrow">
+                <input class="input" id="dxInput" placeholder="Type a diagnosis and press Enter…" />
+                <button class="btn btn-ghost btn-sm" onclick="addDxInput()">Add</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- investigations -->
+          <section class="card sec">
+            <div class="sec-h"><span class="num">2</span><h3>Investigations</h3><span class="cnt" id="invCnt">3 requested</span></div>
+            <div class="sec-b">
+              <div class="tagrow" id="invTags"></div>
+              <div class="suggrow">
+                <button class="sugg" onclick="addInv('Fasting Lipid Profile')">Fasting Lipid Profile <b>+</b></button>
+                <button class="sugg" onclick="addInv('HbA1c')">HbA1c <b>+</b></button>
+                <button class="sugg" onclick="addInv('Serum Creatinine')">Serum Creatinine <b>+</b></button>
+                <button class="sugg" onclick="addInv('ECG')">ECG <b>+</b></button>
+                <button class="sugg" onclick="addInv('Urine R/E')">Urine R/E <b>+</b></button>
+              </div>
+              <div class="addrow">
+                <input class="input" id="invInput" placeholder="Add investigation…" />
+                <button class="btn btn-ghost btn-sm" onclick="addInvInput()">Add</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- medicines -->
+          <section class="card sec">
+            <div class="sec-h"><span class="num">3</span><h3>Medicines</h3><span class="cnt" id="medCnt">3 medicines</span></div>
+            <div class="sec-b">
+              <div class="medsearch">
+                <label class="searchbar" style="max-width:none;background:var(--color-bg-soft)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" style="width:18px;height:18px"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input id="medSearch" placeholder="Search brand or generic — Napa, Amlodipine, Metformin…" autocomplete="off" />
+                </label>
+                <div class="med-dd" id="medDD"></div>
+              </div>
+              <div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap">
+                <span style="font-size:12px;color:var(--color-muted);font-weight:600;align-self:center">Favorites:</span>
+                <button class="sugg" onclick="quickAdd('Amdocal')">Amdocal 10mg</button>
+                <button class="sugg" onclick="quickAdd('Comet XR')">Comet XR 1000</button>
+                <button class="sugg" onclick="quickAdd('Atova')">Atova 20mg</button>
+              </div>
+              <div id="medList" style="margin-top:8px"></div>
+            </div>
+          </section>
+
+          <!-- advice + follow-up -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+            <section class="card sec" style="margin-bottom:0">
+              <div class="sec-h"><span class="num">4</span><h3>Advice</h3></div>
+              <div class="sec-b">
+                <div class="tagrow" id="advTags"></div>
+                <div class="suggrow">
+                  <button class="sugg" onclick="addAdv('Low-salt diet')">Low-salt diet <b>+</b></button>
+                  <button class="sugg" onclick="addAdv('Brisk walk 30 min/day')">Walk 30 min <b>+</b></button>
+                  <button class="sugg" onclick="addAdv('Home BP monitoring')">Home BP log <b>+</b></button>
+                </div>
+              </div>
+            </section>
+            <section class="card sec" style="margin-bottom:0">
+              <div class="sec-h"><span class="num">5</span><h3>Follow-up</h3></div>
+              <div class="sec-b">
+                <div class="field" style="margin-bottom:10px"><label>Next visit</label>
+                  <select class="input" id="followSel" onchange="render()">
+                    <option>After 1 month</option><option selected>After 3 months</option><option>After 6 months</option><option>As needed (SOS)</option>
+                  </select>
+                </div>
+                <div style="font-size:13px;color:var(--color-text)">Scheduled for <b id="followDate" style="color:var(--color-heading)">12 Jun 2026</b></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- RIGHT: live preview -->
+        <div class="preview-wrap">
+          <div class="rxsheet">
+            <div class="rxsheet-h">
+              <div class="logo">℞</div>
+              <div style="flex:1">
+                <div class="dn">Dr. Rezaul Ahmed</div>
+                <div class="dd">MBBS, MD (Cardiology) · BMDC A-48217</div>
+              </div>
+              <div style="text-align:right;font-size:11px;color:#A9AEC9">Popular Diagnostics<br>Dhanmondi, Dhaka</div>
+            </div>
+            <div class="rxsheet-pt">
+              <div><span class="k">Patient:</span> <span class="v">Md. Shahidul Islam</span></div>
+              <div><span class="k">Age/Sex:</span> <span class="v">52y / M</span></div>
+              <div><span class="k">Date:</span> <span class="v">31 May 2026</span></div>
+            </div>
+            <div class="rxsheet-body">
+              <div class="rxsym">℞</div>
+              <div class="pv-sec"><h6>Diagnosis</h6><div class="pv-dx" id="pvDx"></div></div>
+              <div class="pv-sec"><h6>Investigations</h6><div class="pv-list" id="pvInv"></div></div>
+              <div class="pv-sec"><h6>Medicines</h6><div id="pvMed"></div></div>
+              <div class="pv-sec"><h6>Advice</h6><ul class="pv-list" id="pvAdv" style="margin:0;padding-left:18px"></ul></div>
+            </div>
+            <div class="rxsheet-f">
+              <div style="font-size:11px;color:var(--color-muted)">Follow-up: <b id="pvFollow" style="color:var(--color-heading)">12 Jun 2026</b></div>
+              <div class="sig"><div class="line"></div><div class="t">Signature</div></div>
+            </div>
+          </div>
+          <div class="autosave"><span class="pulse"></span> Draft auto-saved · just now</div>
+          <div class="preview-actions">
+            <button class="btn btn-ghost btn-sm" style="flex:1">Save draft</button>
+            <button class="btn btn-soft btn-sm" style="flex:1" onclick="printRx()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/></svg> Print</button>
+            <button class="btn btn-primary btn-sm" style="flex:1.4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> Save & send</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- print-only prescription document -->
+<div class="rxdoc" id="rxdoc"></div>
+
+<script src="assets/shell.js"></script>
+<script>
+const DRUGS = [
+  {b:'Amdocal', g:'Amlodipine 10mg', m:'Square', p:'৳ 8.0'},
+  {b:'Comet XR', g:'Metformin 1000mg', m:'Eskayef', p:'৳ 9.5'},
+  {b:'Atova', g:'Atorvastatin 20mg', m:'Beximco', p:'৳ 12.0'},
+  {b:'Napa', g:'Paracetamol 500mg', m:'Beximco', p:'৳ 1.2'},
+  {b:'Losectil', g:'Omeprazole 20mg', m:'Eskayef', p:'৳ 6.0'},
+  {b:'Indever', g:'Propranolol 10mg', m:'ACI', p:'৳ 2.5'},
+  {b:'Cardipro', g:'Bisoprolol 5mg', m:'Incepta', p:'৳ 7.0'},
+  {b:'Seclo', g:'Omeprazole 20mg', m:'Square', p:'৳ 5.5'},
+  {b:'Maxpro', g:'Esomeprazole 20mg', m:'Renata', p:'৳ 7.0'},
+  {b:'Glimer', g:'Glimepiride 2mg', m:'ACME', p:'৳ 4.0'},
+];
+let dx = ['Essential Hypertension','Type 2 Diabetes Mellitus'];
+let inv = ['Fasting Lipid Profile','HbA1c','Serum Creatinine'];
+let adv = ['Low-salt diet','Home BP monitoring'];
+let meds = [
+  {b:'Amdocal', g:'Amlodipine 10mg', dose:[1,0,0], when:'After breakfast', dur:'30 days'},
+  {b:'Comet XR', g:'Metformin 1000mg', dose:[1,0,1], when:'After meal', dur:'30 days'},
+  {b:'Atova', g:'Atorvastatin 20mg', dose:[0,0,1], when:'At night', dur:'30 days'},
+];
+const followMap = {'After 1 month':'12 Jul 2026','After 3 months':'12 Jun 2026','After 6 months':'12 Sep 2026','As needed (SOS)':'SOS'};
+
+function tag(text, ondel){ return `<span class="tag">${text}<button onclick="${ondel}">×</button></span>`; }
+function addDx(t){ if(!dx.includes(t)) dx.push(t); render(); }
+function addDxInput(){ const v=document.getElementById('dxInput').value.trim(); if(v){addDx(v);document.getElementById('dxInput').value='';} }
+function delDx(i){ dx.splice(i,1); render(); }
+function addInv(t){ if(!inv.includes(t)) inv.push(t); render(); }
+function addInvInput(){ const v=document.getElementById('invInput').value.trim(); if(v){addInv(v);document.getElementById('invInput').value='';} }
+function delInv(i){ inv.splice(i,1); render(); }
+function addAdv(t){ if(!adv.includes(t)) adv.push(t); render(); }
+function delAdv(i){ adv.splice(i,1); render(); }
+function quickAdd(b){ const d=DRUGS.find(x=>x.b===b); if(d&&!meds.find(m=>m.b===b)){ meds.push({b:d.b,g:d.g,dose:[1,0,0],when:'After meal',dur:'30 days'}); } render(); }
+function delMed(i){ meds.splice(i,1); render(); }
+function setDose(i,j){ meds[i].dose[j]=meds[i].dose[j]?0:1; render(); }
+function setWhen(i,v){ meds[i].when=v; render(); }
+function setDur(i,v){ meds[i].dur=v; render(); }
+
+document.getElementById('dxInput').addEventListener('keydown',e=>{ if(e.key==='Enter') addDxInput(); });
+document.getElementById('invInput').addEventListener('keydown',e=>{ if(e.key==='Enter') addInvInput(); });
+
+const ms = document.getElementById('medSearch'), dd = document.getElementById('medDD');
+ms.addEventListener('input', ()=>{
+  const q = ms.value.trim().toLowerCase();
+  if(!q){ dd.classList.remove('show'); return; }
+  const res = DRUGS.filter(d=>(d.b+' '+d.g).toLowerCase().includes(q)).slice(0,6);
+  dd.innerHTML = res.length? res.map(d=>`<div class="med-opt" onclick="pickMed('${d.b}')"><div><div class="mn">${d.b} <span class="mg">${d.g}</span></div><div class="mg">${d.m}</div></div><span class="price">${d.p}</span></div>`).join('') : '<div class="med-opt"><span class="mg">No medicine found</span></div>';
+  dd.classList.add('show');
+});
+ms.addEventListener('blur', ()=> setTimeout(()=>dd.classList.remove('show'),150));
+function pickMed(b){ quickAdd(b); ms.value=''; dd.classList.remove('show'); }
+
+function dosePips(d){ return d.map(x=>x?'<b style="color:var(--color-heading)">'+x+'</b>':'0').join('–'); }
+function render(){
+  document.getElementById('dxTags').innerHTML = dx.map((t,i)=>tag(t,`delDx(${i})`)).join('') || '<span class="pv-empty">No diagnosis added</span>';
+  document.getElementById('invTags').innerHTML = inv.map((t,i)=>tag(t,`delInv(${i})`)).join('') || '<span class="pv-empty">None</span>';
+  document.getElementById('advTags').innerHTML = adv.map((t,i)=>tag(t,`delAdv(${i})`)).join('') || '<span class="pv-empty">None</span>';
+  document.getElementById('dxCnt').textContent = dx.length+' added';
+  document.getElementById('invCnt').textContent = inv.length+' requested';
+  document.getElementById('medCnt').textContent = meds.length+' medicines';
+
+  document.getElementById('medList').innerHTML = meds.map((m,i)=>`
+    <div class="med-item">
+      <div><div class="mtitle">${m.b} <span class="mgen">${m.g}</span></div></div>
+      <button class="med-del" onclick="delMed(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>
+      <div class="dose-row">
+        <div class="dose-seg">
+          <button class="${m.dose[0]?'on':''}" onclick="setDose(${i},0)" title="Morning">M</button>
+          <button class="${m.dose[1]?'on':''}" onclick="setDose(${i},1)" title="Noon">N</button>
+          <button class="${m.dose[2]?'on':''}" onclick="setDose(${i},2)" title="Night">E</button>
+        </div>
+        <select class="input" onchange="setWhen(${i},this.value)">
+          ${['After meal','Before meal','After breakfast','At night','Empty stomach'].map(w=>`<option ${w===m.when?'selected':''}>${w}</option>`).join('')}
+        </select>
+        <select class="input" onchange="setDur(${i},this.value)">
+          ${['7 days','10 days','14 days','30 days','Continue'].map(w=>`<option ${w===m.dur?'selected':''}>${w}</option>`).join('')}
+        </select>
+      </div>
+    </div>`).join('') || '<div class="pv-empty" style="padding:16px 0">Search and add medicines above.</div>';
+
+  // preview
+  document.getElementById('pvDx').innerHTML = dx.length? dx.join(', ') : '<span class="pv-empty">—</span>';
+  document.getElementById('pvInv').innerHTML = inv.length? inv.map((x,i)=>`${i+1}. ${x}`).join('<br>') : '<span class="pv-empty">—</span>';
+  document.getElementById('pvMed').innerHTML = meds.length? meds.map((m,i)=>`
+    <div class="pv-med"><div class="l"><b>${i+1}. ${m.b}</b> <small>${m.g}</small></div><div class="r">${dosePips(m.dose)} · ${m.dur}</div></div>`).join('') : '<span class="pv-empty">No medicines yet</span>';
+  document.getElementById('pvAdv').innerHTML = adv.length? adv.map(a=>`<li>${a}</li>`).join('') : '<li class="pv-empty">—</li>';
+  const fv = followMap[document.getElementById('followSel').value];
+  document.getElementById('followDate').textContent = fv;
+  document.getElementById('pvFollow').textContent = fv;
+}
+
+function dosePrint(d){ return d.map(x=>x).join('-'); }
+function printRx(){
+  const fv = followMap[document.getElementById('followSel').value];
+  const allergy = `<div class="rxdoc-allergy">⚠ Drug allergy: Penicillin</div>`;
+  const medsHtml = meds.length ? meds.map((m,i)=>`
+    <div class="rxdoc-med"><div class="l"><b>${i+1}. ${m.b}</b> <small>${m.g}</small></div><div class="r">${dosePrint(m.dose)}<br><span style="font-weight:500;color:#888">${m.when} · ${m.dur}</span></div></div>`).join('') : '<div class="muted" style="color:#999">No medicines</div>';
+  document.getElementById('rxdoc').innerHTML = `
+    <div class="rxdoc-page">
+      <div class="rxdoc-head">
+        <div class="rxdoc-doc">
+          <div class="dn">Dr. Rezaul Ahmed</div>
+          <div class="dq">MBBS, MD (Cardiology)</div>
+          <div class="dr">BMDC Reg. No. A-48217 · Cardiologist</div>
+        </div>
+        <div class="rxdoc-clinic">
+          <div class="cn">Connected Care</div>
+          Popular Diagnostics, Dhanmondi<br>Dhaka · ☎ 01711 000 100<br>Sat–Thu, 6–9 PM
+        </div>
+      </div>
+      <div class="rxdoc-pt">
+        <div><span class="k">Patient:</span> <span class="v">Md. Shahidul Islam</span></div>
+        <div><span class="k">Age/Sex:</span> <span class="v">52y / M</span></div>
+        <div><span class="k">ID:</span> <span class="v">P-1042</span></div>
+        <div><span class="k">Date:</span> <span class="v">31 May 2026</span></div>
+        <div><span class="k">BP:</span> <span class="v">148/92 mmHg</span></div>
+      </div>
+      ${allergy}
+      <div class="rxdoc-body">
+        <div class="rxdoc-left">
+          <div class="rxdoc-sec"><h6>Diagnosis</h6><div class="rxdoc-dx">${dx.length?dx.join('<br>'):'—'}</div></div>
+          <div class="rxdoc-sec"><h6>Investigations</h6><div class="rxdoc-list">${inv.length?inv.map((x,i)=>`${i+1}. ${x}`).join('<br>'):'—'}</div></div>
+          <div class="rxdoc-sec"><h6>Advice</h6><div class="rxdoc-adv">${adv.length?adv.map(a=>`• ${a}`).join(''):'—'}</div></div>
+        </div>
+        <div class="rxdoc-right">
+          <div class="rxdoc-sym">℞</div>
+          ${medsHtml}
+        </div>
+      </div>
+      <div class="rxdoc-foot">
+        <div class="fl">Next follow-up: <b>${fv}</b><br><span style="color:#999">Bring all reports on your next visit.</span></div>
+        <div class="rxdoc-sig"><div class="line"></div><div class="t">Dr. Rezaul Ahmed</div></div>
+      </div>
+      <div class="rxdoc-watermark">Generated by Connected Care · Digitally issued prescription · connectedcare.com.bd</div>
+    </div>`;
+  window.print();
+}
+render();
+</script>
+</body>
+</html>

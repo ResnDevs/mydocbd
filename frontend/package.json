@@ -1,0 +1,13 @@
+{
+  "name": "@connected-care/frontend",
+  "private": true,
+  "description": "Connected Care — all frontend apps and shared packages",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @connected-care/web",
+    "build": "npm run build -w @connected-care/web"
+  }
+}

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Doctors · Connected Care Admin</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:20px; flex-wrap:wrap; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
+
+  .doc-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  .doc-card { padding:18px; }
+  .doc-top { display:flex; align-items:center; gap:13px; margin-bottom:14px; }
+  .doc-top .av { width:52px; height:52px; font-size:17px; flex-shrink:0; }
+  .doc-top .nm { font-weight:700; color:var(--color-heading); font-size:15.5px; }
+  .doc-top .sp { font-size:12.5px; color:var(--color-muted); margin-top:1px; }
+  .doc-meta { display:flex; flex-direction:column; gap:8px; margin-bottom:14px; }
+  .doc-meta .row { display:flex; align-items:center; gap:9px; font-size:13px; color:var(--color-text); }
+  .doc-meta svg { width:15px; height:15px; color:var(--color-muted); flex-shrink:0; }
+  .doc-stats { display:flex; gap:8px; margin-bottom:14px; }
+  .doc-stats .s { flex:1; background:var(--color-bg-soft); border-radius:10px; padding:9px; text-align:center; }
+  .doc-stats .n { font-weight:700; color:var(--color-heading); font-size:16px; }
+  .doc-stats .l { font-size:11px; color:var(--color-muted); }
+  .doc-foot { display:flex; gap:8px; }
+  .doc-foot .btn { flex:1; }
+
+  .modal-bg { position:fixed; inset:0; background:rgba(19,18,42,.55); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; z-index:90; padding:24px; }
+  .modal-bg.show { display:flex; }
+  .modal { background:var(--color-bg); border-radius:var(--radius-modal); box-shadow:var(--shadow-modal); width:100%; max-width:540px; max-height:88vh; overflow:hidden; display:flex; flex-direction:column; animation:pop .2s ease; }
+  @keyframes pop { from{transform:scale(.96);opacity:0} to{transform:none;opacity:1} }
+  .modal-h { display:flex; align-items:center; gap:12px; padding:18px 22px; border-bottom:1px solid var(--color-border); }
+  .modal-h h3 { font-size:17px; }
+  .modal-x { margin-left:auto; width:34px; height:34px; border-radius:8px; border:none; background:var(--color-bg-soft); display:grid; place-items:center; color:var(--color-text); }
+  .modal-x svg { width:17px; height:17px; }
+  .modal-body { padding:22px; overflow-y:auto; }
+  .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .form-grid .full { grid-column:1/-1; }
+  .modal-f { padding:16px 22px; border-top:1px solid var(--color-border); display:flex; gap:10px; justify-content:flex-end; }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:120; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .doc-grid{grid-template-columns:1fr 1fr;} .form-grid{grid-template-columns:1fr;} }
+  @media (max-width:720px){ .doc-grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body data-page="doctors">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Doctors"></header>
+    <main class="content pagefade">
+      <div class="page-h">
+        <div><h1>Doctors</h1><p><b id="docCount" style="color:var(--color-heading)">6</b> active across 3 branches</p></div>
+        <button class="btn btn-primary" onclick="openAdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> Add doctor</button>
+      </div>
+
+      <div class="filters" id="filters">
+        <button class="chip active" data-f="all">All <span class="cnt">6</span></button>
+        <button class="chip" data-f="Dhanmondi">Dhanmondi <span class="cnt">3</span></button>
+        <button class="chip" data-f="Uttara">Uttara <span class="cnt">2</span></button>
+        <button class="chip" data-f="Agrabad">Agrabad <span class="cnt">1</span></button>
+      </div>
+
+      <div class="doc-grid" id="docGrid"></div>
+    </main>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal" onclick="if(event.target===this)closeAdd()">
+  <div class="modal">
+    <div class="modal-h"><svg viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2" style="width:22px;height:22px"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg><h3>Add a doctor</h3><button class="modal-x" onclick="closeAdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field full"><label>Full name</label><input class="input" id="d-name" placeholder="Dr. …" /><span class="ferr" id="e-dname"></span></div>
+        <div class="field"><label>Specialty</label><select class="input"><option>Cardiology</option><option>Endocrinology</option><option>Internal Medicine</option><option>Gynaecology</option><option>Paediatrics</option><option>Orthopaedics</option></select></div>
+        <div class="field"><label>BMDC Reg. No.</label><input class="input" id="d-bmdc" placeholder="A-XXXXX" /><span class="ferr" id="e-dbmdc"></span></div>
+        <div class="field"><label>Phone</label><input class="input" id="d-phone" placeholder="01XXXXXXXXX" inputmode="numeric" /><span class="ferr" id="e-dphone"></span></div>
+        <div class="field"><label>Branch / Chamber</label><select class="input"><option>Dhanmondi, Dhaka</option><option>Uttara, Dhaka</option><option>Agrabad, Chittagong</option></select></div>
+        <div class="field"><label>Consultation fee</label><input class="input" placeholder="৳ 1000" /></div>
+        <div class="field"><label>Chamber days</label><input class="input" placeholder="Sat–Thu" /></div>
+        <div class="field full"><label>Permissions</label>
+          <div style="display:flex;flex-direction:column;gap:9px;margin-top:4px">
+            <label style="display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--color-text)"><input type="checkbox" checked style="width:16px;height:16px;accent-color:var(--color-primary)"> Write prescriptions</label>
+            <label style="display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--color-text)"><input type="checkbox" checked style="width:16px;height:16px;accent-color:var(--color-primary)"> View all patient records</label>
+            <label style="display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--color-text)"><input type="checkbox" style="width:16px;height:16px;accent-color:var(--color-primary)"> Access clinic analytics</label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-f"><button class="btn btn-ghost" onclick="closeAdd()">Cancel</button><button class="btn btn-primary" onclick="saveDoc()">Add doctor &amp; send invite</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/ux.js"></script>
+<script src="assets/admin-shell.js"></script>
+<script>
+const DOCS=[
+  {n:'Dr. Rezaul Ahmed', sp:'Cardiology', branch:'Dhanmondi', bmdc:'A-48217', fee:'৳ 1000', days:'Sat–Thu', pts:486, rx:441, av:['#8CB9F3','#252B60'], status:'active'},
+  {n:'Dr. Sadia Karim', sp:'Endocrinology', branch:'Dhanmondi', bmdc:'A-51902', fee:'৳ 1200', days:'Sun, Tue, Thu', pts:412, rx:390, av:['#A6CCC1','#3F7A68'], status:'active'},
+  {n:'Dr. Mahbub Hasan', sp:'Internal Medicine', branch:'Uttara', bmdc:'A-44120', fee:'৳ 900', days:'Mon–Fri', pts:388, rx:355, av:['#E6C3CC','#8a3556'], status:'active'},
+  {n:'Dr. Farzana Kabir', sp:'Gynaecology', branch:'Agrabad', bmdc:'C-22871', fee:'৳ 1100', days:'Sat, Mon, Wed', pts:301, rx:288, av:['#EDD768','#8A7515'], status:'active'},
+  {n:'Dr. Imtiaz Chowdhury', sp:'Paediatrics', branch:'Uttara', bmdc:'A-39554', fee:'৳ 800', days:'Daily', pts:276, rx:260, av:['#8CB9F3','#2563A8'], status:'active'},
+  {n:'Dr. Nabila Rahman', sp:'Dermatology', branch:'Dhanmondi', bmdc:'A-60013', fee:'৳ 1000', days:'Tue, Thu, Sat', pts:198, rx:181, av:['#A6CCC1','#2C5749'], status:'leave'},
+];
+function ini(n){ return n.replace('Dr. ','').split(' ').slice(0,2).map(x=>x[0]).join(''); }
+let filter='all';
+function render(){
+  const rows=DOCS.filter(d=>filter==='all'||d.branch===filter);
+  document.getElementById('docCount').textContent=DOCS.length;
+  document.getElementById('docGrid').innerHTML=rows.map(d=>`
+    <div class="card doc-card">
+      <div class="doc-top">
+        <div class="av avatar-init" style="background:linear-gradient(135deg,${d.av[0]},${d.av[1]})">${ini(d.n)}</div>
+        <div style="flex:1;min-width:0"><div class="nm">${d.n}</div><div class="sp">${d.sp}</div></div>
+        ${d.status==='leave'?'<span class="badge b-yellow"><i class="d"></i>On leave</span>':'<span class="badge b-success"><i class="d"></i>Active</span>'}
+      </div>
+      <div class="doc-meta">
+        <div class="row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>${d.branch} · ${d.days}</div>
+        <div class="row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5z"/></svg>BMDC ${d.bmdc} · ${d.fee}</div>
+      </div>
+      <div class="doc-stats">
+        <div class="s"><div class="n tnum">${d.pts}</div><div class="l">patients/mo</div></div>
+        <div class="s"><div class="n tnum">${d.rx}</div><div class="l">prescriptions</div></div>
+      </div>
+      <div class="doc-foot"><button class="btn btn-ghost btn-sm" onclick="toast('Opening ${d.n.replace(/'/g,'')} profile')">Profile</button><a class="btn btn-soft btn-sm" href="dashboard.html">View portal</a></div>
+    </div>`).join('');
+}
+document.getElementById('filters').addEventListener('click',e=>{ const c=e.target.closest('.chip'); if(!c)return; document.querySelectorAll('#filters .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); filter=c.dataset.f; render(); });
+function openAdd(){ document.getElementById('modal').classList.add('show'); }
+function closeAdd(){ document.getElementById('modal').classList.remove('show'); }
+function dErr(id,msg){ const f=document.getElementById('d-'+id), e=document.getElementById('e-d'+id); if(msg){ f.classList.add('invalid'); e.textContent=msg; } else { f.classList.remove('invalid'); e.textContent=''; } return !msg; }
+function saveDoc(){
+  const n=document.getElementById('d-name').value.trim();
+  const bmdc=document.getElementById('d-bmdc').value.trim();
+  const phone=document.getElementById('d-phone').value.replace(/\s/g,'');
+  let ok=true;
+  ok = dErr('name', n? '' : 'Doctor name is required') && ok;
+  ok = dErr('bmdc', bmdc? '' : 'BMDC registration number is required') && ok;
+  ok = dErr('phone', /^01[0-9]{9}$/.test(phone)? '' : 'Enter a valid 11-digit number') && ok;
+  if(!ok){ ccToast('Please fix the highlighted fields','err'); const bad=document.querySelector('#modal .input.invalid'); if(bad)bad.focus(); return; }
+  closeAdd(); ccToast(n+' added · invite SMS sent');
+  ['name','bmdc','phone'].forEach(id=>{ document.getElementById('d-'+id).value=''; document.getElementById('e-d'+id).textContent=''; });
+}
+function toast(m){ if(window.ccToast)return ccToast(m); const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2400); }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape')closeAdd(); });
+render();
+</script>
+</body>
+</html>

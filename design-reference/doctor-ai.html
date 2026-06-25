@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Assistant · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .content { max-width:1080px; display:flex; flex-direction:column; height:calc(100vh - var(--topbar-h)); padding-bottom:0; }
+  .ai-head { display:flex; align-items:center; gap:14px; margin-bottom:14px; flex-shrink:0; }
+  .ai-head .pic { width:46px; height:46px; border-radius:13px; background:linear-gradient(135deg,#8CB9F3,#252B60); display:grid; place-items:center; color:#fff; flex-shrink:0; }
+  .ai-head .pic svg { width:24px; height:24px; stroke-width:1.9; }
+  .ai-head h1 { font-size:21px; }
+  .ai-head p { color:var(--color-muted); font-size:13px; margin-top:2px; }
+
+  .ctx-bar { display:flex; align-items:center; gap:10px; background:var(--color-bg); border:1px solid var(--color-border); border-radius:12px; padding:10px 14px; margin-bottom:14px; flex-shrink:0; box-shadow:var(--shadow-card); }
+  .ctx-bar .lbl { font-size:12px; font-weight:600; color:var(--color-muted); text-transform:uppercase; letter-spacing:.04em; }
+  .ctx-bar select { border:1px solid var(--color-border); border-radius:8px; padding:7px 11px; font-family:inherit; font-size:13.5px; color:var(--color-heading); font-weight:600; background:var(--color-bg-soft); outline:none; }
+  .ctx-bar .tag { margin-left:auto; font-size:12px; color:var(--color-muted); display:flex; align-items:center; gap:6px; }
+  .ctx-bar .tag svg { width:14px; height:14px; color:var(--color-mint); }
+
+  .chat-scroll { flex:1; overflow-y:auto; padding:8px 4px 18px; display:flex; flex-direction:column; gap:14px; }
+  .b { max-width:78%; padding:13px 16px; border-radius:16px; font-size:14px; line-height:1.55; }
+  .b.ai { background:var(--color-bg); border:1px solid var(--color-border); color:var(--color-text); border-bottom-left-radius:5px; align-self:flex-start; box-shadow:var(--shadow-card); }
+  .b.me { background:var(--color-primary); color:#fff; border-bottom-right-radius:5px; align-self:flex-end; }
+  .b strong { color:var(--color-heading); }
+  .b.ai strong { color:var(--color-heading); }
+  .b .src { display:block; margin-top:9px; font-size:11.5px; color:var(--color-muted); display:flex; align-items:center; gap:6px; }
+  .b .src svg { width:13px; height:13px; color:var(--color-mint); }
+  .b.typing { display:flex; gap:5px; align-items:center; }
+  .b.typing span { width:7px; height:7px; border-radius:50%; background:var(--color-muted); animation:tdot 1.2s infinite; }
+  .b.typing span:nth-child(2){ animation-delay:.2s; } .b.typing span:nth-child(3){ animation-delay:.4s; }
+  @keyframes tdot { 0%,60%,100%{ opacity:.3; transform:translateY(0);} 30%{ opacity:1; transform:translateY(-3px);} }
+
+  .ai-empty { text-align:center; margin:auto; max-width:440px; }
+  .ai-empty .big { width:64px; height:64px; border-radius:18px; background:var(--tint-primary); color:var(--color-primary); display:grid; place-items:center; margin:0 auto 16px; }
+  .ai-empty .big svg { width:32px; height:32px; }
+  .ai-empty h2 { font-size:19px; margin-bottom:6px; }
+  .ai-empty p { color:var(--color-muted); font-size:13.5px; line-height:1.6; }
+  .sugg-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px; text-align:left; }
+  .sugg-card { border:1px solid var(--color-border); border-radius:12px; padding:13px 15px; background:var(--color-bg); font-size:13px; color:var(--color-text); font-weight:500; transition:all .14s; font-family:inherit; }
+  .sugg-card:hover { border-color:var(--color-blue); background:var(--tint-blue); color:var(--color-primary); }
+
+  .composer { flex-shrink:0; display:flex; gap:10px; padding:14px 0 18px; border-top:1px solid var(--color-border); }
+  .composer input { flex:1; border:1px solid var(--color-border); border-radius:12px; padding:13px 16px; font-family:inherit; font-size:14px; outline:none; transition:border-color .15s, box-shadow .15s; }
+  .composer input:focus { border-color:var(--color-blue); box-shadow:0 0 0 3px var(--tint-blue); }
+  .composer button { width:48px; height:48px; border-radius:12px; background:var(--color-primary); border:none; display:grid; place-items:center; flex-shrink:0; }
+  .composer button:disabled { opacity:.5; }
+  .composer button svg { width:20px; height:20px; color:#fff; }
+  .disclaimer { flex-shrink:0; text-align:center; font-size:11.5px; color:var(--color-muted); padding:0 0 12px; }
+</style>
+</head>
+<body data-page="ai">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="AI Assistant"></header>
+    <main class="content pagefade">
+      <div class="ai-head">
+        <div class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2a3 3 0 0 1 3 3v1h1a3 3 0 0 1 3 3 3 3 0 0 1 0 6 3 3 0 0 1-3 3h-1v-2M9 6V5a3 3 0 0 1 3-3M9 6H8a3 3 0 0 0-3 3 3 3 0 0 0 0 6 3 3 0 0 0 3 3h1v-2"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/></svg></div>
+        <div><h1>Clinical AI Assistant</h1><p>Ask about a patient's record — summaries, history, last visit, current medicines</p></div>
+      </div>
+
+      <div class="ctx-bar">
+        <span class="lbl">Context</span>
+        <select id="ctxSel" onchange="switchCtx()">
+          <option value="shahidul">Md. Shahidul Islam · P-1042</option>
+          <option value="rokeya">Rokeya Begum · P-0987</option>
+          <option value="none">No patient (general)</option>
+        </select>
+        <span class="tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5z"/><path d="M9 12l2 2 4-4"/></svg>Answers grounded in this patient's record only</span>
+      </div>
+
+      <div class="chat-scroll" id="chat">
+        <div class="ai-empty" id="empty">
+          <div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2a3 3 0 0 1 3 3v1h1a3 3 0 0 1 3 3 3 3 0 0 1 0 6 3 3 0 0 1-3 3h-1v-2M9 6V5a3 3 0 0 1 3-3M9 6H8a3 3 0 0 0-3 3 3 3 0 0 0 0 6 3 3 0 0 0 3 3h1v-2"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/></svg></div>
+          <h2>Ask about Md. Shahidul Islam</h2>
+          <p>I summarise records and surface history — I won't make clinical decisions for you. Final judgement is always yours.</p>
+          <div class="sugg-grid" id="sugg"></div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <input id="input" placeholder="Ask about this patient's history, medicines, or last visit…" onkeydown="if(event.key==='Enter')send()" />
+        <button id="sendBtn" onclick="send()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
+      </div>
+      <div class="disclaimer">Connected Care AI · grounded in patient records · not a substitute for clinical judgement</div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/ux.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+const RECORDS = {
+  shahidul: {
+    name:'Md. Shahidul Islam', line:'52y M, blood group B+, P-1042',
+    ctx:`Conditions: Essential Hypertension (6 yrs), Type 2 Diabetes (3 yrs). Allergy: Penicillin.
+Latest vitals (12 Mar 2026): BP 148/92, Pulse 82, BMI 27.4, HbA1c 7.8%.
+Active medicines: Amdocal (Amlodipine 10mg) 1+0+0 after breakfast; Comet XR (Metformin 1000mg) 1+0+1 after meal; Atova (Atorvastatin 20mg) 0+0+1 at night.
+History:
+- 12 Mar 2026: Prescription (Dr. Ahmed) — HTN uncontrolled + T2DM. Up-titrated Amlodipine to 10mg, added Metformin XR. Lipid Profile: Total Chol 248, LDL 162, HDL 38, TG 210. HbA1c 7.8%.
+- 15 Dec 2025: Prescription (Dr. Sadia Karim) — T2DM newly diagnosed. Started Metformin 500mg. FBS 168, 2hABF 244.
+- 02 Aug 2025: First visit (Dr. Ahmed) — HTN first diagnosis BP 150/95. Started Amlodipine 5mg. ECG normal sinus rhythm.
+Next follow-up: 12 Jun 2026.`,
+    suggs:['Summarise this patient in 3 lines','How has their BP trended over visits?','What changed at the last visit?','Any allergy or interaction flags?'],
+  },
+  rokeya: {
+    name:'Rokeya Begum', line:'61y F, P-0987',
+    ctx:`Conditions: Ischemic Heart Disease. Allergy: none recorded.
+Latest visit 05 Apr 2026. Active medicines: Aspirin 75mg, Bisoprolol 5mg, Atorvastatin 20mg.
+History:
+- 05 Apr 2026: Follow-up (Dr. Ahmed) — IHD stable, continue current regimen. Chest X-ray PA: clear.
+- 18 Jan 2026: New visit — exertional chest pain. ECG: T-wave changes inferior leads. Started anti-ischemic therapy.
+Next follow-up: 02 Jun 2026.`,
+    suggs:['Summarise this patient in 3 lines','What is the cardiac history?','What medicines are they on?','When is the next follow-up?'],
+  },
+  none: { name:'No patient selected', line:'general clinic context', ctx:'No specific patient is selected. You can only answer general, non-patient-specific questions about using the Connected Care platform. Do not invent patient data.', suggs:['How do I write a prescription?','How does the queue work?','Where do I see uploaded reports?','How do follow-up reminders work?'] },
+};
+let ctx='shahidul', started=false;
+function esc(s){ return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function fmt(s){ return esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/^[\-\u2022]\s+(.*)$/gm,'<span style="display:block;padding-left:14px;text-indent:-9px">• $1</span>').replace(/\n/g,'<br>'); }
+
+function renderSugg(){
+  const r=RECORDS[ctx];
+  document.getElementById('sugg').innerHTML = r.suggs.map(s=>`<button class="sugg-card" onclick="ask('${s.replace(/'/g,"\\'")}')">${s}</button>`).join('');
+  const eh=document.querySelector('#empty h2'); if(eh) eh.textContent = ctx==='none'?'How can I help?':'Ask about '+r.name;
+}
+function switchCtx(){ ctx=document.getElementById('ctxSel').value; if(!started) renderSugg(); }
+function ask(q){ document.getElementById('input').value=q; send(); }
+function send(){
+  const inp=document.getElementById('input'); const v=inp.value.trim(); if(!v) return; inp.value='';
+  if(!started){ started=true; document.getElementById('empty').remove(); }
+  const chat=document.getElementById('chat');
+  chat.insertAdjacentHTML('beforeend',`<div class="b me">${esc(v)}</div>`);
+  chat.scrollTop=chat.scrollHeight;
+  reply(v);
+}
+async function reply(q){
+  const chat=document.getElementById('chat'); const r=RECORDS[ctx];
+  const tid='t'+Date.now();
+  chat.insertAdjacentHTML('beforeend',`<div class="b ai typing" id="${tid}"><span></span><span></span><span></span></div>`);
+  chat.scrollTop=chat.scrollHeight;
+  const prompt = `You are the clinical assistant inside "Connected Care", used by Dr. Rezaul Ahmed during consultations. You help him quickly recall and summarise a patient's record.
+
+RULES:
+- Use ONLY the record below. Never invent medicines, doses, dates, lab values, or diagnoses.
+- You may summarise, surface trends, recall past visits, list current medicines, and flag things already in the record (e.g. a documented allergy, an out-of-range value).
+- You assist a qualified doctor — you may use clinical language. But DO NOT make the final decision: never instruct to start/stop/change a drug as a directive. Phrase any clinical point as "for your consideration" and defer to the doctor's judgement.
+- If something isn't in the record, say so plainly.
+- Be concise (2-5 sentences or a short bulleted list). Use **bold** for key figures.
+
+PATIENT: ${r.name} (${r.line})
+RECORD:
+${r.ctx}
+
+Doctor's question: "${q}"`;
+  let ans;
+  try { ans = await window.claude.complete({ messages:[{role:'user',content:prompt}] }); } catch(e){ ans=null; }
+  document.getElementById(tid)?.remove();
+  if(!ans||!ans.trim()) ans="I couldn't reach the assistant just now. Please try again, or open the patient's full history.";
+  chat.insertAdjacentHTML('beforeend',`<div class="b ai">${fmt(ans)}<span class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5z"/><path d="M9 12l2 2 4-4"/></svg>From ${esc(r.name)}'s record</span></div>`);
+  chat.scrollTop=chat.scrollHeight;
+}
+renderSugg();
+</script>
+</body>
+</html>

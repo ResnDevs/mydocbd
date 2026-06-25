@@ -1,0 +1,666 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { AlertTriangle, Plus, Printer, Trash2 } from 'lucide-react';
+import { Card, useToast } from '@connected-care/ui';
+import { DoctorPortal } from '../../layouts/DoctorPortal';
+import { PrescriptionPrintDoc, printPrescription } from '../../components/PrescriptionPrintDoc';
+import { PrescriptionMedFields } from '../../components/PrescriptionMedFields';
+import { usePortalT } from '../../context/PortalI18nContext';
+import { fetchPatientPrescriptionDraft, issuePrescription, savePrescriptionDraft } from '../../lib/prescriptions';
+import { getDrugInteractionWarnings } from '../../lib/drug-interactions';
+import { getMedicineDefaults, saveMedicineDefaults } from '../../lib/medicine-defaults';
+import { COMMON_ADVICE, DEFAULT_DOSE, DEFAULT_DURATION, DEFAULT_TIMING } from '../../lib/prescription-options';
+import { useChamberId, useCreatePatient, useDoctorProfile, useDrugs, usePatient } from '../../hooks/clinical';
+import { useAuthedImage } from '../../hooks/useAuthedImage';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { PageState } from '../../components/PageState';
+import { getSession } from '../../lib/session';
+import { getApiToken } from '../../lib/api';
+import { BLOOD_GROUPS } from '../../lib/constants';
+import type { Patient } from '@connected-care/types';
+
+type PatientDetail = Patient & { conditions?: string[]; allergies?: string[] };
+
+interface MedLine {
+  id: string;
+  name: string;
+  generic: string;
+  dose: string;
+  timing: string;
+  duration: string;
+  custom?: boolean;
+  drugClass?: string;
+}
+
+export default function PrescriptionPage() {
+  const t = usePortalT();
+  const navigate = useNavigate();
+  const { patientId = '' } = useParams();
+  const isWalkIn = patientId === 'new';
+  const { showToast } = useToast();
+  const [createdPatient, setCreatedPatient] = useState<Patient | null>(null);
+  const activePatientId = isWalkIn ? (createdPatient?.id ?? '') : patientId;
+  const { data: patient, isLoading, error } = usePatient(activePatientId);
+  const activePatient = patient ?? createdPatient;
+  const patientDetail = activePatient as PatientDetail | null | undefined;
+  const createPatient = useCreatePatient();
+  const [walkInForm, setWalkInForm] = useState({ name: '', phone: '', age: '', sex: 'M', blood: 'B+' });
+  const [registering, setRegistering] = useState(false);
+  const [dx, setDx] = useState('');
+  const [meds, setMeds] = useState<MedLine[]>([]);
+  const [search, setSearch] = useState('');
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customGeneric, setCustomGeneric] = useState('');
+  const [advice, setAdvice] = useState<string[]>([]);
+  const [adviceDraft, setAdviceDraft] = useState('');
+  const [clinicalNote, setClinicalNote] = useState('');
+  const [draftId, setDraftId] = useState<string | undefined>();
+  const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [issuing, setIssuing] = useState(false);
+  const [issued, setIssued] = useState(false);
+  const [intakeDiagnosis, setIntakeDiagnosis] = useState<string | null>(null);
+
+  const doctorUserId = getSession()?.user?.id ?? '';
+  const debouncedSearch = useDebouncedValue(search, 200);
+  const { data: drugResults = [], isFetching: drugsLoading } = useDrugs(debouncedSearch, 'All', 20);
+  const showDrugDropdown = search.trim().length >= 2;
+
+  useEffect(() => {
+    if (!activePatientId) return;
+    let cancelled = false;
+
+    (async () => {
+      setDraftId(undefined);
+      setDx('');
+      setMeds([]);
+      setAdvice([]);
+      setAdviceDraft('');
+      setClinicalNote('');
+      setIssued(false);
+      setLastSaved(null);
+      setIntakeDiagnosis(null);
+
+      try {
+        const { draft, queueInitialDiagnosis } = await fetchPatientPrescriptionDraft(activePatientId);
+        if (cancelled) return;
+
+        const intakeDx = queueInitialDiagnosis?.trim() || '';
+        if (intakeDx) setIntakeDiagnosis(intakeDx);
+
+        if (draft) {
+          setDraftId(draft.id);
+          const hasRxWork = draft.lines.length > 0 || Boolean(draft.clinicalNote?.trim());
+          const savedDx = draft.dx?.trim() ?? '';
+          setDx(intakeDx && !hasRxWork ? intakeDx : savedDx || intakeDx);
+          setAdvice(Array.isArray(draft.advice) ? draft.advice : []);
+          setClinicalNote(draft.clinicalNote ?? '');
+          setMeds(
+            draft.lines.map((l, i) => ({
+              id: `${draft.id}-${i}`,
+              name: l.name,
+              generic: l.generic ?? '—',
+              dose: l.dose,
+              timing: l.timing,
+              duration: l.duration,
+            })),
+          );
+          return;
+        }
+
+        if (intakeDx) {
+          setDx(intakeDx);
+          return;
+        }
+
+        const conditions = patientDetail?.conditions ?? [];
+        if (conditions.length) setDx(conditions.join(', '));
+      } catch (e) {
+        if (!cancelled) {
+          showToast(e instanceof Error ? e.message : 'Could not load prescription draft');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activePatientId, patientDetail?.conditions]);
+
+  const doctor = getSession()?.user;
+  const { data: doctorProfile } = useDoctorProfile();
+  // Letterhead identity follows the active chamber: an org (clinic) chamber shows the
+  // organization name+logo; the doctor's own chamber shows the chamber name+logo.
+  const { letterheadName, letterheadLogoUrl, letterheadAddress } = useChamberId();
+  // /avatars is auth-only; an <img> can't send the Bearer token — fetch as authed blobs.
+  const signatureSrc = useAuthedImage(doctorProfile?.signatureUrl);
+  const letterheadLogoSrc = useAuthedImage(letterheadLogoUrl);
+  const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const allergies = patientDetail?.allergies ?? [];
+  const interactionWarnings = useMemo(() => getDrugInteractionWarnings(meds), [meds]);
+
+  /** Commit typed advice line into the list (used before save/issue and by Add button). */
+  const prepareAdvice = useCallback((): string[] => {
+    const pending = adviceDraft.trim();
+    if (!pending) return advice;
+    if (advice.includes(pending)) {
+      setAdviceDraft('');
+      return advice;
+    }
+    const next = [...advice, pending];
+    setAdvice(next);
+    setAdviceDraft('');
+    return next;
+  }, [advice, adviceDraft]);
+
+  const addAdviceLine = (line?: string) => {
+    const text = (line ?? adviceDraft).trim();
+    if (!text) return;
+    setAdvice((prev) => (prev.includes(text) ? prev : [...prev, text]));
+    if (!line) setAdviceDraft('');
+  };
+
+  const removeAdvice = (index: number) => {
+    setAdvice((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const persistDraft = useCallback(async () => {
+    if (issued || !activePatientId) return;
+    const adviceToSave = prepareAdvice();
+    setSaving(true);
+    try {
+      const saved = await savePrescriptionDraft({
+        draftId,
+        patientId: activePatientId,
+        dx,
+        advice: adviceToSave,
+        clinicalNote,
+        lines: meds.map(({ name: n, generic, dose, timing, duration }) => ({ name: n, generic, dose, timing, duration })),
+      });
+      setDraftId(saved.id);
+      setLastSaved(new Date());
+    } catch {
+      /* silent auto-save */
+    } finally {
+      setSaving(false);
+    }
+  }, [issued, draftId, activePatientId, dx, meds, clinicalNote, prepareAdvice]);
+
+  useEffect(() => {
+    if (issued) return;
+    const t = setTimeout(() => { persistDraft(); }, 2500);
+    return () => clearTimeout(t);
+  }, [issued, dx, meds, advice, adviceDraft, clinicalNote, persistDraft]);
+
+  const allergyConflict = (brand: string, generic: string) => {
+    const hay = `${brand} ${generic}`.toLowerCase();
+    return allergies.find((a) => a && hay.includes(a.toLowerCase()));
+  };
+
+  const addMedicine = (brand: string, generic: string, custom = false, drugClass?: string) => {
+    const conflict = allergyConflict(brand, generic);
+    if (conflict && !window.confirm(`⚠ Patient is allergic to "${conflict}". Add ${brand} anyway?`)) return;
+    const defaults = getMedicineDefaults(doctorUserId, brand, drugClass);
+    setMeds((m) => [
+      ...m,
+      {
+        id: String(Date.now()),
+        name: brand,
+        generic: generic || '—',
+        dose: defaults.dose,
+        timing: defaults.timing,
+        duration: defaults.duration,
+        custom,
+        drugClass,
+      },
+    ]);
+    setSearch('');
+    setCustomOpen(false);
+    setCustomName('');
+    setCustomGeneric('');
+  };
+
+  const updateMedField = (id: string, field: 'dose' | 'timing' | 'duration', value: string) => {
+    setMeds((ms) =>
+      ms.map((x) => {
+        if (x.id !== id) return x;
+        const next = { ...x, [field]: value };
+        saveMedicineDefaults(doctorUserId, x.name, {
+          dose: next.dose,
+          timing: next.timing,
+          duration: next.duration,
+        });
+        return next;
+      }),
+    );
+  };
+
+  const handleSaveDraft = async () => {
+    await persistDraft();
+    showToast('Draft saved');
+  };
+
+  const handleIssueAndPrint = async () => {
+    if (meds.length === 0) {
+      showToast('Add at least one medicine before issuing');
+      return;
+    }
+    setIssuing(true);
+    try {
+      const adviceToSave = prepareAdvice();
+      let id = draftId;
+      const lines = meds.map(({ name: n, generic, dose, timing, duration }) => ({ name: n, generic, dose, timing, duration }));
+      if (!id) {
+        const saved = await savePrescriptionDraft({ patientId: activePatientId, dx, advice: adviceToSave, clinicalNote, lines });
+        id = saved.id;
+        setDraftId(id);
+      } else {
+        await savePrescriptionDraft({ draftId: id, patientId: activePatientId, dx, advice: adviceToSave, clinicalNote, lines });
+      }
+      const result = await issuePrescription(id, {
+        clinicalNote: clinicalNote.trim() || undefined,
+        advice: adviceToSave,
+        dx,
+      });
+      setIssued(true);
+      const portalNote = result.portal.registered
+        ? ' Available in patient portal.'
+        : ' Patient will use the SMS link.';
+      showToast(`Prescription issued · SMS sent to +88 ${result.sms.phone}.${portalNote}`);
+      requestAnimationFrame(() => setTimeout(() => printPrescription(), 200));
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not issue prescription');
+    } finally {
+      setIssuing(false);
+    }
+  };
+
+  const submitCustom = () => {
+    const name = customName.trim() || search.trim();
+    if (!name) {
+      showToast('Enter a medicine name');
+      return;
+    }
+    addMedicine(name, customGeneric.trim() || 'Custom / not in formulary', true);
+    showToast(`Added custom medicine: ${name}`);
+  };
+
+  const registerWalkIn = async () => {
+    if (!walkInForm.name.trim() || !walkInForm.phone.trim() || !walkInForm.age) {
+      showToast('Enter patient name, phone, and age');
+      return;
+    }
+    setRegistering(true);
+    try {
+      const created = await createPatient.mutateAsync({
+        name: walkInForm.name.trim(),
+        age: Number(walkInForm.age),
+        sex: walkInForm.sex,
+        blood: walkInForm.blood,
+        phone: walkInForm.phone.trim(),
+      });
+      setCreatedPatient(created);
+      navigate(`/app/prescribe/${created.id}`, { replace: true });
+      showToast(`Registered ${created.name} — ready to prescribe`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not register patient');
+    } finally {
+      setRegistering(false);
+    }
+  };
+
+  const showWalkInForm = isWalkIn && !createdPatient && !activePatient;
+
+  return (
+    <DoctorPortal
+      activePage="prescription"
+      title="Prescription"
+      breadcrumb={activePatient ? `Patients > ${activePatient.name} > Prescription` : isWalkIn ? 'Walk-in prescription' : 'Prescription'}
+    >
+      {showWalkInForm ? (
+        <Card>
+          <div className="card-h">
+            <h3>{t('prescription.walkInTitle', 'Walk-in patient')}</h3>
+          </div>
+          <div style={{ padding: 20, display: 'grid', gap: 14, maxWidth: 520 }}>
+            <p className="muted" style={{ margin: 0 }}>
+              {t('prescription.walkInHint', 'Register a new patient who is not in the queue or appointment list, then prescribe immediately.')}
+            </p>
+            <div className="auth-field">
+              <label>{t('register.name', 'Full name')}</label>
+              <input className="input" value={walkInForm.name} onChange={(e) => setWalkInForm({ ...walkInForm, name: e.target.value })} />
+            </div>
+            <div className="auth-field">
+              <label>{t('register.phone', 'Phone')}</label>
+              <input className="input" value={walkInForm.phone} onChange={(e) => setWalkInForm({ ...walkInForm, phone: e.target.value })} placeholder="01XXXXXXXXX" />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+              <div className="auth-field">
+                <label>{t('register.age', 'Age')}</label>
+                <input className="input" type="number" min={1} max={120} value={walkInForm.age} onChange={(e) => setWalkInForm({ ...walkInForm, age: e.target.value })} />
+              </div>
+              <div className="auth-field">
+                <label>{t('register.sex', 'Sex')}</label>
+                <select className="input" value={walkInForm.sex} onChange={(e) => setWalkInForm({ ...walkInForm, sex: e.target.value })}>
+                  <option value="M">Male</option>
+                  <option value="F">Female</option>
+                </select>
+              </div>
+              <div className="auth-field">
+                <label>{t('register.blood', 'Blood group')}</label>
+                <select className="input" value={walkInForm.blood} onChange={(e) => setWalkInForm({ ...walkInForm, blood: e.target.value })}>
+                  {BLOOD_GROUPS.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-primary" disabled={registering} onClick={() => void registerWalkIn()}>
+                {registering ? t('common.saving', 'Saving…') : t('prescription.registerAndPrescribe', 'Register & prescribe')}
+              </button>
+              <Link to="/app/patients" className="btn btn-ghost">{t('prescription.pickExisting', 'Pick existing patient')}</Link>
+            </div>
+          </div>
+        </Card>
+      ) : (
+      <PageState loading={isLoading && !isWalkIn} error={!isWalkIn ? error : null}>
+        {activePatient && (
+          <>
+            <div className="rxhead card">
+              <div className="av avatar-init">{activePatient.init}</div>
+              <div>
+                <div className="nm">{activePatient.name}</div>
+                <div className="sub">{activePatient.age}y · {activePatient.blood} · {activePatientId} · {activePatient.phone}</div>
+              </div>
+              <div className="flags">
+                {allergies.map((a) => (
+                  <span key={a} className="mini-flag" style={{ background: 'var(--tint-orange)', color: '#C2410C' }}>
+                    <AlertTriangle size={12} /> {a}
+                  </span>
+                ))}
+              </div>
+              <div className="acts">
+                <Link to={`/app/patients/${activePatientId}`} className="btn btn-ghost btn-sm">{t('prescription.backHistory', '← History')}</Link>
+              </div>
+            </div>
+
+            <div className="rxgrid">
+              <div>
+                <Card className="sec">
+                  <div className="sec-h"><span className="num">1</span><h3>{t('prescription.diagnosis', 'Diagnosis')}</h3></div>
+                  <div className="sec-b">
+                    <textarea className="input" rows={3} value={dx} onChange={(e) => setDx(e.target.value)} disabled={issued} placeholder={t('prescription.enterDiagnosis', 'Enter diagnosis…')} />
+                    {intakeDiagnosis && !issued && (
+                      <p className="muted" style={{ fontSize: 12.5, marginTop: 8, marginBottom: 0 }}>
+                        {t('prescription.intakeDxHint', 'Pre-filled from assistant intake — edit, add, or clear before issuing.')}
+                      </p>
+                    )}
+                  </div>
+                </Card>
+                <Card className="sec">
+                  <div className="sec-h"><span className="num">2</span><h3>{t('prescription.medicines', 'Medicines')}</h3><span className="cnt">{meds.length} {t('prescription.items', 'items')}</span></div>
+                  <div className="sec-b">
+                    {interactionWarnings.length > 0 && (
+                      <div style={{ marginBottom: 12, padding: 12, borderRadius: 8, background: 'var(--tint-orange)', fontSize: 13 }}>
+                        <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <AlertTriangle size={14} /> {t('prescription.interactionWarning', 'Interaction warnings')}
+                        </strong>
+                        <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+                          {interactionWarnings.map((w) => (
+                            <li key={w}>{w}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {!issued && (
+                      <>
+                        <div className="medsearch">
+                          <input
+                            className="input"
+                            placeholder={t('prescription.searchDrug', 'Search drug by brand or generic…')}
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            autoComplete="off"
+                            aria-autocomplete="list"
+                            aria-expanded={showDrugDropdown}
+                          />
+                          {showDrugDropdown && (
+                            <div className="med-dd show" role="listbox">
+                              {drugsLoading && drugResults.length === 0 && (
+                                <div className="med-opt" style={{ cursor: 'default' }}>
+                                  <span className="muted">{t('common.loading', 'Searching…')}</span>
+                                </div>
+                              )}
+                              {drugResults.map((d) => (
+                                <button
+                                  key={d.id}
+                                  type="button"
+                                  className="med-opt"
+                                  role="option"
+                                  onClick={() => addMedicine(d.name, `${d.generic} ${d.strength ?? ''}`.trim(), false, d.drugClass ?? undefined)}
+                                >
+                                  <div>
+                                    <div className="mn">{d.name} {d.strength}</div>
+                                    <div className="mg">
+                                      {d.generic}
+                                      {d.manufacturer ? ` · ${d.manufacturer}` : ''}
+                                      {d.priceBdt != null ? ` · ৳${d.priceBdt}` : ''}
+                                    </div>
+                                  </div>
+                                </button>
+                              ))}
+                              {!drugsLoading && drugResults.length === 0 && (
+                                <button
+                                  type="button"
+                                  className="med-opt"
+                                  onClick={() => {
+                                    setCustomName(search.trim());
+                                    setCustomOpen(true);
+                                  }}
+                                >
+                                  <div>
+                                    <div className="mn">+ Add “{search.trim()}” as custom medicine</div>
+                                    <div className="mg">{t('prescription.notInDatabase', 'Not in database — you can still prescribe it')}</div>
+                                  </div>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+                          <button type="button" className="btn btn-soft btn-sm" onClick={() => setCustomOpen((v) => !v)}>
+                            <Plus size={14} /> {t('prescription.customMedicine', 'Custom medicine (not in database)')}
+                          </button>
+                        </div>
+                        {customOpen && (
+                          <div className="rx-custom-med" style={{ marginBottom: 14, padding: 12, border: '1px dashed var(--color-border)', borderRadius: 10 }}>
+                            <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr 1fr' }}>
+                              <input className="input" placeholder="Brand / medicine name *" value={customName} onChange={(e) => setCustomName(e.target.value)} />
+                              <input className="input" placeholder="Generic / notes (optional)" value={customGeneric} onChange={(e) => setCustomGeneric(e.target.value)} />
+                            </div>
+                            <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={submitCustom}>
+                              {t('prescription.addToPrescription', 'Add to prescription')}
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {meds.map((m) => (
+                      <div key={m.id} className="med-item">
+                        <div>
+                          <div className="mtitle">
+                            {m.name}
+                            {m.custom && (
+                              <span className="muted" style={{ fontSize: 11, marginLeft: 6, fontWeight: 500 }}>
+                                ({t('prescription.custom', 'custom')})
+                              </span>
+                            )}
+                          </div>
+                          <div className="mgen">{m.generic}</div>
+                          <PrescriptionMedFields
+                            dose={m.dose}
+                            timing={m.timing}
+                            duration={m.duration}
+                            disabled={issued}
+                            onDoseChange={(v) => updateMedField(m.id, 'dose', v)}
+                            onTimingChange={(v) => updateMedField(m.id, 'timing', v)}
+                            onDurationChange={(v) => updateMedField(m.id, 'duration', v)}
+                          />
+                        </div>
+                        {!issued && (
+                          <button type="button" className="med-del" onClick={() => setMeds((ms) => ms.filter((x) => x.id !== m.id))}><Trash2 size={15} /></button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+                <Card className="sec">
+                  <div className="sec-h"><span className="num">3</span><h3>{t('prescription.advice', 'Advice')}</h3></div>
+                  <div className="sec-b">
+                    {advice.length > 0 && (
+                      <div className="tagrow">
+                        {advice.map((a, i) => (
+                          <span key={`${i}-${a}`} className="tag">
+                            {a}
+                            {!issued && (
+                              <button type="button" aria-label="Remove advice" onClick={() => removeAdvice(i)}>
+                                ×
+                              </button>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {!issued && (
+                      <>
+                        <div className="suggrow" style={{ marginBottom: advice.length ? 12 : 0 }}>
+                          {COMMON_ADVICE.map((text) => (
+                            <button
+                              key={text}
+                              type="button"
+                              className="sugg"
+                              disabled={advice.includes(text)}
+                              onClick={() => addAdviceLine(text)}
+                            >
+                              {text} <b>+</b>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="addrow">
+                          <input
+                            className="input"
+                            placeholder={t('prescription.addAdvice', 'Add advice line…')}
+                            value={adviceDraft}
+                            onChange={(e) => setAdviceDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                addAdviceLine();
+                              }
+                            }}
+                          />
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => addAdviceLine()}>
+                            {t('common.add', 'Add')}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </Card>
+                <Card className="sec">
+                  <div className="sec-h"><span className="num">4</span><h3>{t('prescription.clinicalNote', 'Clinical note')}</h3></div>
+                  <div className="sec-b">
+                    <textarea
+                      className="input"
+                      rows={3}
+                      placeholder={t('prescription.clinicalNotePlaceholder', 'Assessment, plan, follow-up instructions (printed on prescription & saved to history)…')}
+                      value={clinicalNote}
+                      onChange={(e) => setClinicalNote(e.target.value)}
+                      disabled={issued}
+                    />
+                  </div>
+                </Card>
+              </div>
+
+              <div className="preview-wrap">
+                <div className="rxsheet">
+                  <div className="rxsheet-h">
+                    <div className="logo">C</div>
+                    <div><div className="dn">{doctor?.name ?? 'Doctor'}</div><div className="dd">Connected Care</div></div>
+                  </div>
+                  <div className="rxsheet-pt">
+                    <div><span className="k">Patient: </span><span className="v">{activePatient.name}</span></div>
+                    <div><span className="k">Date: </span><span className="v">{today}</span></div>
+                  </div>
+                  <div className="rxsheet-body">
+                    <div className="rxsym">℞</div>
+                    <div className="pv-sec"><h6>{t('prescription.diagnosis', 'Diagnosis')}</h6><div className="pv-dx">{dx || '—'}</div></div>
+                    <div className="pv-sec">
+                      <h6>{t('prescription.medicines', 'Medicines')}</h6>
+                      {meds.map((m) => (
+                        <div key={m.id} className="pv-med">
+                          <div className="l"><b>{m.name}</b><small>{m.generic} · {m.timing}</small></div>
+                          <div className="r">{m.dose} · {m.duration}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="pv-sec"><h6>{t('prescription.advice', 'Advice')}</h6><ul className="pv-list">{advice.length ? advice.map((a) => <li key={a}>{a}</li>) : <li className="pv-empty">—</li>}</ul></div>
+                    {clinicalNote.trim() && (
+                      <div className="pv-sec">
+                        <h6>{t('prescription.clinicalNote', 'Clinical note')}</h6>
+                        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{clinicalNote.trim()}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="preview-actions">
+                  {!issued ? (
+                    <>
+                      <button type="button" className="btn btn-ghost" onClick={handleSaveDraft} disabled={saving}>{t('prescription.saveDraft', 'Save draft')}</button>
+                      <button type="button" className="btn btn-primary" onClick={handleIssueAndPrint} disabled={issuing}>
+                        <Printer size={16} /> {issuing ? t('prescription.issuing', 'Issuing…') : t('prescription.issuePrescription', 'Issue prescription')}
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="btn btn-primary" onClick={printPrescription}>
+                      <Printer size={16} /> {t('prescription.printAgain', 'Print again')}
+                    </button>
+                  )}
+                </div>
+                <div className="autosave">
+                  <span className="pulse" />
+                  {issued ? t('prescription.issuedSent', 'Issued · sent to patient') : saving ? t('common.saving', 'Saving…') : lastSaved ? `Saved ${lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : t('prescription.autoSave', 'Changes auto-save')}
+                </div>
+                <p className="text-muted" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.45 }}>
+                  {t('prescription.doseDefaultsHint', 'Dose defaults (1+0+0, After meal) are remembered per medicine for your account.')}
+                </p>
+              </div>
+            </div>
+
+            <PrescriptionPrintDoc
+              doctorName={doctorProfile?.name ?? doctor?.name ?? 'Doctor'}
+              doctorSpec={doctorProfile?.spec ?? 'Physician'}
+              doctorBmdc={doctorProfile?.bmdc ?? undefined}
+              signatureUrl={signatureSrc}
+              clinicName={letterheadName ?? doctorProfile?.organizationName ?? undefined}
+              clinicAddress={letterheadAddress}
+              clinicLogoUrl={letterheadLogoSrc}
+              patientName={activePatient.name}
+              patientMeta={`${activePatient.age}y ${activePatient.sex} · ${activePatient.blood}`}
+              patientId={activePatientId}
+              date={today}
+              dx={dx}
+              meds={meds}
+              advice={advice}
+              clinicalNote={clinicalNote}
+              allergies={allergies}
+            />
+          </>
+        )}
+      </PageState>
+      )}
+    </DoctorPortal>
+  );
+}

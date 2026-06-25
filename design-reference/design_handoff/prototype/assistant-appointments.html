@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Appointment Requests · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:20px; flex-wrap:wrap; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+  .req-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .req-card { padding:16px; }
+  .req-top { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .req-top .av { width:46px; height:46px; font-size:15px; flex-shrink:0; }
+  .req-top .nm { font-weight:700; color:var(--color-heading); font-size:15px; }
+  .req-top .meta { font-size:12.5px; color:var(--color-muted); }
+  .req-detail { display:flex; gap:10px; margin-bottom:12px; }
+  .req-detail .pill { background:var(--color-bg-soft); border:1px solid var(--color-border); border-radius:9px; padding:7px 12px; font-size:12.5px; font-weight:600; color:var(--color-heading); display:flex; align-items:center; gap:6px; }
+  .req-detail .pill svg { width:14px; height:14px; }
+  .req-reason { font-size:13px; color:var(--color-text); background:var(--color-bg-soft); border-radius:10px; padding:11px 13px; margin-bottom:14px; line-height:1.5; }
+  .req-actions { display:flex; gap:8px; }
+  .req-actions .btn { flex:1; }
+  .empty { padding:60px; text-align:center; grid-column:1/-1; }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:80; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .req-grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body data-page="appointments">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Appointments"></header>
+    <main class="content pagefade">
+      <div class="page-h">
+        <div><h1>Appointment Requests</h1><p>Confirm or reschedule requests from the patient app for Dr. Ahmed</p></div>
+        <a class="btn btn-ghost" href="assistant-register.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> Create appointment</a>
+      </div>
+
+      <div class="tabs" id="tabs">
+        <button class="chip active" data-t="pending">Pending <span class="cnt" id="c-pending">3</span></button>
+        <button class="chip" data-t="confirmed">Confirmed <span class="cnt">12</span></button>
+        <button class="chip" data-t="reschedule">Reschedule <span class="cnt">1</span></button>
+      </div>
+
+      <div class="req-grid" id="grid"></div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/assistant-shell.js"></script>
+<script>
+const palette=[['var(--tint-pink)','#8a3556'],['var(--tint-blue)','#2563A8'],['var(--tint-mint)','#3F7A68'],['var(--tint-yellow)','#8A7515']];
+let DATA={
+  pending:[
+    {n:'Shirin Sultana', a:'47y, F · via app', date:'Sat 31 May', time:'12:15 PM', reason:'"BP onek beshi, matha ghorano." (High BP, dizziness)', isNew:false},
+    {n:'Farhana Yasmin', a:'41y, F · new patient', date:'Sat 31 May', time:'11:30 AM', reason:'Echo review — referred by GP for murmur.', isNew:true},
+    {n:'Rafiq Kamal', a:'53y, M · via app', date:'Sun 01 Jun', time:'10:00 AM', reason:'Follow-up, intermittent chest discomfort after walking.', isNew:false},
+  ],
+  confirmed:[
+    {n:'Abdul Karim', a:'68y, M', date:'Sat 31 May', time:'11:50 AM', reason:'Post-MI follow-up.', isNew:false, done:true},
+    {n:'Jahangir Alam', a:'58y, M', date:'Sat 31 May', time:'12:40 PM', reason:'Stress test report review.', isNew:false, done:true},
+  ],
+  reschedule:[
+    {n:'Momtaz Begum', a:'57y, F · via app', date:'was Mon 26 May', time:'requests 02 Jun', reason:'Could not attend — wants next available slot.', isNew:false, resc:true},
+  ],
+};
+let tab='pending';
+function ini(n){ return n.split(' ').filter(x=>/[A-Z]/.test(x[0])).slice(-2).map(x=>x[0]).join(''); }
+function render(){
+  const rows=DATA[tab];
+  const g=document.getElementById('grid');
+  if(!rows.length){ g.innerHTML='<div class="empty"><p class="muted">No requests in this group.</p></div>'; return; }
+  g.innerHTML=rows.map((p,i)=>`
+    <div class="card req-card">
+      <div class="req-top">
+        <div class="av avatar-init" style="background:${palette[i%palette.length][0]};color:${palette[i%palette.length][1]}">${ini(p.n)}</div>
+        <div style="flex:1"><div class="nm">${p.n} ${p.isNew?'<span class="badge b-mint" style="vertical-align:middle"><i class="d"></i>New</span>':''}</div><div class="meta">${p.a}</div></div>
+      </div>
+      <div class="req-detail">
+        <span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>${p.date}</span>
+        <span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${p.time}</span>
+      </div>
+      <div class="req-reason">${p.reason}</div>
+      ${p.done?'<span class="badge b-success"><i class="d"></i>Confirmed</span>':p.resc?
+        `<div class="req-actions"><button class="btn btn-ghost btn-sm" onclick="act('Declined',this)">Decline</button><button class="btn btn-primary btn-sm" onclick="act('Rescheduled to 02 Jun',this)">Reschedule</button></div>`:
+        `<div class="req-actions"><button class="btn btn-ghost" onclick="act('Declined',this)">Decline</button><button class="btn btn-primary" onclick="act('Confirmed',this)">Confirm</button></div>`}
+    </div>`).join('');
+}
+function toast(m){ const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
+function act(label,btn){ const card=btn.closest('.req-card'); const nm=card.querySelector('.nm').childNodes[0].textContent.trim(); card.style.transition='opacity .3s, transform .3s'; card.style.opacity='0'; card.style.transform='scale(.96)'; toast(nm+' · '+label); setTimeout(()=>{ const idx=[...document.querySelectorAll('.req-card')].indexOf(card); DATA.pending.splice(idx,1); document.getElementById('c-pending').textContent=DATA.pending.length; render(); },320); }
+document.getElementById('tabs').addEventListener('click',e=>{ const c=e.target.closest('.chip'); if(!c)return; document.querySelectorAll('#tabs .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); tab=c.dataset.t; render(); });
+render();
+</script>
+</body>
+</html>

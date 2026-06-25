@@ -1,0 +1,128 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { prisma } from '@connected-care/db';
+import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import {
+  createPatientRecordShare,
+  importSharedRecord,
+  lookupRecordShareByCode,
+  revokePatientRecordShare,
+} from '../services/record-share.js';
+
+const doctorGuard = [requireAuth, requireRole('doctor', 'admin')];
+
+export async function recordShareRoutes(app: FastifyInstance) {
+  app.get('/patients/:id/record-shares', { preHandler: doctorGuard }, async (request) => {
+    const { id } = request.params as { id: string };
+    const rows = await prisma.patientRecordShare.findMany({
+      where: { sourcePatientId: id, sourceOrgId: request.user.orgId },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      shareCode: r.shareCode,
+      expiresAt: r.expiresAt.toISOString(),
+      revokedAt: r.revokedAt?.toISOString() ?? null,
+      accessedAt: r.accessedAt?.toISOString() ?? null,
+      accessedByName: r.accessedByName,
+      createdAt: r.createdAt.toISOString(),
+      active: !r.revokedAt && r.expiresAt > new Date(),
+    }));
+  });
+
+  app.post('/patients/:id/record-shares', { preHandler: doctorGuard }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = z.object({ daysValid: z.number().min(1).max(30).default(7) }).parse(request.body ?? {});
+    const doctor = await prisma.user.findUnique({ where: { id: request.user.sub } });
+    const row = await createPatientRecordShare({
+      patientId: id,
+      orgId: request.user.orgId,
+      userId: request.user.sub,
+      userName: doctor?.name ?? 'Doctor',
+      daysValid: body.daysValid,
+    });
+    return reply.status(201).send({
+      id: row.id,
+      shareCode: row.shareCode,
+      expiresAt: row.expiresAt.toISOString(),
+    });
+  });
+
+  app.delete('/patients/:id/record-shares/:shareId', { preHandler: doctorGuard }, async (request) => {
+    const { id, shareId } = request.params as { id: string; shareId: string };
+    return revokePatientRecordShare(id, request.user.orgId, shareId);
+  });
+
+  app.get('/record-shares/lookup', { preHandler: doctorGuard }, async (request) => {
+    const { code } = request.query as { code?: string };
+    if (!code?.trim()) throw Object.assign(new Error('Share code required'), { statusCode: 400 });
+    const { share, snapshot } = await lookupRecordShareByCode(code);
+    return {
+      shareCode: share.shareCode,
+      expiresAt: share.expiresAt.toISOString(),
+      snapshot,
+    };
+  });
+
+  app.get('/me/record-shares', { preHandler: requireRole('patient') }, async (request) => {
+    const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
+    if (!profile) return [];
+    const rows = await prisma.patientRecordShare.findMany({
+      where: { sourcePatientId: profile.patientId, sourceOrgId: request.user.orgId },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      shareCode: r.shareCode,
+      expiresAt: r.expiresAt.toISOString(),
+      revokedAt: r.revokedAt?.toISOString() ?? null,
+      active: !r.revokedAt && r.expiresAt > new Date(),
+      createdAt: r.createdAt.toISOString(),
+    }));
+  });
+
+  app.post('/me/record-shares', { preHandler: requireRole('patient') }, async (request, reply) => {
+    const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
+    if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Profile not found' } });
+    const body = z.object({ daysValid: z.number().min(1).max(30).default(7) }).parse(request.body ?? {});
+    const user = await prisma.user.findUnique({ where: { id: request.user.sub } });
+    const row = await createPatientRecordShare({
+      patientId: profile.patientId,
+      orgId: request.user.orgId,
+      userId: request.user.sub,
+      userName: user?.name ?? 'Patient',
+      daysValid: body.daysValid,
+    });
+    return reply.status(201).send({
+      id: row.id,
+      shareCode: row.shareCode,
+      expiresAt: row.expiresAt.toISOString(),
+    });
+  });
+
+  app.delete('/me/record-shares/:shareId', { preHandler: requireRole('patient') }, async (request, reply) => {
+    const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
+    if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Profile not found' } });
+    const { shareId } = request.params as { shareId: string };
+    return revokePatientRecordShare(profile.patientId, request.user.orgId, shareId);
+  });
+
+  app.post('/record-shares/import', { preHandler: doctorGuard }, async (request) => {
+    const body = z.object({ code: z.string().min(4) }).parse(request.body);
+    const doctor = await prisma.user.findUnique({ where: { id: request.user.sub } });
+    const result = await importSharedRecord({
+      code: body.code,
+      targetOrgId: request.user.orgId,
+      userId: request.user.sub,
+      userName: doctor?.name ?? 'Doctor',
+    });
+    return {
+      ok: true,
+      patientId: result.patientId,
+      created: result.created,
+      sourceOrgName: result.snapshot.sourceOrgName,
+    };
+  });
+}

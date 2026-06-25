@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Audit Log · Connected Care Admin</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:20px; flex-wrap:wrap; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
+  .log-day { font-size:12px; font-weight:700; color:var(--color-muted); text-transform:uppercase; letter-spacing:.06em; margin:18px 0 10px; }
+  .log-day:first-child { margin-top:0; }
+  .log-row { display:flex; align-items:center; gap:14px; padding:13px 18px; border-bottom:1px solid var(--color-border); }
+  .log-row:last-child { border-bottom:none; }
+  .log-ic { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; flex-shrink:0; }
+  .log-ic svg { width:17px; height:17px; stroke-width:2; }
+  .log-main { flex:1; min-width:0; }
+  .log-action { font-size:13.5px; color:var(--color-heading); font-weight:500; }
+  .log-action b { font-weight:700; }
+  .log-meta { font-size:12px; color:var(--color-muted); margin-top:2px; }
+  .log-time { font-size:12px; color:var(--color-muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .log-tag { font-size:11px; font-weight:600; padding:2px 9px; border-radius:999px; flex-shrink:0; }
+  @media (max-width:720px){ .hide-sm{display:none;} }
+</style>
+</head>
+<body data-page="audit">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Audit Log"></header>
+    <main class="content pagefade">
+      <div class="page-h">
+        <div><h1>Audit Log</h1><p>Every action across the platform — for security &amp; compliance</p></div>
+        <button class="btn btn-ghost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg> Export log</button>
+      </div>
+
+      <div class="filters" id="filters">
+        <button class="chip active" data-f="all">All events</button>
+        <button class="chip" data-f="clinical">Clinical</button>
+        <button class="chip" data-f="records">Records</button>
+        <button class="chip" data-f="admin">Admin</button>
+        <button class="chip" data-f="security">Security</button>
+      </div>
+
+      <section class="card" style="padding:6px 4px"><div id="log" style="padding:8px 0"></div></section>
+    </main>
+  </div>
+</div>
+<script src="assets/ux.js"></script>
+<script src="assets/admin-shell.js"></script>
+<script>
+const C={ clinical:['var(--tint-blue)','#2563A8'], records:['var(--tint-mint)','#3F7A68'], admin:['var(--tint-yellow)','#8A7515'], security:['var(--tint-pink)','#8a3556'] };
+const TAG={ clinical:['b-blue','Clinical'], records:['b-mint','Records'], admin:['b-yellow','Admin'], security:['b-danger','Security'] };
+const IC={ clinical:'<path d="M5 3v9a4 4 0 0 0 8 0V3H5z"/>', records:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>', admin:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.3l2-1.6-2-3.5-2.4 1a7 7 0 0 0-2.2-1.3L14 1h-4l-.3 2.3a7 7 0 0 0-2.2 1.3l-2.4-1-2 3.5 2 1.6A7 7 0 0 0 5 12c0 .4 0 .9.1 1.3l-2 1.6 2 3.5 2.4-1a7 7 0 0 0 2.2 1.3L10 23h4l.3-2.3a7 7 0 0 0 2.2-1.3l2.4 1 2-3.5-2-1.6c.1-.4.1-.9.1-1.3Z"/>', security:'<path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5z"/>' };
+const LOG={
+  'Today · 31 May 2026':[
+    {c:'records', who:'Nusrat Ara', act:'registered patient <b>Md. Shahidul Islam</b>', meta:'Reception · Dhanmondi · IP 103.21.x', t:'10:42'},
+    {c:'clinical', who:'Dr. Rezaul Ahmed', act:'issued a <b>prescription</b> for Md. Shahidul Islam', meta:'Doctor · Dhanmondi', t:'10:58'},
+    {c:'records', who:'Nusrat Ara', act:'uploaded <b>3 reports</b> (ECG, Troponin, Lipid)', meta:'Reception · Dhanmondi', t:'11:05'},
+    {c:'admin', who:'Mahfuz Rahman', act:'updated <b>chamber hours</b> for Uttara', meta:'Admin · IP 103.21.x', t:'09:30'},
+  ],
+  'Yesterday · 30 May 2026':[
+    {c:'admin', who:'Mahfuz Rahman', act:'added doctor <b>Dr. Farzana Kabir</b>', meta:'Admin · invite sent', t:'17:12'},
+    {c:'security', who:'Dr. Sadia Karim', act:'<b>logged in</b> from a new device', meta:'OTP verified · Chrome · Dhaka', t:'18:40'},
+    {c:'clinical', who:'Dr. Mahbub Hasan', act:'issued <b>12 prescriptions</b>', meta:'Doctor · Uttara', t:'19:55'},
+    {c:'security', who:'Unknown', act:'<b>failed login attempt</b> blocked', meta:'Wrong OTP ×3 · IP 45.66.x', t:'21:03'},
+  ],
+};
+let filter='all';
+function render(){
+  const log=document.getElementById('log');
+  let html='';
+  for(const [day,rows] of Object.entries(LOG)){
+    const vis=rows.filter(r=>filter==='all'||r.c===filter);
+    if(!vis.length) continue;
+    html+=`<div class="log-day" style="padding:0 18px">${day}</div>`;
+    html+=vis.map(r=>`
+      <div class="log-row">
+        <div class="log-ic" style="background:${C[r.c][0]};color:${C[r.c][1]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor">${IC[r.c]}</svg></div>
+        <div class="log-main"><div class="log-action"><b>${r.who}</b> ${r.act}</div><div class="log-meta">${r.meta}</div></div>
+        <span class="badge ${TAG[r.c][0]} hide-sm"><i class="d"></i>${TAG[r.c][1]}</span>
+        <span class="log-time">${r.t}</span>
+      </div>`).join('');
+  }
+  log.innerHTML=html||'<div style="padding:40px;text-align:center"><p class="muted">No events in this category.</p></div>';
+}
+document.getElementById('filters').addEventListener('click',e=>{ const c=e.target.closest('.chip'); if(!c)return; document.querySelectorAll('#filters .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); filter=c.dataset.f; render(); });
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Env / secrets (keep *.example)
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Runtime
+uploads/
+*.log
+.DS_Store
+
+# Editor
+.cursor/
+*.tmp
+packages-ui-tokens.css.tmp
+
+# Heavy non-source artifacts (not needed in the code repo)
+*.zip
+*.pdf
+MessMate_Admin_Screenshots/
+*.eps
+6df829eb-*.png
+
+# Test output
+test-results/
+playwright-report/
+e2e/.auth/

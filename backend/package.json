@@ -1,0 +1,17 @@
+{
+  "name": "@connected-care/backend",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @connected-care/api",
+    "build": "npm run build -w @connected-care/api",
+    "db:generate": "npm run generate -w @connected-care/db",
+    "db:migrate": "npm run migrate -w @connected-care/db",
+    "db:baseline": "npm run baseline -w @connected-care/db",
+    "db:seed": "npm run seed -w @connected-care/db",
+    "db:push": "npm run push -w @connected-care/db"
+  }
+}

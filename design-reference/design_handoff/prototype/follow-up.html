@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Follow-up Center · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:20px; flex-wrap:wrap; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .fstats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px; }
+  .fstat { padding:16px 18px; }
+  .fstat .n { font-size:26px; font-weight:700; line-height:1; }
+  .fstat .l { font-size:12.5px; color:var(--color-muted); font-weight:500; margin-top:6px; }
+
+  .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+
+  .fu-item { display:flex; align-items:center; gap:14px; padding:15px 18px; border-bottom:1px solid var(--color-border); transition:background .12s; }
+  .fu-item:last-child { border-bottom:none; }
+  .fu-item:hover { background:var(--color-bg-soft); }
+  .fu-item .av { width:44px; height:44px; font-size:15px; flex-shrink:0; }
+  .fu-main { flex:1; min-width:0; }
+  .fu-nm { font-weight:600; color:var(--color-heading); font-size:14.5px; }
+  .fu-meta { font-size:12.5px; color:var(--color-muted); margin-top:2px; }
+  .fu-reason { font-size:13px; color:var(--color-text); margin-top:4px; }
+  .fu-due { text-align:right; flex-shrink:0; }
+  .fu-due .dd { font-size:13.5px; font-weight:700; color:var(--color-heading); }
+  .fu-due .ds { font-size:12px; margin-top:2px; }
+  .fu-actions { display:flex; gap:7px; flex-shrink:0; }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:80; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .fstats{grid-template-columns:repeat(2,1fr);} .fu-reason{display:none;} }
+</style>
+</head>
+<body data-page="followup">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Follow-up Center"></header>
+    <main class="content pagefade">
+      <div class="page-h">
+        <div><h1>Follow-up Center</h1><p>Track and remind patients due for review — keep continuity of care</p></div>
+        <button class="btn btn-primary" onclick="remindAll()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg> Remind all overdue</button>
+      </div>
+
+      <div class="fstats">
+        <div class="card fstat"><div class="n tnum" style="color:var(--color-danger)">4</div><div class="l">Overdue</div></div>
+        <div class="card fstat"><div class="n tnum" style="color:var(--color-orange)">6</div><div class="l">Due this week</div></div>
+        <div class="card fstat"><div class="n tnum" style="color:var(--color-heading)">12</div><div class="l">Upcoming</div></div>
+        <div class="card fstat"><div class="n tnum" style="color:var(--color-success)">78%</div><div class="l">Completion rate</div></div>
+      </div>
+
+      <div class="tabs" id="tabs">
+        <button class="chip active" data-t="overdue">Overdue <span class="cnt">4</span></button>
+        <button class="chip" data-t="week">Due this week <span class="cnt">6</span></button>
+        <button class="chip" data-t="upcoming">Upcoming <span class="cnt">12</span></button>
+        <button class="chip" data-t="done">Completed <span class="cnt">—</span></button>
+      </div>
+
+      <section class="card" style="overflow:hidden"><div id="list"></div></section>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/shell.js"></script>
+<script>
+const palette=[['var(--tint-orange)','#C2410C'],['var(--tint-blue)','#2563A8'],['var(--tint-pink)','#8a3556'],['var(--tint-mint)','#3F7A68'],['var(--tint-yellow)','#8A7515'],['var(--tint-primary)','#252B60']];
+const DATA={
+  overdue:[
+    {n:'Abdul Karim',a:'68y, M',r:'Post-MI review · cardiac status',due:'24 May',late:'7 days late',cls:'b-danger'},
+    {n:'Momtaz Begum',a:'57y, F',r:'BP check after dose change',due:'26 May',late:'5 days late',cls:'b-danger'},
+    {n:'Sabbir Hossain',a:'45y, M',r:'Lipid profile recheck',due:'28 May',late:'3 days late',cls:'b-danger'},
+    {n:'Halima Khatun',a:'62y, F',r:'Diabetes & foot review',due:'29 May',late:'2 days late',cls:'b-danger'},
+  ],
+  week:[
+    {n:'Rokeya Begum',a:'61y, F',r:'IHD follow-up',due:'02 Jun',late:'in 2 days',cls:'b-orange'},
+    {n:'Rafiqul Islam',a:'67y, M',r:'Heart failure review (NYHA II)',due:'05 Jun',late:'in 5 days',cls:'b-orange'},
+    {n:'Nasrin Akter',a:'29y, F',r:'Palpitation evaluation',due:'07 Jun',late:'in 7 days',cls:'b-orange'},
+  ],
+  upcoming:[
+    {n:'Md. Shahidul Islam',a:'52y, M',r:'BP + glycemic review',due:'12 Jun',late:'in 12 days',cls:'b-yellow'},
+    {n:'Shirin Sultana',a:'47y, F',r:'Hypertension review',due:'18 Jun',late:'in 18 days',cls:'b-yellow'},
+    {n:'Jahangir Alam',a:'58y, M',r:'AF anticoagulation review',due:'10 Jun',late:'in 10 days',cls:'b-yellow'},
+  ],
+  done:[],
+};
+let tab='overdue';
+function ini(n){ return n.split(' ').filter(x=>/[A-Z]/.test(x[0])).slice(-2).map(x=>x[0]).join(''); }
+function render(){
+  const rows=DATA[tab];
+  const l=document.getElementById('list');
+  if(!rows.length){ l.innerHTML='<div style="padding:48px;text-align:center"><p class="muted">No follow-ups in this group. Nicely done — your panel is up to date.</p></div>'; return; }
+  l.innerHTML=rows.map((p,i)=>`
+    <div class="fu-item">
+      <div class="av avatar-init" style="background:${palette[i%palette.length][0]};color:${palette[i%palette.length][1]}">${ini(p.n)}</div>
+      <div class="fu-main"><div class="fu-nm">${p.n} <span class="muted" style="font-weight:500">· ${p.a}</span></div><div class="fu-reason">${p.r}</div></div>
+      <div class="fu-due"><div class="dd">${p.due}</div><div class="ds"><span class="badge ${p.cls}"><i class="d"></i>${p.late}</span></div></div>
+      <div class="fu-actions">
+        <a class="btn btn-ghost btn-sm" href="patient-history.html">History</a>
+        <button class="btn btn-cta btn-sm" onclick="remind('${p.n}',this)">Remind</button>
+        <a class="btn btn-primary btn-sm" href="appointments.html">Book</a>
+      </div>
+    </div>`).join('');
+}
+function toast(m){ const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
+function remind(n,btn){ btn.textContent='Sent ✓'; btn.classList.remove('btn-cta'); btn.classList.add('btn-soft'); btn.disabled=true; toast('SMS + app reminder sent to '+n); }
+function remindAll(){ toast('Reminders sent to all 4 overdue patients'); document.querySelectorAll('#list .btn-cta').forEach(b=>{b.textContent='Sent ✓';b.classList.remove('btn-cta');b.classList.add('btn-soft');b.disabled=true;}); }
+document.getElementById('tabs').addEventListener('click',e=>{ const c=e.target.closest('.chip'); if(!c)return; document.querySelectorAll('#tabs .chip').forEach(x=>x.classList.remove('active')); c.classList.add('active'); tab=c.dataset.t; render(); });
+render();
+</script>
+</body>
+</html>

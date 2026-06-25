@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Queue · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:20px; flex-wrap:wrap; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .qstats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:22px; }
+  .qstat { padding:14px 18px; display:flex; align-items:center; gap:13px; }
+  .qstat .n { font-size:24px; font-weight:700; color:var(--color-heading); line-height:1; }
+  .qstat .l { font-size:12.5px; color:var(--color-muted); font-weight:500; }
+  .qstat .d { width:10px; height:10px; border-radius:50%; }
+
+  .qgrid { display:grid; grid-template-columns:1.55fr 1fr; gap:18px; align-items:start; }
+
+  .now { padding:0; overflow:hidden; }
+  .now-top { background:var(--color-primary-dark); color:#fff; padding:22px 24px; display:flex; align-items:center; gap:18px; }
+  .now-token { width:74px; height:74px; border-radius:16px; background:rgba(255,255,255,.1); display:grid; place-items:center; font-size:24px; font-weight:700; border:1px solid rgba(255,255,255,.18); }
+  .now-top h2 { color:#fff; font-size:22px; }
+  .now-top .sub { color:#A9AEC9; font-size:13px; margin-top:3px; }
+  .now-body { padding:20px 24px; }
+  .info-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:18px; }
+  .info-grid .k { font-size:11.5px; color:var(--color-muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .info-grid .v { font-size:14px; color:var(--color-heading); font-weight:600; margin-top:3px; }
+  .now-actions { display:flex; gap:10px; flex-wrap:wrap; }
+
+  .wait-item { display:flex; align-items:center; gap:13px; padding:13px 18px; border-bottom:1px solid var(--color-border); transition:background .12s; }
+  .wait-item:last-child { border-bottom:none; }
+  .wait-item:hover { background:var(--color-bg-soft); }
+  .wait-item.done { opacity:.55; }
+  .wait-item.done .nm { text-decoration:line-through; }
+  .wt { width:44px; height:44px; border-radius:11px; display:grid; place-items:center; font-weight:700; font-size:14px; flex-shrink:0; }
+  .wait-item .nm { font-weight:600; color:var(--color-heading); font-size:14px; }
+  .wait-item .meta { font-size:12.5px; color:var(--color-muted); }
+  .wait-item .act { margin-left:auto; display:flex; gap:7px; }
+  .iconbtn-sm { width:34px; height:34px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-bg); display:grid; place-items:center; color:var(--color-text); }
+  .iconbtn-sm:hover { background:var(--color-bg-soft); border-color:#c7d0db; }
+  .iconbtn-sm svg { width:16px; height:16px; stroke-width:2; }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:80; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .qstats{grid-template-columns:repeat(2,1fr);} .qgrid{grid-template-columns:1fr;} .info-grid{grid-template-columns:repeat(2,1fr);} }
+</style>
+</head>
+<body data-page="queue">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Queue"></header>
+    <main class="content pagefade">
+      <div class="page-h">
+        <div>
+          <h1>Live Queue</h1>
+          <p>Dhanmondi Chamber · synced with reception · <span id="clock" class="tnum"></span></p>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button class="btn btn-ghost" id="pauseBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg> Pause queue</button>
+          <button class="btn btn-primary" id="callNextBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg> Call next patient</button>
+        </div>
+      </div>
+
+      <div class="qstats">
+        <div class="card qstat"><span class="d" style="background:var(--color-blue)"></span><div><div class="n tnum" id="s-inconsult">1</div><div class="l">In consultation</div></div></div>
+        <div class="card qstat"><span class="d" style="background:var(--color-yellow)"></span><div><div class="n tnum" id="s-waiting">6</div><div class="l">Waiting</div></div></div>
+        <div class="card qstat"><span class="d" style="background:var(--color-success)"></span><div><div class="n tnum" id="s-done">11</div><div class="l">Completed</div></div></div>
+        <div class="card qstat"><span class="d" style="background:var(--color-muted)"></span><div><div class="n tnum">~14<span style="font-size:14px"> min</span></div><div class="l">Avg wait time</div></div></div>
+      </div>
+
+      <div class="qgrid">
+        <div style="display:flex; flex-direction:column; gap:18px;">
+          <section class="card now" id="nowCard"></section>
+
+          <section class="card">
+            <div class="card-h"><h3>Waiting</h3><span class="badge b-yellow" style="margin-left:auto"><i class="d"></i><span id="waitCount">6</span> patients</span></div>
+            <div id="waitList"></div>
+          </section>
+        </div>
+
+        <section class="card" style="align-self:start">
+          <div class="card-h"><h3>Completed today</h3><span class="sub" style="margin-left:auto">11 patients</span></div>
+          <div id="doneList"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/shell.js"></script>
+<script>
+const palette = [['var(--tint-blue)','#2563A8'],['var(--tint-mint)','#3F7A68'],['var(--tint-pink)','#8a3556'],['var(--tint-yellow)','#8A7515'],['var(--tint-orange)','#C2410C'],['var(--tint-primary)','#252B60']];
+let waiting = [
+  {t:'A-13', n:'Rokeya Begum', a:'61y, F', r:'New visit · Chest pain', w:8},
+  {t:'A-14', n:'Tanvir Hasan', a:'34y, M', r:'Report review · Lipid profile', w:12},
+  {t:'A-15', n:'Nasrin Akter', a:'29y, F', r:'New visit · Palpitation', w:15},
+  {t:'A-16', n:'Jahangir Alam', a:'58y, M', r:'Follow-up · IHD', w:19},
+  {t:'A-17', n:'Shirin Sultana', a:'47y, F', r:'New · Hypertension', w:23},
+  {t:'A-18', n:'Kamal Uddin', a:'63y, M', r:'Follow-up · AF', w:27},
+];
+let current = {t:'A-12', n:'Md. Shahidul Islam', a:'52y, M', g:'B+', r:'Follow-up · Hypertension', last:'12 Mar 2026', allergy:'Penicillin'};
+let done = [
+  {t:'A-11', n:'Farida Parvin', a:'44y, F'}, {t:'A-10', n:'Imran Khan', a:'39y, M'},
+  {t:'A-09', n:'Salma Khatun', a:'55y, F'}, {t:'A-08', n:'Rafiqul Islam', a:'67y, M'},
+];
+
+function ini(n){ return n.split(' ').filter(x=>x[0]&&x[0]===x[0].toUpperCase()).slice(0,2).map(x=>x[0]).join(''); }
+function col(i){ return palette[i%palette.length]; }
+
+function renderNow(){
+  const c = current;
+  document.getElementById('nowCard').innerHTML = c ? `
+    <div class="now-top">
+      <div class="now-token">${c.t}</div>
+      <div style="flex:1">
+        <div class="badge b-blue" style="margin-bottom:7px"><i class="d"></i>Now in consultation</div>
+        <h2>${c.n}</h2>
+        <div class="sub">${c.a} · Blood group ${c.g} · ${c.r}</div>
+      </div>
+    </div>
+    <div class="now-body">
+      <div class="info-grid">
+        <div><div class="k">Last visit</div><div class="v">${c.last}</div></div>
+        <div><div class="k">Allergies</div><div class="v" style="color:var(--color-orange)">${c.allergy}</div></div>
+        <div><div class="k">Visit type</div><div class="v">Follow-up</div></div>
+        <div><div class="k">Waited</div><div class="v">9 min</div></div>
+      </div>
+      <div class="now-actions">
+        <a class="btn btn-primary btn-lg" href="prescription.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> Write prescription</a>
+        <a class="btn btn-ghost" href="patient-history.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> View full history</a>
+        <button class="btn btn-soft" onclick="completeCurrent()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg> Mark complete</button>
+      </div>
+    </div>` : `
+    <div class="now-body" style="text-align:center; padding:48px 24px;">
+      <div style="font-size:15px; font-weight:600; color:var(--color-heading)">No patient in consultation</div>
+      <p class="muted" style="margin:6px 0 16px">Call the next patient from the waiting list.</p>
+      <button class="btn btn-primary" onclick="callNext()">Call next patient</button>
+    </div>`;
+}
+function renderWaiting(){
+  document.getElementById('waitList').innerHTML = waiting.map((p,i)=>`
+    <div class="wait-item">
+      <div class="wt" style="background:${col(i)[0]};color:${col(i)[1]}">${p.t}</div>
+      <div style="flex:1; min-width:0">
+        <div class="nm">${p.n} <span class="muted" style="font-weight:500">· ${p.a}</span></div>
+        <div class="meta">${p.r} · waiting ${p.w} min</div>
+      </div>
+      <div class="act">
+        ${i===0?`<button class="btn btn-primary btn-sm" onclick="callNext()">Call</button>`:`<button class="iconbtn-sm" title="Call up" onclick="callIndex(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m5 12 7-7 7 7M12 5v14"/></svg></button>`}
+        <button class="iconbtn-sm" title="Skip" onclick="skip(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m6 4 10 8-10 8zM20 5v14"/></svg></button>
+      </div>
+    </div>`).join('');
+  document.getElementById('waitCount').textContent = waiting.length;
+  document.getElementById('s-waiting').textContent = waiting.length;
+}
+function renderDone(){
+  document.getElementById('doneList').innerHTML = done.map((p,i)=>`
+    <div class="wait-item done">
+      <div class="wt" style="background:var(--tint-success);color:#15803D">${p.t}</div>
+      <div style="flex:1"><div class="nm">${p.n}</div><div class="meta">${p.a} · completed</div></div>
+      <span class="badge b-success"><i class="d"></i>Done</span>
+    </div>`).join('');
+  document.getElementById('s-done').textContent = done.length;
+}
+function toast(msg){ const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
+
+function completeCurrent(){ if(!current) return; done.unshift({t:current.t,n:current.n,a:current.a}); toast(current.n+' marked complete'); current=null; renderNow(); renderDone(); document.getElementById('s-inconsult').textContent='0'; }
+function callNext(){ if(!waiting.length){toast('Queue is empty');return;} if(current){ done.unshift({t:current.t,n:current.n,a:current.a}); renderDone(); } const p=waiting.shift(); current={t:p.t,n:p.n,a:p.a,g:'B+',r:p.r,last:'—',allergy:'None recorded'}; toast('Calling '+p.n+' ('+p.t+')'); renderNow(); renderWaiting(); document.getElementById('s-inconsult').textContent='1'; }
+function callIndex(i){ const [p]=waiting.splice(i,1); waiting.unshift(p); renderWaiting(); toast(p.n+' moved to front'); }
+function skip(i){ const [p]=waiting.splice(i,1); waiting.push(p); renderWaiting(); toast(p.n+' skipped to end'); }
+
+document.getElementById('callNextBtn').onclick = callNext;
+let paused=false;
+document.getElementById('pauseBtn').onclick = function(){ paused=!paused; this.innerHTML = paused ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 4 14 8L6 20z"/></svg> Resume queue' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg> Pause queue'; toast(paused?'Queue paused':'Queue resumed'); };
+
+function tick(){ const d=new Date(); document.getElementById('clock').textContent = d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}); }
+tick(); setInterval(tick,1000);
+renderNow(); renderWaiting(); renderDone();
+</script>
+</body>
+</html>

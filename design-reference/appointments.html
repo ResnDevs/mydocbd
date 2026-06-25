@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Appointments · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:20px; flex-wrap:wrap; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .apptgrid { display:grid; grid-template-columns:1fr 340px; gap:18px; align-items:start; }
+
+  .cal-top { display:flex; align-items:center; gap:14px; padding:16px 20px; border-bottom:1px solid var(--color-border); }
+  .cal-top h3 { font-size:17px; }
+  .cal-nav { display:flex; gap:6px; }
+  .cal-arrow { width:34px; height:34px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-bg); display:grid; place-items:center; color:var(--color-text); }
+  .cal-arrow:hover { background:var(--color-bg-soft); }
+  .cal-arrow svg { width:17px; height:17px; stroke-width:2; }
+  .seg { display:inline-flex; background:var(--color-surface); border-radius:9px; padding:3px; gap:2px; margin-left:auto; }
+  .seg button { border:none; background:none; padding:7px 14px; border-radius:7px; font-weight:600; font-size:13px; color:var(--color-text); }
+  .seg button.on { background:var(--color-bg); color:var(--color-primary); box-shadow:var(--shadow-card); }
+
+  .week { display:grid; grid-template-columns:64px repeat(6,1fr); }
+  .week-head { display:contents; }
+  .week-head > div { padding:12px 8px; text-align:center; border-bottom:1px solid var(--color-border); border-right:1px solid var(--color-border); }
+  .week-head > div:first-child { border-right:1px solid var(--color-border); }
+  .wd-day { font-size:12px; color:var(--color-muted); font-weight:600; text-transform:uppercase; }
+  .wd-num { font-size:18px; font-weight:700; color:var(--color-heading); margin-top:2px; }
+  .wd-num.today { color:#fff; background:var(--color-primary); width:30px; height:30px; border-radius:50%; display:inline-grid; place-items:center; font-size:15px; }
+  .grid-body { display:grid; grid-template-columns:64px repeat(6,1fr); position:relative; }
+  .hour-col { display:flex; flex-direction:column; }
+  .hour-lbl { height:64px; font-size:11.5px; color:var(--color-muted); text-align:right; padding:4px 10px 0 0; font-weight:500; border-right:1px solid var(--color-border); }
+  .day-col { border-right:1px solid var(--color-border); position:relative; }
+  .day-col .slot { height:64px; border-bottom:1px solid var(--color-border); }
+  .ev { position:absolute; left:4px; right:4px; border-radius:8px; padding:6px 9px; font-size:11.5px; cursor:pointer; overflow:hidden; border-left:3px solid; transition:transform .1s, box-shadow .12s; }
+  .ev:hover { box-shadow:var(--shadow-dropdown); z-index:5; transform:translateY(-1px); }
+  .ev .et { font-weight:700; font-size:11px; }
+  .ev .en { font-weight:600; color:var(--color-heading); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ev-approved { background:var(--tint-success); border-color:var(--color-success); color:#15803D; }
+  .ev-pending { background:var(--tint-yellow); border-color:#C9AE2E; color:#8A7515; }
+  .ev-checkin { background:var(--tint-blue); border-color:var(--color-blue); color:#2563A8; }
+  .ev-new { background:var(--tint-mint); border-color:var(--color-mint); color:#3F7A68; }
+  .ev-video { background:var(--tint-pink); border-color:#E6C3CC; color:#8a3556; }
+  .ev-video .et::before { content:'📹 '; }
+  .modal-bg { position:fixed; inset:0; background:rgba(19,18,42,.55); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; z-index:110; padding:24px; }
+  .modal-bg.show { display:flex; }
+  .cmodal { background:var(--color-bg); border-radius:var(--radius-modal); box-shadow:var(--shadow-modal); width:100%; max-width:480px; overflow:hidden; animation:cpop .2s ease; }
+  @keyframes cpop { from{transform:scale(.96)} to{transform:none} }
+  .cmodal-h { display:flex; align-items:center; gap:11px; padding:17px 20px; border-bottom:1px solid var(--color-border); }
+  .cmodal-h h3 { font-size:16px; }
+  .cmodal-x { margin-left:auto; width:34px; height:34px; border-radius:8px; border:none; background:var(--color-bg-soft); display:grid; place-items:center; color:var(--color-text); }
+  .cmodal-x svg { width:17px; height:17px; }
+  .cmodal-body { padding:20px; display:flex; flex-direction:column; gap:14px; }
+  .cfield { display:flex; flex-direction:column; gap:6px; }
+  .cfield label { font-size:12.5px; font-weight:600; color:var(--color-heading); }
+  .cmodal .seg { display:flex; border:1px solid var(--color-border); border-radius:9px; overflow:hidden; }
+  .cmodal .seg button { flex:1; border:none; background:var(--color-bg); padding:9px 6px; font-size:12.5px; font-weight:600; color:var(--color-muted); border-right:1px solid var(--color-border); font-family:inherit; }
+  .cmodal .seg button:last-child { border-right:none; }
+  .cmodal .seg button.on { background:var(--color-primary); color:#fff; }
+  .cmodal-f { padding:15px 20px; border-top:1px solid var(--color-border); display:flex; gap:10px; justify-content:flex-end; }
+
+  .side-card { margin-bottom:16px; }
+  .req-item { padding:14px 16px; border-bottom:1px solid var(--color-border); }
+  .req-item:last-child { border-bottom:none; }
+  .req-top { display:flex; align-items:center; gap:11px; margin-bottom:9px; }
+  .req-top .av { width:38px; height:38px; font-size:13px; }
+  .req-nm { font-weight:600; color:var(--color-heading); font-size:14px; }
+  .req-meta { font-size:12px; color:var(--color-muted); }
+  .req-reason { font-size:13px; color:var(--color-text); background:var(--color-bg-soft); border-radius:8px; padding:8px 11px; margin-bottom:10px; }
+  .req-actions { display:flex; gap:8px; }
+  .req-actions .btn { flex:1; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; padding:14px 16px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--color-text); font-weight:500; }
+  .legend i { width:11px; height:11px; border-radius:3px; }
+  @media (max-width:1080px){ .apptgrid{grid-template-columns:1fr;} }
+  /* mobile agenda fallback */
+  .agenda { display:none; }
+
+  /* Day view */
+  .dayview-grid { display:grid; grid-template-columns:64px 1fr; position:relative; }
+  .dv-head { grid-column:1/-1; display:flex; align-items:center; gap:10px; padding:12px 18px; border-bottom:1px solid var(--color-border); }
+  .dv-head .wd-day { font-size:12px; }
+  .dv-head .wd-num { font-size:18px; }
+  .dv-col { border-left:1px solid var(--color-border); position:relative; }
+  .dv-col .slot { height:64px; border-bottom:1px solid var(--color-border); }
+
+  /* Month view */
+  .month-grid { display:grid; grid-template-columns:repeat(7,1fr); }
+  .mn-dow { padding:9px 6px; text-align:center; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--color-muted); border-bottom:1px solid var(--color-border); border-right:1px solid var(--color-border); }
+  .mn-dow:nth-child(7n){ border-right:none; }
+  .mn-cell { min-height:92px; padding:7px 8px; border-bottom:1px solid var(--color-border); border-right:1px solid var(--color-border); display:flex; flex-direction:column; gap:4px; }
+  .mn-cell:nth-child(7n){ border-right:none; }
+  .mn-cell.muted-cell { background:var(--color-bg-soft); }
+  .mn-date { font-size:12.5px; font-weight:600; color:var(--color-heading); align-self:flex-start; width:24px; height:24px; display:grid; place-items:center; border-radius:50%; }
+  .mn-cell.muted-cell .mn-date { color:var(--color-muted); font-weight:500; }
+  .mn-date.today { background:var(--color-primary); color:#fff; }
+  .mn-ev { font-size:11px; font-weight:600; padding:2px 7px; border-radius:5px; border-left:3px solid; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+  .mn-more { font-size:10.5px; color:var(--color-muted); font-weight:600; padding-left:2px; }
+  @media (max-width:680px){ .month-grid{ font-size:10px; } .mn-cell{ min-height:64px; padding:4px; } .mn-ev{ display:none; } .mn-dot-row{ display:flex; gap:3px; flex-wrap:wrap; } .mn-dot{ width:6px;height:6px;border-radius:50%; } }
+  @media (max-width:680px){
+    .week, .grid-body { display:none; }
+    .agenda { display:block; }
+    .ag-day { padding:11px 16px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--color-muted); background:var(--color-bg-soft); border-bottom:1px solid var(--color-border); }
+    .ag-item { display:flex; align-items:center; gap:13px; padding:13px 16px; border-bottom:1px solid var(--color-border); min-height:44px; }
+    .ag-item:last-child { border-bottom:none; }
+    .ag-time { font-weight:700; color:var(--color-heading); font-size:13px; width:64px; flex-shrink:0; font-variant-numeric:tabular-nums; }
+    .ag-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+    .ag-nm { font-weight:600; color:var(--color-heading); font-size:13.5px; }
+  }
+</style>
+</head>
+<body data-page="appointments">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Appointments"></header>
+    <main class="content pagefade">
+      <div class="page-h">
+        <div><h1>Appointments</h1><p>Dhanmondi Chamber · <b id="apptTotal" style="color:var(--color-heading)">24</b> this week · synced with patient & reception</p></div>
+        <div style="display:flex;gap:10px"><a class="btn btn-cta" href="teleconsult.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m23 7-7 5 7 5V7Z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg> Join video visit</a><button class="btn btn-primary" onclick="openCreate()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> Create appointment</button></div>
+      </div>
+
+      <div class="apptgrid">
+        <section class="card" style="overflow:hidden">
+          <div class="cal-top">
+            <div class="cal-nav"><button class="cal-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m15 18-6-6 6-6"/></svg></button><button class="cal-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m9 18 6-6-6-6"/></svg></button></div>
+            <h3 id="calTitle">26 – 31 May 2026</h3>
+            <div class="seg" id="calSeg"><button data-view="day">Day</button><button class="on" data-view="week">Week</button><button data-view="month">Month</button></div>
+          </div>
+          <div id="weekView">
+          <div class="week">
+            <div class="week-head">
+              <div></div>
+              <div><div class="wd-day">Tue</div><div class="wd-num">26</div></div>
+              <div><div class="wd-day">Wed</div><div class="wd-num">27</div></div>
+              <div><div class="wd-day">Thu</div><div class="wd-num">28</div></div>
+              <div><div class="wd-day">Fri</div><div class="wd-num">29</div></div>
+              <div><div class="wd-day">Sat</div><div class="wd-num today">31</div></div>
+              <div><div class="wd-day">Sun</div><div class="wd-num">01</div></div>
+            </div>
+          </div>
+          <div class="grid-body" id="grid"></div>
+          </div>
+          <div id="dayView" style="display:none"></div>
+          <div id="monthView" style="display:none"></div>
+          <div class="agenda" id="agenda"></div>
+        </section>
+
+        <div>
+          <section class="card side-card">
+            <div class="card-h"><h3>Pending requests</h3><span class="badge b-yellow" style="margin-left:auto"><i class="d"></i>3 new</span></div>
+            <div class="req-item">
+              <div class="req-top"><div class="av avatar-init" style="background:var(--tint-pink);color:#8a3556">SS</div><div><div class="req-nm">Shirin Sultana</div><div class="req-meta">47y, F · requested via app · 2h ago</div></div></div>
+              <div class="req-reason">"BP onek beshi, matha ghorano." — Sat 31 May, 12:15</div>
+              <div class="req-actions"><button class="btn btn-ghost btn-sm" onclick="this.closest('.req-item').remove();bump()">Decline</button><button class="btn btn-primary btn-sm" onclick="this.closest('.req-item').remove();bump()">Approve</button></div>
+            </div>
+            <div class="req-item">
+              <div class="req-top"><div class="av avatar-init" style="background:var(--tint-blue);color:#2563A8">FY</div><div><div class="req-nm">Farhana Yasmin</div><div class="req-meta">41y, F · created by reception · 3h ago</div></div></div>
+              <div class="req-reason">Echo review · new patient — Sat 31 May, 11:30</div>
+              <div class="req-actions"><button class="btn btn-ghost btn-sm" onclick="this.closest('.req-item').remove();bump()">Decline</button><button class="btn btn-primary btn-sm" onclick="this.closest('.req-item').remove();bump()">Approve</button></div>
+            </div>
+            <div class="req-item">
+              <div class="req-top"><div class="av avatar-init" style="background:var(--tint-mint);color:#3F7A68">RK</div><div><div class="req-nm">Rafiq Kamal</div><div class="req-meta">53y, M · requested via app · 5h ago</div></div></div>
+              <div class="req-reason">Follow-up, chest discomfort — Sun 01 Jun, 10:00</div>
+              <div class="req-actions"><button class="btn btn-ghost btn-sm" onclick="this.closest('.req-item').remove();bump()">Decline</button><button class="btn btn-primary btn-sm" onclick="this.closest('.req-item').remove();bump()">Approve</button></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-h"><h3>Status legend</h3></div>
+            <div class="legend">
+              <span><i style="background:var(--color-success)"></i>Approved</span>
+              <span><i style="background:#C9AE2E"></i>Pending</span>
+              <span><i style="background:var(--color-blue)"></i>Checked-in</span>
+              <span><i style="background:var(--color-mint)"></i>New patient</span>
+              <span><i style="background:#E6C3CC"></i>Video visit</span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="modal-bg" id="createModal" onclick="if(event.target===this)closeCreate()">
+  <div class="cmodal">
+    <div class="cmodal-h"><svg viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" stroke-width="2" style="width:21px;height:21px"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><h3>Create appointment</h3><button class="cmodal-x" onclick="closeCreate()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="cmodal-body">
+      <div class="cfield"><label>Patient</label>
+        <input class="input" id="c-pt" list="ptlist" placeholder="Search or type a name…" />
+        <datalist id="ptlist"><option>Md. Shahidul Islam</option><option>Rokeya Begum</option><option>Tanvir Hasan</option><option>Abdul Karim</option><option>Nasrin Akter</option></datalist>
+      </div>
+      <div class="cfield"><label>Visit type</label>
+        <div class="seg" id="c-type"><button class="on" data-v="Follow-up">Follow-up</button><button data-v="New patient">New patient</button><button data-v="Report review">Report review</button><button data-v="Video visit">📹 Video</button></div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <div class="cfield" style="flex:1"><label>Date</label><input class="input" type="date" id="c-date" value="2026-05-31" /></div>
+        <div class="cfield" style="flex:1"><label>Time</label>
+          <select class="input" id="c-time"><option>09:00</option><option>09:30</option><option>10:00</option><option selected>10:30</option><option>11:00</option><option>11:30</option><option>12:00</option><option>12:30</option><option>13:00</option></select>
+        </div>
+      </div>
+      <div class="cfield"><label>Note (optional)</label><input class="input" id="c-note" placeholder="Reason for visit…" /></div>
+      <label style="display:flex;align-items:center;gap:9px;font-size:13px;color:var(--color-text);margin-top:4px;cursor:pointer"><input type="checkbox" id="c-sms" checked style="width:17px;height:17px;accent-color:var(--color-primary)"> Send confirmation SMS to patient</label>
+    </div>
+    <div class="cmodal-f"><button class="btn btn-ghost" onclick="closeCreate()">Cancel</button><button class="btn btn-primary" onclick="saveAppt()">Create &amp; notify</button></div>
+  </div>
+</div>
+<div class="toast" id="atoast" style="position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--color-primary-dark);color:#fff;padding:12px 20px;border-radius:10px;font-size:13.5px;font-weight:500;box-shadow:var(--shadow-modal);opacity:0;transition:.25s;z-index:120;display:flex;align-items:center;gap:10px"></div>
+
+<script src="assets/ux.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+const HOURS = ['9 AM','10 AM','11 AM','12 PM','1 PM','2 PM'];
+// events: col (0-5), startHour index, duration in hours, type, name, cls
+const EV = [
+  [0,0,1,'09:00','Imran Khan','ev-approved'],[0,1.5,1,'10:30','Salma Khatun','ev-approved'],[0,3,1,'12:00','Aminul Haque','ev-new'],
+  [1,0.5,1,'09:30','Rafiqul Islam','ev-approved'],[1,2,1,'11:00','Nargis Akter','ev-pending'],
+  [2,1,1,'10:00','Tanvir Hasan','ev-approved'],[2,2.5,1,'11:30','Momtaz Begum','ev-new'],[2,4,1,'13:00','Jahangir Alam','ev-approved'],
+  [3,0,1,'09:00','Sumaiya Islam','ev-approved'],[3,3,1.5,'12:00','Abdul Karim','ev-pending'],
+  [4,0.5,1,'09:30','Md. Shahidul Islam','ev-checkin'],[4,2,1,'11:00','Farhana Yasmin','ev-pending'],[4,3,1,'12:00','Shirin Sultana','ev-pending'],[4,4,1,'13:00','Jahangir Alam','ev-approved'],
+  [5,1,1,'10:00','Rafiq Kamal','ev-pending'],[5,2.5,1,'11:30','Nasrin Akter','ev-new'],
+  [3,1.5,1,'10:30','Salma Khatun (video)','ev-video'],[1,3.5,1,'12:30','Imran Khan (video)','ev-video'],
+];
+const HH=64;
+function build(){
+  const g=document.getElementById('grid');
+  let html='<div class="hour-col">'+HOURS.map(h=>`<div class="hour-lbl">${h}</div>`).join('')+'</div>';
+  for(let c=0;c<6;c++){
+    html+=`<div class="day-col" data-c="${c}">`+HOURS.map(()=>`<div class="slot"></div>`).join('')+'</div>';
+  }
+  g.innerHTML=html;
+  EV.forEach(e=>{
+    const col=g.querySelector(`.day-col[data-c="${e[0]}"]`);
+    const div=document.createElement('div');
+    div.className='ev '+e[5];
+    div.style.top=(e[1]*HH+2)+'px'; div.style.height=(e[2]*HH-6)+'px';
+    div.innerHTML=`<div class="et">${e[3]}</div><div class="en">${e[4]}</div>`;
+    div.onclick=()=>location.href=(e[5]==='ev-video'?'teleconsult.html':'patient-history.html');
+    col.appendChild(div);
+  });
+}
+function bump(){ const n=document.querySelectorAll('.req-item').length; const b=document.querySelector('.side-card .badge'); if(b) b.innerHTML='<i class="d"></i>'+n+' new'; }
+build();
+
+/* ---- Calendar view switcher (Day / Week / Month) ---- */
+const DAY_NAMES=['Tue 26 May','Wed 27 May','Thu 28 May','Fri 29 May','Sat 31 May','Sun 01 Jun'];
+const DAY_LABELS=['Tue','Wed','Thu','Fri','Sat','Sun'];
+const DAY_NUMS=['26','27','28','29','31','01'];
+const DOTC={'ev-approved':'var(--color-success)','ev-pending':'#C9AE2E','ev-checkin':'var(--color-blue)','ev-new':'var(--color-mint)','ev-video':'#E6C3CC'};
+let activeDay=4; // Sat 31 = today
+
+function buildDay(){
+  const dv=document.getElementById('dayView');
+  const evs=EV.filter(e=>e[0]===activeDay).sort((a,b)=>a[1]-b[1]);
+  let slots=HOURS.map(()=>'<div class="slot"></div>').join('');
+  let html=`<div class="dayview-grid">
+    <div class="dv-head"><span class="wd-day muted" style="text-transform:uppercase;font-weight:600">${DAY_LABELS[activeDay]}</span><span class="wd-num">${DAY_NUMS[activeDay]}</span><span style="font-size:13px;color:var(--color-muted)">${evs.length} appointment${evs.length!==1?'s':''}</span></div>
+    <div class="hour-col">${HOURS.map(h=>`<div class="hour-lbl">${h}</div>`).join('')}</div>
+    <div class="dv-col" id="dvCol">${slots}</div></div>`;
+  dv.innerHTML=html;
+  const col=document.getElementById('dvCol');
+  evs.forEach(e=>{ const d=document.createElement('div'); d.className='ev '+e[5]; d.style.top=(e[1]*HH+2)+'px'; d.style.height=(e[2]*HH-6)+'px'; d.innerHTML=`<div class="et">${e[3]}</div><div class="en">${e[4]}</div>`; d.onclick=()=>location.href=(e[5]==='ev-video'?'teleconsult.html':'patient-history.html'); col.appendChild(d); });
+}
+
+function buildMonth(){
+  const mv=document.getElementById('monthView');
+  // May 2026: 1 May = Friday. Grid starts Sunday. Offset: Sun,Mon,Tue,Wed,Thu,Fri(1)
+  const dow=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const firstDow=5; // Friday
+  const daysInMonth=31;
+  // map our 6 demo columns to real dates 26-31 May + 1 Jun
+  const evByDate={}; EV.forEach(e=>{ const dt=DAY_NUMS[e[0]]; (evByDate[dt]=evByDate[dt]||[]).push(e); });
+  let cells='';
+  for(let i=0;i<firstDow;i++) cells+='<div class="mn-cell muted-cell"></div>';
+  for(let d=1;d<=daysInMonth;d++){
+    const dd=String(d).padStart(2,'0');
+    const evs=evByDate[dd]||[];
+    const isToday=dd==='31';
+    let inner=evs.slice(0,2).map(e=>`<div class="mn-ev" style="border-color:${DOTC[e[5]]};background:color-mix(in srgb, ${DOTC[e[5]]} 14%, #fff)" onclick="location.href='${e[5]==='ev-video'?'teleconsult.html':'patient-history.html'}'">${e[3].slice(0,5)} ${e[4].split(' ')[0]}</div>`).join('');
+    if(evs.length>2) inner+=`<div class="mn-more">+${evs.length-2} more</div>`;
+    if(evs.length) inner+=`<div class="mn-dot-row">${evs.map(e=>`<span class="mn-dot" style="background:${DOTC[e[5]]}"></span>`).join('')}</div>`;
+    cells+=`<div class="mn-cell"><span class="mn-date ${isToday?'today':''}">${d}</span>${inner}</div>`;
+  }
+  // trailing to fill last row
+  const total=firstDow+daysInMonth; const trail=(7-(total%7))%7;
+  for(let i=0;i<trail;i++) cells+='<div class="mn-cell muted-cell"></div>';
+  mv.innerHTML=`<div class="month-grid">${dow.map(d=>`<div class="mn-dow">${d}</div>`).join('')}${cells}</div>`;
+}
+
+const VIEW_TITLES={day:()=>DAY_NAMES[activeDay], week:()=>'26 – 31 May 2026', month:()=>'May 2026'};
+function setView(v){
+  document.querySelectorAll('#calSeg button').forEach(b=>b.classList.toggle('on', b.dataset.view===v));
+  document.getElementById('weekView').style.display = v==='week'?'block':'none';
+  document.getElementById('dayView').style.display = v==='day'?'block':'none';
+  document.getElementById('monthView').style.display = v==='month'?'block':'none';
+  if(v==='day') buildDay(); if(v==='month') buildMonth();
+  document.getElementById('calTitle').textContent=VIEW_TITLES[v]();
+  // arrows: in day view they move the day
+  curView=v;
+}
+let curView='week';
+document.getElementById('calSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) setView(b.dataset.view); });
+// wire the nav arrows: in Day view move between days
+document.querySelectorAll('.cal-arrow').forEach((a,i)=>{ a.addEventListener('click',()=>{ if(curView==='day'){ activeDay=Math.max(0,Math.min(5, activeDay+(i===0?-1:1))); buildDay(); document.getElementById('calTitle').textContent=DAY_NAMES[activeDay]; } }); });
+buildAgenda();
+function buildAgenda(){
+  const days=['Tue 26','Wed 27','Thu 28','Fri 29','Sat 31','Sun 01'];
+  const dotColor={'ev-approved':'var(--color-success)','ev-pending':'#C9AE2E','ev-checkin':'var(--color-blue)','ev-new':'var(--color-mint)','ev-video':'#E6C3CC'};
+  const byDay={};
+  EV.forEach(e=>{ (byDay[e[0]]=byDay[e[0]]||[]).push(e); });
+  let html='';
+  Object.keys(byDay).sort((a,b)=>a-b).forEach(c=>{
+    html+='<div class="ag-day">'+days[c]+'</div>';
+    byDay[c].sort((a,b)=>a[1]-b[1]).forEach(e=>{
+      const vid=e[5]==='ev-video';
+      html+='<a class="ag-item" href="'+(vid?'teleconsult.html':'patient-history.html')+'"><span class="ag-time">'+e[3]+'</span><span class="ag-dot" style="background:'+(dotColor[e[5]]||'#999')+'"></span><span class="ag-nm">'+(vid?'📹 ':'')+e[4]+'</span></a>';
+    });
+  });
+  document.getElementById('agenda').innerHTML=html;
+}
+
+let cType='Follow-up';
+function openCreate(){ document.getElementById('createModal').classList.add('show'); }
+function closeCreate(){ document.getElementById('createModal').classList.remove('show'); }
+document.getElementById('c-type').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return; document.querySelectorAll('#c-type button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); cType=b.dataset.v; });
+function atoast(m){ const t=document.getElementById('atoast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.style.opacity='1'; t.style.transform='translateX(-50%) translateY(0)'; clearTimeout(t._t); t._t=setTimeout(()=>{t.style.opacity='0';t.style.transform='translateX(-50%) translateY(20px)';},2400); }
+function saveAppt(){
+  const nm=document.getElementById('c-pt').value.trim()||'New patient';
+  const time=document.getElementById('c-time').value;
+  closeCreate();
+  if(cType==='Video visit') atoast(nm+' booked for a video visit at '+time+' · link sent');
+  else atoast(nm+' booked · '+cType+' at '+time+(document.getElementById('c-sms').checked?' · SMS sent':''));
+  document.getElementById('c-pt').value=''; document.getElementById('c-note').value='';
+}
+document.addEventListener('keydown',e=>{ if(e.key==='Escape')closeCreate(); });
+</script>
+</body>
+</html>

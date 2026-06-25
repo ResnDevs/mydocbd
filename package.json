@@ -1,0 +1,44 @@
+{
+  "name": "connected-care",
+  "private": true,
+  "workspaces": [
+    "frontend/apps/*",
+    "frontend/packages/*",
+    "backend/apps/*",
+    "backend/packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev:stack",
+    "dev:stack": "npx concurrently -k -n api,web -c blue,green \"npm run dev:api\" \"npx wait-on -t 120000 http://127.0.0.1:3000/health && npm run dev:web\"",
+    "dev:api": "npm run dev -w @connected-care/api",
+    "dev:web": "npm run dev -w @connected-care/web",
+    "dev:patient": "npx concurrently -k -n api,patient -c blue,magenta \"npm run dev:api\" \"npx wait-on -t 120000 http://127.0.0.1:3000/health && npm run dev -w @connected-care/patient-pwa\"",
+    "build": "npm run build -w @connected-care/web",
+    "build:web": "npm run build -w @connected-care/web",
+    "db:generate": "npm run generate -w @connected-care/db",
+    "db:push": "npm run push -w @connected-care/db",
+    "db:seed": "npm run seed -w @connected-care/db",
+    "db:import-medicines": "npm run import-medicines -w @connected-care/db",
+    "db:migrate": "npm run migrate -w @connected-care/db",
+    "db:baseline": "npm run baseline -w @connected-care/db",
+    "build:api": "npm run build -w @connected-care/api",
+    "build:all": "npm run build -w @connected-care/api && npm run build -w @connected-care/web && npm run build -w @connected-care/patient-pwa",
+    "smoke": "node scripts/smoke-test.mjs",
+    "check:production-ready": "node scripts/check-production-ready.mjs",
+    "e2e": "playwright test",
+    "verify": "npm run build:all && node scripts/smoke-test.mjs && node scripts/check-production-ready.mjs",
+    "ci": "npm run build:all",
+    "mobile:sync": "npm run build:mobile -w @connected-care/patient-pwa && npm run cap:sync -w @connected-care/patient-pwa",
+    "mobile:android": "npm run cap:android -w @connected-care/patient-pwa",
+    "mobile:ios": "npm run cap:ios -w @connected-care/patient-pwa",
+    "docker:prod:up": "docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build",
+    "docker:prod:down": "docker compose -f docker-compose.prod.yml down",
+    "docker:prod:logs": "docker compose -f docker-compose.prod.yml logs -f"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.4.5",
+    "wait-on": "^8.0.5"
+  }
+}

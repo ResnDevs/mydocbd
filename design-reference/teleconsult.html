@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Video Visit · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .content { max-width:1320px; height:calc(100vh - var(--topbar-h)); display:flex; flex-direction:column; padding-bottom:24px; }
+  .tele-grid { flex:1; display:grid; grid-template-columns:1fr 380px; gap:18px; min-height:0; }
+
+  /* video stage */
+  .stage { background:#0E0D1F; border-radius:16px; position:relative; overflow:hidden; display:flex; flex-direction:column; min-height:0; }
+  .stage-main { flex:1; position:relative; display:grid; place-items:center; background:radial-gradient(circle at 50% 40%, #1d1c3a, #0E0D1F); }
+  .remote-av { width:120px; height:120px; border-radius:50%; background:linear-gradient(135deg,#8CB9F3,#252B60); display:grid; place-items:center; color:#fff; font-size:42px; font-weight:700; }
+  .remote-name { position:absolute; left:16px; bottom:16px; background:rgba(0,0,0,.45); color:#fff; font-size:13px; font-weight:600; padding:6px 13px; border-radius:8px; display:flex; align-items:center; gap:8px; backdrop-filter:blur(6px); }
+  .live-dot { width:8px; height:8px; border-radius:50%; background:#22C55E; box-shadow:0 0 0 0 rgba(34,197,94,.6); animation:pulse 1.8s infinite; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(34,197,94,.5);} 70%{box-shadow:0 0 0 7px rgba(34,197,94,0);} 100%{box-shadow:0 0 0 0 rgba(34,197,94,0);} }
+  .self-view { position:absolute; right:16px; top:16px; width:150px; height:100px; border-radius:11px; background:linear-gradient(135deg,#2C5749,#3F7A68); display:grid; place-items:center; color:#fff; font-weight:700; font-size:20px; border:2px solid rgba(255,255,255,.2); box-shadow:0 4px 14px rgba(0,0,0,.4); }
+  .self-view .tag { position:absolute; left:8px; bottom:6px; font-size:10.5px; font-weight:600; opacity:.85; }
+  .timer { position:absolute; left:16px; top:16px; background:rgba(0,0,0,.45); color:#fff; font-size:12.5px; font-weight:600; padding:5px 11px; border-radius:8px; font-variant-numeric:tabular-nums; backdrop-filter:blur(6px); }
+
+  .controls { display:flex; align-items:center; justify-content:center; gap:12px; padding:16px; background:rgba(0,0,0,.25); }
+  .ctrl { width:50px; height:50px; border-radius:50%; border:none; background:rgba(255,255,255,.12); color:#fff; display:grid; place-items:center; transition:background .14s; }
+  .ctrl:hover { background:rgba(255,255,255,.2); }
+  .ctrl svg { width:21px; height:21px; stroke-width:2; }
+  .ctrl.off { background:#fff; color:var(--color-primary-dark); }
+  .ctrl.end { background:var(--color-danger); width:58px; }
+  .ctrl.end:hover { background:#d63333; }
+
+  /* side panel */
+  .tele-side { display:flex; flex-direction:column; gap:14px; min-height:0; }
+  .pt-card { padding:16px; display:flex; align-items:center; gap:13px; flex-shrink:0; }
+  .pt-card .av { width:46px; height:46px; font-size:15px; background:linear-gradient(135deg,#8CB9F3,#252B60); }
+  .pt-card .nm { font-weight:700; color:var(--color-heading); font-size:15px; }
+  .pt-card .meta { font-size:12px; color:var(--color-muted); }
+
+  .tabs2 { display:flex; gap:4px; background:var(--color-surface); border-radius:10px; padding:4px; flex-shrink:0; }
+  .tabs2 button { flex:1; border:none; background:none; padding:8px; border-radius:7px; font-size:12.5px; font-weight:600; color:var(--color-text); }
+  .tabs2 button.on { background:var(--color-bg); color:var(--color-primary); box-shadow:var(--shadow-card); }
+
+  .side-scroll { flex:1; overflow-y:auto; }
+  .card-flush { padding:0; }
+  .note-row { padding:11px 0; border-bottom:1px solid var(--color-border); font-size:13px; }
+  .note-row:last-child { border-bottom:none; }
+  .note-row .k { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--color-muted); font-weight:700; }
+  .note-row .v { color:var(--color-heading); margin-top:3px; }
+  .chat-msg { max-width:85%; padding:9px 13px; border-radius:13px; font-size:13px; margin-bottom:9px; line-height:1.45; }
+  .chat-msg.them { background:var(--color-bg-soft); border:1px solid var(--color-border); color:var(--color-text); border-bottom-left-radius:4px; }
+  .chat-msg.me { background:var(--color-primary); color:#fff; margin-left:auto; border-bottom-right-radius:4px; }
+  .notepad { width:100%; border:1px solid var(--color-border); border-radius:10px; padding:11px; font-family:inherit; font-size:13.5px; resize:none; outline:none; }
+  .notepad:focus { border-color:var(--color-blue); box-shadow:0 0 0 3px var(--tint-blue); }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:80; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .tele-grid{grid-template-columns:1fr;} .content{height:auto;} .stage{min-height:420px;} }
+</style>
+</head>
+<body data-page="appointments">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Video Visit" data-crumb="Appointments > Video Visit"></header>
+    <main class="content pagefade">
+      <div class="tele-grid">
+        <section class="stage">
+          <div class="stage-main">
+            <div class="timer" id="timer">00:00</div>
+            <div class="remote-av">SI</div>
+            <div class="self-view">RA<span class="tag">You</span></div>
+            <div class="remote-name"><span class="live-dot"></span>Md. Shahidul Islam · connected</div>
+          </div>
+          <div class="controls">
+            <button class="ctrl" id="micBtn" title="Mute" onclick="toggle(this,'mic')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></svg></button>
+            <button class="ctrl" id="camBtn" title="Camera" onclick="toggle(this,'cam')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m23 7-7 5 7 5V7Z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></button>
+            <button class="ctrl" title="Share screen" onclick="toast('Screen sharing started')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
+            <button class="ctrl end" title="End call" onclick="endCall()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.7 13.3a11 11 0 0 0 4 2.6l1.5-1.5a1.5 1.5 0 0 1 1.6-.3 9 9 0 0 0 2.8.6 1.5 1.5 0 0 1 1.4 1.5v2.3a1.5 1.5 0 0 1-1.6 1.5A18 18 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4h2.3a1.5 1.5 0 0 1 1.5 1.3 9 9 0 0 0 .6 2.8 1.5 1.5 0 0 1-.3 1.6Z" transform="rotate(135 12 12)"/></svg></button>
+          </div>
+        </section>
+
+        <aside class="tele-side">
+          <div class="card pt-card">
+            <div class="av avatar-init">SI</div>
+            <div style="flex:1"><div class="nm">Md. Shahidul Islam</div><div class="meta">52y M · P-1042 · Follow-up</div></div>
+            <a class="btn btn-ghost btn-sm" href="patient-history.html">History</a>
+          </div>
+
+          <div class="tabs2" id="tabs"><button class="on" data-t="info">Snapshot</button><button data-t="chat">Chat</button><button data-t="notes">Notes</button></div>
+
+          <div class="card side-scroll" style="padding:16px" id="panel"></div>
+
+          <a class="btn btn-primary" href="prescription.html" style="flex-shrink:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> Write prescription</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="assets/ux.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+let tab='info';
+const PANELS={
+  info:`
+    <div class="note-row"><div class="k">Chief complaint</div><div class="v">Headache, occasional dizziness — 2 weeks.</div></div>
+    <div class="note-row"><div class="k">Conditions</div><div class="v">Hypertension (6y), Type 2 Diabetes (3y)</div></div>
+    <div class="note-row"><div class="k">Allergy</div><div class="v" style="color:var(--color-orange)">Penicillin</div></div>
+    <div class="note-row"><div class="k">Last vitals (12 Mar)</div><div class="v">BP 148/92 · HbA1c 7.8% · BMI 27.4</div></div>
+    <div class="note-row"><div class="k">Active medicines</div><div class="v">Amdocal 10mg, Comet XR 1000, Atova 20mg</div></div>`,
+  chat:`<div id="chatArea"></div><div style="display:flex;gap:8px;margin-top:8px"><input class="input" id="chatInput" placeholder="Message patient…" onkeydown="if(event.key==='Enter')sendChat()"><button class="btn btn-primary btn-sm" onclick="sendChat()">Send</button></div>`,
+  notes:`<textarea class="notepad" rows="12" placeholder="Consultation notes — saved to the visit record…">Patient reports headaches improving. BP still elevated; reinforced low-salt diet and home monitoring. Continue current meds, recheck in 4 weeks.</textarea><div class="muted" style="font-size:11.5px;margin-top:8px">Auto-saved to visit record</div>`,
+};
+let chat=[{who:'them',t:'Assalamu alaikum doctor, amar mathabytha ekhono ache.'},{who:'me',t:'Walaikum assalam. Ki rokom betha, kobe theke?'}];
+function renderPanel(){
+  const p=document.getElementById('panel'); p.innerHTML=PANELS[tab];
+  if(tab==='chat') renderChat();
+}
+function renderChat(){
+  const a=document.getElementById('chatArea');
+  if(a) a.innerHTML=chat.map(m=>`<div class="chat-msg ${m.who} ${/[\u0980-\u09FF]/.test(m.t)?'bn':''}">${m.t}</div>`).join('');
+}
+function sendChat(){ const i=document.getElementById('chatInput'); const v=i.value.trim(); if(!v)return; chat.push({who:'me',t:v}); i.value=''; renderChat(); const a=document.getElementById('chatArea'); a.scrollTop=a.scrollHeight; }
+document.getElementById('tabs').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return; document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); tab=b.dataset.t; renderPanel(); });
+function toggle(btn,kind){ btn.classList.toggle('off'); const on=!btn.classList.contains('off'); toast((kind==='mic'?'Microphone ':'Camera ')+(on?'on':'off')); }
+function endCall(){
+  const dur=document.getElementById('timer').textContent;
+  const bg=document.createElement('div'); bg.className='modal-bg success-modal';
+  bg.innerHTML=`<div class="cmodal" role="dialog" aria-modal="true" aria-labelledby="callDoneT" style="max-width:440px">
+    <div style="padding:28px 24px 8px;text-align:center">
+      <div style="width:64px;height:64px;border-radius:50%;background:var(--tint-blue);color:#2563A8;display:grid;place-items:center;margin:0 auto 16px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:30px;height:30px"><path d="m23 7-7 5 7 5V7Z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></div>
+      <h3 id="callDoneT" style="font-size:19px">Video visit ended</h3>
+      <p style="font-size:13.5px;color:var(--color-muted);margin:7px 0 0;line-height:1.5">Call with <b style="color:var(--color-heading)">Md. Shahidul Islam</b> · duration ${dur}. Your notes are saved to the visit record.</p>
+    </div>
+    <div style="padding:20px 24px 22px;display:flex;flex-direction:column;gap:9px">
+      <a class="btn btn-primary" href="prescription.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> Write prescription</a>
+      <a class="btn btn-ghost" href="appointments.html">Back to appointments</a>
+    </div></div>`;
+  document.body.appendChild(bg); requestAnimationFrame(()=>bg.classList.add('show'));
+}
+function toast(m){ if(window.ccToast)return ccToast(m); const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2000); }
+let secs=0; setInterval(()=>{ secs++; const m=String(Math.floor(secs/60)).padStart(2,'0'), s=String(secs%60).padStart(2,'0'); const el=document.getElementById('timer'); if(el)el.textContent=m+':'+s; },1000);
+renderPanel();
+</script>
+</body>
+</html>

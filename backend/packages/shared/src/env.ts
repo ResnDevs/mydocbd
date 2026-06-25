@@ -1,0 +1,65 @@
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().default(3000),
+  DATABASE_URL: z.string().default('postgresql://connectedcare:connectedcare@localhost:5433/connectedcare'),
+  REDIS_URL: z.string().default('redis://localhost:6379'),
+  JWT_SECRET: z.string().default('dev-jwt-secret-change-in-production'),
+  DEMO_OTP: z.string().default('123456'),
+  PUBLIC_WEB_URL: z.string().default('http://localhost:5173'),
+  CORS_ORIGIN: z.string().optional(),
+  SSLCOMMERZ_STORE_ID: z.string().optional(),
+  SSLCOMMERZ_STORE_PASSWORD: z.string().optional(),
+  SSLCOMMERZ_SANDBOX: z.string().default('true'),
+  PLATFORM_ORG_SLUG: z.string().default('connected-care-platform'),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  UPLOAD_DIR: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ANTHROPIC_MODEL: z.string().optional(),
+  /** Comma-separated IPs allowed for Backend Console / integrations routes. Empty = allow all. */
+  BACKEND_IP_ALLOWLIST: z.string().optional(),
+  DAILY_API_KEY: z.string().optional(),
+  JITSI_DOMAIN: z.string().optional(),
+  /** Jitsi JWT app id + secret for self-hosted Prosody (optional). */
+  JITSI_APP_ID: z.string().optional(),
+  JITSI_APP_SECRET: z.string().optional(),
+  /** Nagad Payment Gateway RSA public key (PEM). Set per environment — never use placeholder keys in production. */
+  NAGAD_PG_PUBLIC_KEY_SANDBOX: z.string().optional(),
+  NAGAD_PG_PUBLIC_KEY_PRODUCTION: z.string().optional(),
+  /** DBBL Rocket merchant API base URLs — override when DBBL provides production endpoints. */
+  ROCKET_API_BASE_SANDBOX: z.string().optional(),
+  ROCKET_API_BASE_PRODUCTION: z.string().optional(),
+  /** 24/7 blood support hotline shown on public /blood pages (replace in production). */
+  BLOOD_EMERGENCY_HOTLINE: z.string().default('01711 000 000'),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+/** Parse env and hydrate `process.env` so Prisma and other libs see DATABASE_URL etc. */
+const INSECURE_JWT_MARKERS = ['dev-jwt-secret', 'change-in-production', 'change-me'];
+
+export function loadEnv(): Env {
+  const env = envSchema.parse(process.env);
+  for (const [key, value] of Object.entries(env)) {
+    if (process.env[key] === undefined && value !== undefined) {
+      process.env[key] = String(value);
+    }
+  }
+  if (env.NODE_ENV === 'production') {
+    const jwt = env.JWT_SECRET;
+    const jwtWeak =
+      jwt.length < 32 || INSECURE_JWT_MARKERS.some((m) => jwt.toLowerCase().includes(m));
+    if (jwtWeak) {
+      throw new Error('Production requires JWT_SECRET of at least 32 random characters (not a dev placeholder).');
+    }
+    if (env.DEMO_OTP.trim()) {
+      throw new Error('Production must not set DEMO_OTP — remove it from environment.');
+    }
+  }
+  return env;
+}

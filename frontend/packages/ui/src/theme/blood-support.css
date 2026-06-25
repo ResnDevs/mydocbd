@@ -1,0 +1,179 @@
+/* Blood Donor & Emergency Blood Support — public + admin polish */
+
+.lpbtn-danger {
+  background: var(--color-danger);
+  color: #fff;
+  border-color: var(--color-danger);
+}
+.lpbtn-danger:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  box-shadow: 0 8px 22px rgba(239, 68, 68, 0.28);
+}
+.lp a.lpbtn-danger { color: #fff; }
+
+.portal-hub-blood-cta {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0 0 28px;
+}
+.portal-hub-btn-blood {
+  background: var(--tint-orange) !important;
+  color: #9a3412 !important;
+  border-color: rgba(255, 122, 61, 0.35) !important;
+  font-weight: 600 !important;
+}
+.btn-blood-emergency {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: #fff;
+}
+.btn-blood-emergency:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.blood-main { padding: 32px 0 64px; }
+.blood-nav-active { color: var(--color-primary) !important; font-weight: 600; }
+
+.blood-hero { margin-top: 16px; }
+.blood-hero h1 { font-size: clamp(1.85rem, 4vw, 2.4rem); line-height: 1.15; margin: 0; }
+.blood-hero .sub { max-width: 640px; margin-top: 14px; }
+.blood-hero-cta { margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap; }
+
+.blood-grid {
+  margin-top: 48px;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.blood-feature-card { padding: 20px; }
+.blood-feature-card h3 { margin-top: 12px; margin-bottom: 0; }
+.blood-feature-card p { color: var(--text-muted); font-size: 14px; margin: 8px 0 0; }
+.blood-feature-card .btn { margin-top: 12px; }
+
+.blood-mission {
+  margin-top: 48px;
+  padding: 28px;
+  background: linear-gradient(135deg, var(--tint-primary), var(--tint-blue));
+  border: none;
+}
+.blood-mission h2 { margin: 0; }
+.blood-mission p { margin-top: 12px; max-width: 720px; line-height: 1.6; }
+.blood-mission ul { margin-top: 16px; padding-left: 20px; line-height: 1.8; }
+
+.blood-page-lede { color: var(--text-muted); margin-bottom: 24px; max-width: 720px; }
+
+.blood-filters {
+  padding: 20px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.blood-filters-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 16px;
+}
+.blood-results-meta {
+  margin: 20px 0 12px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.blood-donor-card { padding: 18px 20px; }
+.blood-donor-card-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.blood-donor-loc { font-size: 14px; color: var(--text-muted); margin-top: 4px; }
+.blood-donor-meta { font-size: 13px; margin-top: 4px; }
+.blood-donor-badges { text-align: right; }
+
+.blood-form { display: grid; gap: 14px; padding: 24px; }
+.blood-form-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+.blood-form-error {
+  color: var(--color-danger);
+  font-size: 14px;
+  margin: 0;
+}
+.form-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+.form-error {
+  font-size: 12.5px;
+  color: var(--color-danger);
+  margin: 6px 0 0;
+}
+
+.blood-success {
+  padding: 40px 32px;
+  text-align: center;
+}
+.blood-success-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--tint-success);
+  color: var(--color-success);
+  display: grid;
+  place-items: center;
+  margin: 0 auto 16px;
+}
+.blood-success-ref {
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+  background: var(--color-bg-soft);
+  padding: 6px 12px;
+  border-radius: 8px;
+  display: inline-block;
+  margin-top: 8px;
+}
+
+.blood-guidelines-grid { display: grid; gap: 20px; }
+.blood-guideline-card { padding: 24px; }
+.blood-guideline-card h2 { margin: 0 0 12px; }
+.blood-faq dt { font-weight: 600; }
+.blood-faq dd { margin: 6px 0 0; color: var(--text-muted); }
+.blood-faq-item { margin-bottom: 16px; }
+
+.blood-status-pending { --badge-bg: var(--tint-yellow); }
+.blood-status-approved { --badge-bg: var(--tint-blue); }
+.blood-status-fulfilled { --badge-bg: var(--tint-success); }
+.blood-status-cancelled { --badge-bg: var(--color-bg-soft); }
+
+.blood-admin-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  align-items: center;
+}
+.blood-admin-toolbar .input { min-width: 140px; }
+
+.blood-request-detail {
+  font-size: 13px;
+  color: var(--text-muted);
+  max-width: 280px;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .lpnav-links { display: none; }
+  .blood-donor-badges { text-align: left; }
+  .blood-form { padding: 18px 16px; }
+}

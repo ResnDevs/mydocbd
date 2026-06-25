@@ -1,0 +1,87 @@
+import type { FastifyInstance } from 'fastify';
+import { checkInSchema, chamberActionSchema, queueDiagnosisSchema } from '@connected-care/backend-shared';
+import { prisma } from '@connected-care/db';
+import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import {
+  broadcastQueue,
+  callNext,
+  checkInPatient,
+  completeCurrent,
+  getQueuePayload,
+  skipCurrent,
+  updateQueueDiagnosis,
+} from '../services/queue.js';
+
+export async function queueRoutes(app: FastifyInstance) {
+  app.get('/queue', { preHandler: requireAuth }, async (request) => {
+    const { chamberId } = request.query as { chamberId: string };
+    const payload = await getQueuePayload(chamberId);
+    return payload.waiting;
+  });
+
+  app.get('/queue/state', { preHandler: requireAuth }, async (request, reply) => {
+    const { chamberId } = request.query as { chamberId?: string };
+    if (!chamberId?.trim()) {
+      return reply.status(400).send({
+        error: { code: 'VALIDATION', message: 'chamberId query param is required' },
+      });
+    }
+    return getQueuePayload(chamberId.trim());
+  });
+
+  app.get('/queue/stats', { preHandler: requireAuth }, async (request) => {
+    const { chamberId } = request.query as { chamberId: string };
+    const payload = await getQueuePayload(chamberId);
+    return {
+      waiting: payload.waiting.length,
+      inConsultation: payload.current ? 1 : 0,
+      paused: payload.paused,
+    };
+  });
+
+  app.post('/queue/check-in', { preHandler: requireRole('assistant', 'doctor') }, async (request) => {
+    const body = checkInSchema.parse(request.body);
+    return checkInPatient(request.user.orgId, body.chamberId, body.patientId, {
+      vitals: body.vitals,
+      initialDiagnosis: body.initialDiagnosis,
+    });
+  });
+
+  app.patch('/queue/entries/:id/diagnosis', { preHandler: requireRole('assistant', 'doctor') }, async (request) => {
+    const { id } = request.params as { id: string };
+    const body = queueDiagnosisSchema.parse(request.body);
+    return updateQueueDiagnosis(request.user.orgId, id, body.initialDiagnosis);
+  });
+
+  app.post('/queue/call-next', { preHandler: requireRole('doctor') }, async (request) => {
+    const body = chamberActionSchema.parse(request.body);
+    const entry = await callNext(body.chamberId);
+    if (!entry) return { ok: false };
+    return {
+      id: entry.id,
+      token: entry.token,
+      name: entry.patient.name,
+      meta: entry.meta,
+      status: 'in-progress',
+    };
+  });
+
+  app.post('/queue/complete', { preHandler: requireRole('doctor') }, async (request) => {
+    const body = chamberActionSchema.parse(request.body);
+    await completeCurrent(body.chamberId);
+    return { ok: true };
+  });
+
+  app.post('/queue/skip', { preHandler: requireRole('doctor') }, async (request) => {
+    const body = chamberActionSchema.parse(request.body);
+    await skipCurrent(body.chamberId);
+    return { ok: true };
+  });
+
+  app.post('/queue/pause', { preHandler: requireRole('doctor') }, async (request) => {
+    const { chamberId, paused } = request.body as { chamberId: string; paused: boolean };
+    await prisma.queueState.update({ where: { chamberId }, data: { paused } });
+    await broadcastQueue(chamberId);
+    return { ok: true };
+  });
+}

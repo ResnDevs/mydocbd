@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Get Started · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<link rel="stylesheet" href="assets/patient.css" />
+<style>
+  .ob { display:flex; flex-direction:column; height:100%; }
+  .ob-top { padding:14px 22px 0; flex-shrink:0; }
+  .ob-progress { display:flex; gap:6px; margin-bottom:8px; }
+  .ob-progress span { flex:1; height:4px; border-radius:999px; background:var(--color-surface); transition:background .3s; }
+  .ob-progress span.on { background:var(--color-primary); }
+  .ob-back { background:none; border:none; color:var(--color-muted); font-size:13px; font-weight:600; display:inline-flex; align-items:center; gap:5px; padding:6px 0; }
+  .ob-back svg { width:15px; height:15px; stroke-width:2.2; }
+  .ob-body { flex:1; overflow-y:auto; padding:8px 22px 16px; display:flex; flex-direction:column; }
+  .ob-body::-webkit-scrollbar { width:0; }
+  .ob-foot { padding:14px 22px 26px; flex-shrink:0; }
+  .ob-step { display:none; flex-direction:column; flex:1; animation:obIn .28s ease; }
+  .ob-step.on { display:flex; }
+  @keyframes obIn { from { transform:translateX(14px); } to { transform:none; } }
+
+  .ob-icon { width:64px; height:64px; border-radius:18px; display:grid; place-items:center; margin-bottom:18px; }
+  .ob-icon svg { width:30px; height:30px; stroke-width:1.9; }
+  .ob h2 { font-size:23px; line-height:1.2; letter-spacing:-0.01em; }
+  .ob .sub { color:var(--color-muted); font-size:14px; line-height:1.55; margin-top:8px; }
+  .ob.bn h2, .ob .bn { font-family:var(--font-bn); }
+
+  .lang-opt { display:flex; align-items:center; gap:13px; border:1.5px solid var(--color-border); border-radius:14px; padding:15px 16px; margin-bottom:11px; cursor:pointer; transition:all .14s; }
+  .lang-opt:hover { border-color:#c2cbd7; }
+  .lang-opt.sel { border-color:var(--color-primary); background:var(--tint-primary); }
+  .lang-opt .flag { font-size:26px; }
+  .lang-opt .ln { font-weight:700; color:var(--color-heading); font-size:16px; }
+  .lang-opt .ls { font-size:12.5px; color:var(--color-muted); }
+  .lang-opt .check { margin-left:auto; width:22px; height:22px; border-radius:50%; border:2px solid var(--color-border); display:grid; place-items:center; }
+  .lang-opt.sel .check { background:var(--color-primary); border-color:var(--color-primary); }
+  .lang-opt.sel .check svg { width:13px; height:13px; color:#fff; display:block; }
+  .lang-opt .check svg { display:none; }
+
+  .ob-field { margin-bottom:14px; }
+  .ob-field label { font-size:12.5px; font-weight:600; color:var(--color-heading); display:block; margin-bottom:6px; }
+  .ob-input { width:100%; border:1.5px solid var(--color-border); border-radius:12px; padding:14px 15px; font-family:inherit; font-size:16px; color:var(--color-text); outline:none; transition:border-color .15s, box-shadow .15s; }
+  .ob-input:focus { border-color:var(--color-blue); box-shadow:0 0 0 3px var(--tint-blue); }
+  .phone-wrap { display:flex; align-items:center; gap:10px; border:1.5px solid var(--color-border); border-radius:12px; padding:0 15px; transition:border-color .15s, box-shadow .15s; }
+  .phone-wrap:focus-within { border-color:var(--color-blue); box-shadow:0 0 0 3px var(--tint-blue); }
+  .phone-wrap .pfx { font-weight:700; color:var(--color-text); font-size:16px; }
+  .phone-wrap input { flex:1; border:none; outline:none; padding:14px 0; font-family:inherit; font-size:16px; background:none; }
+
+  .otp-row { display:flex; gap:9px; justify-content:space-between; margin:6px 0 14px; }
+  .otp-box { width:46px; height:56px; border:1.5px solid var(--color-border); border-radius:12px; text-align:center; font-size:22px; font-weight:700; color:var(--color-heading); outline:none; font-family:var(--font); }
+  .otp-box:focus { border-color:var(--color-blue); box-shadow:0 0 0 3px var(--tint-blue); }
+  .otp-box.filled { border-color:var(--color-primary); background:var(--tint-primary); }
+
+  .seg { display:flex; border:1.5px solid var(--color-border); border-radius:12px; overflow:hidden; }
+  .seg button { flex:1; border:none; background:var(--color-bg); padding:13px; font-size:14px; font-weight:600; color:var(--color-muted); border-right:1.5px solid var(--color-border); font-family:inherit; }
+  .seg button:last-child { border-right:none; }
+  .seg button.on { background:var(--color-primary); color:#fff; }
+
+  .match-found { border:1.5px solid var(--color-mint); background:var(--tint-mint); border-radius:14px; padding:15px; margin-bottom:14px; }
+  .match-found .mh { display:flex; align-items:center; gap:9px; font-weight:700; color:#2C5749; font-size:14px; margin-bottom:10px; }
+  .match-found .mh svg { width:18px; height:18px; }
+  .match-found .mrow { display:flex; justify-content:space-between; font-size:13px; padding:4px 0; }
+  .match-found .mrow .k { color:#3F7A68; } .match-found .mrow .v { color:#2C5749; font-weight:600; }
+
+  .consent-item { display:flex; gap:12px; padding:13px 0; border-bottom:1px solid var(--color-border); }
+  .consent-item:last-child { border-bottom:none; }
+  .consent-item svg { width:20px; height:20px; color:var(--color-mint); flex-shrink:0; margin-top:1px; }
+  .consent-item .ct { font-size:13.5px; color:var(--color-heading); font-weight:600; }
+  .consent-item .cd { font-size:12px; color:var(--color-muted); margin-top:2px; line-height:1.45; }
+  .agree { display:flex; align-items:flex-start; gap:11px; padding:14px; background:var(--color-bg-soft); border-radius:12px; margin-top:14px; cursor:pointer; }
+  .agree input { width:20px; height:20px; accent-color:var(--color-primary); flex-shrink:0; margin-top:1px; }
+  .agree .at { font-size:13px; color:var(--color-text); line-height:1.5; }
+
+  .done-burst { width:88px; height:88px; border-radius:50%; background:var(--tint-success); display:grid; place-items:center; margin:0 auto 20px; }
+  .done-burst svg { width:42px; height:42px; color:#15803D; stroke-width:2.5; }
+  .ob-btn { width:100%; }
+  .ob-skip { display:block; text-align:center; margin-top:12px; font-size:13px; color:var(--color-muted); font-weight:600; background:none; border:none; width:100%; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="stage-intro">
+    <span class="badge b-mint"><i class="d"></i>Patient onboarding</span>
+    <h2>First-time setup</h2>
+    <p>How a patient joins Connected Care — language, phone verification, profile, linking existing records, and consent. Bilingual throughout.</p>
+    <div class="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>Tap Continue to walk the flow</div>
+  </div>
+
+  <div class="phone">
+    <div class="notch"></div>
+    <div class="screen">
+      <div class="statusbar"><span class="time">9:41</span><span class="icons"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 22h20V2z" opacity=".9"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2-2c5-5 13-5 18 0l2 2-2 2a13 13 0 00-18 0z"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/></svg></span></div>
+
+      <div class="ob" id="ob">
+        <div class="ob-top">
+          <div class="ob-progress" id="prog"></div>
+          <button class="ob-back" id="backBtn" onclick="prev()" style="visibility:hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M15 18l-6-6 6-6"/></svg> <span data-en="Back" data-bn="পিছনে">Back</span></button>
+        </div>
+
+        <div class="ob-body" id="obBody">
+
+          <!-- 1 · Language / welcome -->
+          <div class="ob-step on" data-step="0">
+            <div class="ob-icon" style="background:linear-gradient(135deg,#8CB9F3,#A6CCC1);color:#13122A"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2a10 10 0 100 20 10 10 0 000-20ZM2 12h20M12 2a15 15 0 010 20 15 15 0 010-20Z"/></svg></div>
+            <h2>Welcome to Connected Care</h2>
+            <p class="sub">Choose your language · ভাষা নির্বাচন করুন</p>
+            <div style="margin-top:18px">
+              <div class="lang-opt sel" data-lang="en" onclick="pickLang('en',this)"><span class="flag">🇬🇧</span><div><div class="ln">English</div><div class="ls">Continue in English</div></div><span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+              <div class="lang-opt" data-lang="bn" onclick="pickLang('bn',this)"><span class="flag">🇧🇩</span><div><div class="ln bn">বাংলা</div><div class="ls bn">বাংলায় চালিয়ে যান</div></div><span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+            </div>
+          </div>
+
+          <!-- 2 · Phone -->
+          <div class="ob-step" data-step="1">
+            <div class="ob-icon" style="background:var(--tint-blue);color:#2563A8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></div>
+            <h2 data-en="What's your number?" data-bn="আপনার নম্বর কী?">What's your number?</h2>
+            <p class="sub" data-en="We'll send a one-time code to verify it's you." data-bn="যাচাইয়ের জন্য একটি কোড পাঠানো হবে।">We'll send a one-time code to verify it's you.</p>
+            <div style="margin-top:18px">
+              <div class="ob-field">
+                <label data-en="Mobile number" data-bn="মোবাইল নম্বর">Mobile number</label>
+                <div class="phone-wrap"><span class="pfx">🇧🇩 +88</span><input id="phone" inputmode="numeric" placeholder="01XXXXXXXXX" value="01711042309" /></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 · OTP -->
+          <div class="ob-step" data-step="2">
+            <div class="ob-icon" style="background:var(--tint-primary);color:var(--color-primary)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5z"/><path d="M9 12l2 2 4-4"/></svg></div>
+            <h2 data-en="Enter the code" data-bn="কোডটি লিখুন">Enter the code</h2>
+            <p class="sub"><span data-en="Sent to" data-bn="পাঠানো হয়েছে">Sent to</span> <b id="otpDest">+88 01711042309</b></p>
+            <div style="margin-top:18px">
+              <div class="otp-row" id="otpRow">
+                <input class="otp-box" maxlength="1" inputmode="numeric" /><input class="otp-box" maxlength="1" inputmode="numeric" /><input class="otp-box" maxlength="1" inputmode="numeric" /><input class="otp-box" maxlength="1" inputmode="numeric" /><input class="otp-box" maxlength="1" inputmode="numeric" /><input class="otp-box" maxlength="1" inputmode="numeric" />
+              </div>
+              <div style="text-align:center;font-size:13px;color:var(--color-muted)"><span data-en="Demo code" data-bn="ডেমো কোড">Demo code</span> <b>123456</b> · <a href="#" onclick="fillOtp();return false" style="color:var(--color-primary);font-weight:600" data-en="autofill" data-bn="স্বয়ংক্রিয়">autofill</a></div>
+            </div>
+          </div>
+
+          <!-- 4 · Profile -->
+          <div class="ob-step" data-step="3">
+            <div class="ob-icon" style="background:var(--tint-mint);color:#3F7A68"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
+            <h2 data-en="About you" data-bn="আপনার সম্পর্কে">About you</h2>
+            <p class="sub" data-en="This helps your doctor — you can edit it later." data-bn="এটি আপনার ডাক্তারকে সাহায্য করবে।">This helps your doctor — you can edit it later.</p>
+            <div style="margin-top:16px">
+              <div class="ob-field"><label data-en="Full name" data-bn="পুরো নাম">Full name</label><input class="ob-input" id="nm" placeholder="Md. Shahidul Islam" value="Md. Shahidul Islam" /></div>
+              <div style="display:flex;gap:12px">
+                <div class="ob-field" style="flex:1"><label data-en="Age" data-bn="বয়স">Age</label><input class="ob-input" id="age" inputmode="numeric" value="52" /></div>
+                <div class="ob-field" style="flex:1"><label data-en="Blood group" data-bn="রক্তের গ্রুপ">Blood group</label>
+                  <select class="ob-input" id="blood"><option>B+</option><option>A+</option><option>O+</option><option>AB+</option><option>A-</option><option>B-</option><option>O-</option><option>AB-</option></select>
+                </div>
+              </div>
+              <div class="ob-field"><label data-en="Sex" data-bn="লিঙ্গ">Sex</label>
+                <div class="seg" id="sexSeg"><button class="on" data-v="Male" data-en="Male" data-bn="পুরুষ">Male</button><button data-v="Female" data-en="Female" data-bn="মহিলা">Female</button><button data-v="Other" data-en="Other" data-bn="অন্যান্য">Other</button></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5 · Link records -->
+          <div class="ob-step" data-step="4">
+            <div class="ob-icon" style="background:var(--tint-yellow);color:#8A7515"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></div>
+            <h2 data-en="We found your records" data-bn="আপনার রেকর্ড পাওয়া গেছে">We found your records</h2>
+            <p class="sub" data-en="A clinic has visit history linked to your number." data-bn="আপনার নম্বরে ক্লিনিকের ভিজিট রেকর্ড আছে।">A clinic has visit history linked to your number.</p>
+            <div style="margin-top:16px">
+              <div class="match-found">
+                <div class="mh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg><span data-en="Match found" data-bn="মিল পাওয়া গেছে">Match found</span></div>
+                <div class="mrow"><span class="k" data-en="Clinic" data-bn="ক্লিনিক">Clinic</span><span class="v">Popular, Dhanmondi</span></div>
+                <div class="mrow"><span class="k" data-en="Doctor" data-bn="ডাক্তার">Doctor</span><span class="v">Dr. Rezaul Ahmed</span></div>
+                <div class="mrow"><span class="k" data-en="Visits" data-bn="ভিজিট">Visits</span><span class="v">3 since Aug 2025</span></div>
+              </div>
+              <p class="sub" style="font-size:12.5px" data-en="Link them so your prescriptions and reports appear automatically." data-bn="লিংক করুন যাতে আপনার প্রেসক্রিপশন ও রিপোর্ট স্বয়ংক্রিয়ভাবে দেখা যায়।">Link them so your prescriptions and reports appear automatically.</p>
+            </div>
+          </div>
+
+          <!-- 6 · Consent -->
+          <div class="ob-step" data-step="5">
+            <div class="ob-icon" style="background:var(--tint-pink);color:#8a3556"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5z"/></svg></div>
+            <h2 data-en="Your privacy" data-bn="আপনার গোপনীয়তা">Your privacy</h2>
+            <p class="sub" data-en="You control who sees your records." data-bn="কে আপনার রেকর্ড দেখবে তা আপনি নিয়ন্ত্রণ করেন।">You control who sees your records.</p>
+            <div style="margin-top:14px">
+              <div class="consent-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg><div><div class="ct" data-en="Only your doctors see your history" data-bn="শুধু আপনার ডাক্তার রেকর্ড দেখবেন">Only your doctors see your history</div><div class="cd" data-en="Doctors you visit at Connected Care clinics." data-bn="যে ডাক্তারের কাছে আপনি যান।">Doctors you visit at Connected Care clinics.</div></div></div>
+              <div class="consent-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg><div><div class="ct" data-en="Encrypted &amp; secure" data-bn="এনক্রিপ্টেড ও নিরাপদ">Encrypted &amp; secure</div><div class="cd" data-en="Your data is encrypted and never sold." data-bn="আপনার তথ্য এনক্রিপ্টেড, কখনও বিক্রি হয় না।">Your data is encrypted and never sold.</div></div></div>
+              <div class="consent-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg><div><div class="ct" data-en="Revoke access anytime" data-bn="যেকোনো সময় বাতিল করুন">Revoke access anytime</div><div class="cd" data-en="Manage sharing from your profile." data-bn="প্রোফাইল থেকে শেয়ারিং নিয়ন্ত্রণ করুন।">Manage sharing from your profile.</div></div></div>
+              <label class="agree"><input type="checkbox" id="agreeChk" onchange="syncBtn()" /><span class="at" data-en="I agree to the Terms of Service and Privacy Policy." data-bn="আমি শর্তাবলী ও গোপনীয়তা নীতিতে সম্মত।">I agree to the Terms of Service and Privacy Policy.</span></label>
+            </div>
+          </div>
+
+          <!-- 7 · Done -->
+          <div class="ob-step" data-step="6" style="text-align:center;justify-content:center">
+            <div class="done-burst"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6 9 17l-5-5"/></svg></div>
+            <h2 data-en="You're all set!" data-bn="সব প্রস্তুত!">You're all set!</h2>
+            <p class="sub" data-en="Your records are linked. Welcome to Connected Care." data-bn="আপনার রেকর্ড লিংক হয়েছে। স্বাগতম।">Your records are linked. Welcome to Connected Care.</p>
+          </div>
+
+        </div>
+
+        <div class="ob-foot">
+          <button class="btn btn-primary btn-lg ob-btn" id="nextBtn" onclick="next()"><span data-en="Continue" data-bn="চালিয়ে যান">Continue</span></button>
+          <button class="ob-skip" id="skipBtn" onclick="next()" data-en="Skip for now" data-bn="এখন এড়িয়ে যান">Skip for now</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STEPS=7;
+let step=0, lang='en', sex='Male';
+const T={
+  next:{en:'Continue',bn:'চালিয়ে যান'},
+  verify:{en:'Verify',bn:'যাচাই করুন'},
+  link:{en:'Link my records',bn:'রেকর্ড লিংক করুন'},
+  agree:{en:'Agree & continue',bn:'সম্মত হয়ে এগিয়ে যান'},
+  enter:{en:'Enter Connected Care',bn:'কানেক্টেড কেয়ার-এ প্রবেশ'},
+};
+function applyLang(){
+  document.querySelectorAll('[data-en]').forEach(el=>{ el.textContent = el.getAttribute('data-'+lang); });
+  document.getElementById('ob').classList.toggle('bn', lang==='bn');
+}
+function pickLang(l,el){ lang=l; document.querySelectorAll('.lang-opt').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); applyLang(); }
+function renderProg(){
+  const p=document.getElementById('prog'); p.innerHTML='';
+  for(let i=0;i<STEPS;i++){ const s=document.createElement('span'); if(i<=step)s.classList.add('on'); p.appendChild(s); }
+}
+function show(){
+  document.querySelectorAll('.ob-step').forEach(s=>s.classList.toggle('on', +s.dataset.step===step));
+  document.getElementById('backBtn').style.visibility = step>0 && step<STEPS-1 ? 'visible':'hidden';
+  document.getElementById('skipBtn').style.display = (step===3||step===4)?'block':'none';
+  const nb=document.getElementById('nextBtn').querySelector('span');
+  nb.setAttribute('data-en',T.next.en); nb.setAttribute('data-bn',T.next.bn);
+  const map={1:'verify',2:'verify',4:'link',5:'agree',6:'enter'};
+  const key=map[step]||'next';
+  nb.setAttribute('data-en',T[key].en); nb.setAttribute('data-bn',T[key].bn);
+  applyLang(); renderProg(); syncBtn();
+  if(step===2) setTimeout(()=>document.querySelector('#otpRow .otp-box').focus(),200);
+}
+function syncBtn(){
+  const btn=document.getElementById('nextBtn');
+  if(step===5){ btn.disabled=!document.getElementById('agreeChk').checked; }
+  else btn.disabled=false;
+}
+function next(){
+  if(step===1){ document.getElementById('otpDest').textContent='+88 '+document.getElementById('phone').value; }
+  if(step>=STEPS-1){ location.href='patient.html'; return; }
+  step++; show();
+}
+function prev(){ if(step>0){ step--; show(); } }
+document.getElementById('sexSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return; document.querySelectorAll('#sexSeg button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); sex=b.dataset.v; });
+const boxes=[...document.querySelectorAll('.otp-box')];
+boxes.forEach((b,i)=>{ b.addEventListener('input',()=>{ b.value=b.value.replace(/\D/g,''); b.classList.toggle('filled',!!b.value); if(b.value&&i<boxes.length-1)boxes[i+1].focus(); }); b.addEventListener('keydown',e=>{ if(e.key==='Backspace'&&!b.value&&i>0)boxes[i-1].focus(); }); });
+function fillOtp(){ '123456'.split('').forEach((d,i)=>{ boxes[i].value=d; boxes[i].classList.add('filled'); }); }
+show();
+</script>
+</body>
+</html>

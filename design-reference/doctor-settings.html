@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Settings · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { margin-bottom:20px; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .setgrid { display:grid; grid-template-columns:210px 1fr; gap:18px; align-items:start; }
+  .setnav { position:sticky; top:calc(var(--topbar-h) + 16px); display:flex; flex-direction:column; gap:2px; }
+  .setnav a { padding:10px 14px; border-radius:9px; font-size:13.5px; font-weight:600; color:var(--color-text); display:flex; align-items:center; gap:10px; }
+  .setnav a svg { width:17px; height:17px; stroke-width:2; }
+  .setnav a:hover { background:var(--color-bg-soft); }
+  .setnav a.on { background:var(--tint-primary); color:var(--color-primary); }
+  .set-sec { margin-bottom:18px; }
+  .set-body { padding:20px; }
+  .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .form-grid .full { grid-column:1/-1; }
+  .field label { font-size:12.5px; font-weight:600; color:var(--color-heading); display:block; margin-bottom:6px; }
+  .opt-row { display:flex; align-items:center; gap:14px; padding:14px 0; border-bottom:1px solid var(--color-border); }
+  .opt-row:last-child { border-bottom:none; }
+  .opt-row .ot { font-weight:600; color:var(--color-heading); font-size:14px; }
+  .opt-row .od { font-size:12.5px; color:var(--color-muted); margin-top:2px; }
+  .toggle { width:42px; height:24px; border-radius:999px; background:var(--color-surface); position:relative; cursor:pointer; transition:background .18s; border:none; flex-shrink:0; margin-left:auto; }
+  .toggle::after { content:''; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.2); transition:transform .18s; }
+  .toggle.on { background:var(--color-success); }
+  .toggle.on::after { transform:translateX(18px); }
+  .save-bar { position:sticky; bottom:0; background:var(--color-bg); border-top:1px solid var(--color-border); padding:14px 20px; display:flex; justify-content:flex-end; gap:10px; margin:0 -20px -20px; border-radius:0 0 var(--radius-card) var(--radius-card); }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:80; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .setgrid{grid-template-columns:1fr;} .setnav{position:static;flex-direction:row;flex-wrap:wrap;} .form-grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body data-page="settings">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Settings"></header>
+    <main class="content pagefade">
+      <div class="page-h"><h1>Settings</h1><p>Manage your account, prescription defaults, notifications, and security</p></div>
+      <div class="setgrid">
+        <nav class="setnav" id="setnav">
+          <a class="on" data-sec="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Account</a>
+          <a data-sec="prescription"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 3v9a4 4 0 0 0 8 0V3H5z"/></svg>Prescription</a>
+          <a data-sec="notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/></svg>Notifications</a>
+          <a data-sec="security"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5z"/></svg>Security</a>
+        </nav>
+        <div>
+          <section class="card set-sec" data-sec="account">
+            <div class="card-h"><h3>Account details</h3></div>
+            <div class="set-body">
+              <div class="form-grid">
+                <div class="field full"><label>Display name</label><input class="input" value="Dr. Rezaul Ahmed" /></div>
+                <div class="field"><label>Phone</label><input class="input" value="01711 000 100" /></div>
+                <div class="field"><label>Email</label><input class="input" value="rezaul.ahmed@clinic.bd" /></div>
+                <div class="field"><label>Specialty</label><select class="input"><option>Cardiology</option><option>Internal Medicine</option><option>Endocrinology</option></select></div>
+                <div class="field"><label>Interface language</label><select class="input"><option>English</option><option>বাংলা</option></select></div>
+              </div>
+            </div>
+          </section>
+          <section class="card set-sec" data-sec="prescription">
+            <div class="card-h"><h3>Prescription defaults</h3></div>
+            <div class="set-body">
+              <div class="form-grid">
+                <div class="field"><label>Default follow-up</label><select class="input"><option>After 1 month</option><option selected>After 3 months</option><option>After 6 months</option></select></div>
+                <div class="field"><label>Default Rx duration</label><select class="input"><option>7 days</option><option selected>30 days</option><option>Continue</option></select></div>
+                <div class="field full"><label>Footer note on prescriptions</label><input class="input" value="Bring all reports on your next visit." /></div>
+              </div>
+              <div style="margin-top:6px">
+                <div class="opt-row"><div><div class="ot">Auto-add common investigations</div><div class="od">Suggest labs based on diagnosis</div></div><button class="toggle on" onclick="this.classList.toggle('on');toast('Saved')"></button></div>
+                <div class="opt-row"><div><div class="ot">Drug interaction alerts</div><div class="od">Warn on allergy &amp; interaction conflicts</div></div><button class="toggle on" onclick="this.classList.toggle('on');toast('Saved')"></button></div>
+              </div>
+            </div>
+          </section>
+          <section class="card set-sec" data-sec="notifications">
+            <div class="card-h"><h3>Notifications</h3></div>
+            <div class="set-body">
+              <div class="opt-row"><div><div class="ot">New report uploaded</div><div class="od">When reception attaches a report to your patient</div></div><button class="toggle on" onclick="this.classList.toggle('on');toast('Saved')"></button></div>
+              <div class="opt-row"><div><div class="ot">Appointment requests</div><div class="od">When a patient requests a new appointment</div></div><button class="toggle on" onclick="this.classList.toggle('on');toast('Saved')"></button></div>
+              <div class="opt-row"><div><div class="ot">Overdue follow-up digest</div><div class="od">Daily summary of patients due for review</div></div><button class="toggle" onclick="this.classList.toggle('on');toast('Saved')"></button></div>
+              <div class="save-bar"><button class="btn btn-ghost">Discard</button><button class="btn btn-primary" onclick="toast('Settings saved')">Save changes</button></div>
+            </div>
+          </section>
+          <section class="card set-sec" data-sec="security" hidden>
+            <div class="card-h"><h3>Password</h3></div>
+            <div class="set-body">
+              <div class="form-grid">
+                <div class="field"><label>Current password</label><input class="input" type="password" value="demo1234" /></div>
+                <div class="field"></div>
+                <div class="field"><label>New password</label><input class="input" type="password" placeholder="••••••••" /></div>
+                <div class="field"><label>Confirm new password</label><input class="input" type="password" placeholder="••••••••" /></div>
+              </div>
+              <div style="margin-top:14px"><button class="btn btn-primary" onclick="toast('Password updated')">Update password</button></div>
+            </div>
+          </section>
+          <section class="card set-sec" data-sec="security" hidden>
+            <div class="card-h"><h3>Two-factor &amp; sessions</h3></div>
+            <div class="set-body">
+              <div class="opt-row"><div><div class="ot">OTP on every login</div><div class="od">Require an SMS code each time you sign in</div></div><button class="toggle on" onclick="this.classList.toggle('on');toast('Saved')"></button></div>
+              <div class="opt-row"><div><div class="ot">Trusted devices only</div><div class="od">Block sign-in from unrecognised devices</div></div><button class="toggle" onclick="this.classList.toggle('on');toast('Saved')"></button></div>
+              <div class="opt-row"><div><div class="ot">This device · Dhaka · Chrome</div><div class="od">Active now</div></div><span class="badge b-success"><i class="d"></i>Current</span></div>
+              <div class="opt-row"><div><div class="ot">iPhone · Dhaka · Safari</div><div class="od">Last active 2 days ago</div></div><button class="btn btn-ghost btn-sm" onclick="this.closest('.opt-row').remove();toast('Session revoked')">Revoke</button></div>
+              <div class="save-bar"><button class="btn btn-cta" onclick="toast('Signed out of all other devices')">Sign out everywhere</button></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="assets/ux.js"></script>
+<script src="assets/shell.js"></script>
+<script>
+function toast(m){ if(window.ccToast)return ccToast(m); const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2000); }
+function showSec(sec){
+  document.querySelectorAll('#setnav a').forEach(a=>a.classList.toggle('on', a.dataset.sec===sec));
+  document.querySelectorAll('.set-sec').forEach(s=>{ s.hidden = s.dataset.sec!==sec; });
+}
+document.getElementById('setnav').addEventListener('click',e=>{ const a=e.target.closest('a'); if(!a)return; showSec(a.dataset.sec); });
+showSec('account');
+</script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Queue Management · Connected Care</title>
+<link rel="stylesheet" href="assets/tokens.css" />
+<style>
+  .page-h { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:20px; flex-wrap:wrap; }
+  .page-h h1 { font-size:24px; }
+  .page-h p { margin:4px 0 0; color:var(--color-muted); }
+  .qstats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px; }
+  .qstat { padding:14px 18px; display:flex; align-items:center; gap:13px; }
+  .qstat .n { font-size:24px; font-weight:700; color:var(--color-heading); line-height:1; }
+  .qstat .l { font-size:12.5px; color:var(--color-muted); font-weight:500; }
+  .qstat .d { width:10px; height:10px; border-radius:50%; }
+
+  .qgrid { display:grid; grid-template-columns:330px 1fr; gap:18px; align-items:start; }
+  .arrival-row { display:flex; align-items:center; gap:12px; padding:13px 16px; border-bottom:1px solid var(--color-border); }
+  .arrival-row:last-child { border-bottom:none; }
+  .arrival-row .av { width:40px; height:40px; font-size:13px; flex-shrink:0; }
+  .arrival-row .nm { font-weight:600; color:var(--color-heading); font-size:13.5px; }
+  .arrival-row .meta { font-size:12px; color:var(--color-muted); }
+
+  .q-item { display:flex; align-items:center; gap:13px; padding:13px 18px; border-bottom:1px solid var(--color-border); transition:background .12s; }
+  .q-item:last-child { border-bottom:none; }
+  .q-item:hover { background:var(--color-bg-soft); }
+  .q-item.consult { background:var(--tint-blue); }
+  .wt { width:46px; height:46px; border-radius:12px; display:grid; place-items:center; font-weight:700; font-size:15px; flex-shrink:0; }
+  .q-item .nm { font-weight:600; color:var(--color-heading); font-size:14px; }
+  .q-item .meta { font-size:12.5px; color:var(--color-muted); }
+  .q-item .act { margin-left:auto; display:flex; gap:6px; align-items:center; }
+  .iconbtn-sm { width:34px; height:34px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-bg); display:grid; place-items:center; color:var(--color-text); }
+  .iconbtn-sm:hover { background:var(--color-bg-soft); }
+  .iconbtn-sm svg { width:16px; height:16px; stroke-width:2; }
+  .toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--color-primary-dark); color:#fff; padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:500; box-shadow:var(--shadow-modal); opacity:0; transition:.25s; z-index:80; display:flex; align-items:center; gap:10px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  @media (max-width:1080px){ .qstats{grid-template-columns:repeat(2,1fr);} .qgrid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body data-page="queue">
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar" data-title="Queue"></header>
+    <main class="content pagefade">
+      <div class="page-h">
+        <div><h1>Queue Management</h1><p>Dr. Ahmed · Dhanmondi Chamber · synced live with doctor's screen</p></div>
+        <a class="btn btn-primary" href="assistant-register.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> Add walk-in</a>
+      </div>
+
+      <div class="qstats">
+        <div class="card qstat"><span class="d" style="background:var(--color-blue)"></span><div><div class="n tnum">1</div><div class="l">In consultation</div></div></div>
+        <div class="card qstat"><span class="d" style="background:var(--color-yellow)"></span><div><div class="n tnum" id="s-wait">6</div><div class="l">Waiting</div></div></div>
+        <div class="card qstat"><span class="d" style="background:var(--color-mint)"></span><div><div class="n tnum" id="s-arr">3</div><div class="l">Arrived, not in queue</div></div></div>
+        <div class="card qstat"><span class="d" style="background:var(--color-success)"></span><div><div class="n tnum">11</div><div class="l">Completed</div></div></div>
+      </div>
+
+      <div class="qgrid">
+        <section class="card" style="align-self:start">
+          <div class="card-h"><h3>Arrived</h3><span class="badge b-mint" style="margin-left:auto"><i class="d"></i><span id="arrCount">3</span></span></div>
+          <p class="muted" style="font-size:12.5px;padding:0 16px 8px;margin:0">Patients with appointments who just walked in — check them into the queue.</p>
+          <div id="arrList"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h3>Live queue</h3><span class="sub" style="margin-left:auto">drag handles to reorder · token order</span></div>
+          <div id="queueList"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/assistant-shell.js"></script>
+<script>
+const palette=[['var(--tint-pink)','#8a3556'],['var(--tint-yellow)','#8A7515'],['var(--tint-mint)','#3F7A68'],['var(--tint-orange)','#C2410C'],['var(--tint-primary)','#252B60'],['var(--tint-blue)','#2563A8']];
+let arrived=[
+  {n:'Tanvir Hasan', a:'34y, M', appt:'10:00 · Report review'},
+  {n:'Farhana Yasmin', a:'41y, F', appt:'11:30 · Echo review'},
+  {n:'Abdul Karim', a:'68y, M', appt:'11:50 · Follow-up'},
+];
+let consult={t:'A-12', n:'Md. Shahidul Islam', a:'52y, M', r:'Follow-up · Hypertension'};
+let queue=[
+  {t:'A-13', n:'Rokeya Begum', a:'61y, F', r:'New · Chest pain', w:8},
+  {t:'A-14', n:'Tanvir Hasan', a:'34y, M', r:'Report review', w:12},
+  {t:'A-15', n:'Nasrin Akter', a:'29y, F', r:'New · Palpitation', w:15},
+  {t:'A-16', n:'Jahangir Alam', a:'58y, M', r:'Follow-up · IHD', w:19},
+  {t:'A-17', n:'Shirin Sultana', a:'47y, F', r:'New · Hypertension', w:23},
+  {t:'A-18', n:'Kamal Uddin', a:'63y, M', r:'Follow-up · AF', w:27},
+];
+let tokenN=19;
+function ini(n){ return n.split(' ').filter(x=>/[A-Z]/.test(x[0])).slice(-2).map(x=>x[0]).join(''); }
+function col(i){ return palette[i%palette.length]; }
+
+function renderArr(){
+  document.getElementById('arrList').innerHTML = arrived.length? arrived.map((p,i)=>`
+    <div class="arrival-row">
+      <div class="av avatar-init" style="background:${col(i)[0]};color:${col(i)[1]}">${ini(p.n)}</div>
+      <div style="flex:1;min-width:0"><div class="nm">${p.n}</div><div class="meta">${p.appt}</div></div>
+      <button class="btn btn-primary btn-sm" onclick="checkin(${i})">Check in</button>
+    </div>`).join('') : '<p class="muted" style="padding:16px;margin:0;font-size:13px">Everyone is checked in. 🎉</p>';
+  document.getElementById('arrCount').textContent=arrived.length;
+  document.getElementById('s-arr').textContent=arrived.length;
+}
+function renderQueue(){
+  let html = `<div class="q-item consult">
+    <div class="wt" style="background:var(--color-primary);color:#fff">${consult.t}</div>
+    <div style="flex:1"><div class="nm">${consult.n} <span class="muted" style="font-weight:500">· ${consult.a}</span></div><div class="meta">${consult.r}</div></div>
+    <span class="badge b-blue"><i class="d"></i>In consultation</span>
+  </div>`;
+  html += queue.map((p,i)=>`
+    <div class="q-item">
+      <div class="wt" style="background:${col(i)[0]};color:${col(i)[1]}">${p.t}</div>
+      <div style="flex:1;min-width:0"><div class="nm">${p.n} <span class="muted" style="font-weight:500">· ${p.a}</span></div><div class="meta">${p.r} · waiting ${p.w} min</div></div>
+      <div class="act">
+        <button class="iconbtn-sm" title="Move up" onclick="moveUp(${i})" ${i===0?'disabled style="opacity:.4"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m5 12 7-7 7 7M12 5v14"/></svg></button>
+        <button class="iconbtn-sm" title="Move down" onclick="moveDown(${i})" ${i===queue.length-1?'disabled style="opacity:.4"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m19 12-7 7-7-7M12 19V5"/></svg></button>
+        <button class="iconbtn-sm" title="Remove" onclick="removeQ(${i})" style="color:var(--color-danger)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+    </div>`).join('');
+  document.getElementById('queueList').innerHTML=html;
+  document.getElementById('s-wait').textContent=queue.length;
+}
+function toast(m){ const t=document.getElementById('toast'); t.innerHTML='<svg viewBox="0 0 24 24" width="17" fill="none" stroke="#A6CCC1" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
+function checkin(i){ const p=arrived.splice(i,1)[0]; const tk='A-'+(tokenN++); queue.push({t:tk, n:p.n, a:p.a, r:p.appt.split('· ')[1]||'Visit', w:0}); toast(p.n+' checked in · token '+tk); renderArr(); renderQueue(); }
+function moveUp(i){ if(i===0)return; [queue[i-1],queue[i]]=[queue[i],queue[i-1]]; renderQueue(); }
+function moveDown(i){ if(i===queue.length-1)return; [queue[i+1],queue[i]]=[queue[i],queue[i+1]]; renderQueue(); }
+function removeQ(i){ const p=queue.splice(i,1)[0]; toast(p.n+' removed from queue'); renderQueue(); }
+renderArr(); renderQueue();
+</script>
+</body>
+</html>
