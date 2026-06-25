@@ -67,6 +67,28 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
   const [sendingMessage, setSendingMessage] = useState(false);
   const [drugsOpen, setDrugsOpen] = useState(false);
   const [healthOpen, setHealthOpen] = useState(false);
+  const [latestVital, setLatestVital] = useState<{ bp: string | null; glucose: number | null; recordedAt: string } | null>(null);
+  const [reminderSummary, setReminderSummary] = useState<{ total: number; takenToday: number } | null>(null);
+  useEffect(() => {
+    void patientFetch<Array<{ bp: string | null; glucose: number | null; recordedAt: string }>>('/me/vitals')
+      .then((v) => setLatestVital(v[0] ?? null))
+      .catch(() => setLatestVital(null));
+    void patientFetch<Array<{ active: boolean; times: string[]; takenTodaySlots: string[] }>>('/me/reminders')
+      .then((rs) => {
+        const active = rs.filter((r) => r.active);
+        setReminderSummary({
+          total: active.reduce((n, r) => n + r.times.length, 0),
+          takenToday: active.reduce((n, r) => n + r.takenTodaySlots.length, 0),
+        });
+      })
+      .catch(() => setReminderSummary(null));
+  }, []);
+  const bpHigh = (() => {
+    if (!latestVital?.bp) return false;
+    const [s, d] = latestVital.bp.split('/').map(Number);
+    return s >= 140 || d >= 90;
+  })();
+  const glucoseHigh = latestVital?.glucose != null && latestVital.glucose >= 7.0;
   const [apptBusy, setApptBusy] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
@@ -369,6 +391,32 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
                   {t('quickActions.healthTools', { defaultValue: 'Health tools' })}
                 </button>
               </div>
+
+              {(latestVital || reminderSummary) && (
+                <div
+                  style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', padding: '14px 18px', marginBottom: 16, borderRadius: 14, border: '1px solid var(--color-border)' }}
+                >
+                  <strong style={{ fontSize: 14 }}>{t('desktop.healthSnapshot', { defaultValue: 'Health snapshot' })}</strong>
+                  {latestVital?.bp && (
+                    <span style={{ fontSize: 13.5, color: bpHigh ? '#c0392b' : 'inherit', fontWeight: bpHigh ? 700 : 500 }}>
+                      BP {latestVital.bp}{bpHigh ? ' ⚠' : ''}
+                    </span>
+                  )}
+                  {latestVital?.glucose != null && (
+                    <span style={{ fontSize: 13.5, color: glucoseHigh ? '#c0392b' : 'inherit', fontWeight: glucoseHigh ? 700 : 500 }}>
+                      Glucose {latestVital.glucose}{glucoseHigh ? ' ⚠' : ''}
+                    </span>
+                  )}
+                  {reminderSummary && reminderSummary.total > 0 && (
+                    <span style={{ fontSize: 13.5 }}>
+                      💊 {reminderSummary.takenToday}/{reminderSummary.total} {t('desktop.dosesToday', { defaultValue: 'doses today' })}
+                    </span>
+                  )}
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setHealthOpen(true)}>
+                    {t('desktop.openHealth', { defaultValue: 'Open' })}
+                  </button>
+                </div>
+              )}
 
               <div className="pd-grid3">
                 <QStat icon="pill" bg="var(--tint-blue)" fg="#2563A8" value={String(displayMeds.length)} label={t('desktop.activeMedicines')} isBn={isBn} />
