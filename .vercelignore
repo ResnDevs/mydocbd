@@ -1,0 +1,11 @@
+*.zip
+*.png
+*.pdf
+MessMate_Admin_Screenshots/
+design-reference/
+docs/
+e2e/
+test-results/
+deploy/
+*.tmp
+connected-care-*.md
