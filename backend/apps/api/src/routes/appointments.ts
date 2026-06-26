@@ -150,6 +150,13 @@ export async function appointmentRoutes(app: FastifyInstance) {
       chamberId: req.chamberId ?? chamber.id,
       slotAt: slotAt.toISOString(),
     });
+    if (req.patient.phone) {
+      const { renderSmsTemplate } = await import('../services/sms-templates.js');
+      const { sendSms } = await import('../services/sms.js');
+      const time = slotAt.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const message = await renderSmsTemplate('appointment_confirmed', { name: req.patient.name, chamber: chamber.name, time });
+      await sendSms(req.patient.phone, message).catch(() => undefined);
+    }
     return { ok: true };
   });
 

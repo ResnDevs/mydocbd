@@ -28,7 +28,8 @@ export async function sendOtp(contact: string) {
   await setOtp(key, code);
   memoryOtp.set(key, code);
   const channel = isEmailContact(contact) ? 'email' : 'sms';
-  const message = `Your Connected Care verification code is ${code}. Valid for 5 minutes.`;
+  const { renderSmsTemplate } = await import('./sms-templates.js');
+  const message = await renderSmsTemplate('otp_verification', { otp: code });
   if (channel === 'sms') {
     const { sendSms } = await import('./sms.js');
     await sendSms(contact.replace(/\s/g, ''), message);

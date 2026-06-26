@@ -538,6 +538,15 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     if (profile?.userId) {
       await notifyUser(profile.userId, 'rx', 'Refill approved', 'Your prescription refill was approved.').catch(() => undefined);
     }
+    // SMS the patient that the refill is approved (uses the refill_approved template).
+    const patient = await prisma.patient.findUnique({ where: { id: refill.patientId }, select: { name: true, phone: true } });
+    if (patient?.phone) {
+      const { renderSmsTemplate } = await import('../services/sms-templates.js');
+      const { sendSms, prescriptionShareUrl: shareUrl } = await import('../services/sms.js');
+      const url = draftId ? shareUrl(draftId) : (process.env.PUBLIC_WEB_URL ?? '');
+      const message = await renderSmsTemplate('refill_approved', { name: patient.name, url });
+      await sendSms(patient.phone, message).catch(() => undefined);
+    }
     return { ok: true, draftPrescriptionId: draftId };
   });
 
