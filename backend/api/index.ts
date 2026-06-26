@@ -3,9 +3,9 @@ import type { IncomingMessage, ServerResponse } from 'http';
 // bind a port or start in-process cron. We just forward each serverless request into it.
 import { app } from '../apps/api/dist/index.js';
 
-export const config = { maxDuration: 30 };
+export const config = { maxDuration: 60 };
 
-/** Rewrite req.url before Fastify sees it (Vercel file routes use /api/health, app uses /health). */
+/** Rewrite req.url before Fastify sees it (optional path override). */
 export function forwardToApp(req: IncomingMessage, res: ServerResponse, urlOverride?: string) {
   if (urlOverride) {
     const prev = req.url;

@@ -35,6 +35,7 @@ import { clinicalDocsRoutes } from './routes/clinical-docs.js';
 import { recordShareRoutes } from './routes/record-share.js';
 import { searchRoutes } from './routes/search.js';
 import { bloodSupportRoutes } from './routes/blood-support.js';
+import { setupRoutes } from './routes/setup.js';
 import { jitsiJwtConfigured } from './lib/jitsi-jwt.js';
 import { assessProductionSecurity, logProductionWarnings } from './lib/production-security.js';
 import { getIntegrationSettings, getPlatformOrgId } from './services/integrations.js';
@@ -90,6 +91,8 @@ app.get('/', async () => ({
   },
   frontend: 'Run npm run dev for the web app at http://localhost:5173',
 }));
+
+await setupRoutes(app);
 
 app.get('/health', async () => {
   let db: 'up' | 'down' = 'down';

@@ -36,6 +36,8 @@ const envSchema = z.object({
   ROCKET_API_BASE_PRODUCTION: z.string().optional(),
   /** 24/7 blood support hotline shown on public /blood pages (replace in production). */
   BLOOD_EMERGENCY_HOTLINE: z.string().default('01711 000 000'),
+  /** One-time demo reseed: POST /setup/seed with header x-setup-seed-key. Unset in production after use. */
+  SETUP_SEED_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

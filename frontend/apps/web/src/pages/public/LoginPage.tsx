@@ -54,7 +54,7 @@ export default function LoginPage() {
     admin: '01710000002',
     backend_admin: '01710000003',
     doctor: '01711042309',
-    patient: '01711042309',
+    patient: '01710000005',
   };
   const devDefaultContact = (preferredRole && devContactByRole[preferredRole]) || '01711042309';
 

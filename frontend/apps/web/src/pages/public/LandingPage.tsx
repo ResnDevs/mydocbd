@@ -84,7 +84,7 @@ export default function LandingPage() {
 
       <footer className="portal-hub-foot">
         <div style={{ marginBottom: 8 }}>
-          <strong>Testing:</strong> Assistant <code>01816552091</code> · Patient <code>01711042309</code> (choose Patient at login) · Doctor/Admin same phone · password <code>demo1234</code> · OTP <code>123456</code>
+          <strong>Testing:</strong> Doctor/Admin <code>01711042309</code> · Patient <code>01710000005</code> · Assistant <code>01816552091</code> · password <code>demo1234</code> · OTP <code>123456</code>
         </div>
         Connected Care · sample data uses Dhaka chambers &amp; Bangladeshi medicine brands ·{' '}
         <span className="bn">সংযুক্ত স্বাস্থ্যসেবা</span>

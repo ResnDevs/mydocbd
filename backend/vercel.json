@@ -4,8 +4,9 @@
   "buildCommand": "npx prisma generate --schema packages/db/prisma/schema.prisma && node build-bundle.mjs",
   "outputDirectory": "public",
   "functions": {
-    "api/index.ts": { "maxDuration": 30 },
-    "api/health.ts": { "maxDuration": 30 },
-    "api/v1/[...path].ts": { "maxDuration": 30 }
-  }
+    "api/index.ts": { "maxDuration": 60 }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/api" }
+  ]
 }

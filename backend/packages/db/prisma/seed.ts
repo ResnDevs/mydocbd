@@ -27,7 +27,7 @@ async function seedContent(orgId: string | null, entries: Record<string, string>
   }
 }
 
-async function main() {
+export async function runSeed() {
   const enJson = JSON.parse(
     readFileSync(join(repoRoot, 'frontend/apps/patient-pwa/src/i18n/en.json'), 'utf8'),
   );
@@ -433,9 +433,12 @@ async function main() {
   console.log('Seed complete:', { org: org.slug, platform: platformOrg.slug, doctor: doctorUser.phone, chamber: chamber.id, soloDoctor: soloDoctorUser.phone });
 }
 
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+const isDirectRun = process.argv[1]?.includes('seed');
+if (isDirectRun) {
+  runSeed()
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    })
+    .finally(() => prisma.$disconnect());
+}
