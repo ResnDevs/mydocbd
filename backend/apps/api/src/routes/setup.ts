@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { loadEnv } from '@connected-care/backend-shared';
-import { runSeed } from '@connected-care/db/seed';
+import { runDemoAuthSeed } from '@connected-care/db/seed';
 
 export async function setupRoutes(app: FastifyInstance) {
   app.post('/setup/seed', async (request, reply) => {
@@ -9,7 +9,7 @@ export async function setupRoutes(app: FastifyInstance) {
     if (!env.SETUP_SEED_KEY || typeof key !== 'string' || key !== env.SETUP_SEED_KEY) {
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Invalid setup key' } });
     }
-    await runSeed();
+    await runDemoAuthSeed();
     return reply.send({ ok: true, message: 'Demo seed complete' });
   });
 }

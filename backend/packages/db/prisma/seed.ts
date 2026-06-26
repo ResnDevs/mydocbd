@@ -438,6 +438,166 @@ export async function runSeed() {
   console.log('Seed complete:', { org: org.slug, platform: platformOrg.slug, doctor: doctorUser.phone, chamber: chamber.id, soloDoctor: soloDoctorUser.phone });
 }
 
+/** Fast path for production /setup/seed — demo login accounts only (<30s on Vercel). */
+export async function runDemoAuthSeed() {
+  const org = await prisma.organization.upsert({
+    where: { slug: 'popular-diagnostics' },
+    create: {
+      slug: 'popular-diagnostics',
+      name: 'Popular Diagnostics Group',
+      kind: 'org',
+      seatLimit: 100,
+      pricePerSeatBdt: 2000,
+      supportPhone: '01711 000 000',
+      timezone: 'Asia/Dhaka',
+      settings: {
+        queue: { tokenPrefix: 'A-', defaultConsultMinutes: 15 },
+        compliance: { requireStaffOtp: true, auditClinicalAccess: true, bmdcRxFormat: true },
+      },
+      themeTokens: defaultThemeTokens,
+      featureFlags: { teleconsult: true, aiChat: true, patientPwa: true },
+    },
+    update: {},
+  });
+
+  const passwordHash = await bcrypt.hash('demo1234', 10);
+
+  const doctorUser = await prisma.user.upsert({
+    where: {
+      organizationId_phone_role: { organizationId: org.id, phone: '01711042309', role: UserRole.doctor },
+    },
+    create: {
+      organizationId: org.id,
+      phone: '01711042309',
+      passwordHash,
+      role: UserRole.doctor,
+      name: 'Dr. Rezaul Ahmed',
+      email: 'rezaul.ahmed@clinic.bd',
+    },
+    update: { passwordHash, name: 'Dr. Rezaul Ahmed' },
+  });
+
+  await prisma.doctorProfile.upsert({
+    where: { userId: doctorUser.id },
+    create: {
+      userId: doctorUser.id,
+      spec: 'Cardiology',
+      bmdc: 'A-12345',
+      init: 'RA',
+      grad: 'linear-gradient(135deg,#8CB9F3,#252B60)',
+    },
+    update: {},
+  });
+
+  const assistantUser = await prisma.user.upsert({
+    where: {
+      organizationId_phone_role: { organizationId: org.id, phone: '01816552091', role: UserRole.assistant },
+    },
+    create: {
+      organizationId: org.id,
+      phone: '01816552091',
+      passwordHash,
+      role: UserRole.assistant,
+      name: 'Md. Rahim Uddin',
+      email: 'rahim.u@clinic.bd',
+    },
+    update: { passwordHash },
+  });
+
+  await prisma.assistantProfile.upsert({
+    where: { userId: assistantUser.id },
+    create: {
+      userId: assistantUser.id,
+      init: 'RU',
+      grad: 'linear-gradient(135deg,#8CB9F3,#2563A8)',
+    },
+    update: {},
+  });
+
+  await prisma.user.upsert({
+    where: {
+      organizationId_phone_role: { organizationId: org.id, phone: '01710000005', role: UserRole.patient },
+    },
+    create: {
+      organizationId: org.id,
+      phone: '01710000005',
+      passwordHash,
+      role: UserRole.patient,
+      name: 'Md. Shahidul Islam',
+    },
+    update: { passwordHash },
+  });
+
+  await prisma.user.upsert({
+    where: {
+      organizationId_phone_role: { organizationId: org.id, phone: '01710000001', role: UserRole.org_owner },
+    },
+    create: {
+      organizationId: org.id,
+      phone: '01710000001',
+      passwordHash,
+      role: UserRole.org_owner,
+      name: 'Popular Diagnostics — Owner',
+      email: 'owner@popular.bd',
+    },
+    update: { passwordHash },
+  });
+
+  const platformOrg = await prisma.organization.upsert({
+    where: { slug: 'connected-care-platform' },
+    create: {
+      slug: 'connected-care-platform',
+      name: 'Connected Care Platform',
+      supportPhone: '01711 000 001',
+      timezone: 'Asia/Dhaka',
+      settings: { platformOwner: true },
+      themeTokens: defaultThemeTokens,
+      featureFlags: { platformAdmin: true, crossClinicSharing: true },
+    },
+    update: {},
+  });
+
+  await prisma.user.upsert({
+    where: {
+      organizationId_phone_role: {
+        organizationId: platformOrg.id,
+        phone: '01710000003',
+        role: UserRole.backend_admin,
+      },
+    },
+    create: {
+      organizationId: platformOrg.id,
+      phone: '01710000003',
+      passwordHash,
+      role: UserRole.backend_admin,
+      name: 'Backend Admin (Owner)',
+      email: 'owner@connectedcare.health',
+    },
+    update: { passwordHash },
+  });
+
+  await prisma.user.upsert({
+    where: {
+      organizationId_phone_role: {
+        organizationId: platformOrg.id,
+        phone: '01710000002',
+        role: UserRole.admin,
+      },
+    },
+    create: {
+      organizationId: platformOrg.id,
+      phone: '01710000002',
+      passwordHash,
+      role: UserRole.admin,
+      name: 'Platform Staff (Admin)',
+      email: 'staff@connectedcare.health',
+    },
+    update: { passwordHash },
+  });
+
+  console.log('Demo auth seed complete:', { org: org.slug, platform: platformOrg.slug });
+}
+
 const isDirectRun = process.argv[1]?.includes('seed');
 if (isDirectRun) {
   runSeed()
