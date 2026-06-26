@@ -1,10 +1,14 @@
 {
   "name": "@connected-care/backend",
   "private": true,
+  "type": "module",
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
+  "devDependencies": {
+    "esbuild": "^0.23.0"
+  },
   "scripts": {
     "dev": "npm run dev -w @connected-care/api",
     "build": "npm run build -w @connected-care/api",

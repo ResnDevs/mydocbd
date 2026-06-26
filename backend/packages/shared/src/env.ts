@@ -6,7 +6,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().default('postgresql://connectedcare:connectedcare@localhost:5433/connectedcare'),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   JWT_SECRET: z.string().default('dev-jwt-secret-change-in-production'),
-  DEMO_OTP: z.string().default('123456'),
+  DEMO_OTP: z.string().default(''),
   PUBLIC_WEB_URL: z.string().default('http://localhost:5173'),
   CORS_ORIGIN: z.string().optional(),
   SSLCOMMERZ_STORE_ID: z.string().optional(),

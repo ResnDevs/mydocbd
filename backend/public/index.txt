@@ -1,0 +1,1 @@
+Connected Care API. Endpoints under /api/v1. Health: /health
