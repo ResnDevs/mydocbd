@@ -239,13 +239,22 @@ const runReminderJobs = () => {
     })
     .catch((err) => app.log.error(err, 'scheduled backup job failed'));
 };
-setInterval(runReminderJobs, REMINDER_INTERVAL_MS);
-void runReminderJobs();
+// On Vercel (serverless) there is no long-lived process: don't bind a port, and
+// don't run in-process cron (use Vercel Cron hitting an endpoint instead). The app
+// is exported and driven by the serverless handler in `api/index.ts`.
+const SERVERLESS = !!process.env.VERCEL;
 
-try {
-  await app.listen({ port: env.PORT, host: '0.0.0.0' });
-  console.log(`API listening on http://localhost:${env.PORT}`);
-} catch (err) {
-  app.log.error(err);
-  process.exit(1);
+if (!SERVERLESS) {
+  setInterval(runReminderJobs, REMINDER_INTERVAL_MS);
+  void runReminderJobs();
+
+  try {
+    await app.listen({ port: env.PORT, host: '0.0.0.0' });
+    console.log(`API listening on http://localhost:${env.PORT}`);
+  } catch (err) {
+    app.log.error(err);
+    process.exit(1);
+  }
 }
+
+export { app };
