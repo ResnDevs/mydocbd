@@ -13,15 +13,26 @@ set +a
 
 SCHEMA=packages/db/prisma/schema.prisma
 
-if [[ -n "${DIRECT_URL:-}" ]]; then
-  echo "Running migrations via DIRECT_URL…"
-  DATABASE_URL="$DIRECT_URL" npx prisma migrate deploy --schema "$SCHEMA"
-else
-  echo "Running migrations via DATABASE_URL…"
-  npx prisma migrate deploy --schema "$SCHEMA"
+# Prefer direct connection for migrations (pooler can hang).
+MIGRATE_URL="${DIRECT_URL:-${DATABASE_URL:-}}"
+RUNTIME_URL="${DATABASE_URL:-${DIRECT_URL:-}}"
+
+if [[ -z "$MIGRATE_URL" ]]; then
+  echo "ERROR: Neither DIRECT_URL nor DATABASE_URL is set on Vercel."
+  echo "Add Supabase connection strings in drchamber-api → Settings → Environment Variables."
+  exit 1
 fi
 
-echo "Seeding demo data…"
-npx tsx packages/db/prisma/seed.ts
+if [[ -z "${DATABASE_URL:-}" && -n "${DIRECT_URL:-}" ]]; then
+  echo "DATABASE_URL empty on Vercel — setting from DIRECT_URL for runtime…"
+  printf '%s' "$DIRECT_URL" | vercel env add DATABASE_URL production --force 2>/dev/null || true
+  export DATABASE_URL="$DIRECT_URL"
+fi
 
-echo "Done. Redeploy API if needed: cd backend && vercel deploy --prod --yes"
+echo "Running migrations…"
+DATABASE_URL="$MIGRATE_URL" npx prisma migrate deploy --schema "$SCHEMA"
+
+echo "Seeding demo data…"
+DATABASE_URL="$RUNTIME_URL" npx tsx packages/db/prisma/seed.ts
+
+echo "Done. Redeploy API: cd backend && vercel deploy --prod --yes"
