@@ -11,6 +11,8 @@ const API = `${BASE}/api/v1`;
 
 const DEMO = {
   phone: process.env.SMOKE_PHONE ?? '01711042309',
+  // One-phone-one-portal isolation: the demo patient has a distinct phone from the doctor.
+  patientPhone: process.env.SMOKE_PATIENT_PHONE ?? '01710000005',
   password: process.env.SMOKE_PASSWORD ?? 'demo1234',
   orgSlug: process.env.SMOKE_ORG_SLUG ?? 'popular-diagnostics',
   platformOrgSlug: process.env.SMOKE_PLATFORM_ORG_SLUG ?? 'connected-care-platform',
@@ -48,9 +50,9 @@ async function json(method, path, body, token) {
   return { ok: res.ok, status: res.status, data };
 }
 
-async function login(role, orgSlug) {
+async function login(role, orgSlug, phone = DEMO.phone) {
   const res = await json('POST', '/auth/login', {
-    contact: DEMO.phone,
+    contact: phone,
     password: DEMO.password,
     role,
     orgSlug,
@@ -242,7 +244,7 @@ async function main() {
 
   let patientToken;
   try {
-    patientToken = await login('patient', DEMO.orgSlug);
+    patientToken = await login('patient', DEMO.orgSlug, DEMO.patientPhone);
     pass('POST /auth/login (patient)');
     const meHistory = await json('GET', '/me/history', null, patientToken);
     if (meHistory.ok && Array.isArray(meHistory.data)) {

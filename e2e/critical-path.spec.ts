@@ -20,8 +20,9 @@ async function apiLogin(role: string) {
     }),
   });
   const data = await res.json();
-  if (!res.ok || !data.token) throw new Error(`Login failed: ${res.status}`);
-  return data.token as string;
+  const token = data.accessToken ?? data.token;
+  if (!res.ok || !token) throw new Error(`Login failed: ${res.status} ${JSON.stringify(data)}`);
+  return token as string;
 }
 
 test('login page renders', async ({ page }) => {
