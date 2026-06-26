@@ -120,13 +120,16 @@ async function main() {
     update: {},
   });
 
+  // SaaS rule: one phone → one portal. The patient logs in with a DISTINCT number
+  // from the demo doctor, so no phone maps to two portals.
+  const patientPhone = '01710000005';
   const patientUser = await prisma.user.upsert({
     where: {
-      organizationId_phone_role: { organizationId: org.id, phone: demoPhone, role: UserRole.patient },
+      organizationId_phone_role: { organizationId: org.id, phone: patientPhone, role: UserRole.patient },
     },
     create: {
       organizationId: org.id,
-      phone: '01711042309',
+      phone: patientPhone,
       passwordHash,
       role: UserRole.patient,
       name: 'Md. Shahidul Islam',
@@ -236,7 +239,7 @@ async function main() {
       age: 52,
       sex: 'M',
       blood: 'B+',
-      phone: '01711042309',
+      phone: patientPhone,
       conditions: ['Hypertension', 'Type 2 Diabetes'],
       allergies: ['Penicillin'],
       vitals: { bp: '148/92', pulse: 82, bmi: 27.4, hba1c: 7.8 },

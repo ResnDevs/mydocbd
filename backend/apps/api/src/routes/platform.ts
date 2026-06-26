@@ -488,6 +488,23 @@ export async function platformRoutes(app: FastifyInstance) {
       .send(Buffer.concat(chunks));
   });
 
+  // ----------------------------------------------------------- SMS templates
+  app.get('/platform/sms-templates', { preHandler: platformGuard }, async () => {
+    const { listSmsTemplates } = await import('../services/sms-templates.js');
+    return listSmsTemplates();
+  });
+
+  app.put('/platform/sms-templates/:key', { preHandler: platformGuard }, async (request, reply) => {
+    const { key } = request.params as { key: string };
+    const body = z.object({ body: z.string().max(640) }).parse(request.body);
+    const { SMS_TEMPLATES, saveSmsTemplate } = await import('../services/sms-templates.js');
+    if (!(key in SMS_TEMPLATES)) {
+      return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Unknown template' } });
+    }
+    await saveSmsTemplate(key as keyof typeof SMS_TEMPLATES, body.body);
+    return { ok: true };
+  });
+
   /** DESTRUCTIVE restore — load a previously exported SQL dump back into the database.
    *  Upload the .sql file as multipart `file`; confirm with header `x-confirm-restore: RESTORE`.
    *  Runs psql (host, with docker fallback). The dump is generated with --clean --if-exists,

@@ -14,6 +14,66 @@ type IntegrationSms = {
   configured: boolean;
 };
 
+type SmsTemplate = { key: string; label: string; vars: string[]; default: string; body: string; customized: boolean };
+
+function SmsTemplatesCard() {
+  const qc = useQueryClient();
+  const { data: templates = [] } = useQuery({
+    queryKey: ['sms-templates'],
+    queryFn: () => apiFetch<SmsTemplate[]>('/platform/sms-templates'),
+  });
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [savedKey, setSavedKey] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (p: { key: string; body: string }) =>
+      apiFetch(`/platform/sms-templates/${p.key}`, { method: 'PUT', body: JSON.stringify({ body: p.body }) }),
+    onSuccess: (_r, p) => {
+      setSavedKey(p.key);
+      qc.invalidateQueries({ queryKey: ['sms-templates'] });
+      setTimeout(() => setSavedKey(null), 2000);
+    },
+  });
+  return (
+    <Card>
+      <div style={{ padding: 24, display: 'grid', gap: 16 }}>
+        <div>
+          <h3 style={{ margin: 0 }}>Message templates</h3>
+          <p className="muted" style={{ margin: '4px 0 0', fontSize: 13 }}>
+            Edit the SMS body for each event. Use the listed <code>{'{{placeholders}}'}</code>. Clear to revert to default.
+          </p>
+        </div>
+        {templates.map((tpl) => {
+          const value = drafts[tpl.key] ?? tpl.body;
+          return (
+            <div key={tpl.key} style={{ display: 'grid', gap: 6, borderTop: '1px solid var(--color-border)', paddingTop: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <strong style={{ fontSize: 13.5 }}>{tpl.label}</strong>
+                {tpl.customized && <Badge variant="blue">custom</Badge>}
+                <span className="muted" style={{ fontSize: 11.5, marginLeft: 'auto' }}>{tpl.vars.map((v) => `{{${v}}}`).join(' ')}</span>
+              </div>
+              <textarea
+                className="input"
+                rows={2}
+                value={value}
+                onChange={(e) => setDrafts({ ...drafts, [tpl.key]: e.target.value })}
+              />
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <button type="button" className="btn btn-soft btn-sm" disabled={save.isPending} onClick={() => save.mutate({ key: tpl.key, body: value })}>
+                  Save
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => save.mutate({ key: tpl.key, body: '' })}>
+                  Reset to default
+                </button>
+                {savedKey === tpl.key && <span style={{ color: '#166534', fontSize: 12.5 }}>Saved</span>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 export default function SmsGatewayPage() {
   const t = usePortalT();
   const qc = useQueryClient();
@@ -127,6 +187,8 @@ export default function SmsGatewayPage() {
                 </button>
               </form>
             </Card>
+
+            <SmsTemplatesCard />
 
             <Card>
               <div style={{ padding: 24, display: 'grid', gap: 12 }}>

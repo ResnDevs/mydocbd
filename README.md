@@ -23,12 +23,16 @@ Open **http://localhost:5173** — choose a portal and sign in.
 
 ### Demo accounts (after seed)
 
+One phone number maps to exactly one portal (SaaS isolation), so each demo role has a distinct number:
+
 | Role | Phone | Password | OTP (dev) |
 |------|-------|----------|-----------|
 | Doctor | 01711042309 | demo1234 | 123456 |
 | Assistant | 01816552091 | demo1234 | 123456 |
-| Patient | 01711042309 | demo1234 | 123456 |
-| Admin | 01711042309 | demo1234 | 123456 |
+| Patient | 01710000005 | demo1234 | 123456 |
+| Organization owner | 01710000001 | demo1234 | 123456 |
+| Admin (platform staff) | 01710000002 | demo1234 | 123456 |
+| Backend admin (owner) | 01710000003 | demo1234 | 123456 |
 
 ## Portals
 

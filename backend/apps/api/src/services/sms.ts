@@ -63,9 +63,14 @@ export async function sendSms(target: string, message: string) {
   return { ok: true, target: normalized, message, channel: 'sms', provider: smsConfig.provider };
 }
 
-export async function sendPrescriptionSms(phone: string, shareUrl: string, patientName: string) {
+export async function sendPrescriptionSms(phone: string, shareUrl: string, patientName: string, doctorName?: string) {
+  const { renderSmsTemplate } = await import('./sms-templates.js');
   const normalized = normalizePhone(phone);
-  const message = `Connected Care: prescription issued for ${patientName}. View: ${shareUrl}`;
+  const message = await renderSmsTemplate('prescription_issued', {
+    name: patientName,
+    doctor: doctorName ?? 'your doctor',
+    url: shareUrl,
+  });
   return sendSms(normalized, message);
 }
 
