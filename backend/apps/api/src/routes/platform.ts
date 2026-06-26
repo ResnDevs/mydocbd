@@ -105,7 +105,12 @@ export async function platformRoutes(app: FastifyInstance) {
         supportPhone: org.supportPhone,
         seatLimit: org.seatLimit,
         pricePerSeatBdt: org.pricePerSeatBdt,
-        counts: { ...org._count, doctors: doctorUsers.length, assistants: assistantUsers.length },
+        counts: {
+          ...org._count,
+          doctors: doctorUsers.length,
+          activeDoctors: doctorUsers.filter((u) => u.active).length,
+          assistants: assistantUsers.length,
+        },
         subscription: org.subscription
           ? {
               planId: org.subscription.planId,

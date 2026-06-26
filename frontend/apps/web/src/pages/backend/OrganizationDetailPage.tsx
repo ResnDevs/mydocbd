@@ -14,7 +14,7 @@ type Detail = {
     supportPhone?: string | null;
     seatLimit: number;
     pricePerSeatBdt: number;
-    counts: { patients: number; chambers: number; doctors: number; assistants: number };
+    counts: { patients: number; chambers: number; doctors: number; activeDoctors: number; assistants: number };
     subscription: { planId: string; plan: string; status: string; renewsAt: string | null; note: string | null } | null;
   };
   doctors: Array<{
@@ -81,13 +81,13 @@ export default function OrganizationDetailPage() {
         {data && (
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))', gap: 12, marginBottom: 18 }}>
-              <Card className="kpi"><div className="val">{data.org.counts.doctors}</div><div className="lbl">Doctors</div></Card>
+              <Card className="kpi"><div className="val">{data.org.counts.activeDoctors}<span style={{ fontSize: 13, color: 'var(--color-muted)' }}>/{data.org.counts.doctors}</span></div><div className="lbl">Active doctors</div></Card>
               <Card className="kpi"><div className="val">{data.org.counts.assistants}</div><div className="lbl">Assistants</div></Card>
               <Card className="kpi"><div className="val">{data.org.counts.patients}</div><div className="lbl">Patients</div></Card>
               <Card className="kpi"><div className="val">{data.org.counts.chambers}</div><div className="lbl">Chambers</div></Card>
               <Card className="kpi">
-                <div className="val">৳{(data.org.pricePerSeatBdt * data.org.counts.doctors).toLocaleString()}</div>
-                <div className="lbl">Monthly (৳{data.org.pricePerSeatBdt}/seat)</div>
+                <div className="val">৳{(data.org.pricePerSeatBdt * data.org.counts.activeDoctors).toLocaleString()}</div>
+                <div className="lbl">Monthly ({data.org.counts.activeDoctors} × ৳{data.org.pricePerSeatBdt}/seat)</div>
               </Card>
             </div>
 
