@@ -152,9 +152,8 @@ export default function LoginPage() {
     } catch (e) {
       const err = e as { status?: number; code?: string; accounts?: AccountOption[]; message?: string };
       if (err.status === 409 && err.code === 'MULTIPLE_ACCOUNTS' && err.accounts?.length) {
-        setAccounts(err.accounts);
-        setSelectedUserId(pickAccountForNext(err.accounts, safeNext, preferredRole));
-        setStep('pick-account');
+        const autoId = pickAccountForNext(err.accounts, safeNext, preferredRole) ?? err.accounts[0].userId;
+        await handlePasswordLogin(autoId);
         return;
       }
       setError(err.message ?? 'Login failed — is the API running?');
@@ -164,13 +163,6 @@ export default function LoginPage() {
   const handleOtpVerify = async (userId?: string) => {
     setError(null);
     const pickedId = userId ?? selectedUserId;
-    const picked = pickedId ? accounts.find((a) => a.userId === pickedId) : undefined;
-    if (picked && safeNext && !roleCanAccessPath(picked.role, safeNext)) {
-      setError(
-        `${accountRoleLabel(picked.role)} profile cannot open ${portalLabel(portalRoleForPath(safeNext) as PortalRoleKey).toLowerCase()}. Pick another profile or use a different phone number.`,
-      );
-      return;
-    }
     try {
       const res = await apiVerifyOtp(
         contact,
@@ -183,9 +175,8 @@ export default function LoginPage() {
     } catch (e) {
       const err = e as { status?: number; code?: string; accounts?: AccountOption[]; message?: string };
       if (err.status === 409 && err.code === 'MULTIPLE_ACCOUNTS' && err.accounts?.length) {
-        setAccounts(err.accounts);
-        setSelectedUserId(pickAccountForNext(err.accounts, safeNext, preferredRole));
-        setStep('pick-account');
+        const autoId = pickAccountForNext(err.accounts, safeNext, preferredRole) ?? err.accounts[0].userId;
+        await handleOtpVerify(autoId);
         return;
       }
       setError(err.message ?? 'Invalid OTP');

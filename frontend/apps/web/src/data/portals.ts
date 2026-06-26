@@ -57,7 +57,7 @@ export const portalEntries: PortalEntry[] = [
   {
     role: 'patient',
     title: 'Patient Portal',
-    desc: 'Medicines, history, appointments with initial diagnosis. Demo: 01711042309 → pick Patient account / demo1234',
+    desc: 'Medicines, history, appointments with initial diagnosis. Demo: 01710000005 / demo1234',
     iconBg: 'rgba(230,195,204,.2)',
     iconColor: '#E6C3CC',
     Icon: Smartphone,
