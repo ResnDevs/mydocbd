@@ -54,9 +54,7 @@ const app = Fastify({ logger: true });
 
 const corsOrigin = env.CORS_ORIGIN
   ? env.CORS_ORIGIN.split(',').map((s) => s.trim())
-  : env.NODE_ENV === 'production'
-    ? [env.PUBLIC_WEB_URL]
-    : true;
+  : true;
 await app.register(cors, { origin: corsOrigin });
 await app.register(jwt, { secret: env.JWT_SECRET, sign: { expiresIn: '7d' } });
 await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
