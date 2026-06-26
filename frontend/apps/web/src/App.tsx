@@ -123,8 +123,9 @@ export default function App() {
     <>
     <DarkModeToggle />
     <Routes>
-      <Route path="/" element={<LandingPage />} />
-      <Route path="/site" element={<WebsitePage />} />
+      <Route path="/" element={<WebsitePage />} />
+      <Route path="/portals" element={<LandingPage />} />
+      <Route path="/site" element={<Navigate to="/" replace />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />

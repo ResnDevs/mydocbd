@@ -39,7 +39,6 @@ export default function WebsitePage() {
           <nav className="lpnav-links">
             <a href="#features">Features</a>
             <a href="#how">How it works</a>
-            <a href="#roles">For your clinic</a>
           </nav>
           <div className="lpnav-cta">
             <Link className="lpbtn lpbtn-ghost" to="/blood/knock-us" style={{ color: 'var(--color-danger)', fontWeight: 600 }}>
@@ -189,36 +188,6 @@ export default function WebsitePage() {
         </div>
       </section>
 
-      <section className="section-pad bg-soft" id="roles">
-        <div className="wrap">
-          <div className="shead">
-            <span className="pill">
-              <i />
-              One platform, four roles
-            </span>
-            <h2 style={{ marginTop: 14 }}>Made for everyone in the clinic</h2>
-            <p>
-              Each role gets a focused workspace — all reading and writing to the same connected
-              record.
-            </p>
-          </div>
-          <div style={{ display: 'grid', gap: 24, maxWidth: 640, margin: '0 auto' }}>
-            <Link className="lpbtn lpbtn-ghost" to="/login?role=doctor" style={{ justifyContent: 'space-between' }}>
-              Doctor portal <ArrowRight size={17} />
-            </Link>
-            <Link className="lpbtn lpbtn-ghost" to="/login?next=%2Fdesk&role=assistant&org=popular-diagnostics" style={{ justifyContent: 'space-between' }}>
-              Assistant portal <ArrowRight size={17} />
-            </Link>
-            <Link className="lpbtn lpbtn-ghost" to="/patient/desktop" style={{ justifyContent: 'space-between' }}>
-              Patient portal <ArrowRight size={17} />
-            </Link>
-            <Link className="lpbtn lpbtn-ghost" to="/login?role=admin" style={{ justifyContent: 'space-between' }}>
-              Admin console <ArrowRight size={17} />
-            </Link>
-          </div>
-        </div>
-      </section>
-
       <section style={{ padding: '20px 0 80px' }}>
         <div className="wrap">
           <div className="cta">
@@ -279,7 +248,7 @@ export default function WebsitePage() {
                   <Link to="/login">Log in</Link>
                 </li>
                 <li>
-                  <Link to="/">All portals</Link>
+                  <Link to="/portals">All portals</Link>
                 </li>
               </ul>
             </div>

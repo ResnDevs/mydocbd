@@ -33,3 +33,5 @@ MessMate_Admin_Screenshots/
 test-results/
 playwright-report/
 e2e/.auth/
+.vercel
+.env*
