@@ -28,13 +28,18 @@ async function seedContent(orgId: string | null, entries: Record<string, string>
 }
 
 export async function runSeed() {
-  const enJson = JSON.parse(
-    readFileSync(join(repoRoot, 'frontend/apps/patient-pwa/src/i18n/en.json'), 'utf8'),
-  );
-  const bnJson = JSON.parse(
-    readFileSync(join(repoRoot, 'frontend/apps/patient-pwa/src/i18n/bn.json'), 'utf8'),
-  );
-  const patientContent = buildPatientContent(enJson, bnJson);
+  let patientContent = { en: {} as Record<string, string>, bn: {} as Record<string, string> };
+  try {
+    const enJson = JSON.parse(
+      readFileSync(join(repoRoot, 'frontend/apps/patient-pwa/src/i18n/en.json'), 'utf8'),
+    );
+    const bnJson = JSON.parse(
+      readFileSync(join(repoRoot, 'frontend/apps/patient-pwa/src/i18n/bn.json'), 'utf8'),
+    );
+    patientContent = buildPatientContent(enJson, bnJson);
+  } catch {
+    console.warn('Patient i18n files not found — skipping patient CMS seed');
+  }
 
   await seedContent(null, platformNavContent, 'en');
   await seedContent(null, platformNavContentBn, 'bn');
