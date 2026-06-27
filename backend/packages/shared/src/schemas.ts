@@ -26,6 +26,14 @@ export const loginSchema = z.object({
   orgSlug: z.string().optional(),
 });
 
+/** Firebase Phone Number Verification — signed JWT from the native SDK after carrier verify. */
+export const pnvLoginSchema = z.object({
+  token: z.string().min(20),
+  role: z.enum(['doctor', 'assistant', 'patient', 'admin', 'org_owner', 'backend_admin']).optional(),
+  orgSlug: z.string().optional(),
+  userId: z.string().optional(),
+});
+
 export const forgotPasswordSchema = z.object({ contact: contactSchema });
 
 export const resetPasswordSchema = z.object({

@@ -151,6 +151,39 @@ async function pickUser(contact: string, userId?: string, role?: UserRole) {
   return null;
 }
 
+async function pickAccount(
+  contact: string,
+  role?: UserRole,
+  orgSlug?: string,
+  userId?: string,
+) {
+  let accounts = await findAccountsByContact(contact);
+  if (orgSlug) accounts = accounts.filter((a) => a.organization.slug === orgSlug);
+  if (role) accounts = accounts.filter((a) => a.role === role);
+  if (userId) accounts = accounts.filter((a) => a.id === userId);
+
+  if (!accounts.length) throw Object.assign(new Error('No account found for this phone'), { statusCode: 404 });
+  if (accounts.length > 1 && !userId && !role) {
+    throw Object.assign(new Error('Multiple accounts'), {
+      statusCode: 409,
+      code: 'MULTIPLE_ACCOUNTS',
+      accounts: accountsPayload(accounts),
+    });
+  }
+
+  const user = accounts[0];
+  return { user, org: user.organization };
+}
+
+export async function loginWithVerifiedPhone(
+  contact: string,
+  role?: UserRole,
+  orgSlug?: string,
+  userId?: string,
+) {
+  return pickAccount(contact, role, orgSlug, userId);
+}
+
 export async function verifyOtp(
   contact: string,
   code: string,
@@ -165,29 +198,7 @@ export async function verifyOtp(
     throw Object.assign(new Error('Invalid OTP'), { statusCode: 401 });
   }
 
-  let accounts = await findAccountsByContact(contact);
-  if (orgSlug) {
-    accounts = accounts.filter((a) => a.organization.slug === orgSlug);
-  }
-  if (role) {
-    accounts = accounts.filter((a) => a.role === role);
-  }
-  if (userId) {
-    accounts = accounts.filter((a) => a.id === userId);
-  }
-
-  if (!accounts.length) throw Object.assign(new Error('No account found for this phone'), { statusCode: 404 });
-  if (accounts.length > 1 && !userId && !role) {
-    throw Object.assign(new Error('Multiple accounts'), {
-      statusCode: 409,
-      code: 'MULTIPLE_ACCOUNTS',
-      accounts: accountsPayload(accounts),
-    });
-  }
-
-  const user = accounts[0];
-  const org = user.organization;
-  return { user, org };
+  return pickAccount(contact, role, orgSlug, userId);
 }
 
 export async function loginWithPassword(

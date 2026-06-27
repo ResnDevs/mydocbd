@@ -9,6 +9,7 @@ import {
   loginSchema,
   otpSendSchema,
   otpVerifySchema,
+  pnvLoginSchema,
   resetPasswordSchema,
   registerAssistantSchema,
   registerDoctorSchema,
@@ -19,6 +20,7 @@ import {
 import {
   logLoginAttempt,
   loginWithPassword,
+  loginWithVerifiedPhone,
   requestPasswordReset,
   resetPasswordWithToken,
   roleHome,
@@ -43,6 +45,8 @@ import {
   startTwoFactorSetup,
   verifyTwoFactorLogin,
 } from '../services/two-factor.js';
+import { fpnvConfigured, normalizeFpnvPhone, verifyFpnvToken } from '../lib/fpnv.js';
+import { loadEnv } from '@connected-care/backend-shared';
 
 function clientMeta(request: FastifyRequest) {
   return {
@@ -88,6 +92,65 @@ export async function authRoutes(app: FastifyInstance) {
     } catch (e) {
       const err = e as Error & { statusCode?: number; code?: string; accounts?: unknown };
       await logLoginAttempt({ phone: contact, success: false, role: body.role, ...meta });
+      if (err.statusCode === 409 && err.code === 'MULTIPLE_ACCOUNTS') {
+        return reply.status(409).send({ error: { code: 'MULTIPLE_ACCOUNTS', message: err.message }, accounts: err.accounts });
+      }
+      throw e;
+    }
+  });
+
+  app.get('/auth/pnv/status', async () => {
+    const env = loadEnv();
+    return {
+      enabled: fpnvConfigured(),
+      projectId: env.FIREBASE_PROJECT_ID?.trim() || null,
+      testSessionAvailable: Boolean(env.FIREBASE_PNV_TEST_TOKEN?.trim()),
+    };
+  });
+
+  /** Native apps fetch the Console test-session token (7-day expiry; rotate in Firebase Console). */
+  app.get('/auth/pnv/test-session', async (_request, reply) => {
+    const env = loadEnv();
+    const token = env.FIREBASE_PNV_TEST_TOKEN?.trim();
+    if (!token) {
+      return reply.status(404).send({ error: { code: 'NOT_CONFIGURED', message: 'FPNV test session token is not set' } });
+    }
+    return { testSessionToken: token };
+  });
+
+  app.post('/auth/pnv/login', authLimit, async (request, reply) => {
+    const body = pnvLoginSchema.parse(request.body);
+    const meta = clientMeta(request);
+    try {
+      const payload = await verifyFpnvToken(body.token);
+      const contact = normalizeFpnvPhone(payload.sub);
+      const { user } = await loginWithVerifiedPhone(contact, body.role, body.orgSlug, body.userId);
+      if (await isTwoFactorRequired(user.organizationId, user.id, user.role)) {
+        const challengeToken = crypto.randomBytes(24).toString('hex');
+        await setCache(`2fa:${challengeToken}`, user.id, 300);
+        return reply.send({
+          requires2fa: true,
+          challengeToken,
+          user: userPayload(user, user.organization),
+        });
+      }
+      await logLoginAttempt({
+        phone: user.phone,
+        success: true,
+        userId: user.id,
+        organizationId: user.organizationId,
+        role: user.role,
+        ...meta,
+      });
+      const accessToken = signToken(app, user);
+      return reply.send({
+        accessToken,
+        user: userPayload(user, user.organization),
+        home: roleHome(user.role),
+      });
+    } catch (e) {
+      const err = e as Error & { statusCode?: number; code?: string; accounts?: unknown };
+      await logLoginAttempt({ phone: '', success: false, role: body.role, ...meta });
       if (err.statusCode === 409 && err.code === 'MULTIPLE_ACCOUNTS') {
         return reply.status(409).send({ error: { code: 'MULTIPLE_ACCOUNTS', message: err.message }, accounts: err.accounts });
       }

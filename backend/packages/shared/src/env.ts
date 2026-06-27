@@ -38,6 +38,12 @@ const envSchema = z.object({
   BLOOD_EMERGENCY_HOTLINE: z.string().default('01711 000 000'),
   /** One-time demo reseed: POST /setup/seed with header x-setup-seed-key. Unset in production after use. */
   SETUP_SEED_KEY: z.string().optional(),
+  /** Firebase project number (Settings → General in Firebase console). Required for PNV JWT verify. */
+  FIREBASE_PROJECT_NUMBER: z.string().optional(),
+  /** Firebase project ID (optional; improves PNV audience validation). */
+  FIREBASE_PROJECT_ID: z.string().optional(),
+  /** Firebase PNV test session token (7-day, from Console → Phone verification → Testing). For native SDK test mode. */
+  FIREBASE_PNV_TEST_TOKEN: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
