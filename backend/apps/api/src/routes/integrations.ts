@@ -24,7 +24,11 @@ import { assertBackendIpAllowlist } from '../lib/ip-allowlist.js';
 async function platformOrgGuard(request: { user: { orgId: string; role: string } }) {
   const env = loadEnv();
   const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-  if (org?.slug !== env.PLATFORM_ORG_SLUG && request.user.role !== 'admin') {
+  if (
+    org?.slug !== env.PLATFORM_ORG_SLUG &&
+    request.user.role !== 'admin' &&
+    request.user.role !== 'backend_admin'
+  ) {
     throw Object.assign(new Error('Platform admin access required'), { statusCode: 403 });
   }
 }
