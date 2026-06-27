@@ -30,13 +30,19 @@ export async function sendOtp(contact: string) {
   const channel = isEmailContact(contact) ? 'email' : 'sms';
   const { renderSmsTemplate } = await import('./sms-templates.js');
   const message = await renderSmsTemplate('otp_verification', { otp: code });
+  let smsDemo = false;
   if (channel === 'sms') {
     const { sendSms } = await import('./sms.js');
-    await sendSms(contact.replace(/\s/g, ''), message);
+    const sent = await sendSms(contact.replace(/\s/g, ''), message);
+    smsDemo = Boolean((sent as { demo?: boolean }).demo);
   } else {
     await sendEmail(contact.trim().toLowerCase(), 'Connected Care verification code', message);
   }
-  return { ok: true, expiresIn: 300, channel };
+  const env = loadEnv();
+  let debugOtp: string | undefined;
+  if (env.DEMO_OTP) debugOtp = env.DEMO_OTP;
+  else if (env.NODE_ENV !== 'production' && (smsDemo || channel === 'email')) debugOtp = code;
+  return { ok: true, expiresIn: 300, channel, ...(debugOtp ? { debugOtp } : {}) };
 }
 
 export async function requestPasswordReset(contact: string) {

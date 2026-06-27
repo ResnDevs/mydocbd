@@ -66,6 +66,7 @@ export default function LoginPage() {
     isDev ? (preferredRole === 'backend_admin' ? 'evanputtosh' : 'demo1234') : '',
   );
   const [otp, setOtp] = useState('');
+  const [otpHint, setOtpHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string | undefined>();
@@ -190,7 +191,9 @@ export default function LoginPage() {
   const sendOtp = async () => {
     setError(null);
     try {
-      await apiSendOtp(contact);
+      const res = await apiSendOtp(contact);
+      setOtpHint(res.debugOtp ?? null);
+      if (res.debugOtp) setOtp(res.debugOtp);
       setUseOtp(true);
       setStep('otp');
     } catch (e) {
@@ -342,6 +345,11 @@ export default function LoginPage() {
               </button>
               <h1>Enter verification code</h1>
               <p className="lede">We sent a 6-digit code to {contact.includes('@') ? contact : `+88 ${contact}`}</p>
+              {otpHint && (
+                <div className="auth-banner info" style={{ marginBottom: 12 }}>
+                  Demo / test code: <b>{otpHint}</b>
+                </div>
+              )}
               <div className="auth-field">
                 <input
                   className="input"

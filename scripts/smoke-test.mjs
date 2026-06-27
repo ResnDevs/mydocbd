@@ -16,6 +16,7 @@ const DEMO = {
   password: process.env.SMOKE_PASSWORD ?? 'demo1234',
   orgSlug: process.env.SMOKE_ORG_SLUG ?? 'popular-diagnostics',
   platformOrgSlug: process.env.SMOKE_PLATFORM_ORG_SLUG ?? 'connected-care-platform',
+  platformPhone: process.env.SMOKE_PLATFORM_PHONE ?? '01710000002',
   patientId: process.env.SMOKE_PATIENT_ID ?? 'P-1042',
 };
 
@@ -281,7 +282,7 @@ async function main() {
   let platformToken = process.env.SMOKE_PLATFORM_TOKEN;
   if (!platformToken && !process.env.SMOKE_SKIP_PLATFORM) {
     try {
-      platformToken = await login('admin', DEMO.platformOrgSlug);
+      platformToken = await login('admin', DEMO.platformOrgSlug, DEMO.platformPhone);
       pass('POST /auth/login (platform admin)');
     } catch {
       console.log('  · platform admin login skipped (use SMOKE_PLATFORM_TOKEN or seed platform org)');

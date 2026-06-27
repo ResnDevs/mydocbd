@@ -122,7 +122,7 @@ export async function apiComplete2fa(challengeToken: string, code: string) {
 }
 
 export async function apiSendOtp(contact: string) {
-  return apiFetch<{ ok: boolean; channel?: string }>('/auth/otp/send', {
+  return apiFetch<{ ok: boolean; channel?: string; debugOtp?: string }>('/auth/otp/send', {
     method: 'POST',
     body: JSON.stringify({ contact: normalizeContact(contact) }),
   });
