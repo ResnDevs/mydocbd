@@ -60,7 +60,11 @@ function normalizeContact(contact: string) {
 }
 
 export async function authRoutes(app: FastifyInstance) {
-  const authLimit = { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } };
+  const env = loadEnv();
+  const authLimit =
+    env.NODE_ENV === 'test'
+      ? { config: { rateLimit: { max: 100, timeWindow: '1 minute' } } }
+      : { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } };
 
   app.post('/auth/otp/send', authLimit, async (request, reply) => {
     const body = otpSendSchema.parse(request.body);

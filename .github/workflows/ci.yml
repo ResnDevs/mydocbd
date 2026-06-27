@@ -80,6 +80,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Generate Prisma client
+        working-directory: backend/packages/db
+        run: npx prisma generate
+
       - name: Write backend .env for Prisma scripts
         run: |
           cat > backend/.env <<'EOF'
@@ -162,6 +166,10 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Generate Prisma client
+        working-directory: backend/packages/db
+        run: npx prisma generate
 
       - name: Write backend .env
         run: |
