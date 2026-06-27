@@ -113,20 +113,20 @@ jobs:
       - name: Smoke test (with API)
         run: |
           set -euo pipefail
-          npm run start:api:ci > /tmp/api.log 2>&1 &
-          API_PID=$!
+          API_PID=$(node scripts/ci-start-api.mjs)
+          echo "API pid=$API_PID"
           trap 'kill $API_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:3000/health > /dev/null; then break; fi
-            if ! kill -0 $API_PID 2>/dev/null; then
-              echo "API process exited before health check passed"
-              cat /tmp/api.log
+            if curl -sf http://127.0.0.1:3000/health > /dev/null; then break; fi
+            if ! kill -0 "$API_PID" 2>/dev/null; then
+              echo "API process $API_PID exited before health check passed"
               exit 1
             fi
             sleep 2
           done
-          curl -sf http://localhost:3000/health || { echo "API failed to start"; cat /tmp/api.log; exit 1; }
-          npm run smoke || { echo "Smoke test failed"; cat /tmp/api.log; exit 1; }
+          curl -sf http://127.0.0.1:3000/health || { echo "API failed to start"; exit 1; }
+          sleep 1
+          npm run smoke || exit 1
           npm run check:production-ready
 
   e2e:

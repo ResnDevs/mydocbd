@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const API = process.env.API_BASE ?? 'http://localhost:3000';
-const WEB = process.env.WEB_BASE ?? 'http://localhost:5173';
+const API = process.env.API_BASE ?? 'http://127.0.0.1:3000';
+const WEB = process.env.WEB_BASE ?? 'http://127.0.0.1:5173';
 
 export default defineConfig({
   testDir: 'e2e',

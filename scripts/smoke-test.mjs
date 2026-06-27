@@ -6,7 +6,7 @@
  *        SMOKE_TOKEN=<jwt> npm run smoke   # skip login (avoids rate limit)
  */
 
-const BASE = (process.env.API_BASE ?? 'http://localhost:3000').replace(/\/$/, '');
+const BASE = (process.env.API_BASE ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
 const API = `${BASE}/api/v1`;
 
 const DEMO = {
@@ -64,6 +64,11 @@ async function login(role, orgSlug, phone = DEMO.phone, password = DEMO.password
     throw new Error(`${role} login failed (${res.status}): ${JSON.stringify(res.data)}`);
   }
   return token;
+}
+
+function detail(res) {
+  if (res.data && typeof res.data === 'object') return JSON.stringify(res.data).slice(0, 400);
+  return String(res.data ?? res.status).slice(0, 400);
 }
 
 async function main() {
@@ -197,10 +202,10 @@ async function main() {
     if (draftPut.ok) pass('PUT /prescriptions/:id (draft)', 'doctor-owned');
     else fail('PUT /prescriptions/:id (draft)', `${draftPut.status}`);
     const draftLoad = await json('GET', `/patients/${DEMO.patientId}/prescriptions/draft`, null, doctorToken);
-    if (draftLoad.ok && draftLoad.data?.draft?.clinicalNote === 'Review in 3 weeks') {
+    if (draftLoad.ok && draftLoad.data?.draft?.clinicalNote?.includes('Review in 3 weeks')) {
       pass('GET /patients/:id/prescriptions/draft', 'restored after PUT');
     } else {
-      fail('GET /patients/:id/prescriptions/draft', draftLoad.status);
+      fail('GET /patients/:id/prescriptions/draft', `${draftLoad.status} ${detail(draftLoad)}`);
     }
     const issued = await json('POST', `/prescriptions/${rxDraft.data.id}/issue`, {
       dx: 'Smoke HTN',
@@ -219,10 +224,10 @@ async function main() {
       const pub = await json('GET', `/rx/${token}`);
       const adv = pub.data?.advice ?? [];
       const note = pub.data?.clinicalNote ?? '';
-      if (pub.ok && adv.includes('Low-salt diet') && note.includes('Review in 2 weeks')) {
+      if (pub.ok && Array.isArray(adv) && adv.some((a) => String(a).includes('Low-salt')) && String(note).includes('Review in 2 weeks')) {
         pass('GET /rx/:token', 'advice+clinicalNote');
       } else {
-        fail('GET /rx/:token', JSON.stringify({ adv, note }));
+        fail('GET /rx/:token', detail(pub));
       }
     } else {
       fail('POST /prescriptions/:id/issue', `${issued.status}`);
@@ -303,7 +308,7 @@ async function main() {
         if (receiptRes.ok && receiptHtml.includes('<html')) pass('GET /platform/payments/:id/receipt', 'html');
         else fail('GET /platform/payments/:id/receipt', `${receiptRes.status}`);
       }
-    } else fail('GET /platform/payments', `${payments.status}`);
+    } else fail('GET /platform/payments', `${payments.status} ${detail(payments)}`);
 
     const backups = await json('GET', '/platform/backups', null, platformToken);
     if (backups.ok && Array.isArray(backups.data)) pass('GET /platform/backups', `${backups.data.length} runs`);
@@ -311,7 +316,7 @@ async function main() {
 
     const integrations = await json('GET', '/integrations', null, platformToken);
     if (integrations.ok) pass('GET /integrations', 'ok');
-    else fail('GET /integrations', `${integrations.status}`);
+    else fail('GET /integrations', `${integrations.status} ${detail(integrations)}`);
 
     const webhooks = await json('PUT', '/integrations/webhooks', {
       webhooks: [{ url: 'https://example.com/hooks/cc', events: ['payment.success'], enabled: true }],

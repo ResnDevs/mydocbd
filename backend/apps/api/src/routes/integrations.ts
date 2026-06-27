@@ -55,7 +55,7 @@ const emailSchema = z.object({
 });
 
 export async function integrationRoutes(app: FastifyInstance) {
-  const guard = { preHandler: [requireRole('admin'), assertBackendIpAllowlist, platformOrgGuard] };
+  const guard = { preHandler: [requireRole('admin', 'backend_admin'), assertBackendIpAllowlist, platformOrgGuard] };
 
   app.get('/integrations', guard, async (request) => {
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;
