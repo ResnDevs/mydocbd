@@ -101,20 +101,18 @@ jobs:
       - name: Build API
         run: npm run build -w @connected-care/api
 
-      - name: Start API
+      - name: Smoke test (with API)
         run: |
           npm run start -w @connected-care/api &
+          API_PID=$!
+          trap 'kill $API_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
             curl -sf http://localhost:3000/health && break
             sleep 2
           done
           curl -sf http://localhost:3000/health || (echo "API failed to start" && exit 1)
-
-      - name: Smoke test
-        run: npm run smoke
-
-      - name: Production readiness gate
-        run: npm run check:production-ready
+          npm run smoke
+          npm run check:production-ready
 
   e2e:
     name: Playwright e2e
