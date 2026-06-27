@@ -17,6 +17,7 @@ import '../../../packages/ui/src/theme/prescription.css';
 import '../../../packages/ui/src/theme/prescription-print.css';
 import '../../../packages/ui/src/theme/drug-search.css';
 import '../../../packages/ui/src/theme/assistants.css';
+import '../../../packages/ui/src/theme/modal.css';
 import '../../../packages/ui/src/theme/portal-hub.css';
 import '../../../packages/ui/src/theme/blood-support.css';
 

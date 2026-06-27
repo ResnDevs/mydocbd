@@ -1,7 +1,16 @@
 import { useState } from 'react';
+import { Eye, EyeOff, KeyRound, UserCog, UserPlus } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff } from 'lucide-react';
-import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
+import {
+  AddActionButton,
+  Badge,
+  Card,
+  Modal,
+  ModalField,
+  ModalFooter,
+  PageHeader,
+  useToast,
+} from '@connected-care/ui';
 import { BackendPortal } from '../../layouts/BackendPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
@@ -31,7 +40,7 @@ const SEGMENTS: { id: Segment; label: string; match: (u: UserRow) => boolean }[]
   { id: 'staff', label: 'Platform staff', match: (u) => ['admin', 'backend_admin'].includes(u.role) },
 ];
 
-function PasswordField({
+function PasswordInput({
   value,
   onChange,
   placeholder,
@@ -45,6 +54,7 @@ function PasswordField({
     <div className="auth-input-wrap">
       <input
         className="input"
+        style={{ paddingLeft: 14 }}
         type={show ? 'text' : 'password'}
         value={value}
         placeholder={placeholder}
@@ -173,11 +183,7 @@ export default function UsersPage() {
       <PageHeader
         title="User management"
         subtitle="All users across organizations — passwords visible for internal ops"
-        actions={
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setAddStaff(true)}>
-            Add platform staff
-          </button>
-        }
+        actions={<AddActionButton onClick={() => setAddStaff(true)}>Add platform staff</AddActionButton>}
       />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14, alignItems: 'center' }}>
@@ -271,162 +277,143 @@ export default function UsersPage() {
         </Card>
       </PageState>
 
-      {editUser && (
-        <div className="modal-overlay" role="presentation" onClick={() => setEditUser(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Edit user</h3>
-            <div className="auth-field">
-              <label>Name</label>
-              <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </div>
-            <div className="auth-field">
-              <label>Mobile (login ID)</label>
-              <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            </div>
-            <div className="auth-field">
-              <label>Email</label>
-              <input
-                className="input"
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-              />
-            </div>
-            <div className="auth-field">
-              <label>Role</label>
-              <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                <option value="doctor">doctor</option>
-                <option value="assistant">assistant</option>
-                <option value="admin">admin (platform staff)</option>
-                <option value="backend_admin">backend_admin (owner)</option>
-                <option value="patient">patient</option>
-                <option value="org_owner">org_owner</option>
-              </select>
-            </div>
-            {isPlatformStaff(editUser.role) && (
-              <p className="muted" style={{ fontSize: 12 }}>
-                Current password: <code>{editUser.passwordPlain ?? '—'}</code>
-              </p>
-            )}
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setEditUser(null)}>
-                Cancel
-              </button>
-              <button type="button" className="btn btn-primary" disabled={patch.isPending} onClick={saveEdit}>
-                Save
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={!!editUser}
+        onClose={() => setEditUser(null)}
+        title="Edit user"
+        subtitle={editUser ? `${editUser.name} · ${editUser.phone}` : undefined}
+        icon={UserCog}
+        footer={
+          <ModalFooter
+            onCancel={() => setEditUser(null)}
+            primaryLabel="Save changes"
+            onPrimary={saveEdit}
+            primaryDisabled={patch.isPending}
+            loading={patch.isPending}
+          />
+        }
+      >
+        <ModalField label="Name">
+          <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </ModalField>
+        <ModalField label="Mobile (login ID)">
+          <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+        </ModalField>
+        <ModalField label="Email">
+          <input
+            className="input"
+            type="email"
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+          />
+        </ModalField>
+        <ModalField label="Role">
+          <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            <option value="doctor">doctor</option>
+            <option value="assistant">assistant</option>
+            <option value="admin">admin (platform staff)</option>
+            <option value="backend_admin">backend_admin (owner)</option>
+            <option value="patient">patient</option>
+            <option value="org_owner">org_owner</option>
+          </select>
+        </ModalField>
+        {editUser && isPlatformStaff(editUser.role) && (
+          <ModalField label="Current password" hint="Visible to backend operators only.">
+            <input className="input" readOnly value={editUser.passwordPlain ?? '—'} />
+          </ModalField>
+        )}
+      </Modal>
 
-      {resetUser && (
-        <div className="modal-overlay" role="presentation" onClick={() => setResetUser(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Reset password — {resetUser.name}</h3>
-            <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
-              Mobile: <code>{resetUser.phone}</code>
-              {resetUser.passwordPlain ? (
-                <>
-                  {' '}
-                  · Current: <code>{resetUser.passwordPlain}</code>
-                </>
-              ) : null}
-            </p>
-            <div className="auth-field">
-              <label>New password</label>
-              <PasswordField value={newPassword} onChange={setNewPassword} placeholder="Min 6 characters" />
-            </div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setResetUser(null)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={newPassword.length < 6 || resetPwd.isPending}
-                onClick={() => resetPwd.mutate({ id: resetUser.id, password: newPassword })}
-              >
-                Update password
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={!!resetUser}
+        onClose={() => setResetUser(null)}
+        title="Reset password"
+        subtitle={resetUser ? `${resetUser.name} · ${resetUser.phone}` : undefined}
+        icon={KeyRound}
+        footer={
+          <ModalFooter
+            onCancel={() => setResetUser(null)}
+            primaryLabel="Update password"
+            onPrimary={() => resetUser && resetPwd.mutate({ id: resetUser.id, password: newPassword })}
+            primaryDisabled={newPassword.length < 6 || resetPwd.isPending}
+            loading={resetPwd.isPending}
+          />
+        }
+      >
+        {resetUser?.passwordPlain && (
+          <ModalField label="Current password">
+            <input className="input" readOnly value={resetUser.passwordPlain} />
+          </ModalField>
+        )}
+        <ModalField label="New password" hint="Minimum 6 characters. Shown in user management after save.">
+          <PasswordInput value={newPassword} onChange={setNewPassword} placeholder="Enter new password" />
+        </ModalField>
+      </Modal>
 
-      {addStaff && (
-        <div className="modal-overlay" role="presentation" onClick={() => setAddStaff(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Add platform staff</h3>
-            <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
-              Create an employee account for the Admin Console (<code>/admin</code>) or Backend Console.
-            </p>
-            <div className="auth-field">
-              <label>Name</label>
-              <input
-                className="input"
-                value={staffForm.name}
-                onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })}
-              />
-            </div>
-            <div className="auth-field">
-              <label>Mobile (login ID)</label>
-              <input
-                className="input"
-                value={staffForm.phone}
-                onChange={(e) => setStaffForm({ ...staffForm, phone: e.target.value })}
-                placeholder="01XXXXXXXXX"
-              />
-            </div>
-            <div className="auth-field">
-              <label>Email (optional)</label>
-              <input
-                className="input"
-                type="email"
-                value={staffForm.email}
-                onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
-              />
-            </div>
-            <div className="auth-field">
-              <label>Password</label>
-              <PasswordField
-                value={staffForm.password}
-                onChange={(v) => setStaffForm({ ...staffForm, password: v })}
-                placeholder="Min 6 characters"
-              />
-            </div>
-            <div className="auth-field">
-              <label>Role</label>
-              <select
-                className="input"
-                value={staffForm.role}
-                onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value as 'admin' | 'backend_admin' })}
-              >
-                <option value="admin">admin — platform staff (/admin)</option>
-                <option value="backend_admin">backend_admin — full owner (/backend)</option>
-              </select>
-            </div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setAddStaff(false)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={
-                  staffForm.name.trim().length < 2 ||
-                  staffForm.phone.trim().length < 10 ||
-                  staffForm.password.length < 6 ||
-                  createStaff.isPending
-                }
-                onClick={() => createStaff.mutate()}
-              >
-                Create staff
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={addStaff}
+        onClose={() => setAddStaff(false)}
+        title="Add platform staff"
+        subtitle="Create an employee account for the Admin Console (/admin) or Backend Console (/backend)."
+        icon={UserPlus}
+        size="lg"
+        footer={
+          <ModalFooter
+            onCancel={() => setAddStaff(false)}
+            primaryLabel="Create staff"
+            onPrimary={() => createStaff.mutate()}
+            primaryDisabled={
+              staffForm.name.trim().length < 2 ||
+              staffForm.phone.trim().length < 10 ||
+              staffForm.password.length < 6 ||
+              createStaff.isPending
+            }
+            loading={createStaff.isPending}
+          />
+        }
+      >
+        <ModalField label="Full name">
+          <input
+            className="input"
+            value={staffForm.name}
+            onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })}
+            placeholder="Employee name"
+          />
+        </ModalField>
+        <ModalField label="Mobile (login ID)" hint="11-digit Bangladesh mobile, e.g. 017XXXXXXXX">
+          <input
+            className="input"
+            value={staffForm.phone}
+            onChange={(e) => setStaffForm({ ...staffForm, phone: e.target.value })}
+            placeholder="01XXXXXXXXX"
+          />
+        </ModalField>
+        <ModalField label="Email (optional)">
+          <input
+            className="input"
+            type="email"
+            value={staffForm.email}
+            onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
+          />
+        </ModalField>
+        <ModalField label="Password" hint="Stored visibly in backend user management for internal ops.">
+          <PasswordInput
+            value={staffForm.password}
+            onChange={(v) => setStaffForm({ ...staffForm, password: v })}
+            placeholder="Min 6 characters"
+          />
+        </ModalField>
+        <ModalField label="Role">
+          <select
+            className="input"
+            value={staffForm.role}
+            onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value as 'admin' | 'backend_admin' })}
+          >
+            <option value="admin">admin — platform staff (/admin)</option>
+            <option value="backend_admin">backend_admin — full owner (/backend)</option>
+          </select>
+        </ModalField>
+      </Modal>
     </BackendPortal>
   );
 }

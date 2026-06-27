@@ -1,0 +1,206 @@
+/* Standard dialog — used by Modal component across backend/admin consoles */
+
+.cc-modal-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: rgba(19, 18, 42, 0.52);
+  backdrop-filter: blur(4px);
+  animation: cc-modal-fade 0.18s ease;
+}
+
+@keyframes cc-modal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.cc-modal {
+  width: 100%;
+  max-height: min(90vh, 820px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-modal, 16px);
+  box-shadow: var(--shadow-modal, 0 24px 64px rgba(19, 18, 42, 0.18));
+  animation: cc-modal-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-modal-md { max-width: 480px; }
+.cc-modal-lg { max-width: 560px; }
+.cc-modal-xl { max-width: 640px; }
+
+@keyframes cc-modal-pop {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.cc-modal-h {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 22px 16px;
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.cc-modal-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--tint-primary, rgba(140, 185, 243, 0.16));
+  color: var(--color-primary);
+}
+
+.cc-modal-titles {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.cc-modal-titles h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-heading);
+  line-height: 1.3;
+}
+
+.cc-modal-titles p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+
+.cc-modal-x {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: var(--color-bg-soft);
+  color: var(--color-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cc-modal-x:hover {
+  background: var(--color-surface);
+  color: var(--color-heading);
+}
+
+.cc-modal-b {
+  padding: 20px 22px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cc-modal-f {
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  background: var(--color-bg-soft);
+}
+
+.cc-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cc-modal-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-heading);
+}
+
+.cc-modal-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-muted);
+  margin-top: 2px;
+}
+
+.cc-modal-section {
+  padding-top: 4px;
+}
+
+.cc-modal-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-muted);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cc-modal-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .cc-modal-row { grid-template-columns: 1fr; }
+}
+
+.cc-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cc-add-btn svg {
+  flex-shrink: 0;
+}
+
+/* Legacy alias — old pages using modal-overlay until migrated */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: rgba(19, 18, 42, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+.modal-overlay > .modal {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow: auto;
+  padding: 22px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-modal, 16px);
+  box-shadow: var(--shadow-modal);
+}
+
+.modal-overlay > .modal > h3 {
+  margin: 0 0 16px;
+  font-size: 17px;
+}

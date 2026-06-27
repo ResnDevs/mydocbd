@@ -1,6 +1,16 @@
 import { useState } from 'react';
+import { Layers, Pencil } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
+import {
+  AddActionButton,
+  Badge,
+  Card,
+  Modal,
+  ModalField,
+  ModalFooter,
+  PageHeader,
+  useToast,
+} from '@connected-care/ui';
 import { BackendPortal } from '../../layouts/BackendPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
@@ -79,21 +89,18 @@ export default function SubscriptionsPage() {
 
   const formFields = (
     <>
-      <div className="auth-field">
-        <label>Plan name</label>
+      <ModalField label="Plan name">
         <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-      </div>
-      <div className="auth-field">
-        <label>Price (BDT / month)</label>
+      </ModalField>
+      <ModalField label="Price (BDT / month)">
         <input className="input" type="number" value={form.priceBdt} onChange={(e) => setForm({ ...form, priceBdt: e.target.value })} />
-      </div>
-      <div className="auth-field">
-        <label>Features (one per line)</label>
+      </ModalField>
+      <ModalField label="Features" hint="One feature per line.">
         <textarea className="input" rows={4} value={form.features} onChange={(e) => setForm({ ...form, features: e.target.value })} />
-      </div>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      </ModalField>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5 }}>
         <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
-        Active
+        Active plan
       </label>
     </>
   );
@@ -104,9 +111,14 @@ export default function SubscriptionsPage() {
         title="Subscription plans"
         subtitle="Doctor and clinic billing tiers (SSL Commerz)"
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => { setForm(emptyForm); setAddOpen(true); }}>
-            + Add plan
-          </button>
+          <AddActionButton
+            onClick={() => {
+              setForm(emptyForm);
+              setAddOpen(true);
+            }}
+          >
+            Add plan
+          </AddActionButton>
         }
       />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
@@ -139,31 +151,42 @@ export default function SubscriptionsPage() {
         </div>
       </PageState>
 
-      {addOpen && (
-        <div className="modal-overlay" role="presentation" onClick={() => setAddOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>New plan</h3>
-            {formFields}
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button>
-              <button type="button" className="btn btn-primary" disabled={!form.name || !form.priceBdt || create.isPending} onClick={() => create.mutate()}>Create</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="New subscription plan"
+        subtitle="Billing tier for doctors and clinics (SSL Commerz)."
+        icon={Layers}
+        footer={
+          <ModalFooter
+            onCancel={() => setAddOpen(false)}
+            primaryLabel="Create plan"
+            onPrimary={() => create.mutate()}
+            primaryDisabled={!form.name || !form.priceBdt || create.isPending}
+            loading={create.isPending}
+          />
+        }
+      >
+        {formFields}
+      </Modal>
 
-      {editPlan && (
-        <div className="modal-overlay" role="presentation" onClick={() => setEditPlan(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Edit plan</h3>
-            {formFields}
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setEditPlan(null)}>Cancel</button>
-              <button type="button" className="btn btn-primary" disabled={update.isPending} onClick={() => update.mutate()}>Save</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={!!editPlan}
+        onClose={() => setEditPlan(null)}
+        title="Edit plan"
+        subtitle={editPlan?.name}
+        icon={Pencil}
+        footer={
+          <ModalFooter
+            onCancel={() => setEditPlan(null)}
+            primaryLabel="Save changes"
+            onPrimary={() => update.mutate()}
+            loading={update.isPending}
+          />
+        }
+      >
+        {formFields}
+      </Modal>
     </BackendPortal>
   );
 }

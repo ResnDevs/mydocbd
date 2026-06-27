@@ -1,6 +1,16 @@
 import { useState } from 'react';
+import { Building2, CreditCard, Pencil } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
+import {
+  AddActionButton,
+  Badge,
+  Card,
+  Modal,
+  ModalField,
+  ModalFooter,
+  PageHeader,
+  useToast,
+} from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
@@ -112,11 +122,7 @@ export default function PlatformOrganizationsPage() {
       <PageHeader
         title="Organizations"
         subtitle={`${data.length} clinics on the platform`}
-        actions={
-          <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}>
-            + Add organization
-          </button>
-        }
+        actions={<AddActionButton onClick={() => setAddOpen(true)}>Add organization</AddActionButton>}
       />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         <Card>
@@ -171,78 +177,89 @@ export default function PlatformOrganizationsPage() {
         </Card>
       </PageState>
 
-      {addOpen && (
-        <div className="modal-overlay" role="presentation" onClick={() => setAddOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>New organization</h3>
-            <div className="auth-field">
-              <label>Clinic / group name</label>
-              <input className="input" value={addName} onChange={(e) => setAddName(e.target.value)} />
-            </div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button>
-              <button type="button" className="btn btn-primary" disabled={!addName.trim() || create.isPending} onClick={() => create.mutate()}>Create</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="New organization"
+        subtitle="Add a clinic or diagnostic group to the platform."
+        icon={Building2}
+        footer={
+          <ModalFooter
+            onCancel={() => setAddOpen(false)}
+            primaryLabel="Create organization"
+            onPrimary={() => create.mutate()}
+            primaryDisabled={!addName.trim() || create.isPending}
+            loading={create.isPending}
+          />
+        }
+      >
+        <ModalField label="Clinic / group name">
+          <input className="input" value={addName} onChange={(e) => setAddName(e.target.value)} placeholder="Organization name" />
+        </ModalField>
+      </Modal>
 
-      {editOrg && (
-        <div className="modal-overlay" role="presentation" onClick={() => setEditOrg(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Edit organization</h3>
-            <div className="auth-field">
-              <label>Name</label>
-              <input className="input" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
-            </div>
-            <div className="auth-field">
-              <label>Slug</label>
-              <input className="input" value={editForm.slug} onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })} />
-            </div>
-            <div className="auth-field">
-              <label>Support phone</label>
-              <input className="input" value={editForm.supportPhone} onChange={(e) => setEditForm({ ...editForm, supportPhone: e.target.value })} />
-            </div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setEditOrg(null)}>Cancel</button>
-              <button type="button" className="btn btn-primary" disabled={update.isPending} onClick={() => update.mutate()}>Save</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={!!editOrg}
+        onClose={() => setEditOrg(null)}
+        title="Edit organization"
+        subtitle={editOrg?.name}
+        icon={Pencil}
+        footer={
+          <ModalFooter
+            onCancel={() => setEditOrg(null)}
+            primaryLabel="Save changes"
+            onPrimary={() => update.mutate()}
+            loading={update.isPending}
+          />
+        }
+      >
+        <ModalField label="Name">
+          <input className="input" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
+        </ModalField>
+        <ModalField label="Slug">
+          <input className="input" value={editForm.slug} onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })} />
+        </ModalField>
+        <ModalField label="Support phone">
+          <input className="input" value={editForm.supportPhone} onChange={(e) => setEditForm({ ...editForm, supportPhone: e.target.value })} />
+        </ModalField>
+      </Modal>
 
-      {subOrg && (
-        <div className="modal-overlay" role="presentation" onClick={() => setSubOrg(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Subscription — {subOrg.name}</h3>
-            <div className="auth-field">
-              <label>Plan</label>
-              <select className="input" value={subForm.planId} onChange={(e) => setSubForm({ ...subForm, planId: e.target.value })}>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name} (৳{p.priceBdt})</option>
-                ))}
-              </select>
-            </div>
-            <div className="auth-field">
-              <label>Status</label>
-              <select className="input" value={subForm.status} onChange={(e) => setSubForm({ ...subForm, status: e.target.value })}>
-                <option value="trialing">trialing</option>
-                <option value="active">active</option>
-                <option value="past_due">past_due</option>
-                <option value="cancelled">cancelled</option>
-              </select>
-            </div>
-            <div className="auth-field">
-              <label>Renews at</label>
-              <input type="date" className="input" value={subForm.renewsAt} onChange={(e) => setSubForm({ ...subForm, renewsAt: e.target.value })} />
-            </div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setSubOrg(null)}>Cancel</button>
-              <button type="button" className="btn btn-primary" disabled={updateSub.isPending} onClick={() => updateSub.mutate()}>Save</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={!!subOrg}
+        onClose={() => setSubOrg(null)}
+        title="Subscription"
+        subtitle={subOrg?.name}
+        icon={CreditCard}
+        footer={
+          <ModalFooter
+            onCancel={() => setSubOrg(null)}
+            primaryLabel="Save subscription"
+            onPrimary={() => updateSub.mutate()}
+            loading={updateSub.isPending}
+          />
+        }
+      >
+        <ModalField label="Plan">
+          <select className="input" value={subForm.planId} onChange={(e) => setSubForm({ ...subForm, planId: e.target.value })}>
+            {plans.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} (৳{p.priceBdt})
+              </option>
+            ))}
+          </select>
+        </ModalField>
+        <ModalField label="Status">
+          <select className="input" value={subForm.status} onChange={(e) => setSubForm({ ...subForm, status: e.target.value })}>
+            <option value="trialing">trialing</option>
+            <option value="active">active</option>
+            <option value="past_due">past_due</option>
+            <option value="cancelled">cancelled</option>
+          </select>
+        </ModalField>
+        <ModalField label="Renews at">
+          <input type="date" className="input" value={subForm.renewsAt} onChange={(e) => setSubForm({ ...subForm, renewsAt: e.target.value })} />
+        </ModalField>
+      </Modal>
     </AdminPortal>
   );
 }

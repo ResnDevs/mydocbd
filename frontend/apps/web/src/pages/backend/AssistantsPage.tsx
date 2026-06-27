@@ -1,6 +1,16 @@
 import { useState } from 'react';
+import { UserPlus } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
+import {
+  AddActionButton,
+  Badge,
+  Card,
+  Modal,
+  ModalField,
+  ModalFooter,
+  PageHeader,
+  useToast,
+} from '@connected-care/ui';
 import { BackendPortal } from '../../layouts/BackendPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
@@ -46,7 +56,7 @@ export default function BackendAssistantsPage() {
       <PageHeader
         title="Assistants & RBAC"
         subtitle="Doctor–assistant links, chambers, permissions"
-        actions={<button type="button" className="btn btn-primary" onClick={() => setShowInvite(true)}>+ Invite assistant</button>}
+        actions={<AddActionButton onClick={() => setShowInvite(true)}>Invite assistant</AddActionButton>}
       />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         <Card>
@@ -79,52 +89,51 @@ export default function BackendAssistantsPage() {
         </Card>
       </PageState>
 
-      {showInvite && (
-        <div className="modal-overlay" role="presentation" onClick={() => setShowInvite(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Invite assistant</h3>
-            <div className="auth-field">
-              <label>Name</label>
-              <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </div>
-            <div className="auth-field">
-              <label>Mobile</label>
-              <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="01XXXXXXXXX" />
-            </div>
-            <div className="auth-field">
-              <label>Chambers</label>
-              {chambers.map((c) => (
-                <label key={c.id} style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
-                  <input
-                    type="checkbox"
-                    checked={form.chamberIds.includes(c.id)}
-                    onChange={(e) => {
-                      setForm({
-                        ...form,
-                        chamberIds: e.target.checked
-                          ? [...form.chamberIds, c.id]
-                          : form.chamberIds.filter((id) => id !== c.id),
-                      });
-                    }}
-                  />
-                  {c.name}
-                </label>
-              ))}
-            </div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setShowInvite(false)}>Cancel</button>
+      <Modal
+        open={showInvite}
+        onClose={() => setShowInvite(false)}
+        title="Invite assistant"
+        subtitle="Send an SMS link so they can complete registration at /register."
+        icon={UserPlus}
+        size="lg"
+        footer={
+          <ModalFooter
+            onCancel={() => setShowInvite(false)}
+            primaryLabel="Send invite"
+            onPrimary={() => invite.mutate()}
+            primaryDisabled={!form.name || !form.phone || form.chamberIds.length === 0 || invite.isPending}
+            loading={invite.isPending}
+          />
+        }
+      >
+        <ModalField label="Full name">
+          <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Assistant name" />
+        </ModalField>
+        <ModalField label="Mobile" hint="11-digit Bangladesh number">
+          <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="01XXXXXXXXX" />
+        </ModalField>
+        <ModalField label="Chambers" hint="Select at least one chamber they can access.">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+            {chambers.map((c) => (
               <button
+                key={c.id}
                 type="button"
-                className="btn btn-primary"
-                disabled={!form.name || !form.phone || form.chamberIds.length === 0 || invite.isPending}
-                onClick={() => invite.mutate()}
+                className={`chip${form.chamberIds.includes(c.id) ? ' active' : ''}`}
+                onClick={() => {
+                  setForm({
+                    ...form,
+                    chamberIds: form.chamberIds.includes(c.id)
+                      ? form.chamberIds.filter((id) => id !== c.id)
+                      : [...form.chamberIds, c.id],
+                  });
+                }}
               >
-                Send invite
+                {c.name}
               </button>
-            </div>
+            ))}
           </div>
-        </div>
-      )}
+        </ModalField>
+      </Modal>
     </BackendPortal>
   );
 }
