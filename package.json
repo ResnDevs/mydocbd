@@ -25,6 +25,7 @@
     "build:all": "npm run build -w @connected-care/api && npm run build -w @connected-care/web && npm run build -w @connected-care/patient-pwa",
     "smoke": "node scripts/smoke-test.mjs",
     "check:production-ready": "node scripts/check-production-ready.mjs",
+    "start:api:ci": "node scripts/ci-start-api.mjs",
     "e2e": "playwright test",
     "verify": "npm run build:all && node scripts/smoke-test.mjs && node scripts/check-production-ready.mjs",
     "ci": "npm run build:all",
@@ -38,6 +39,7 @@
   "devDependencies": {
     "@playwright/test": "^1.49.0",
     "concurrently": "^9.1.2",
+    "tsx": "^4.19.2",
     "typescript": "^5.4.5",
     "wait-on": "^8.0.5"
   }

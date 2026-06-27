@@ -16,7 +16,7 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: 'npm run start -w @connected-care/api',
+          command: 'npm run start:api:ci',
           url: `${API}/health`,
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,

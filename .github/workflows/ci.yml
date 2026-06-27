@@ -23,6 +23,8 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        env:
+          npm_config_production: 'false'
         run: npm ci
 
       - name: Generate Prisma client
@@ -68,6 +70,7 @@ jobs:
       NODE_ENV: test
       PUBLIC_WEB_URL: http://localhost:5173
       PORT: '3000'
+      PLATFORM_ORG_SLUG: connected-care-platform
 
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +81,8 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        env:
+          npm_config_production: 'false'
         run: npm ci
 
       - name: Generate Prisma client
@@ -107,15 +112,21 @@ jobs:
 
       - name: Smoke test (with API)
         run: |
-          npm run start -w @connected-care/api &
+          set -euo pipefail
+          npm run start:api:ci > /tmp/api.log 2>&1 &
           API_PID=$!
           trap 'kill $API_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
-            curl -sf http://localhost:3000/health && break
+            if curl -sf http://localhost:3000/health > /dev/null; then break; fi
+            if ! kill -0 $API_PID 2>/dev/null; then
+              echo "API process exited before health check passed"
+              cat /tmp/api.log
+              exit 1
+            fi
             sleep 2
           done
-          curl -sf http://localhost:3000/health || (echo "API failed to start" && exit 1)
-          npm run smoke
+          curl -sf http://localhost:3000/health || { echo "API failed to start"; cat /tmp/api.log; exit 1; }
+          npm run smoke || { echo "Smoke test failed"; cat /tmp/api.log; exit 1; }
           npm run check:production-ready
 
   e2e:
@@ -154,6 +165,7 @@ jobs:
       NODE_ENV: test
       PUBLIC_WEB_URL: http://localhost:5173
       PORT: '3000'
+      PLATFORM_ORG_SLUG: connected-care-platform
       CI: true
 
     steps:
@@ -165,6 +177,8 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        env:
+          npm_config_production: 'false'
         run: npm ci
 
       - name: Generate Prisma client
