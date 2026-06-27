@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { buildPasswordFields } from '../services/auth.js';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma, Prisma, UserRole } from '@connected-care/db';
@@ -197,13 +197,13 @@ export async function orgRoutes(app: FastifyInstance) {
     }
 
     const init = body.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
-    const passwordHash = await bcrypt.hash(body.password, 10);
+    const pwd = await buildPasswordFields(body.password);
 
     const user = await prisma.user.create({
       data: {
         organizationId: request.user.orgId,
         phone: body.phone,
-        passwordHash,
+        ...pwd,
         role: UserRole.doctor,
         name: body.name,
         email: body.email,

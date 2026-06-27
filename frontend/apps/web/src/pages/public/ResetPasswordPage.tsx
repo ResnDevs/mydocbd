@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { passwordStrength } from '../../lib/constants';
+import { Eye, EyeOff } from 'lucide-react';
 
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -11,6 +12,8 @@ export default function ResetPasswordPage() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const strength = passwordStrength(password);
 
   const submit = async () => {
@@ -54,12 +57,22 @@ export default function ResetPasswordPage() {
               <p className="lede">Choose a strong password for your account.</p>
               <div className="auth-field">
                 <label>New password</label>
-                <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <div className="auth-input-wrap">
+                  <input className="input" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <button type="button" className="auth-eye" onClick={() => setShowPassword((v) => !v)} tabIndex={-1} aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
                 {password && <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>Strength: {strength.label}</p>}
               </div>
               <div className="auth-field">
                 <label>Confirm password</label>
-                <input className="input" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+                <div className="auth-input-wrap">
+                  <input className="input" type={showConfirm ? 'text' : 'password'} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+                  <button type="button" className="auth-eye" onClick={() => setShowConfirm((v) => !v)} tabIndex={-1} aria-label={showConfirm ? 'Hide password' : 'Show password'}>
+                    {showConfirm ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
               </div>
               {error && <p className="auth-error">{error}</p>}
               <button type="button" className="btn btn-primary btn-lg auth-submit" onClick={() => void submit()}>

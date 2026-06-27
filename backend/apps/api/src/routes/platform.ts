@@ -1,17 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 import { ZipArchive } from 'archiver';
-import bcrypt from 'bcryptjs';
 import { prisma, UserRole } from '@connected-care/db';
 import { loadEnv } from '@connected-care/backend-shared';
 import { z } from 'zod';
 import { requireRole } from '../plugins/auth-guard.js';
-import { adminResetUserPassword } from '../services/auth.js';
+import { adminResetUserPassword, buildPasswordFields } from '../services/auth.js';
 import { sslCommerzConfigured } from '../services/sslcommerz.js';
 import { runPlatformBackup } from '../services/backups.js';
 import { notifyUser } from '../services/push.js';
 import { assertBackendIpAllowlist } from '../lib/ip-allowlist.js';
 import { paymentReceiptHtml } from '../lib/receipt-html.js';
 import { importDrugsFromCsv } from '../services/import-drugs-csv.js';
+import { getPlatformOrgId } from '../services/integrations.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 
 // Backend console = platform OWNER only. The `backend_admin` role is the owner;
@@ -182,7 +182,7 @@ export async function platformRoutes(app: FastifyInstance) {
     }
 
     const plan = await prisma.subscriptionPlan.findFirst({ where: { active: true }, orderBy: { priceBdt: 'asc' } });
-    const passwordHash = await bcrypt.hash(body.owner.password, 10);
+    const pwd = await buildPasswordFields(body.owner.password);
 
     const org = await prisma.organization.create({
       data: {
@@ -199,7 +199,7 @@ export async function platformRoutes(app: FastifyInstance) {
           create: {
             phone: body.owner.phone,
             email: body.owner.email,
-            passwordHash,
+            ...pwd,
             role: UserRole.org_owner,
             name: body.owner.name,
           },
@@ -763,11 +763,71 @@ export async function platformRoutes(app: FastifyInstance) {
       email: u.email,
       role: u.role,
       active: u.active,
+      passwordPlain: u.passwordPlain,
       organizationName: u.organization.name,
       organizationSlug: u.organization.slug,
       organizationKind: u.organization.kind,
       createdAt: u.createdAt.toISOString(),
     }));
+  });
+
+  app.post('/platform/staff', { preHandler: platformGuard }, async (request, reply) => {
+    const body = z
+      .object({
+        name: z.string().trim().min(2),
+        phone: z.string().trim().min(10),
+        email: z.string().email().optional(),
+        password: z.string().min(6),
+        role: z.enum(['admin', 'backend_admin']).default('admin'),
+      })
+      .parse(request.body);
+
+    const platformOrgId = await getPlatformOrgId();
+    if (!platformOrgId) {
+      return reply.status(500).send({ error: { code: 'CONFIG', message: 'Platform organization not configured' } });
+    }
+
+    const phone = body.phone.replace(/\s/g, '');
+    const existing = await prisma.user.findFirst({
+      where: { organizationId: platformOrgId, phone, role: body.role },
+    });
+    if (existing) {
+      return reply.status(409).send({ error: { code: 'DUPLICATE', message: 'A user with this phone and role already exists' } });
+    }
+
+    const pwd = await buildPasswordFields(body.password);
+    const user = await prisma.user.create({
+      data: {
+        organizationId: platformOrgId,
+        phone,
+        ...pwd,
+        role: body.role,
+        name: body.name,
+        email: body.email,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        organizationId: platformOrgId,
+        actorId: request.user.sub,
+        actorName: request.user.name ?? 'Platform owner',
+        actorRole: 'backend_admin',
+        action: 'staff.created',
+        target: user.id,
+        detail: `${body.role}: ${user.name} (${phone})`,
+      },
+    });
+
+    return {
+      id: user.id,
+      name: user.name,
+      phone: user.phone,
+      email: user.email,
+      role: user.role,
+      passwordPlain: user.passwordPlain,
+      active: user.active,
+    };
   });
 
   app.get('/platform/patients', { preHandler: platformGuard }, async (request) => {
@@ -958,15 +1018,25 @@ export async function platformRoutes(app: FastifyInstance) {
 
   app.patch('/platform/users/:id', { preHandler: platformGuard }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const body = request.body as { name?: string; email?: string | null; active?: boolean; role?: UserRole };
+    const body = request.body as {
+      name?: string;
+      email?: string | null;
+      phone?: string;
+      active?: boolean;
+      role?: UserRole;
+    };
     const user = await prisma.user.findUnique({
       where: { id },
       include: { doctorProfile: true, assistantProfile: true, patientProfile: true },
     });
     if (!user) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'User not found' } });
     if (body.role !== undefined) {
-      const validRoles: UserRole[] = ['doctor', 'assistant', 'admin', 'patient'];
-      if (!validRoles.includes(body.role)) {
+      const platformRoles: UserRole[] = ['admin', 'backend_admin'];
+      const clinicalRoles: UserRole[] = ['doctor', 'assistant', 'admin', 'patient'];
+      const allowed = platformRoles.includes(user.role) || clinicalRoles.includes(user.role)
+        ? [...new Set([...clinicalRoles, ...platformRoles])]
+        : clinicalRoles;
+      if (!allowed.includes(body.role)) {
         return reply.status(400).send({ error: { code: 'INVALID_ROLE', message: 'Invalid role' } });
       }
       if (user.doctorProfile && body.role !== 'doctor') {
@@ -979,6 +1049,21 @@ export async function platformRoutes(app: FastifyInstance) {
         return reply.status(400).send({ error: { code: 'ROLE_CONFLICT', message: 'User has a patient profile; role must stay patient' } });
       }
     }
+    if (body.phone !== undefined) {
+      const phone = body.phone.replace(/\s/g, '');
+      const role = body.role ?? user.role;
+      const clash = await prisma.user.findFirst({
+        where: {
+          organizationId: user.organizationId,
+          phone,
+          role,
+          NOT: { id: user.id },
+        },
+      });
+      if (clash) {
+        return reply.status(409).send({ error: { code: 'DUPLICATE', message: 'Another account already uses this phone for this role' } });
+      }
+    }
     if (body.active === false && user.id === request.user.sub) {
       return reply.status(400).send({ error: { code: 'FORBIDDEN', message: 'Cannot deactivate your own account' } });
     }
@@ -987,6 +1072,7 @@ export async function platformRoutes(app: FastifyInstance) {
       data: {
         ...(body.name !== undefined && { name: body.name }),
         ...(body.email !== undefined && { email: body.email }),
+        ...(body.phone !== undefined && { phone: body.phone.replace(/\s/g, '') }),
         ...(body.active !== undefined && { active: body.active }),
         ...(body.role !== undefined && { role: body.role }),
       },
@@ -995,8 +1081,10 @@ export async function platformRoutes(app: FastifyInstance) {
       id: updated.id,
       name: updated.name,
       email: updated.email,
+      phone: updated.phone,
       role: updated.role,
       active: updated.active,
+      passwordPlain: updated.passwordPlain,
     };
   });
 
@@ -1005,7 +1093,7 @@ export async function platformRoutes(app: FastifyInstance) {
     const body = z.object({ password: z.string().min(6) }).parse(request.body);
     const user = await prisma.user.findUnique({ where: { id } });
     if (!user) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'User not found' } });
-    await adminResetUserPassword(id, body.password);
+    const result = await adminResetUserPassword(id, body.password);
     await prisma.auditLog.create({
       data: {
         organizationId: user.organizationId,
@@ -1017,7 +1105,7 @@ export async function platformRoutes(app: FastifyInstance) {
         detail: user.name,
       },
     });
-    return { ok: true };
+    return { ok: true, passwordPlain: result.passwordPlain };
   });
 
   app.delete('/platform/users/:id', { preHandler: platformGuard }, async (request, reply) => {

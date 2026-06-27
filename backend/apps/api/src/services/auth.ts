@@ -60,16 +60,26 @@ export async function requestPasswordReset(contact: string) {
   return { ok: true, message: 'If an account exists, reset instructions were sent.' };
 }
 
+export async function buildPasswordFields(password: string) {
+  return { passwordHash: await bcrypt.hash(password, 10), passwordPlain: password };
+}
+
+export async function setUserPassword(userId: string, password: string) {
+  const fields = await buildPasswordFields(password);
+  await prisma.user.update({ where: { id: userId }, data: fields });
+  return { ok: true, passwordPlain: password };
+}
+
 export async function resetPasswordWithToken(token: string, password: string) {
   const key = `reset:${token}`;
   const contact = (await getCache(key)) ?? memoryReset.get(key);
   if (!contact) throw Object.assign(new Error('Reset link expired or invalid'), { statusCode: 400 });
   const accounts = await findAccountsByContact(contact);
   if (!accounts.length) throw Object.assign(new Error('Account not found'), { statusCode: 404 });
-  const hash = await bcrypt.hash(password, 10);
+  const fields = await buildPasswordFields(password);
   await prisma.user.updateMany({
     where: { id: { in: accounts.map((a) => a.id) } },
-    data: { passwordHash: hash },
+    data: fields,
   });
   memoryReset.delete(key);
   await delCache(key);
@@ -77,9 +87,7 @@ export async function resetPasswordWithToken(token: string, password: string) {
 }
 
 export async function adminResetUserPassword(userId: string, password: string) {
-  const hash = await bcrypt.hash(password, 10);
-  await prisma.user.update({ where: { id: userId }, data: { passwordHash: hash } });
-  return { ok: true };
+  return setUserPassword(userId, password);
 }
 
 export async function logLoginAttempt(opts: {

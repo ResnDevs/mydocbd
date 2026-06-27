@@ -9,7 +9,7 @@ import {
   apiRegisterVerifyOtp,
   roleHome,
 } from '../../lib/api';
-import { Building2, ChevronLeft, Lock, Mail, Phone, RefreshCw, Stethoscope, User, UserPlus } from 'lucide-react';
+import { Building2, ChevronLeft, Eye, EyeOff, Lock, Mail, Phone, RefreshCw, Stethoscope, User, UserPlus } from 'lucide-react';
 import { BLOOD_GROUPS, MEDICAL_SPECIALTIES, passwordStrength } from '../../lib/constants';
 
 type AccountType = 'doctor' | 'patient';
@@ -40,6 +40,8 @@ export default function RegisterPage() {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [clinicName, setClinicName] = useState('');
   const [specialty, setSpecialty] = useState('');
   const [bmdc, setBmdc] = useState('');
@@ -453,12 +455,20 @@ export default function RegisterPage() {
                 <label>Password</label>
                 <div className="auth-input-wrap">
                   <Lock size={18} />
-                  <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <input className="input" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <button type="button" className="auth-eye" onClick={() => setShowPassword((v) => !v)} tabIndex={-1} aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
                 </div>
               </div>
               <div className="auth-field">
                 <label>Confirm password</label>
-                <input className="input" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+                <div className="auth-input-wrap">
+                  <input className="input" type={showConfirm ? 'text' : 'password'} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+                  <button type="button" className="auth-eye" onClick={() => setShowConfirm((v) => !v)} tabIndex={-1} aria-label={showConfirm ? 'Hide password' : 'Show password'}>
+                    {showConfirm ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
               </div>
               {password && (
                 <p className="muted" style={{ fontSize: 12, marginTop: -8 }}>

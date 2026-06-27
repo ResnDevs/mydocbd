@@ -9,6 +9,10 @@ import { defaultThemeTokens } from '@connected-care/backend-shared';
 const prisma = new PrismaClient();
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
+async function storePassword(plain: string) {
+  return { passwordHash: await bcrypt.hash(plain, 10), passwordPlain: plain };
+}
+
 async function seedContent(orgId: string | null, entries: Record<string, string>, locale: string) {
   for (const [key, value] of Object.entries(entries)) {
     const existing = await prisma.contentEntry.findFirst({
@@ -66,7 +70,8 @@ export async function runSeed() {
     update: {},
   });
 
-  const passwordHash = await bcrypt.hash('demo1234', 10);
+  const demoPwd = await storePassword('demo1234');
+  const ownerPwd = await storePassword('evanputtosh');
   const demoPhone = '01711042309';
 
   const doctorUser = await prisma.user.upsert({
@@ -76,12 +81,12 @@ export async function runSeed() {
     create: {
       organizationId: org.id,
       phone: demoPhone,
-      passwordHash,
+      ...demoPwd,
       role: UserRole.doctor,
       name: 'Dr. Rezaul Ahmed',
       email: 'rezaul.ahmed@clinic.bd',
     },
-    update: { passwordHash, name: 'Dr. Rezaul Ahmed' },
+    update: { ...demoPwd, name: 'Dr. Rezaul Ahmed' },
   });
 
   const doctorProfile = await prisma.doctorProfile.upsert({
@@ -107,7 +112,7 @@ export async function runSeed() {
     create: {
       organizationId: org.id,
       phone: '01816552091',
-      passwordHash,
+      ...demoPwd,
       role: UserRole.assistant,
       name: 'Md. Rahim Uddin',
       email: 'rahim.u@clinic.bd',
@@ -135,7 +140,7 @@ export async function runSeed() {
     create: {
       organizationId: org.id,
       phone: patientPhone,
-      passwordHash,
+      ...demoPwd,
       role: UserRole.patient,
       name: 'Md. Shahidul Islam',
     },
@@ -151,12 +156,12 @@ export async function runSeed() {
     create: {
       organizationId: org.id,
       phone: '01710000001',
-      passwordHash,
+      ...demoPwd,
       role: UserRole.org_owner,
       name: 'Popular Diagnostics — Owner',
       email: 'owner@popular.bd',
     },
-    update: { passwordHash, name: 'Popular Diagnostics — Owner', email: 'owner@popular.bd' },
+    update: { ...demoPwd, name: 'Popular Diagnostics — Owner', email: 'owner@popular.bd' },
   });
 
   void orgOwnerUser;
@@ -319,25 +324,27 @@ export async function runSeed() {
     update: {},
   });
 
-  // Platform OWNER — full control of the backend console (/backend). Owns billing,
-  // subscriptions, plan pricing, data reset/export across every organization.
+  // Platform OWNER — backend console (/backend)
+  await prisma.user.deleteMany({
+    where: { organizationId: platformOrg.id, role: UserRole.backend_admin, phone: { not: '01701077793' } },
+  });
   await prisma.user.upsert({
     where: {
       organizationId_phone_role: {
         organizationId: platformOrg.id,
-        phone: '01710000003',
+        phone: '01701077793',
         role: UserRole.backend_admin,
       },
     },
     create: {
       organizationId: platformOrg.id,
-      phone: '01710000003',
-      passwordHash,
+      phone: '01701077793',
+      ...ownerPwd,
       role: UserRole.backend_admin,
       name: 'Backend Admin (Owner)',
       email: 'owner@connectedcare.health',
     },
-    update: { passwordHash, name: 'Backend Admin (Owner)', email: 'owner@connectedcare.health' },
+    update: { ...ownerPwd, name: 'Backend Admin (Owner)', email: 'owner@connectedcare.health' },
   });
 
   // Platform STAFF admin — elevated cross-org operations (/admin) but NOT billing/owner powers.
@@ -352,12 +359,12 @@ export async function runSeed() {
     create: {
       organizationId: platformOrg.id,
       phone: '01710000002',
-      passwordHash,
+      ...demoPwd,
       role: UserRole.admin,
       name: 'Platform Staff (Admin)',
       email: 'staff@connectedcare.health',
     },
-    update: { passwordHash, name: 'Platform Staff (Admin)', email: 'staff@connectedcare.health' },
+    update: { ...demoPwd, name: 'Platform Staff (Admin)', email: 'staff@connectedcare.health' },
   });
 
   const sampleDonors = [
@@ -392,8 +399,8 @@ export async function runSeed() {
   for (const d of extraClinicDoctors) {
     const u = await prisma.user.upsert({
       where: { organizationId_phone_role: { organizationId: org.id, phone: d.phone, role: UserRole.doctor } },
-      create: { organizationId: org.id, phone: d.phone, passwordHash, role: UserRole.doctor, name: d.name, email: `${d.init.toLowerCase()}@popular.bd` },
-      update: { passwordHash, name: d.name },
+      create: { organizationId: org.id, phone: d.phone, ...demoPwd, role: UserRole.doctor, name: d.name, email: `${d.init.toLowerCase()}@popular.bd` },
+      update: { ...demoPwd, name: d.name },
     });
     const prof = await prisma.doctorProfile.upsert({
       where: { userId: u.id },
@@ -416,8 +423,8 @@ export async function runSeed() {
   });
   const soloDoctorUser = await prisma.user.upsert({
     where: { organizationId_phone_role: { organizationId: soloOrg.id, phone: '01710000007', role: UserRole.doctor } },
-    create: { organizationId: soloOrg.id, phone: '01710000007', passwordHash, role: UserRole.doctor, name: 'Dr. Mahbub Rahman', email: 'mahbub@solo.bd' },
-    update: { passwordHash, name: 'Dr. Mahbub Rahman' },
+    create: { organizationId: soloOrg.id, phone: '01710000007', ...demoPwd, role: UserRole.doctor, name: 'Dr. Mahbub Rahman', email: 'mahbub@solo.bd' },
+    update: { ...demoPwd, name: 'Dr. Mahbub Rahman' },
   });
   const soloProfile = await prisma.doctorProfile.upsert({
     where: { userId: soloDoctorUser.id },
@@ -460,7 +467,8 @@ export async function runDemoAuthSeed() {
     update: {},
   });
 
-  const passwordHash = await bcrypt.hash('demo1234', 10);
+  const demoPwd = await storePassword('demo1234');
+  const ownerPwd = await storePassword('evanputtosh');
 
   const doctorUser = await prisma.user.upsert({
     where: {
@@ -469,12 +477,12 @@ export async function runDemoAuthSeed() {
     create: {
       organizationId: org.id,
       phone: '01711042309',
-      passwordHash,
+      ...demoPwd,
       role: UserRole.doctor,
       name: 'Dr. Rezaul Ahmed',
       email: 'rezaul.ahmed@clinic.bd',
     },
-    update: { passwordHash, name: 'Dr. Rezaul Ahmed' },
+    update: { ...demoPwd, name: 'Dr. Rezaul Ahmed' },
   });
 
   await prisma.doctorProfile.upsert({
@@ -496,12 +504,12 @@ export async function runDemoAuthSeed() {
     create: {
       organizationId: org.id,
       phone: '01816552091',
-      passwordHash,
+      ...demoPwd,
       role: UserRole.assistant,
       name: 'Md. Rahim Uddin',
       email: 'rahim.u@clinic.bd',
     },
-    update: { passwordHash },
+    update: { ...demoPwd },
   });
 
   await prisma.assistantProfile.upsert({
@@ -521,11 +529,11 @@ export async function runDemoAuthSeed() {
     create: {
       organizationId: org.id,
       phone: '01710000005',
-      passwordHash,
+      ...demoPwd,
       role: UserRole.patient,
       name: 'Md. Shahidul Islam',
     },
-    update: { passwordHash },
+    update: { ...demoPwd },
   });
 
   await prisma.user.upsert({
@@ -535,12 +543,12 @@ export async function runDemoAuthSeed() {
     create: {
       organizationId: org.id,
       phone: '01710000001',
-      passwordHash,
+      ...demoPwd,
       role: UserRole.org_owner,
       name: 'Popular Diagnostics — Owner',
       email: 'owner@popular.bd',
     },
-    update: { passwordHash },
+    update: { ...demoPwd },
   });
 
   const platformOrg = await prisma.organization.upsert({
@@ -557,23 +565,26 @@ export async function runDemoAuthSeed() {
     update: {},
   });
 
+  await prisma.user.deleteMany({
+    where: { organizationId: platformOrg.id, role: UserRole.backend_admin, phone: { not: '01701077793' } },
+  });
   await prisma.user.upsert({
     where: {
       organizationId_phone_role: {
         organizationId: platformOrg.id,
-        phone: '01710000003',
+        phone: '01701077793',
         role: UserRole.backend_admin,
       },
     },
     create: {
       organizationId: platformOrg.id,
-      phone: '01710000003',
-      passwordHash,
+      phone: '01701077793',
+      ...ownerPwd,
       role: UserRole.backend_admin,
       name: 'Backend Admin (Owner)',
       email: 'owner@connectedcare.health',
     },
-    update: { passwordHash },
+    update: { ...ownerPwd },
   });
 
   await prisma.user.upsert({
@@ -587,12 +598,12 @@ export async function runDemoAuthSeed() {
     create: {
       organizationId: platformOrg.id,
       phone: '01710000002',
-      passwordHash,
+      ...demoPwd,
       role: UserRole.admin,
       name: 'Platform Staff (Admin)',
       email: 'staff@connectedcare.health',
     },
-    update: { passwordHash },
+    update: { ...demoPwd },
   });
 
   console.log('Demo auth seed complete:', { org: org.slug, platform: platformOrg.slug });

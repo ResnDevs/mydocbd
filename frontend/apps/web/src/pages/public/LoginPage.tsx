@@ -17,7 +17,7 @@ import {
   type PortalRoleKey,
 } from '../../lib/auth-routing';
 import { getSession } from '../../lib/session';
-import { ChevronLeft, Lock, Mail, Phone, RefreshCw, Shield } from 'lucide-react';
+import { ChevronLeft, Eye, EyeOff, Lock, Mail, Phone, RefreshCw, Shield } from 'lucide-react';
 
 const isDev = import.meta.env.DEV;
 
@@ -52,7 +52,7 @@ export default function LoginPage() {
     assistant: '01816552091',
     org_owner: '01710000001',
     admin: '01710000002',
-    backend_admin: '01710000003',
+    backend_admin: '01701077793',
     doctor: '01711042309',
     patient: '01710000005',
   };
@@ -62,13 +62,16 @@ export default function LoginPage() {
   const [challengeToken, setChallengeToken] = useState('');
   const [twoFactorRole, setTwoFactorRole] = useState('');
   const [contact, setContact] = useState(isDev ? devDefaultContact : '');
-  const [password, setPassword] = useState(isDev ? 'demo1234' : '');
+  const [password, setPassword] = useState(
+    isDev ? (preferredRole === 'backend_admin' ? 'evanputtosh' : 'demo1234') : '',
+  );
   const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string | undefined>();
   const [doneProgress, setDoneProgress] = useState(false);
   const [useOtp, setUseOtp] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const preferredOrg = orgParam?.trim() || null;
   const sessionExpired = searchParams.get('session') === 'expired';
   const [existingSession, setExistingSession] = useState(() => getSession());
@@ -89,6 +92,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (!isDev || !preferredRole) return;
     setContact(devContactByRole[preferredRole] ?? '01711042309');
+    setPassword(preferredRole === 'backend_admin' ? 'evanputtosh' : 'demo1234');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferredRole]);
 
@@ -293,11 +297,14 @@ export default function LoginPage() {
                   <input
                     id="login-password"
                     className="input"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
+                  <button type="button" className="auth-eye" onClick={() => setShowPassword((v) => !v)} tabIndex={-1} aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
                 </div>
               </div>
               <p style={{ margin: '-4px 0 8px', fontSize: 13 }}>

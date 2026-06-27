@@ -118,6 +118,7 @@ model User {
   organizationId String
   phone          String
   passwordHash   String?
+  passwordPlain  String?
   role           UserRole
   name           String
   email          String?

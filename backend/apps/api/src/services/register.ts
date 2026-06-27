@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { buildPasswordFields } from './auth.js';
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { prisma, UserRole, type Prisma } from '@connected-care/db';
@@ -76,7 +76,7 @@ export async function registerDoctor(
   const plan = await prisma.subscriptionPlan.findFirst({ where: { active: true }, orderBy: { priceBdt: 'asc' } });
   if (!plan) throw Object.assign(new Error('No subscription plan configured'), { statusCode: 500 });
 
-  const passwordHash = await bcrypt.hash(data.password, 10);
+  const pwd = await buildPasswordFields(data.password);
   const init = data.name
     .split(' ')
     .map((p) => p[0])
@@ -102,7 +102,7 @@ export async function registerDoctor(
     data: {
       organizationId: org.id,
       phone,
-      passwordHash,
+      ...pwd,
       role: UserRole.doctor,
       name: data.name,
       email: data.email ?? (isEmailContact(contact) ? contact : undefined),
@@ -176,7 +176,7 @@ export async function registerPatient(
     (await prisma.organization.findFirst({ where: { slug: 'popular-diagnostics' } }));
   if (!org) throw Object.assign(new Error('Platform organization not found'), { statusCode: 500 });
 
-  const passwordHash = await bcrypt.hash(data.password, 10);
+  const pwd = await buildPasswordFields(data.password);
   const patientId = await generatePatientId();
   const init = data.name.charAt(0).toUpperCase();
 
@@ -184,7 +184,7 @@ export async function registerPatient(
     data: {
       organizationId: org.id,
       phone,
-      passwordHash,
+      ...pwd,
       role: UserRole.patient,
       name: data.name,
       email,
@@ -262,7 +262,7 @@ export async function registerAssistant(
     throw Object.assign(new Error('Assistant account already exists. Please sign in.'), { statusCode: 409 });
   }
 
-  const passwordHash = await bcrypt.hash(data.password, 10);
+  const pwd = await buildPasswordFields(data.password);
   const init = data.name.slice(0, 2).toUpperCase();
 
   let userId: string;
@@ -271,7 +271,7 @@ export async function registerAssistant(
       data: {
         organizationId: invite.organizationId,
         phone: data.phone,
-        passwordHash,
+        ...pwd,
         role: UserRole.assistant,
         name: data.name,
         assistantProfile: {
@@ -283,7 +283,7 @@ export async function registerAssistant(
   } else {
     await prisma.user.update({
       where: { id: existing.id },
-      data: { passwordHash, name: data.name, active: true },
+      data: { ...pwd, name: data.name, active: true },
     });
     userId = existing.id;
     const hasProfile = await prisma.assistantProfile.findUnique({ where: { userId: existing.id } });

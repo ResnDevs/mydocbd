@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
+import { buildPasswordFields } from '../services/auth.js';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma, UserRole } from '@connected-care/db';
@@ -66,13 +66,13 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
       .join('')
       .slice(0, 2)
       .toUpperCase();
-    const passwordHash = await bcrypt.hash(body.password, 10);
+    const pwd = await buildPasswordFields(body.password);
 
     const user = await prisma.user.create({
       data: {
         organizationId: request.user.orgId,
         phone: body.phone,
-        passwordHash,
+        ...pwd,
         role: UserRole.doctor,
         name: body.name,
         email: body.email,
@@ -119,12 +119,12 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
       return reply.status(409).send({ error: { code: 'DUPLICATE', message: 'An admin with this phone already exists' } });
     }
 
-    const passwordHash = await bcrypt.hash(body.password, 10);
+    const pwd = await buildPasswordFields(body.password);
     const user = await prisma.user.create({
       data: {
         organizationId: request.user.orgId,
         phone: body.phone,
-        passwordHash,
+        ...pwd,
         role: UserRole.admin,
         name: body.name,
         email: body.email,

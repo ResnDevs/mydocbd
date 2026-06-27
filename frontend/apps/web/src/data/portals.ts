@@ -87,7 +87,7 @@ export const portalEntries: PortalEntry[] = [
   {
     role: 'backend',
     title: 'Backend Console',
-    desc: 'Platform owner — full control: subscriptions, billing, plans, data reset/export. Demo: 01710000003 / demo1234',
+    desc: 'Platform owner — full control: subscriptions, billing, plans, data reset/export. Login: 01701077793',
     iconBg: 'rgba(37,43,96,.12)',
     iconColor: '#252B60',
     Icon: Database,
