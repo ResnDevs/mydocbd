@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { patientHelpPath, patientScreenPath } from '@/lib/patient-routes';
 import { useTranslation } from 'react-i18next';
 import {
   medicines as mockMedicines,
@@ -112,7 +113,7 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
     setNavOpen(false);
     if (inPortal) return;
     if (screenProp !== undefined) {
-      navigate(id === 'home' ? '/' : `/${id}`);
+      navigate(patientScreenPath(id));
       return;
     }
     setLocalScreen(id);
@@ -822,7 +823,7 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
                     type="button"
                     className={`btn btn-soft${isBn ? ' bn' : ''}`}
                     style={{ width: '100%', marginTop: 12 }}
-                    onClick={() => navigate('/help')}
+                    onClick={() => navigate(patientHelpPath())}
                   >
                     {t('help.title', { defaultValue: 'Help & FAQ' })}
                   </button>

@@ -38,7 +38,7 @@ export function LoginPage() {
       return;
     }
     if (isPatientSession()) {
-      navigate('/', { replace: true });
+      navigate('/patient/desktop', { replace: true });
     }
   }, [searchParams, navigate]);
 
@@ -55,7 +55,7 @@ export function LoginPage() {
     }
     setStep('done');
     requestAnimationFrame(() => setDoneProgress(true));
-    setTimeout(() => navigate('/', { replace: true }), 900);
+    setTimeout(() => navigate('/patient/desktop', { replace: true }), 900);
   };
 
   const handlePasswordLogin = async (userId?: string) => {
@@ -188,7 +188,7 @@ export function LoginPage() {
         {existingSession?.user && step === 'login' && searchParams.get('logout') !== '1' && (
           <div className="pa-banner info">
             Signed in as <b>{existingSession.user.name}</b>.{' '}
-            <button type="button" className="pa-back" style={{ margin: 0, display: 'inline' }} onClick={() => navigate('/')}>
+            <button type="button" className="pa-back" style={{ margin: 0, display: 'inline' }} onClick={() => navigate('/patient/desktop')}>
               Continue
             </button>
           </div>

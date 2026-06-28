@@ -32,7 +32,7 @@ export function RegisterPage() {
   const [serverOk, setServerOk] = useState<boolean | null>(null);
 
   useEffect(() => {
-    if (isPatientSession()) navigate('/', { replace: true });
+    if (isPatientSession()) navigate('/patient/desktop', { replace: true });
   }, [navigate]);
 
   useEffect(() => {
@@ -112,7 +112,7 @@ export function RegisterPage() {
         blood,
       });
       setStep('done');
-      setTimeout(() => navigate('/', { replace: true }), 1200);
+      setTimeout(() => navigate('/patient/desktop', { replace: true }), 1200);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Registration failed.');
     } finally {

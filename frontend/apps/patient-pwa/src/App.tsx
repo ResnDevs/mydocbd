@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { PatientAuthGuard } from './components/PatientAuthGuard';
 import { PatientHomeRoute } from './pages/PatientHomeRoute';
 import { HelpPage } from './pages/HelpPage';
@@ -8,6 +8,18 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ToastProvider } from './context/ToastContext';
 import { MedicineProvider } from './context/MedicineContext';
 import { PatientProvider } from './context/PatientContext';
+
+function PatientPortalRoutes() {
+  return (
+    <PatientAuthGuard>
+      <Routes>
+        <Route index element={<PatientHomeRoute />} />
+        <Route path="help" element={<HelpPage />} />
+        <Route path=":screen" element={<PatientHomeRoute />} />
+      </Routes>
+    </PatientAuthGuard>
+  );
+}
 
 export default function App() {
   return (
@@ -19,34 +31,12 @@ export default function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route
-                path="/help"
-                element={
-                  <PatientAuthGuard>
-                    <HelpPage />
-                  </PatientAuthGuard>
-                }
-              />
-              <Route
-                path="/"
-                element={
-                  <PatientAuthGuard>
-                    <PatientHomeRoute />
-                  </PatientAuthGuard>
-                }
-              />
-              <Route
-                path="/:screen"
-                element={
-                  <PatientAuthGuard>
-                    <PatientHomeRoute />
-                  </PatientAuthGuard>
-                }
-              />
-              <Route path="/desktop" element={<Navigate to="/" replace />} />
-              <Route path="/mobile" element={<Navigate to="/" replace />} />
-              <Route path="/patient/desktop/*" element={<Navigate to="/" replace />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="/patient/desktop/*" element={<PatientPortalRoutes />} />
+              <Route path="/help" element={<Navigate to="/patient/desktop/help" replace />} />
+              <Route path="/" element={<Navigate to="/patient/desktop" replace />} />
+              <Route path="/desktop" element={<Navigate to="/patient/desktop" replace />} />
+              <Route path="/mobile" element={<Navigate to="/patient/desktop" replace />} />
+              <Route path="*" element={<Navigate to="/patient/desktop" replace />} />
             </Routes>
           </MedicineProvider>
         </PatientProvider>
