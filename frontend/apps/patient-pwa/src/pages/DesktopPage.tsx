@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   medicines as mockMedicines,
@@ -20,7 +21,7 @@ import { BookingCalendar } from '@/components/BookingCalendar';
 import { RescheduleSheet } from '@/components/RescheduleSheet';
 import { useMedicines } from '@/context/MedicineContext';
 import { useToast } from '@/context/ToastContext';
-import { patientFetch } from '@/lib/api';
+import { clearPatientSession, isPatientSession, patientFetch } from '@/lib/api';
 import {
   fetchPatientAvatarBlob,
   useOptionalPatient,
@@ -51,6 +52,7 @@ const historyFilters: { id: Filter; key: string }[] = [
 ];
 
 export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal?: boolean; screen?: DesktopScreen }) {
+  const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { medicines: apiMeds, taken, toggleTaken, takenCount } = useMedicines();
   const patientCtx = useOptionalPatient();
@@ -122,7 +124,7 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
   }, [screen]);
 
   const liveProfile = patientCtx?.profile;
-  const useLive = !!(inPortal && liveProfile);
+  const useLive = !!liveProfile && (inPortal || isPatientSession());
 
   const liveReports = patientCtx?.reports ?? [];
   const livePrescriptions = patientCtx?.prescriptions ?? [];
@@ -817,9 +819,8 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
                     className={`btn btn-ghost${isBn ? ' bn' : ''}`}
                     style={{ width: '100%', marginTop: 8 }}
                     onClick={() => {
-                      localStorage.removeItem('cc_session');
-                      localStorage.removeItem('cc_token');
-                      window.location.href = '/login?role=patient';
+                      clearPatientSession();
+                      navigate('/login', { replace: true });
                     }}
                   >
                     {t('desktop.logOut')}

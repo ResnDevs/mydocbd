@@ -14,6 +14,6 @@ android {
 
 dependencies {
     implementation project(':capacitor-android')
-    implementation platform('com.google.firebase:firebase-bom:33.7.0')
-    implementation 'com.google.firebase:firebase-pnv'
+    implementation "androidx.appcompat:appcompat:1.6.1"
+    implementation 'com.google.firebase:firebase-pnv:16.1.1'
 }

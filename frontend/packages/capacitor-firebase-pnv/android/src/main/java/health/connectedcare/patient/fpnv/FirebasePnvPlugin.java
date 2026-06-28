@@ -10,7 +10,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.gms.tasks.OnFailureListener;
 import com.google.android.gms.tasks.OnSuccessListener;
 import com.google.firebase.pnv.FirebasePhoneNumberVerification;
-import com.google.firebase.pnv.PhoneNumberVerificationResult;
+import com.google.firebase.pnv.VerifiedPhoneNumberTokenResult;
 
 @CapacitorPlugin(name = "FirebasePnv")
 public class FirebasePnvPlugin extends Plugin {
@@ -74,9 +74,9 @@ public class FirebasePnvPlugin extends Plugin {
     }
     fpnv.getVerifiedPhoneNumber(activity)
         .addOnSuccessListener(
-            new OnSuccessListener<PhoneNumberVerificationResult>() {
+            new OnSuccessListener<VerifiedPhoneNumberTokenResult>() {
               @Override
-              public void onSuccess(PhoneNumberVerificationResult result) {
+              public void onSuccess(VerifiedPhoneNumberTokenResult result) {
                 JSObject ret = new JSObject();
                 ret.put("token", result.getToken());
                 ret.put("phoneNumber", result.getPhoneNumber());
