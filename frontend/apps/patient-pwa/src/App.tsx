@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { PatientAuthGuard } from './components/PatientAuthGuard';
 import { PatientHomeRoute } from './pages/PatientHomeRoute';
 import { HelpPage } from './pages/HelpPage';
