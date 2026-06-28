@@ -1,13 +1,1 @@
 .DS_Store
-
-# Capacitor native — track project, ignore build artifacts
-android/.gradle/
-android/build/
-android/app/build/
-android/local.properties
-android/.idea/
-android/captures/
-android/.cxx/
-ios/App/build/
-ios/App/Pods/
-ios/DerivedData/

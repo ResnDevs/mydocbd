@@ -235,6 +235,9 @@ export function LoginPage() {
                   <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
                 </button>
               </div>
+              <p className="pa-forgot">
+                <Link to="/forgot-password">Forgot password?</Link>
+              </p>
             </div>
 
             {error && <p className="pa-error" role="alert">{error}</p>}

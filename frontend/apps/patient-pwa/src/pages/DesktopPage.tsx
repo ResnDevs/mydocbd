@@ -58,8 +58,7 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
   const patientCtx = useOptionalPatient();
   const { showToast } = useToast();
   const [localScreen, setLocalScreen] = useState<DesktopScreen>('home');
-  const screen = inPortal && screenProp ? screenProp : localScreen;
-  const setScreen = inPortal ? (_: DesktopScreen) => {} : setLocalScreen;
+  const screen = screenProp ?? localScreen;
   const [histFilter, setHistFilter] = useState<Filter>('all');
   const [chatOpen, setChatOpen] = useState(false);
   const [bookSubmitting, setBookSubmitting] = useState(false);
@@ -110,8 +109,13 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
   const isBn = i18n.language === 'bn';
 
   const goScreen = (id: DesktopScreen) => {
-    setScreen(id);
     setNavOpen(false);
+    if (inPortal) return;
+    if (screenProp !== undefined) {
+      navigate(id === 'home' ? '/' : `/${id}`);
+      return;
+    }
+    setLocalScreen(id);
   };
 
   const goHistory = (tab: MedicalHistoryTab) => {
@@ -814,6 +818,14 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
                       {t('messages.clinicTitle', { defaultValue: 'Message your clinic' })}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className={`btn btn-soft${isBn ? ' bn' : ''}`}
+                    style={{ width: '100%', marginTop: 12 }}
+                    onClick={() => navigate('/help')}
+                  >
+                    {t('help.title', { defaultValue: 'Help & FAQ' })}
+                  </button>
                   <button
                     type="button"
                     className={`btn btn-ghost${isBn ? ' bn' : ''}`}

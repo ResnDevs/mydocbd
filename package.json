@@ -5,7 +5,8 @@
     "frontend/apps/*",
     "frontend/packages/*",
     "backend/apps/*",
-    "backend/packages/*"
+    "backend/packages/*",
+    "mobile/*"
   ],
   "scripts": {
     "dev": "npm run dev:stack",
@@ -29,10 +30,9 @@
     "e2e": "playwright test",
     "verify": "npm run build:all && node scripts/smoke-test.mjs && node scripts/check-production-ready.mjs",
     "ci": "npm run build:all",
-    "mobile:sync": "npm run build:mobile -w @connected-care/patient-pwa && npm run cap:sync -w @connected-care/patient-pwa",
-    "mobile:android": "npm run cap:android -w @connected-care/patient-pwa",
-    "mobile:ios": "npm run cap:ios -w @connected-care/patient-pwa",
-    "mobile:build:android": "VITE_API_URL=https://drchamber-api.vercel.app/api/v1 npm run build:mobile -w @connected-care/patient-pwa && npm run cap:sync -w @connected-care/patient-pwa && cd frontend/apps/patient-pwa/android && ./gradlew assembleDebug",
+    "mobile:sync": "VITE_API_URL=https://drchamber-api.vercel.app/api/v1 npm run sync -w @connected-care/mobile-patient",
+    "mobile:android": "npm run open -w @connected-care/mobile-patient",
+    "mobile:build:android": "VITE_API_URL=https://drchamber-api.vercel.app/api/v1 npm run build:mobile -w @connected-care/patient-pwa && VITE_API_URL=https://drchamber-api.vercel.app/api/v1 npm run build -w @connected-care/mobile-patient",
     "docker:prod:up": "docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build",
     "docker:prod:down": "docker compose -f docker-compose.prod.yml down",
     "docker:prod:logs": "docker compose -f docker-compose.prod.yml logs -f"

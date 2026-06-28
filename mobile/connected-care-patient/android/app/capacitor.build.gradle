@@ -9,8 +9,8 @@ android {
 
 apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
 dependencies {
-    implementation project(':connected-care-capacitor-firebase-pnv')
     implementation project(':capacitor-push-notifications')
+    implementation project(':connected-care-capacitor-firebase-pnv')
 
 }
 

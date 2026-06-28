@@ -7,11 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:mobile": "CAPACITOR=true tsc --noEmit && CAPACITOR=true vite build",
-    "preview": "vite preview",
-    "cap:sync": "cap sync",
-    "cap:android": "cap open android",
-    "cap:ios": "cap open ios",
-    "cap:add": "cap add android && cap add ios"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@connected-care/capacitor-firebase-pnv": "*",
@@ -27,9 +23,6 @@
     "react-router-dom": "^6.23.0"
   },
   "devDependencies": {
-    "@capacitor/android": "^6.0.0",
-    "@capacitor/cli": "^6.0.0",
-    "@capacitor/ios": "^6.0.0",
     "@types/react": "^18.2.79",
     "@types/react-dom": "^18.2.25",
     "@vitejs/plugin-react": "^4.2.1",
