@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/core": "^6.0.0",
     "@connected-care/mock-data": "*",
     "@connected-care/types": "*",
     "@connected-care/ui": "*",

@@ -1,0 +1,25 @@
+{
+  "name": "@connected-care/capacitor-firebase-pnv",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "android"],
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch"
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/core": "^6.0.0",
+    "typescript": "^5.4.5"
+  },
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  }
+}

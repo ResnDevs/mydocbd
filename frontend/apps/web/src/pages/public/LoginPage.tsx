@@ -3,11 +3,14 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   apiComplete2fa,
   apiLogin,
+  apiPnvLogin,
   apiSendOtp,
   apiVerifyOtp,
   clearApiToken,
   roleHome,
 } from '../../lib/api';
+import { fetchPnvStatus, nativePnvVerify, type PnvStatus } from '../../lib/fpnv';
+import { Capacitor } from '@capacitor/core';
 import {
   pickAccountForNext,
   portalLabel,
@@ -73,6 +76,9 @@ export default function LoginPage() {
   const [doneProgress, setDoneProgress] = useState(false);
   const [useOtp, setUseOtp] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [pnvStatus, setPnvStatus] = useState<PnvStatus | null>(null);
+  const [pnvLoading, setPnvLoading] = useState(false);
+  const isAndroidNative = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
   const preferredOrg = orgParam?.trim() || null;
   const sessionExpired = searchParams.get('session') === 'expired';
   const [existingSession, setExistingSession] = useState(() => getSession());
@@ -89,6 +95,10 @@ export default function LoginPage() {
         safeNext,
       )
     : '/';
+
+  useEffect(() => {
+    void fetchPnvStatus().then(setPnvStatus).catch(() => setPnvStatus(null));
+  }, []);
 
   useEffect(() => {
     if (!isDev || !preferredRole) return;
@@ -192,12 +202,55 @@ export default function LoginPage() {
     setError(null);
     try {
       const res = await apiSendOtp(contact);
-      setOtpHint(res.debugOtp ?? null);
-      if (res.debugOtp) setOtp(res.debugOtp);
+      if (res.debugOtp && pnvStatus?.demoOtpActive !== false) {
+        setOtpHint(res.debugOtp);
+        if (res.debugOtp) setOtp(res.debugOtp);
+      } else {
+        setOtpHint(null);
+      }
       setUseOtp(true);
       setStep('otp');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not send OTP');
+    }
+  };
+
+  const handlePnvLogin = async (userId?: string) => {
+    setError(null);
+    setPnvLoading(true);
+    try {
+      const verified = await nativePnvVerify();
+      if (!verified?.token) {
+        setError('Firebase carrier verification is only available in the Android app with a supported SIM.');
+        return;
+      }
+      const pickedId = userId ?? selectedUserId;
+      const res = await apiPnvLogin(
+        verified.token,
+        loginRoleHint(pickedId),
+        loginOrgHint(pickedId),
+        pickedId,
+      );
+      if ('requires2fa' in res && res.requires2fa) {
+        setChallengeToken(res.challengeToken);
+        setTwoFactorRole(res.user.role);
+        setOtp('');
+        setStep('2fa');
+        return;
+      }
+      if ('accessToken' in res) {
+        finishLogin(res.home ?? roleHome(res.user.role), res.user.role);
+      }
+    } catch (e) {
+      const err = e as { status?: number; code?: string; accounts?: AccountOption[]; message?: string };
+      if (err.status === 409 && err.code === 'MULTIPLE_ACCOUNTS' && err.accounts?.length) {
+        setAccounts(err.accounts);
+        setStep('pick-account');
+        return;
+      }
+      setError(err.message ?? 'Carrier verification failed');
+    } finally {
+      setPnvLoading(false);
     }
   };
 
@@ -321,9 +374,28 @@ export default function LoginPage() {
               </button>
 
               <div className="auth-divider">or</div>
+
+              {pnvStatus?.enabled && isAndroidNative && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg auth-submit"
+                  disabled={pnvLoading}
+                  onClick={() => void handlePnvLogin()}
+                >
+                  <Shield size={17} />
+                  {pnvLoading ? 'Verifying with carrier…' : 'Verify with Firebase (carrier)'}
+                </button>
+              )}
+
+              {pnvStatus?.enabled && !pnvStatus.demoOtpActive && (
+                <div className="auth-banner info" style={{ marginBottom: 12, fontSize: 13 }}>
+                  Phone sign-in uses Firebase carrier verification on Android, or SMS on web (demo code <b>123456</b> is disabled).
+                </div>
+              )}
+
               <button type="button" className="btn btn-ghost btn-lg auth-submit" onClick={() => void sendOtp()}>
                 <Phone size={17} />
-                Sign in with OTP
+                Sign in with SMS code
               </button>
 
               <div className="auth-foot">
@@ -345,7 +417,7 @@ export default function LoginPage() {
               </button>
               <h1>Enter verification code</h1>
               <p className="lede">We sent a 6-digit code to {contact.includes('@') ? contact : `+88 ${contact}`}</p>
-              {otpHint && (
+              {otpHint && pnvStatus?.demoOtpActive !== false && (
                 <div className="auth-banner info" style={{ marginBottom: 12 }}>
                   Demo / test code: <b>{otpHint}</b>
                 </div>

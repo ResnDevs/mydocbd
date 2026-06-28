@@ -9,6 +9,7 @@ import { sendWelcomeEmail } from './email.js';
 import { dispatchWebhook } from './webhooks.js';
 import { sendOtp } from './auth.js';
 import { signToken, userPayload } from './auth.js';
+import { fpnvPrimaryVerification } from '../lib/fpnv.js';
 
 const memorySignup = new Map<string, string>();
 const memoryOtp = new Map<string, string>();
@@ -37,7 +38,8 @@ export async function verifySignupOtp(contact: string, code: string) {
   const env = loadEnv();
   const key = otpKey(contact);
   const stored = (await getOtp(key)) ?? memoryOtp.get(key);
-  if (code !== stored && code !== env.DEMO_OTP) {
+  const demoAllowed = env.DEMO_OTP && !fpnvPrimaryVerification() && code === env.DEMO_OTP;
+  if (code !== stored && !demoAllowed) {
     throw Object.assign(new Error('Invalid OTP'), { statusCode: 401 });
   }
   const existing = isEmailContact(contact)
@@ -243,7 +245,8 @@ export async function registerAssistant(
 ) {
   const env = loadEnv();
   const stored = (await getOtp(data.phone)) ?? memoryOtp.get(data.phone);
-  if (data.code !== stored && data.code !== env.DEMO_OTP) {
+  const demoAllowed = env.DEMO_OTP && !fpnvPrimaryVerification() && data.code === env.DEMO_OTP;
+  if (data.code !== stored && !demoAllowed) {
     throw Object.assign(new Error('Invalid OTP'), { statusCode: 401 });
   }
 

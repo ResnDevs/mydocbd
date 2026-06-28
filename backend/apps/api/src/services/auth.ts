@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma, UserRole } from '@connected-care/db';
 import { isEmailContact, loadEnv } from '@connected-care/backend-shared';
 import { delCache, getCache, getOtp, setCache, setOtp } from '../lib/redis.js';
+import { fpnvPrimaryVerification } from '../lib/fpnv.js';
 import { sendEmail } from './email.js';
 
 const memoryOtp = new Map<string, string>();
@@ -14,7 +15,7 @@ function generateOtpCode(): string {
   if (env.NODE_ENV === 'production') {
     return String(Math.floor(100000 + Math.random() * 900000));
   }
-  return env.DEMO_OTP;
+  return env.DEMO_OTP || '123456';
 }
 
 function otpKey(contact: string) {
@@ -40,7 +41,7 @@ export async function sendOtp(contact: string) {
   }
   const env = loadEnv();
   let debugOtp: string | undefined;
-  if (env.DEMO_OTP) debugOtp = env.DEMO_OTP;
+  if (env.DEMO_OTP && !fpnvPrimaryVerification()) debugOtp = env.DEMO_OTP;
   else if (env.NODE_ENV !== 'production' && (smsDemo || channel === 'email')) debugOtp = code;
   return { ok: true, expiresIn: 300, channel, ...(debugOtp ? { debugOtp } : {}) };
 }
@@ -200,7 +201,8 @@ export async function verifyOtp(
   const env = loadEnv();
   const key = otpKey(contact);
   const stored = (await getOtp(key)) ?? memoryOtp.get(key);
-  if (code !== stored && code !== env.DEMO_OTP) {
+  const demoAllowed = env.DEMO_OTP && !fpnvPrimaryVerification() && code === env.DEMO_OTP;
+  if (code !== stored && !demoAllowed) {
     throw Object.assign(new Error('Invalid OTP'), { statusCode: 401 });
   }
 

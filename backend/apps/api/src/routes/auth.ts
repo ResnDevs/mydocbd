@@ -45,7 +45,7 @@ import {
   startTwoFactorSetup,
   verifyTwoFactorLogin,
 } from '../services/two-factor.js';
-import { fpnvConfigured, normalizeFpnvPhone, verifyFpnvToken } from '../lib/fpnv.js';
+import { fpnvConfigured, fpnvPrimaryVerification, normalizeFpnvPhone, verifyFpnvToken } from '../lib/fpnv.js';
 import { loadEnv } from '@connected-care/backend-shared';
 
 function clientMeta(request: FastifyRequest) {
@@ -105,10 +105,16 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.get('/auth/pnv/status', async () => {
     const env = loadEnv();
+    const enabled = fpnvConfigured();
+    const demoOtpActive = Boolean(env.DEMO_OTP?.trim() && env.DEMO_OTP !== 'false' && env.DEMO_OTP !== '0');
     return {
-      enabled: fpnvConfigured(),
+      enabled,
       projectId: env.FIREBASE_PROJECT_ID?.trim() || null,
       testSessionAvailable: Boolean(env.FIREBASE_PNV_TEST_TOKEN?.trim()),
+      demoOtpActive,
+      /** Legacy SMS OTP is fallback on web; native Android should use PNV. */
+      otpFallback: enabled ? 'sms' : 'sms',
+      primary: enabled ? 'firebase_pnv' : 'sms_otp',
     };
   });
 

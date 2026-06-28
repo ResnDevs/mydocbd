@@ -14,6 +14,11 @@ export function fpnvConfigured() {
   return Boolean(env.FIREBASE_PROJECT_NUMBER?.trim());
 }
 
+export function fpnvPrimaryVerification() {
+  const env = loadEnv();
+  return fpnvConfigured() && env.NODE_ENV === 'production';
+}
+
 /** Verify a Firebase Phone Number Verification JWT from the mobile SDK. */
 export async function verifyFpnvToken(token: string): Promise<FpnvPayload> {
   const env = loadEnv();
@@ -24,8 +29,11 @@ export async function verifyFpnvToken(token: string): Promise<FpnvPayload> {
 
   const issuer = `https://fpnv.googleapis.com/projects/${projectNumber}`;
   const audience = env.FIREBASE_PROJECT_ID?.trim()
-    ? [`https://fpnv.googleapis.com/projects/${projectNumber}`, `https://fpnv.googleapis.com/projects/${env.FIREBASE_PROJECT_ID.trim()}`]
-    : `https://fpnv.googleapis.com/projects/${projectNumber}`;
+    ? [
+        `https://fpnv.googleapis.com/projects/${projectNumber}`,
+        `https://fpnv.googleapis.com/projects/${env.FIREBASE_PROJECT_ID.trim()}`,
+      ]
+    : [`https://fpnv.googleapis.com/projects/${projectNumber}`];
 
   const { payload, protectedHeader } = await jwtVerify(token, JWKS, {
     issuer,

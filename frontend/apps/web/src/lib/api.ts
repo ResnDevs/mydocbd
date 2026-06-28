@@ -149,6 +149,20 @@ export async function apiVerifyOtp(
   );
 }
 
+export async function apiPnvLogin(token: string, role?: string, orgSlug?: string, userId?: string) {
+  return persistAuth(
+    await apiFetch<AuthResponse>('/auth/pnv/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        token,
+        ...(role ? { role } : {}),
+        ...(orgSlug ? { orgSlug } : {}),
+        ...(userId ? { userId } : {}),
+      }),
+    }),
+  );
+}
+
 export async function apiRegisterSendOtp(contact: string) {
   return apiFetch<{ ok: boolean; channel?: string }>('/auth/register/send-otp', {
     method: 'POST',

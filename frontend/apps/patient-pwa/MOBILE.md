@@ -57,6 +57,19 @@ npm run cap:ios       # opens Xcode
 
 **Important:** Set `VITE_API_URL` to your production API at build time — the native shell has no Vite dev proxy.
 
+## Firebase Phone Number Verification (Android)
+
+Carrier-based sign-in via Firebase PNV (no SMS OTP on supported Android devices).
+
+1. Firebase Console → **Phone verification** → **Testing** → generate test session token (7-day TTL).
+2. Set on API (`drchamber-api` Vercel env): `FIREBASE_PROJECT_NUMBER`, `FIREBASE_PROJECT_ID`, `FIREBASE_PNV_TEST_TOKEN`.
+3. Remove `DEMO_OTP` from production (demo code `123456` must not work when PNV is enabled).
+4. Add `google-services.json` to `android/app/` (same Firebase project `doctor-d2a55`).
+5. Plugin `@connected-care/capacitor-firebase-pnv` is included — run `npm run cap:sync` after `cap add android`.
+6. In app: **Verify with Firebase (carrier)** on login → JWT → `POST /auth/pnv/login`.
+
+Test mode returns a synthetic phone number; register an account with that number or use production SIM.
+
 ## Push token flow
 
 1. Patient logs in → `registerAllPatientPush()` runs
