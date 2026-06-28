@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { Icon } from '@/components/Icon';
-import { apiComplete2fa, apiLogin, apiPnvLogin, isPatientSession } from '@/lib/api';
+import { apiComplete2fa, apiLogin, apiPnvLogin, checkApiReachable, isPatientSession } from '@/lib/api';
 import { fetchPnvStatus, nativePnvVerify, type PnvStatus } from '@/lib/fpnv';
 import { clearSession, getSession } from '@/lib/session';
 
@@ -27,6 +27,8 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [pnvStatus, setPnvStatus] = useState<PnvStatus | null>(null);
   const [pnvLoading, setPnvLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [serverOk, setServerOk] = useState<boolean | null>(null);
   const isAndroidNative = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
   useEffect(() => {
@@ -42,6 +44,7 @@ export function LoginPage() {
 
   useEffect(() => {
     void fetchPnvStatus().then(setPnvStatus).catch(() => setPnvStatus(null));
+    void checkApiReachable().then(setServerOk);
   }, []);
 
   const finishLogin = (role: string) => {
@@ -57,9 +60,15 @@ export function LoginPage() {
 
   const handlePasswordLogin = async (userId?: string) => {
     setError(null);
+    const trimmed = contact.trim();
+    if (!trimmed || !password) {
+      setError('Enter your mobile number and password.');
+      return;
+    }
+    setSubmitting(true);
     const pickedId = userId ?? selectedUserId;
     try {
-      const res = await apiLogin(contact, password, pickedId, 'patient');
+      const res = await apiLogin(trimmed, password, pickedId, 'patient');
       if ('requires2fa' in res && res.requires2fa) {
         setChallengeToken(res.challengeToken);
         setOtp('');
@@ -82,6 +91,8 @@ export function LoginPage() {
         return;
       }
       setError(err.message ?? 'Login failed');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -91,7 +102,7 @@ export function LoginPage() {
     try {
       const verified = await nativePnvVerify();
       if (!verified?.token) {
-        setError('Firebase carrier verification is only available in the Android app with a supported SIM.');
+        setError('Carrier verification needs a supported SIM on this Android device.');
         return;
       }
       const pickedId = userId ?? selectedUserId;
@@ -119,133 +130,173 @@ export function LoginPage() {
     }
   };
 
+  const onLoginSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void handlePasswordLogin();
+  };
+
   const existingSession = getSession();
 
   return (
-    <div className="auth-page" style={{ background: '#13122A' }}>
-      <div className="auth-page-brand">
-        <div className="logo">C</div>
-        <div>
-          <div className="bn-name" style={{ color: '#fff' }}>Connected Care</div>
-          <div className="bn-sub" style={{ color: '#A9AEC9' }}>Patient portal</div>
+    <div className="pa-login">
+      <div className="pa-login-hero">
+        <div className="pa-login-brand">
+          <div className="pa-login-logo">C</div>
+          <div>
+            <div className="pa-login-brand-name">Connected Care</div>
+            <div className="pa-login-brand-sub">Patient portal</div>
+          </div>
         </div>
+
+        {step === 'login' && (
+          <>
+            <h1>Welcome back</h1>
+            <p>Sign in with your mobile number to manage medicines, appointments, and records.</p>
+          </>
+        )}
+        {step === '2fa' && (
+          <>
+            <h1>Two-step verification</h1>
+            <p>Enter the 6-digit code from your authenticator app.</p>
+          </>
+        )}
+        {step === 'pick-account' && (
+          <>
+            <h1>Choose profile</h1>
+            <p>This number is linked to more than one patient account.</p>
+          </>
+        )}
+        {step === 'done' && (
+          <>
+            <h1>All set</h1>
+            <p>Opening your health portal…</p>
+          </>
+        )}
       </div>
 
-      <div className="auth-card-panel">
-        {sessionExpired && (
-          <div className="auth-banner warn" style={{ marginBottom: 16 }}>
-            Your session expired. Please sign in again.
+      <div className="pa-login-sheet">
+        {serverOk === false && (
+          <div className="pa-banner warn" role="alert">
+            Cannot reach the server. Check your internet connection and try again.
           </div>
         )}
 
+        {sessionExpired && (
+          <div className="pa-banner warn">Your session expired. Please sign in again.</div>
+        )}
+
         {existingSession?.user && step === 'login' && searchParams.get('logout') !== '1' && (
-          <div className="auth-banner info" style={{ marginBottom: 16 }}>
+          <div className="pa-banner info">
             Signed in as <b>{existingSession.user.name}</b>.{' '}
-            <button type="button" className="auth-link-btn" onClick={() => navigate('/')}>
+            <button type="button" className="pa-back" style={{ margin: 0, display: 'inline' }} onClick={() => navigate('/')}>
               Continue
             </button>
           </div>
         )}
 
         {step === 'login' && (
-          <>
-            <h1 style={{ color: 'var(--color-heading)' }}>Sign in</h1>
-            <p className="lede">Enter your mobile number and password.</p>
-
-            <div className="auth-field">
+          <form onSubmit={onLoginSubmit} noValidate>
+            <div className="pa-field">
               <label htmlFor="login-contact">Mobile number</label>
-              <div className="auth-input-wrap phone">
-                <span className="phone-prefix">+88</span>
+              <div className="pa-phone-row">
+                <span className="pa-phone-code" aria-hidden="true">+88</span>
                 <input
                   id="login-contact"
-                  className="input"
+                  className="pa-input"
                   type="tel"
                   inputMode="tel"
+                  autoComplete="tel"
                   placeholder="01XXXXXXXXX"
                   value={contact}
-                  onChange={(e) => setContact(e.target.value)}
+                  onChange={(e) => setContact(e.target.value.replace(/[^\d]/g, ''))}
                 />
               </div>
             </div>
 
-            <div className="auth-field">
+            <div className="pa-field">
               <label htmlFor="login-password">Password</label>
-              <div className="auth-input-wrap">
+              <div className="pa-password-row">
                 <input
                   id="login-password"
-                  className="input"
+                  className="pa-input"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  placeholder="Your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  style={{ paddingRight: 40 }}
                 />
                 <button
                   type="button"
-                  className="auth-eye"
+                  className="pa-eye"
                   onClick={() => setShowPassword((v) => !v)}
                   tabIndex={-1}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  <Icon name={showPassword ? 'x' : 'shield'} size={17} />
+                  <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
                 </button>
               </div>
             </div>
 
-            {error && <p className="auth-error">{error}</p>}
+            {error && <p className="pa-error" role="alert">{error}</p>}
 
             <button
-              type="button"
-              className="btn btn-primary btn-lg auth-submit"
-              onClick={() => void handlePasswordLogin()}
+              type="submit"
+              className="btn btn-primary btn-lg pa-submit"
+              disabled={submitting || pnvLoading}
             >
-              Sign in
+              {submitting ? 'Signing in…' : 'Sign in'}
             </button>
 
             {pnvStatus?.enabled && isAndroidNative && (
               <>
-                <div className="auth-divider">or</div>
+                <div className="pa-divider">or</div>
                 <button
                   type="button"
-                  className="btn btn-soft btn-lg auth-submit"
-                  disabled={pnvLoading}
+                  className="btn btn-soft btn-lg pa-pnv-btn"
+                  disabled={pnvLoading || submitting}
                   onClick={() => void handlePnvLogin()}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
                 >
                   <Icon name="shield" size={17} />
-                  {pnvLoading ? 'Verifying with carrier…' : 'Verify with Firebase (carrier)'}
+                  {pnvLoading ? 'Verifying…' : 'Sign in with carrier'}
                 </button>
               </>
             )}
 
             {isDev && (
-              <p className="muted" style={{ fontSize: 12, marginTop: 16 }}>
-                Demo patient: 01710000005 / demo1234
+              <p className="muted" style={{ fontSize: 12, marginTop: 14, textAlign: 'center' }}>
+                Demo: 01710000005 / demo1234
               </p>
             )}
-          </>
+
+            <p className="pa-auth-foot">
+              New here? <Link to="/register">Create a patient account</Link>
+            </p>
+          </form>
         )}
 
         {step === '2fa' && (
           <>
-            <button type="button" className="auth-link-btn auth-back" onClick={() => setStep('login')}>
+            <button type="button" className="pa-back" onClick={() => setStep('login')}>
               ← Back
             </button>
-            <h1>Authenticator code</h1>
-            <p className="lede">Enter the 6-digit code from your authenticator app.</p>
-            <div className="auth-field">
+            <div className="pa-field">
+              <label htmlFor="login-otp">Authenticator code</label>
               <input
-                className="input"
-                placeholder="123456"
+                id="login-otp"
+                className="pa-input pa-otp"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="000000"
                 value={otp}
                 maxLength={6}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
               />
             </div>
-            {error && <p className="auth-error">{error}</p>}
+            {error && <p className="pa-error" role="alert">{error}</p>}
             <button
               type="button"
-              className="btn btn-primary btn-lg auth-submit"
+              className="btn btn-primary btn-lg pa-submit"
+              disabled={otp.length !== 6}
               onClick={() => void (async () => {
                 setError(null);
                 try {
@@ -263,27 +314,24 @@ export function LoginPage() {
 
         {step === 'pick-account' && (
           <>
-            <h1>Choose a profile</h1>
-            <p className="lede">This number has more than one patient profile.</p>
-            <div style={{ display: 'grid', gap: 10, margin: '20px 0' }}>
+            <div style={{ display: 'grid', gap: 8, marginBottom: 16 }}>
               {accounts.map((a) => (
                 <button
                   key={a.userId}
                   type="button"
-                  className={`role-opt${selectedUserId === a.userId ? ' on' : ''}`}
-                  style={{ width: '100%', textAlign: 'left' }}
+                  className={`pa-account${selectedUserId === a.userId ? ' on' : ''}`}
                   onClick={() => setSelectedUserId(a.userId)}
                 >
-                  <div className="rl">{a.label}</div>
-                  <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{a.name}</div>
+                  <div className="pa-account-name">{a.label}</div>
+                  <div className="pa-account-meta">{a.name}</div>
                 </button>
               ))}
             </div>
-            {error && <p className="auth-error">{error}</p>}
+            {error && <p className="pa-error" role="alert">{error}</p>}
             <button
               type="button"
-              className="btn btn-primary btn-lg auth-submit"
-              disabled={!selectedUserId}
+              className="btn btn-primary btn-lg pa-submit"
+              disabled={!selectedUserId || submitting}
               onClick={() => void handlePasswordLogin(selectedUserId)}
             >
               Continue
@@ -292,12 +340,10 @@ export function LoginPage() {
         )}
 
         {step === 'done' && (
-          <div className="auth-done">
-            <div className={`auth-done-ring${doneProgress ? ' on' : ''}`}>
-              <Icon name="shield" size={32} />
+          <div className="pa-done">
+            <div className={`pa-done-ring${doneProgress ? ' on' : ''}`}>
+              <Icon name="check" size={28} />
             </div>
-            <h1>Welcome back</h1>
-            <p className="lede">Opening your health portal…</p>
           </div>
         )}
       </div>

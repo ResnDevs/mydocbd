@@ -1,6 +1,6 @@
 import { patientFetch, isPatientSession } from './api';
 
-const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
+import { API_BASE } from './api-config';
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4);

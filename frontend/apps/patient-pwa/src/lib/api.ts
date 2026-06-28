@@ -1,6 +1,5 @@
 import { clearSession, getSession, setSession, type ApiSession, type SessionUser } from './session';
-
-const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
+import { API_BASE } from './api-config';
 
 function token() {
   return getSession()?.accessToken ?? localStorage.getItem('cc_token');
@@ -46,7 +45,11 @@ async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): P
   try {
     res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   } catch {
-    throw new ApiError('Cannot reach the server.', 0, 'NETWORK_ERROR');
+    throw new ApiError(
+      'Cannot reach the server. Check your internet connection and try again.',
+      0,
+      'NETWORK_ERROR',
+    );
   }
 
   if (!res.ok) {
@@ -110,6 +113,46 @@ export async function apiPnvLogin(token: string, role?: string, orgSlug?: string
   });
   if ('requires2fa' in res && res.requires2fa) return res;
   return persistAuth(res as AuthResponse);
+}
+
+export async function apiRegisterSendOtp(contact: string) {
+  return apiFetch<{ ok: boolean; channel?: string }>('/auth/register/send-otp', {
+    method: 'POST',
+    body: JSON.stringify({ contact: normalizeContact(contact) }),
+  });
+}
+
+export async function apiRegisterVerifyOtp(contact: string, code: string) {
+  return apiFetch<{ signupToken: string; contact: string }>('/auth/register/verify-otp', {
+    method: 'POST',
+    body: JSON.stringify({ contact: normalizeContact(contact), code }),
+  });
+}
+
+export async function apiRegisterPatient(body: {
+  signupToken: string;
+  name: string;
+  phone: string;
+  password: string;
+  age: number;
+  sex: string;
+  blood: string;
+  email?: string;
+}) {
+  const res = await apiFetch<AuthResponse>('/auth/register/patient', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  return persistAuth(res);
+}
+
+export async function checkApiReachable(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/auth/pnv/status`, { method: 'GET' });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function clearPatientSession() {

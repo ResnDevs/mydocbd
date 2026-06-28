@@ -8,7 +8,7 @@ export type PnvStatus = {
   primary?: string;
 };
 
-const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
+import { API_BASE } from './api-config';
 
 export async function fetchPnvStatus(): Promise<PnvStatus> {
   const res = await fetch(`${API_BASE}/auth/pnv/status`);

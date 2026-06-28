@@ -46,16 +46,14 @@ import { userPayload } from './services/auth.js';
 import { getQueuePayload } from './services/queue.js';
 import { Redis } from 'ioredis';
 import { getRedis } from './lib/redis.js';
+import { buildCorsOriginConfig } from './lib/cors-origins.js';
 
 const env = loadEnv();
 logProductionWarnings();
 
 const app = Fastify({ logger: true });
 
-const corsOrigin = env.CORS_ORIGIN
-  ? env.CORS_ORIGIN.split(',').map((s) => s.trim())
-  : true;
-await app.register(cors, { origin: corsOrigin });
+await app.register(cors, { origin: buildCorsOriginConfig(env.CORS_ORIGIN) });
 await app.register(jwt, { secret: env.JWT_SECRET, sign: { expiresIn: '7d' } });
 await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
 await app.register(websocket);

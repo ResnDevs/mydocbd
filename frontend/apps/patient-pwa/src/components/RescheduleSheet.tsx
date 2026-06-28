@@ -11,6 +11,7 @@ interface RescheduleSheetProps {
   submitting?: boolean;
   onConfirm: (preferredSlot: string, reason?: string) => Promise<void>;
   modal?: boolean;
+  viewport?: boolean;
 }
 
 function parseSlotTime(label: string) {
@@ -32,6 +33,7 @@ export function RescheduleSheet({
   submitting,
   onConfirm,
   modal = false,
+  viewport = false,
 }: RescheduleSheetProps) {
   const { t, i18n } = useTranslation();
   const isBn = i18n.language === 'bn';
@@ -127,7 +129,7 @@ export function RescheduleSheet({
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={t('home.reschedule')} titleBn={isBn}>
+    <Sheet open={open} onClose={onClose} title={t('home.reschedule')} titleBn={isBn} viewport={viewport}>
       {body}
     </Sheet>
   );

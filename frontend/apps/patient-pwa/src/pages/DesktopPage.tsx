@@ -848,14 +848,15 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
         </nav>
       )}
 
-      <DrugSearchSheet open={drugsOpen} onClose={() => setDrugsOpen(false)} modal />
-      <HealthSheet open={healthOpen} onClose={() => setHealthOpen(false)} />
+      <DrugSearchSheet open={drugsOpen} onClose={() => setDrugsOpen(false)} viewport={!inPortal} />
+      <HealthSheet open={healthOpen} onClose={() => setHealthOpen(false)} viewport={!inPortal} />
 
       <Sheet
         open={!!bookDoc}
         onClose={() => setBookDoc(null)}
         title={bookDoc ? `${t('appointments.book', { defaultValue: 'Book' })} · ${bookDoc.name}` : ''}
         titleBn={isBn}
+        viewport={!inPortal}
       >
         <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 600 }}>
@@ -894,7 +895,7 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
       <RescheduleSheet
         open={rescheduleOpen}
         onClose={() => setRescheduleOpen(false)}
-        modal
+        viewport={!inPortal}
         chamberName={upcomingAppt?.chamber}
         currentSlot={upcomingAppt?.slotAt}
         submitting={apptBusy}
@@ -912,7 +913,7 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
         }}
       />
 
-      <Sheet open={messagesOpen} onClose={() => setMessagesOpen(false)} title={t('messages.clinicTitle', { defaultValue: 'Message your clinic' })} titleBn={isBn}>
+      <Sheet open={messagesOpen} onClose={() => setMessagesOpen(false)} title={t('messages.clinicTitle', { defaultValue: 'Message your clinic' })} titleBn={isBn} viewport={!inPortal}>
         <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 360, overflowY: 'auto' }}>
           {clinicMessages.length === 0 ? (
             <p className="muted" style={{ textAlign: 'center', padding: 16 }}>{t('messages.empty', { defaultValue: 'Ask a follow-up question — your doctor will reply here.' })}</p>
@@ -962,7 +963,7 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
         )}
       </Sheet>
 
-      <Sheet open={alertsOpen} onClose={() => setAlertsOpen(false)} title={t('alerts.title')} titleBn={isBn}>
+      <Sheet open={alertsOpen} onClose={() => setAlertsOpen(false)} title={t('alerts.title')} titleBn={isBn} viewport={!inPortal}>
         <div className="sheet-body" style={{ paddingLeft: 0, paddingRight: 0 }}>
           {liveAlerts.length === 0 ? (
             <p className="muted" style={{ padding: 20, textAlign: 'center' }}>{t('alerts.empty', { defaultValue: 'No new alerts' })}</p>

@@ -19,7 +19,7 @@ npm install
 cd frontend/apps/patient-pwa
 
 # Build web assets for Capacitor (relative asset paths + production API)
-VITE_API_URL=https://drchamber.vercel.app/api/v1 npm run build:mobile
+VITE_API_URL=https://drchamber-api.vercel.app/api/v1 npm run build:mobile
 
 # Add native projects (first time only)
 npx cap add android
@@ -50,14 +50,14 @@ npm run cap:sync
 
 ```bash
 # From patient-pwa after code changes:
-VITE_API_URL=https://drchamber.vercel.app/api/v1 npm run build:mobile
+VITE_API_URL=https://drchamber-api.vercel.app/api/v1 npm run build:mobile
 npm run cap:sync
 
 npm run cap:android   # opens Android Studio
 npm run cap:ios       # opens Xcode
 ```
 
-**Important:** Set `VITE_API_URL` to your production API at build time — the native shell has no Vite dev proxy. Production API: `https://drchamber.vercel.app/api/v1`.
+**Important:** Set `VITE_API_URL` to the **direct API** at build time — the native shell has no Vite dev proxy. Production: `https://drchamber-api.vercel.app/api/v1` (the API auto-allows Capacitor origins `https://localhost`).
 
 ### Debug APK (command line)
 

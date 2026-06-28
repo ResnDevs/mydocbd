@@ -58,6 +58,8 @@ RUN_SEED=true
 PRISMA_MODE=migrate
 ```
 
+The API also auto-allows Capacitor mobile app origins (`https://localhost`, etc.) so the Android/iOS patient app can call `https://drchamber-api.vercel.app/api/v1` directly.
+
 ### drchamber (web) — optional
 
 Only if not using proxy (current setup uses relative `/api/v1` — **no VITE_API_URL needed**).

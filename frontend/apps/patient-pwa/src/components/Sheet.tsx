@@ -7,17 +7,18 @@ interface SheetProps {
   title: string;
   children: ReactNode;
   titleBn?: boolean;
+  /** Fixed to viewport (standalone mobile app) instead of phone shell */
+  viewport?: boolean;
 }
 
-export function Sheet({ open, onClose, title, children, titleBn }: SheetProps) {
+export function Sheet({ open, onClose, title, children, titleBn, viewport = false }: SheetProps) {
+  const bgClass = `sheet-bg${open ? ' show' : ''}${viewport ? ' sheet-viewport' : ''}`;
+  const sheetClass = `sheet${open ? ' show' : ''}${viewport ? ' sheet-viewport' : ''}`;
+
   return (
     <>
-      <div
-        className={`sheet-bg${open ? ' show' : ''}`}
-        onClick={onClose}
-        role="presentation"
-      />
-      <div className={`sheet${open ? ' show' : ''}`}>
+      <div className={bgClass} onClick={onClose} role="presentation" />
+      <div className={sheetClass}>
         <div className="sheet-grab" />
         <div id="sheetContent">
           <div className="sheet-h">

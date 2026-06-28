@@ -15,8 +15,10 @@ type Drug = {
 interface DrugSearchSheetProps {
   open: boolean;
   onClose: () => void;
-  /** Use fixed viewport modal (desktop portal) instead of phone sheet */
+  /** Use fixed viewport modal (desktop portal) instead of bottom sheet */
   modal?: boolean;
+  /** Bottom sheet pinned to viewport (standalone patient app) */
+  viewport?: boolean;
 }
 
 function DrugResults({ query, loading, results, t }: {
@@ -50,7 +52,7 @@ function DrugResults({ query, loading, results, t }: {
   );
 }
 
-export function DrugSearchSheet({ open, onClose, modal = false }: DrugSearchSheetProps) {
+export function DrugSearchSheet({ open, onClose, modal = false, viewport = false }: DrugSearchSheetProps) {
   const { t, i18n } = useTranslation();
   const isBn = i18n.language === 'bn';
   const [query, setQuery] = useState('');
@@ -115,7 +117,7 @@ export function DrugSearchSheet({ open, onClose, modal = false }: DrugSearchShee
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={t('quickActions.searchMedicine')} titleBn={isBn}>
+    <Sheet open={open} onClose={onClose} title={t('quickActions.searchMedicine')} titleBn={isBn} viewport={viewport}>
       <div className="sheet-body">{body}</div>
     </Sheet>
   );

@@ -56,7 +56,7 @@ function Sparkline({ label, unit, values, color, flag }: { label: string; unit: 
   );
 }
 
-export function HealthSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function HealthSheet({ open, onClose, viewport = false }: { open: boolean; onClose: () => void; viewport?: boolean }) {
   const [tab, setTab] = useState<Tab>('vitals');
   const [vitals, setVitals] = useState<Vital[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
@@ -167,7 +167,7 @@ export function HealthSheet({ open, onClose }: { open: boolean; onClose: () => v
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="Health tools">
+    <Sheet open={open} onClose={onClose} title="Health tools" viewport={viewport}>
       <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           {(['vitals', 'reminders', 'refill', 'reports'] as Tab[]).map((tb) => (
