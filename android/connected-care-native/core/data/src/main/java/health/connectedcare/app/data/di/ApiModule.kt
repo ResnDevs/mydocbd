@@ -4,6 +4,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import health.connectedcare.app.data.admin.AdminApi
 import health.connectedcare.app.data.assistant.AssistantApi
 import health.connectedcare.app.data.auth.AuthApi
 import health.connectedcare.app.data.blood.BloodApi
@@ -34,4 +35,8 @@ object ApiModule {
     @Provides
     @Singleton
     fun assistantApi(retrofit: Retrofit): AssistantApi = retrofit.create(AssistantApi::class.java)
+
+    @Provides
+    @Singleton
+    fun adminApi(retrofit: Retrofit): AdminApi = retrofit.create(AdminApi::class.java)
 }

@@ -30,4 +30,5 @@ include(
     ":feature:blood",
     ":feature:doctor",
     ":feature:assistant",
+    ":feature:admin",
 )
