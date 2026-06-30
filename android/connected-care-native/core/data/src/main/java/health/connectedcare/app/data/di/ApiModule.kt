@@ -9,6 +9,7 @@ import health.connectedcare.app.data.assistant.AssistantApi
 import health.connectedcare.app.data.auth.AuthApi
 import health.connectedcare.app.data.blood.BloodApi
 import health.connectedcare.app.data.doctor.DoctorApi
+import health.connectedcare.app.data.org.OrgApi
 import health.connectedcare.app.data.patient.MeApi
 import retrofit2.Retrofit
 import javax.inject.Singleton
@@ -39,4 +40,8 @@ object ApiModule {
     @Provides
     @Singleton
     fun adminApi(retrofit: Retrofit): AdminApi = retrofit.create(AdminApi::class.java)
+
+    @Provides
+    @Singleton
+    fun orgApi(retrofit: Retrofit): OrgApi = retrofit.create(OrgApi::class.java)
 }

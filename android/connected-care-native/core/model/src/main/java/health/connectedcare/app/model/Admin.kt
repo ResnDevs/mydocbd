@@ -42,6 +42,7 @@ data class ChamberRef(
     val id: String,
     val name: String? = null,
     val city: String? = null,
+    val active: Boolean? = null,
 )
 
 @Serializable

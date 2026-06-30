@@ -17,6 +17,7 @@ import health.connectedcare.app.feature.admin.AdminShell
 import health.connectedcare.app.feature.assistant.AssistantShell
 import health.connectedcare.app.feature.blood.BloodShell
 import health.connectedcare.app.feature.doctor.DoctorShell
+import health.connectedcare.app.feature.org.OrgShell
 import health.connectedcare.app.feature.patient.PatientShell
 import health.connectedcare.app.feature.site.LandingScreen
 import health.connectedcare.app.model.UserRole
@@ -54,6 +55,7 @@ fun RootNavHost() {
             current.user.role == UserRole.DOCTOR -> DoctorShell(onLogout = vm::logout)
             current.user.role == UserRole.ASSISTANT -> AssistantShell(onLogout = vm::logout)
             current.user.role == UserRole.ADMIN -> AdminShell(onLogout = vm::logout)
+            current.user.role == UserRole.ORG_OWNER -> OrgShell(onLogout = vm::logout)
             else -> PortalPlaceholderScreen(
                 role = current.user.role,
                 name = current.user.name,

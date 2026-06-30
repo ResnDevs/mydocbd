@@ -31,4 +31,5 @@ include(
     ":feature:doctor",
     ":feature:assistant",
     ":feature:admin",
+    ":feature:org",
 )
