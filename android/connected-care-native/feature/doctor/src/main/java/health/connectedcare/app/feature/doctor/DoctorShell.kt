@@ -46,7 +46,7 @@ fun DoctorShell(onLogout: () -> Unit) {
         return
     }
 
-    val subRoutes = setOf("chambers", "followups", "analytics", "assistants", "messages", "profile", "billing", "settings", "faq")
+    val subRoutes = setOf("chambers", "followups", "analytics", "assistants", "messages", "profile", "billing", "settings", "faq", "aichat")
     if (route in subRoutes) {
         PortalScaffold(items = tabs, selectedRoute = "more", onSelect = { route = it }, widthSizeClass = sizeClass) { inner ->
             when (route) {
@@ -59,6 +59,7 @@ fun DoctorShell(onLogout: () -> Unit) {
                 "billing" -> DoctorBillingScreen(vm, inner)
                 "settings" -> DoctorSettingsScreen(vm, inner)
                 "faq" -> DoctorFaqScreen(vm, inner)
+                "aichat" -> DoctorAiChatScreen(vm, inner)
             }
         }
         return

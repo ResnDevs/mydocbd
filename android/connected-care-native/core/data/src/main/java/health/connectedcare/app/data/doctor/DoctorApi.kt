@@ -1,5 +1,7 @@
 package health.connectedcare.app.data.doctor
 
+import health.connectedcare.app.model.AiChatRequest
+import health.connectedcare.app.model.AiChatResponse
 import health.connectedcare.app.model.AssistantListItem
 import health.connectedcare.app.model.BillingPayment
 import health.connectedcare.app.model.BillingStatus
@@ -77,4 +79,7 @@ interface DoctorApi {
 
     @GET("faq")
     suspend fun faq(@Query("role") role: String = "doctor"): Response<FaqResponse>
+
+    @POST("ai/chat")
+    suspend fun aiChat(@Body body: AiChatRequest): Response<AiChatResponse>
 }

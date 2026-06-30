@@ -1,6 +1,7 @@
 package health.connectedcare.app.data.blood
 
 import health.connectedcare.app.data.safeCall
+import health.connectedcare.app.model.BloodContactRequest
 import health.connectedcare.app.model.BloodDonor
 import health.connectedcare.app.model.BloodDonorRegisterRequest
 import health.connectedcare.app.model.BloodRequestRequest
@@ -25,4 +26,7 @@ class BloodRepository @Inject constructor(
 
     suspend fun request(body: BloodRequestRequest): ApiResult<IdResponse> =
         safeCall { api.request(body) }
+
+    suspend fun contact(body: BloodContactRequest): ApiResult<IdResponse> =
+        safeCall { api.contact(body) }
 }

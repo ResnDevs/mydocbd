@@ -1,6 +1,7 @@
 package health.connectedcare.app.feature.doctor
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -18,6 +20,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -26,8 +31,10 @@ import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
+import health.connectedcare.app.designsystem.component.CcTextField
 import health.connectedcare.app.designsystem.theme.CcSpacing
 import health.connectedcare.app.designsystem.theme.LocalCcColors
+import health.connectedcare.app.model.AiChatMessage
 import health.connectedcare.app.model.AssistantListItem
 import health.connectedcare.app.model.Chamber
 import health.connectedcare.app.model.DoctorAnalytics
@@ -267,5 +274,87 @@ private fun ProfileRow(label: String, value: String?) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = cc.muted)
         Text(value, style = MaterialTheme.typography.bodyMedium, color = cc.heading)
         HorizontalDivider()
+    }
+}
+
+// --- AI clinical assistant ---
+
+@Composable
+fun DoctorAiChatScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
+    val messages by vm.chatMessages.collectAsStateWithLifecycle()
+    val busy by vm.chatBusy.collectAsStateWithLifecycle()
+    val error by vm.chatError.collectAsStateWithLifecycle()
+    val cc = LocalCcColors.current
+    var input by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+
+    Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("AI assistant", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+            if (messages.isNotEmpty()) {
+                TextButton(onClick = vm::clearChat) { Text("Clear") }
+            }
+        }
+        Text(
+            "Clinical reference only. Always confirm with your own judgement before acting on any lab value.",
+            style = MaterialTheme.typography.bodySmall,
+            color = cc.muted,
+        )
+        if (messages.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Ask about a diagnosis, drug interaction, or how to summarise a case.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cc.muted,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(CcSpacing.sm),
+            ) {
+                items(messages) { ChatBubble(it) }
+                if (busy) item { ChatBubble(AiChatMessage("assistant", "…")) }
+            }
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.danger) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+            Box(Modifier.weight(1f)) {
+                CcTextField(input, { input = it }, "Ask the AI assistant…")
+            }
+            CcButton(
+                if (busy) "…" else "Send",
+                {
+                    vm.sendChatMessage(input)
+                    input = ""
+                },
+                variant = CcButtonVariant.PRIMARY,
+                enabled = !busy && input.trim().isNotEmpty(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatBubble(m: AiChatMessage) {
+    val cc = LocalCcColors.current
+    val isUser = m.role == "user"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
+        Box(Modifier.fillMaxWidth(0.85f)) {
+            CcCard(Modifier.fillMaxWidth()) {
+                Text(
+                    if (isUser) "You" else "AI assistant",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isUser) cc.primary else cc.muted,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(m.content, style = MaterialTheme.typography.bodyMedium, color = cc.text)
+            }
+        }
     }
 }

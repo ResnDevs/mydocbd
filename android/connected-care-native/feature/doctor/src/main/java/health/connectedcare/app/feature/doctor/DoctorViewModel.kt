@@ -6,6 +6,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import health.connectedcare.app.common.Async
 import health.connectedcare.app.data.auth.AuthRepository
 import health.connectedcare.app.data.doctor.DoctorRepository
+import health.connectedcare.app.model.AiChatMessage
+import health.connectedcare.app.model.AiChatRequest
 import health.connectedcare.app.model.AssistantListItem
 import health.connectedcare.app.model.BillingPayment
 import health.connectedcare.app.model.BillingStatus
@@ -79,6 +81,15 @@ class DoctorViewModel @Inject constructor(
 
     val queueActionResult = MutableStateFlow<String?>(null)
     val prescribeResult = MutableStateFlow<String?>(null)
+
+    private val _chatMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
+    val chatMessages: StateFlow<List<AiChatMessage>> = _chatMessages.asStateFlow()
+
+    private val _chatBusy = MutableStateFlow(false)
+    val chatBusy: StateFlow<Boolean> = _chatBusy.asStateFlow()
+
+    private val _chatError = MutableStateFlow<String?>(null)
+    val chatError: StateFlow<String?> = _chatError.asStateFlow()
 
     init { refreshAll() }
 
@@ -157,6 +168,27 @@ class DoctorViewModel @Inject constructor(
                 is ApiResult.Failure -> Async.Failure(r.error.message)
             }
         }
+    }
+
+    fun sendChatMessage(text: String, patientId: String? = null) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || _chatBusy.value) return
+        val history = _chatMessages.value
+        _chatMessages.value = history + AiChatMessage("user", trimmed)
+        _chatBusy.value = true
+        _chatError.value = null
+        viewModelScope.launch {
+            when (val r = repo.aiChat(AiChatRequest(message = trimmed, patientId = patientId, history = history))) {
+                is ApiResult.Success -> _chatMessages.value = _chatMessages.value + AiChatMessage("assistant", r.data.reply)
+                is ApiResult.Failure -> _chatError.value = r.error.message
+            }
+            _chatBusy.value = false
+        }
+    }
+
+    fun clearChat() {
+        _chatMessages.value = emptyList()
+        _chatError.value = null
     }
 
     private fun <T> load(flow: MutableStateFlow<Async<T>>, call: suspend () -> ApiResult<T>) {

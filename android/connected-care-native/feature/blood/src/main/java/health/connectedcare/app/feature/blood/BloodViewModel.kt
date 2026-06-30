@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import health.connectedcare.app.common.Async
 import health.connectedcare.app.data.blood.BloodRepository
+import health.connectedcare.app.model.BloodContactRequest
 import health.connectedcare.app.model.BloodDonor
 import health.connectedcare.app.model.BloodDonorRegisterRequest
 import health.connectedcare.app.model.BloodRequestRequest
@@ -65,6 +66,17 @@ class BloodViewModel @Inject constructor(
         viewModelScope.launch {
             onDone(
                 when (val r = repo.request(req)) {
+                    is ApiResult.Success -> null
+                    is ApiResult.Failure -> r.error.message
+                },
+            )
+        }
+    }
+
+    fun submitContact(req: BloodContactRequest, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            onDone(
+                when (val r = repo.contact(req)) {
                     is ApiResult.Success -> null
                     is ApiResult.Failure -> r.error.message
                 },

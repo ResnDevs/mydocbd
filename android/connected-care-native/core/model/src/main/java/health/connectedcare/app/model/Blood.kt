@@ -68,3 +68,13 @@ data class IdResponse(
     val id: String? = null,
     val status: String? = null,
 )
+
+/** POST /blood/contact. */
+@Serializable
+data class BloodContactRequest(
+    val name: String,
+    val mobile: String,
+    val subject: String,
+    val message: String,
+    val email: String? = null,
+)

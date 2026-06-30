@@ -1,6 +1,8 @@
 package health.connectedcare.app.data.doctor
 
 import health.connectedcare.app.data.safeCall
+import health.connectedcare.app.model.AiChatRequest
+import health.connectedcare.app.model.AiChatResponse
 import health.connectedcare.app.model.AssistantListItem
 import health.connectedcare.app.model.BillingPayment
 import health.connectedcare.app.model.BillingStatus
@@ -73,4 +75,6 @@ class DoctorRepository @Inject constructor(
     suspend fun billingPayments(): ApiResult<List<BillingPayment>> = safeCall { api.billingPayments() }
 
     suspend fun faq(): ApiResult<FaqResponse> = safeCall { api.faq() }
+
+    suspend fun aiChat(body: AiChatRequest): ApiResult<AiChatResponse> = safeCall { api.aiChat(body) }
 }

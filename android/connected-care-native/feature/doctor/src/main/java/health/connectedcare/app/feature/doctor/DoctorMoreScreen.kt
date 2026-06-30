@@ -68,6 +68,7 @@ fun DoctorMoreScreen(
         // Feature navigation cards
         Text("Tools", style = MaterialTheme.typography.titleMedium, color = cc.heading)
         val items = listOf(
+            Triple("aichat", "AI assistant", "Ask a clinical question"),
             Triple("chambers", "Chambers", "Manage your clinic chambers"),
             Triple("followups", "Follow-ups", "Patients due for follow-up"),
             Triple("analytics", "Analytics", "Prescription & revenue stats"),

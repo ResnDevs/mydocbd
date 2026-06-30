@@ -1,5 +1,6 @@
 package health.connectedcare.app.data.blood
 
+import health.connectedcare.app.model.BloodContactRequest
 import health.connectedcare.app.model.BloodDonor
 import health.connectedcare.app.model.BloodDonorRegisterRequest
 import health.connectedcare.app.model.BloodRequestRequest
@@ -28,4 +29,7 @@ interface BloodApi {
 
     @POST("blood/requests")
     suspend fun request(@Body body: BloodRequestRequest): Response<IdResponse>
+
+    @POST("blood/contact")
+    suspend fun contact(@Body body: BloodContactRequest): Response<IdResponse>
 }
