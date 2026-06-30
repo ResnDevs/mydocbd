@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import health.connectedcare.app.designsystem.component.CcBarChart
 import health.connectedcare.app.designsystem.component.CcCard
 import health.connectedcare.app.designsystem.component.CcTextField
 import health.connectedcare.app.designsystem.theme.CcSpacing
@@ -57,16 +57,13 @@ fun AdminAnalyticsScreen(vm: AdminViewModel, modifier: Modifier = Modifier) {
                 StatTile("Revenue ৳", data.totalRevenueBdt.toLong().toString(), Modifier.weight(1f))
             }
             if (data.weeklyVolume.isNotEmpty()) {
-                Text("Weekly volume", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                Text("Patients per week", style = MaterialTheme.typography.titleMedium, color = cc.heading)
                 CcCard(Modifier.fillMaxWidth()) {
-                    data.weeklyVolume.forEach { bucket ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(bucket.label, style = MaterialTheme.typography.bodySmall, color = cc.muted)
-                            Text("${bucket.patients}p / ${bucket.prescriptions}rx",
-                                style = MaterialTheme.typography.bodySmall, color = cc.heading)
-                        }
-                        HorizontalDivider()
-                    }
+                    CcBarChart(data.weeklyVolume.map { it.label to it.patients }, barColor = cc.primary)
+                }
+                Text("Prescriptions per week", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                CcCard(Modifier.fillMaxWidth()) {
+                    CcBarChart(data.weeklyVolume.map { it.label to it.prescriptions }, barColor = cc.success)
                 }
             }
         }

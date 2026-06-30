@@ -54,6 +54,17 @@ data class DoctorAppointment(
     val status: String? = null,
 )
 
+/** GET /appointments/:id/teleconsult. */
+@Serializable
+data class TeleconsultRoom(
+    val roomName: String,
+    val joinUrl: String,
+    val provider: String? = null,
+    val patientName: String? = null,
+    val chamber: String? = null,
+    val slotAt: String? = null,
+)
+
 /** GET /drugs item. */
 @Serializable
 data class Drug(

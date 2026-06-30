@@ -191,6 +191,15 @@ class DoctorViewModel @Inject constructor(
         _chatError.value = null
     }
 
+    fun joinTeleconsult(apptId: String, onResult: (url: String?, error: String?) -> Unit) {
+        viewModelScope.launch {
+            when (val r = repo.teleconsult(apptId)) {
+                is ApiResult.Success -> onResult(r.data.joinUrl, null)
+                is ApiResult.Failure -> onResult(null, r.error.message)
+            }
+        }
+    }
+
     private fun <T> load(flow: MutableStateFlow<Async<T>>, call: suspend () -> ApiResult<T>) {
         flow.value = Async.Loading
         viewModelScope.launch {

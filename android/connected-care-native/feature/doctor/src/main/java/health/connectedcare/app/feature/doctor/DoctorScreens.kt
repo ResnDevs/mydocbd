@@ -17,8 +17,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import health.connectedcare.app.common.CustomTabs
+import health.connectedcare.app.designsystem.component.CcButton
+import health.connectedcare.app.designsystem.component.CcButtonSize
+import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
 import health.connectedcare.app.designsystem.component.CcTextField
 import health.connectedcare.app.designsystem.theme.CcSpacing
@@ -130,22 +135,45 @@ fun DoctorVisitsScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
         AsyncContent(appts, onRetry = vm::refreshAll) { list ->
             if (list.isEmpty()) Text("No appointments.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
-                items(list, key = { it.id }) { VisitRow(it) }
+                items(list, key = { it.id }) { VisitRow(it, vm) }
             }
         }
     }
 }
 
 @Composable
-private fun VisitRow(a: DoctorAppointment) {
+private fun VisitRow(a: DoctorAppointment, vm: DoctorViewModel) {
     val cc = LocalCcColors.current
+    val context = LocalContext.current
+    var joining by remember { mutableStateOf(false) }
+    var joinError by remember { mutableStateOf<String?>(null) }
     CcCard(Modifier.fillMaxWidth()) {
-        Text(a.name ?: "Patient", style = MaterialTheme.typography.titleMedium, color = cc.heading)
-        Text(
-            listOfNotNull(fmtTime(a.time), a.type, a.status).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = cc.muted,
-        )
-        (a.initialDiagnosis ?: a.meta)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.text) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text(a.name ?: "Patient", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                Text(
+                    listOfNotNull(fmtTime(a.time), a.type, a.status).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cc.muted,
+                )
+                (a.initialDiagnosis ?: a.meta)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.text) }
+            }
+            if (a.type == "video" && a.status == "confirmed") {
+                CcButton(
+                    if (joining) "…" else "Join video",
+                    {
+                        joining = true; joinError = null
+                        vm.joinTeleconsult(a.id) { url, err ->
+                            joining = false
+                            if (url != null) CustomTabs.open(context, url) else joinError = err
+                        }
+                    },
+                    size = CcButtonSize.SM,
+                    variant = CcButtonVariant.PRIMARY,
+                    enabled = !joining,
+                )
+            }
+        }
+        joinError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.danger) }
     }
 }

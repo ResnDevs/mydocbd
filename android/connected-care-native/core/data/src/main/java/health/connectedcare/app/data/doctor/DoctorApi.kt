@@ -19,10 +19,12 @@ import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.Paginated
 import health.connectedcare.app.model.PatientListItem
 import health.connectedcare.app.model.QueueState
+import health.connectedcare.app.model.TeleconsultRoom
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface DoctorApi {
@@ -82,4 +84,7 @@ interface DoctorApi {
 
     @POST("ai/chat")
     suspend fun aiChat(@Body body: AiChatRequest): Response<AiChatResponse>
+
+    @GET("appointments/{id}/teleconsult")
+    suspend fun teleconsult(@Path("id") apptId: String): Response<TeleconsultRoom>
 }

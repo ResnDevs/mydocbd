@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import health.connectedcare.app.designsystem.component.CcBarChart
 import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
@@ -135,19 +136,13 @@ fun DoctorAnalyticsScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
                 StatTile("Revenue (৳)", data.totalRevenueBdt.toLong().toString(), Modifier.weight(1f))
             }
             if (data.weeklyVolume.isNotEmpty()) {
-                Text("Weekly volume", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                Text("Patients per week", style = MaterialTheme.typography.titleMedium, color = cc.heading)
                 CcCard(Modifier.fillMaxWidth()) {
-                    data.weeklyVolume.forEach { bucket ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(bucket.label, style = MaterialTheme.typography.bodySmall, color = cc.muted)
-                            Text(
-                                "${bucket.patients}p / ${bucket.prescriptions}rx",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cc.heading,
-                            )
-                        }
-                        HorizontalDivider()
-                    }
+                    CcBarChart(data.weeklyVolume.map { it.label to it.patients }, barColor = cc.primary)
+                }
+                Text("Prescriptions per week", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                CcCard(Modifier.fillMaxWidth()) {
+                    CcBarChart(data.weeklyVolume.map { it.label to it.prescriptions }, barColor = cc.success)
                 }
             }
         }
