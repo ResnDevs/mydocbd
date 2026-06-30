@@ -75,6 +75,7 @@ dependencies {
     implementation(project(":feature:patient"))
     implementation(project(":feature:blood"))
     implementation(project(":feature:doctor"))
+    implementation(project(":feature:assistant"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

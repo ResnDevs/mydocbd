@@ -1,0 +1,61 @@
+package health.connectedcare.app.feature.assistant
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import health.connectedcare.app.common.Async
+import health.connectedcare.app.data.assistant.AssistantRepository
+import health.connectedcare.app.model.AssistantDashboard
+import health.connectedcare.app.model.CreatePatientRequest
+import health.connectedcare.app.model.DoctorAppointment
+import health.connectedcare.app.model.PatientListItem
+import health.connectedcare.app.network.ApiResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class AssistantViewModel @Inject constructor(
+    private val repo: AssistantRepository,
+) : ViewModel() {
+
+    private val _dashboard = MutableStateFlow<Async<AssistantDashboard>>(Async.Loading)
+    val dashboard: StateFlow<Async<AssistantDashboard>> = _dashboard.asStateFlow()
+
+    private val _patients = MutableStateFlow<Async<List<PatientListItem>>>(Async.Loading)
+    val patients: StateFlow<Async<List<PatientListItem>>> = _patients.asStateFlow()
+
+    private val _appointments = MutableStateFlow<Async<List<DoctorAppointment>>>(Async.Loading)
+    val appointments: StateFlow<Async<List<DoctorAppointment>>> = _appointments.asStateFlow()
+
+    init { refreshAll() }
+
+    fun refreshAll() {
+        load(_dashboard) { repo.dashboard() }
+        load(_patients) { repo.patients() }
+        load(_appointments) { repo.appointments() }
+    }
+
+    fun createPatient(req: CreatePatientRequest, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            onDone(
+                when (val r = repo.createPatient(req)) {
+                    is ApiResult.Success -> { load(_patients) { repo.patients() }; null }
+                    is ApiResult.Failure -> r.error.message
+                },
+            )
+        }
+    }
+
+    private fun <T> load(flow: MutableStateFlow<Async<T>>, call: suspend () -> ApiResult<T>) {
+        flow.value = Async.Loading
+        viewModelScope.launch {
+            flow.value = when (val r = call()) {
+                is ApiResult.Success -> Async.Success(r.data)
+                is ApiResult.Failure -> Async.Failure(r.error.message)
+            }
+        }
+    }
+}
