@@ -2,6 +2,7 @@ package health.connectedcare.app.feature.patient
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Medication
@@ -24,6 +25,7 @@ private val tabs = listOf(
     NavItem("medicines", "Meds", Icons.Filled.Medication),
     NavItem("history", "History", Icons.Filled.History),
     NavItem("profile", "Profile", Icons.Filled.Person),
+    NavItem("help", "Help", Icons.Filled.Help),
 )
 
 @Composable
@@ -45,6 +47,7 @@ fun PatientShell(onLogout: () -> Unit) {
             "medicines" -> MedicinesScreen(vm, inner)
             "history" -> HistoryScreen(vm, inner)
             "profile" -> ProfileScreen(vm, onLogout, inner)
+            "help" -> PatientHelpScreen(inner)
         }
     }
 }

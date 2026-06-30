@@ -2,6 +2,7 @@ package health.connectedcare.app.data.backend
 
 import health.connectedcare.app.model.AuditEntry
 import health.connectedcare.app.model.FeatureFlag
+import health.connectedcare.app.model.HealthStatus
 import health.connectedcare.app.model.LoginLog
 import health.connectedcare.app.model.PlatformOrg
 import health.connectedcare.app.model.PlatformOverview
@@ -42,4 +43,7 @@ interface BackendApi {
 
     @GET("audit")
     suspend fun auditLog(@Query("limit") limit: Int = 100): Response<List<AuditEntry>>
+
+    @GET("../../health")
+    suspend fun health(): Response<HealthStatus>
 }

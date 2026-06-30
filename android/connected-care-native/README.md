@@ -1,107 +1,183 @@
-# Connected Care — Native Android (Jetpack Compose)
+# Connected Care — Android Native
 
-Fully **native** Android app (no WebView). Multi-module Compose + Material 3, MVVM, Hilt, Retrofit. Parallels the approved iOS SwiftUI app and connects to the same backend.
+<p>
+  <img src="https://img.shields.io/badge/Language-Kotlin-7F52FF?style=flat-square" />
+  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=flat-square" />
+  <img src="https://img.shields.io/badge/Material-M3-6750A4?style=flat-square" />
+  <img src="https://img.shields.io/badge/Min%20SDK-26%20(Android%208.0)-3DDC84?style=flat-square" />
+  <img src="https://img.shields.io/badge/Architecture-MVVM%20%2B%20Hilt-FF6D00?style=flat-square" />
+  <img src="https://img.shields.io/badge/Security-AES--256--GCM%20Keystore-FF4040?style=flat-square" />
+</p>
 
-- **Package / applicationId:** `health.connectedcare.app` (coexists with `health.connectedcare` and `health.connectedcare.patient`)
-- **Backend API:** `https://drchamber-api.vercel.app/api/v1` (unchanged)
-- **Min/Target SDK:** 26 / 35 · **Spec:** `docs/superpowers/specs/2026-06-30-android-native-compose-design.md` · **Plan:** `docs/superpowers/plans/2026-06-30-android-native-p0-foundation.md`
+Fully native Android app (no WebView). All 8 Connected Care portals in Kotlin Jetpack Compose with Material 3, MVVM + Hilt DI, Retrofit, Firebase PNV + FCM, and AES-256-GCM encrypted session storage.
 
-> `native` is a reserved Java keyword, so the package is `health.connectedcare.app`, not `…native` — only the directory is named `connected-care-native`.
+**Package:** `health.connectedcare.app` | **Min SDK:** 26 | **Target SDK:** 35
 
-## Build requirements
+---
 
-- **JDK 21** — use Android Studio's bundled JBR (do **not** use a JDK 25 from Homebrew, AGP rejects it):
-  ```bash
-  export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-  ```
-- Android SDK at `/Users/m3air/Library/Android/sdk` (platforms 34/35 installed). `local.properties` points to it (git-ignored).
-- Gradle is provided by the wrapper (8.14.4) — no system Gradle needed.
+## Portals Included
 
-## Build commands
+| Portal | Screens | Key Features |
+|---|---|---|
+| 🔐 Auth | Login, Register, Forgot, Reset | OTP + Password + Firebase PNV |
+| 🏥 Patient | Home, Appointments, Medicines, History, Profile, Help | Full care plan access |
+| 👨‍⚕️ Doctor | Queue, Prescribe, Analytics, Chambers, Assistants, Messages, Billing, Settings, FAQ | Live queue + Rx |
+| 🖥 Assistant | Queue, Patients, Visits, Register, Billing, Settings, FAQ | Front-desk check-in |
+| ⚙️ Admin | Home, Patients, Doctors, Visits, Prescriptions, LoginLogs, Blood, Billing, Settings, FAQ | Full org management |
+| 🏢 Org Owner | Overview, Doctors, Billing | Seat + subscription mgmt |
+| 🔧 Backend | Overview, Users, Orgs, Subscriptions, Flags, LoginLogs, Payments, Audit, Status | Platform admin |
+| 🩸 Blood | Home, Search, Register, Request | Public blood support |
 
-From the **repo root** (npm scripts, recommended):
+---
 
-| Output | Command | Result |
-|--------|---------|--------|
-| Debug APK | `npm run native:android:debug` | `releases/Connected-Care-Native-debug.apk` |
-| Release APK (signed) | `npm run native:android:apk` | `releases/Connected-Care-Native.apk` |
-| Release AAB (Play) | `npm run native:android:aab` | `releases/Connected-Care-Native.aab` |
-| Unit tests | `npm run native:android:test` | all modules |
-| Open in Studio | `npm run native:android` | — |
+## Architecture
 
-Or directly with Gradle from `android/connected-care-native/`:
+```
+connected-care-native/
+├── app/                          # Application shell, Hilt setup, NavHost
+├── core/
+│   ├── auth/                     # SessionStore (EncryptedSharedPreferences)
+│   │                             # FirebasePnv, AuthState, AuthViewModel
+│   ├── common/                   # PhoneFormatter, Async<T>, LanguageManager
+│   ├── data/                     # Retrofit API interfaces + repositories
+│   ├── model/                    # Shared domain models
+│   ├── designsystem/             # CcTheme, components (LOCKED — do not modify)
+│   └── ui/                       # Shared composables (AsyncContent, PortalScaffold)
+└── feature/
+    ├── auth/                     # Login, Register, Forgot, Reset screens
+    ├── site/                     # Landing screen
+    ├── patient/                  # 6-tab patient portal
+    ├── doctor/                   # 5-tab doctor portal + sub-screens
+    ├── assistant/                # 6-tab assistant portal
+    ├── admin/                    # 5-tab admin portal + sub-screens
+    ├── org/                      # 3-tab org owner portal
+    ├── backend/                  # 4-tab backend portal + sub-screens
+    └── blood/                    # Blood support module
+```
+
+### MVVM Pattern
+```
+Screen (Composable)
+  ↓ observes
+ViewModel (StateFlow<Async<T>>)
+  ↓ calls
+Repository
+  ↓ calls
+API (Retrofit interface)
+  ↓ HTTP
+Backend API (https://drchamber-api.vercel.app/api/v1)
+```
+
+### `Async<T>` Sealed Class
+```kotlin
+sealed interface Async<out T> {
+    object Loading : Async<Nothing>
+    data class Success<T>(val data: T) : Async<T>
+    data class Error(val message: String) : Async<Nothing>
+}
+// Used with: AsyncContent(state, onRetry) { data -> ... }
+```
+
+---
+
+## Design System (LOCKED — do not modify)
+
+The design system in `core/designsystem/` is locked. Colors, tokens, typography, component APIs — do not change.
+
+| Token | Purpose |
+|---|---|
+| `CcTheme` | Material 3 theme wrapper |
+| `LocalCcColors` | heading, text, muted, primary, success, danger, warn |
+| `LocalPortalAccent` | Per-portal accent color injection |
+| `CcCard` | Standard card container |
+| `CcButton` | Button with variants: SOFT, GHOST, DANGER, FILLED |
+| `CcTextField` | Styled input field |
+| `CcBadge` | Badge with `label`, `dotColor: Color`, `background: Color` |
+| `AsyncContent` | State wrapper: Loading → Success → Error with retry |
+| `PortalScaffold` | Scaffold with bottom nav + sub-route pattern |
+
+---
+
+## Security
+
+| Layer | Implementation |
+|---|---|
+| Token storage | `EncryptedSharedPreferences` — AES-256-GCM, Android Keystore |
+| Network | `res/xml/network_security_config.xml` — HTTPS-only, domain-pinned |
+| Screenshots | `WindowManager.LayoutParams.FLAG_SECURE` in MainActivity |
+| WebView (WebShell) | Debug disabled in release, Safe Browsing on, file access off |
+| Build | ProGuard/R8 enabled in release via `buildTypes { release { minifyEnabled = true } }` |
+
+---
+
+## Build
+
+> **Requires Java 21** (Java 25 breaks the Kotlin compiler — use Android Studio's bundled JDK)
+
 ```bash
+# Set JAVA_HOME to Android Studio's bundled Java 21
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-./gradlew :app:assembleDebug      # debug APK
-./gradlew :app:assembleRelease    # signed release APK (needs keystore.properties)
-./gradlew :app:bundleRelease      # signed release AAB (needs keystore.properties)
-./gradlew testDebugUnitTest       # unit tests
-```
+export PATH="$JAVA_HOME/bin:$PATH"
 
-Install on a device/emulator:
-```bash
-/Users/m3air/Library/Android/sdk/platform-tools/adb install -r releases/Connected-Care-Native.apk
-```
-
-## Signing (release)
-
-Release builds are signed from `keystore.properties` (git-ignored). If it's absent, release builds are produced **unsigned** (the signing config is conditional) — fine for CI compile checks, but Play needs a signed AAB.
-
-**Generate your own upload keystore for production** (do not reuse a key whose password lives in a repo):
-```bash
 cd android/connected-care-native
-keytool -genkeypair -v -keystore connected-care-upload.jks -alias connected-care \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -dname "CN=Connected Care, OU=Mobile, O=Connected Care, L=Dhaka, C=BD"
-cp keystore.properties.example keystore.properties   # then fill in your passwords
-```
-Whoever holds this key controls all future updates of the app on Google Play. Keep it and its password secret and backed up. Consider enabling **Play App Signing** (Google holds the app signing key; you keep only the upload key).
 
-### SHA-1 / SHA-256 (Firebase PNV + FCM, Play App Signing)
-List your key's fingerprints and register them in Firebase project `doctor-d2a55` (and Play):
+# Debug APK (for testing)
+./gradlew assembleDebug
+
+# Release APK (signed)
+./gradlew assembleRelease
+
+# Release AAB (Play Store)
+./gradlew bundleRelease
+```
+
+**Outputs:**
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
+- Release APK: `app/build/outputs/apk/release/app-release.apk`
+- Release AAB: `app/build/outputs/bundle/release/app-release.aab`
+
+### Keystore Setup
 ```bash
-keytool -list -v -keystore connected-care-upload.jks -alias connected-care
+cp keystore.properties.example keystore.properties
+# Edit keystore.properties:
+#   storeFile=../../connected-care-upload.jks
+#   storePassword=...
+#   keyAlias=upload
+#   keyPassword=...
 ```
 
-## Google Play upload format
-
-Upload the **AAB** (`releases/Connected-Care-Native.aab`) to Play Console (AAB is required; Play generates per-device APKs).
-
-Store-listing assets and questionnaire answers live in `play/` (Fastlane-`supply` compatible):
+### Firebase Setup
+Place `google-services.json` from Firebase console in `app/`:
 ```
-play/
-  listings/en-US/{title,short-description,full-description}.txt
-  listings/bn-BD/{title,short-description,full-description}.txt
-  release-notes/en-US/default.txt
-  graphics/                 # icon 512×512, feature graphic 1024×500, phone + tablet screenshots
-  data-safety.md            # answers for the Data Safety form
-  content-rating.md         # IARC questionnaire answers
-  privacy-policy-url.txt
-  review-account.md         # demo login + steps for the Google reviewer
+app/google-services.json
 ```
 
-Play Console checklist:
-- Upload `Connected-Care-Native.aab`, bump `versionCode` each upload (`app/build.gradle.kts`).
-- App icon 512×512, feature graphic 1024×500, ≥2 phone screenshots, 7" + 10" tablet screenshots.
-- Privacy policy URL · Data Safety form · Content rating (IARC) · Target audience · Health apps declaration.
-- App access: provide a demo account (reviewers can't carrier-verify phone) — see `play/review-account.md`.
+---
 
-## Push notifications (FCM) — enable
+## Running in Android Studio
 
-FCM code ships but is **inert until** a `google-services.json` for `health.connectedcare.app` is added:
-1. Firebase console → project `doctor-d2a55` → add Android app `health.connectedcare.app` (+ debug suffix `.debug` if testing debug builds). Register the keystore SHA-1/SHA-256 (see above).
-2. Download `google-services.json` → `app/google-services.json` (git-ignored).
-3. In `app/build.gradle.kts` add `id("com.google.gms.google-services")` and in root add the classpath/plugin `com.google.gms:google-services`.
-4. Rebuild. `CloudMessagingService` then receives tokens (→ `POST /me/push-token`) and messages; tap routes via `screen` extra into `DeepLinkBus`.
+1. Open `android/connected-care-native` in Android Studio
+2. File → Project Structure → SDK Location: use **Android Studio's bundled JDK** (not system Java)
+3. Gradle sync
+4. Run on device or emulator (API 26+)
 
-## Deep links / App Links
+---
 
-- Custom scheme `health.connectedcare.app://…` (payment callbacks, push) and `https://drchamber.vercel.app/*` App Links are declared in the manifest.
-- To auto-verify the https links, host `/.well-known/assetlinks.json` on `drchamber.vercel.app` with this app's package + signing SHA-256.
-- Incoming links land in `MainActivity` → `DeepLinkBus`; nested portal routing reads from there.
+## API Configuration
 
-## Status
+Base URL is set in `app/src/main/res/values/strings.xml`:
+```xml
+<string name="api_base_url">https://drchamber-api.vercel.app/api/v1/</string>
+```
 
-**P0 (foundation) complete and building** — multi-module Gradle, design system (tokens + theme + components), networking (Retrofit + auth interceptor + error model), session store (EncryptedSharedPreferences), Hilt DI graph, adaptive scaffold, signed APK/AAB pipeline, Play metadata scaffold. The app currently shows a smoke screen proving theme + DI + network wiring.
+For local development, change to `http://10.0.2.2:3001/api/v1/` (Android emulator localhost).
 
-Next phases (own plans): **P1** auth + public · **P2** patient + blood · **P3** doctor · **P4** assistant · **P5** admin · **P6** org · **P7** backend · **P8** FCM/deep-links/payments/a11y/tests + final Play assets.
+---
+
+## Firebase SHA-1 (for Phone Verification)
+
+```
+AF:FC:7F:2B:6F:3B:C2:D2:DD:95:65:54:AC:08:CE:30:69:F1:D7:FB
+```
+
+Add this SHA-1 to Firebase Console → Project Settings → Android App.

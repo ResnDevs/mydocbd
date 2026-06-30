@@ -3,6 +3,7 @@ package health.connectedcare.app.data.assistant
 import health.connectedcare.app.model.AssistantDashboard
 import health.connectedcare.app.model.CheckInRequest
 import health.connectedcare.app.model.CreatePatientRequest
+import health.connectedcare.app.model.DeskInvoice
 import health.connectedcare.app.model.DoctorAppointment
 import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.Paginated
@@ -12,6 +13,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface AssistantApi {
@@ -38,4 +40,10 @@ interface AssistantApi {
 
     @GET("messages/inbox")
     suspend fun messages(): Response<List<MessageThread>>
+
+    @GET("desk/billing")
+    suspend fun deskBilling(): Response<List<DeskInvoice>>
+
+    @POST("desk/billing/{id}/paid")
+    suspend fun markPaid(@Path("id") id: String): Response<Unit>
 }

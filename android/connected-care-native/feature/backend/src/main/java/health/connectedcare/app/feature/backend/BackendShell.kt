@@ -1,6 +1,7 @@
 package health.connectedcare.app.feature.backend
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Dashboard
@@ -35,10 +39,12 @@ import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
 import health.connectedcare.app.designsystem.component.CcTextField
+import health.connectedcare.app.designsystem.theme.CcColors
 import health.connectedcare.app.designsystem.theme.CcSpacing
 import health.connectedcare.app.designsystem.theme.LocalCcColors
 import health.connectedcare.app.model.AuditEntry
 import health.connectedcare.app.model.FeatureFlag
+import health.connectedcare.app.model.HealthStatus
 import health.connectedcare.app.model.LoginLog
 import health.connectedcare.app.model.PlatformOrg
 import health.connectedcare.app.model.PlatformPayment
@@ -69,7 +75,7 @@ fun BackendShell(onLogout: () -> Unit) {
     val widthDp = LocalConfiguration.current.screenWidthDp
     val sizeClass = if (widthDp < 600) WindowWidthSizeClass.Compact else WindowWidthSizeClass.Medium
 
-    val subRoutes = setOf("subscriptions", "flags", "loginlogs", "payments_b", "audit_b")
+    val subRoutes = setOf("subscriptions", "flags", "loginlogs", "payments_b", "audit_b", "status")
 
     if (route in subRoutes) {
         PortalScaffold(items = tabs, selectedRoute = "more", onSelect = { route = it }, widthSizeClass = sizeClass) { inner ->
@@ -79,6 +85,7 @@ fun BackendShell(onLogout: () -> Unit) {
                 "loginlogs" -> BackendLoginLogsScreen(vm, inner)
                 "payments_b" -> BackendPaymentsScreen(vm, inner)
                 "audit_b" -> BackendAuditScreen(vm, inner)
+                "status" -> BackendStatusScreen(vm, inner)
             }
         }
         return
@@ -204,6 +211,7 @@ private fun BackendMoreScreen(vm: BackendViewModel, onLogout: () -> Unit, onNav:
         Triple("loginlogs", "Login logs", "User sign-in history"),
         Triple("payments_b", "Payments", "All platform payments"),
         Triple("audit_b", "Audit log", "System audit trail"),
+        Triple("status", "System status", "DB, Redis, uptime & integrations"),
     )
     Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
         Text("More", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
@@ -385,5 +393,73 @@ private fun AuditRow(a: AuditEntry) {
         Text(listOfNotNull(a.actor, a.role, a.ip, fmtDt(a.createdAt)).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall, color = cc.muted)
         a.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.text) }
+    }
+}
+
+// --- System Status ---
+
+@Composable
+private fun BackendStatusScreen(vm: BackendViewModel, modifier: Modifier) {
+    val health by vm.health.collectAsStateWithLifecycle()
+    val cc = LocalCcColors.current
+    LaunchedEffect(Unit) { vm.loadHealth() }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(CcSpacing.md),
+    ) {
+        Text("System status", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        AsyncContent(health, onRetry = vm::loadHealth) { h ->
+            StatusRow("Overall", if (h.ok) "healthy" else "degraded", h.ok, cc)
+            HorizontalDivider()
+            Text("Services", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+            StatusRow("Database", h.db, h.db == "up", cc)
+            StatusRow("Redis", h.redis, h.redis == "up" || h.redis == "optional", cc)
+            HorizontalDivider()
+            Text("Uptime", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+            CcCard(Modifier.fillMaxWidth()) {
+                val s = h.uptimeSec
+                val hrs = s / 3600; val mins = (s % 3600) / 60
+                Text(
+                    if (hrs > 0) "$hrs h $mins min" else "$mins min",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = cc.primary,
+                )
+                Text("since last restart", style = MaterialTheme.typography.bodySmall, color = cc.muted)
+            }
+            HorizontalDivider()
+            Text("Record counts", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+            Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+                Tile("Patients", h.counts.patients.toString(), Modifier.weight(1f))
+                Tile("Users", h.counts.users.toString(), Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+                Tile("Prescriptions", h.counts.prescriptions.toString(), Modifier.weight(1f))
+                Tile("Drugs", h.counts.drugs.toString(), Modifier.weight(1f))
+            }
+            if (!h.integrations.isNullOrEmpty()) {
+                HorizontalDivider()
+                Text("Integrations", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                h.integrations!!.forEach { (name, ok) -> StatusRow(name, if (ok) "connected" else "down", ok, cc) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(label: String, value: String, ok: Boolean, cc: CcColors) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = CcSpacing.xs),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = cc.text)
+        Box(contentAlignment = Alignment.CenterEnd) {
+            Text(
+                value,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (ok) cc.success else cc.danger,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }

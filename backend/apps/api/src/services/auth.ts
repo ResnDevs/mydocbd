@@ -12,7 +12,7 @@ const memoryReset = new Map<string, string>();
 function generateOtpCode(): string {
   const env = loadEnv();
   if (env.NODE_ENV === 'production') {
-    return String(Math.floor(100000 + Math.random() * 900000));
+    return String(crypto.randomInt(100000, 1000000));
   }
   return env.DEMO_OTP || '123456';
 }
@@ -63,13 +63,13 @@ export async function requestPasswordReset(contact: string) {
 }
 
 export async function buildPasswordFields(password: string) {
-  return { passwordHash: await bcrypt.hash(password, 10), passwordPlain: password };
+  return { passwordHash: await bcrypt.hash(password, 12) };
 }
 
 export async function setUserPassword(userId: string, password: string) {
   const fields = await buildPasswordFields(password);
   await prisma.user.update({ where: { id: userId }, data: fields });
-  return { ok: true, passwordPlain: password };
+  return { ok: true };
 }
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string) {

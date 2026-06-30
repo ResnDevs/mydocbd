@@ -2,12 +2,15 @@ package health.connectedcare.app.data.doctor
 
 import health.connectedcare.app.data.safeCall
 import health.connectedcare.app.model.AssistantListItem
+import health.connectedcare.app.model.BillingPayment
+import health.connectedcare.app.model.BillingStatus
 import health.connectedcare.app.model.Chamber
 import health.connectedcare.app.model.DoctorAnalytics
 import health.connectedcare.app.model.DoctorAppointment
 import health.connectedcare.app.model.DoctorDashboard
 import health.connectedcare.app.model.DoctorProfile
 import health.connectedcare.app.model.Drug
+import health.connectedcare.app.model.FaqResponse
 import health.connectedcare.app.model.FollowUpEntry
 import health.connectedcare.app.model.IssuePrescriptionRequest
 import health.connectedcare.app.model.IssuePrescriptionResponse
@@ -64,4 +67,10 @@ class DoctorRepository @Inject constructor(
         safeCall { api.issuePrescription(body) }
 
     suspend fun profile(): ApiResult<DoctorProfile> = safeCall { api.profile() }
+
+    suspend fun billingStatus(): ApiResult<BillingStatus> = safeCall { api.billingStatus() }
+
+    suspend fun billingPayments(): ApiResult<List<BillingPayment>> = safeCall { api.billingPayments() }
+
+    suspend fun faq(): ApiResult<FaqResponse> = safeCall { api.faq() }
 }

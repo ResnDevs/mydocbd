@@ -1,6 +1,7 @@
 package health.connectedcare.app.data.auth
 
 import health.connectedcare.app.model.AuthResponse
+import health.connectedcare.app.model.ChangePasswordRequest
 import health.connectedcare.app.model.ForgotPasswordRequest
 import health.connectedcare.app.model.LoginRequest
 import health.connectedcare.app.model.MessageResponse
@@ -67,6 +68,9 @@ class AuthRepository @Inject constructor(
 
     suspend fun resetPassword(token: String, password: String): String? =
         voidCall { api.resetPassword(ResetPasswordRequest(token, password)) }
+
+    suspend fun changePassword(currentPassword: String, newPassword: String): String? =
+        voidCall { api.changePassword(ChangePasswordRequest(currentPassword, newPassword)) }
 
     suspend fun registerSendOtp(contact: String): SendOtpResult =
         otpCall { api.registerSendOtp(RegisterSendOtpRequest(contact)) }

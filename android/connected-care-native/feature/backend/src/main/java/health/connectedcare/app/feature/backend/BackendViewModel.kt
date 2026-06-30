@@ -7,6 +7,7 @@ import health.connectedcare.app.common.Async
 import health.connectedcare.app.data.backend.BackendRepository
 import health.connectedcare.app.model.AuditEntry
 import health.connectedcare.app.model.FeatureFlag
+import health.connectedcare.app.model.HealthStatus
 import health.connectedcare.app.model.LoginLog
 import health.connectedcare.app.model.PlatformOrg
 import health.connectedcare.app.model.PlatformOverview
@@ -49,6 +50,9 @@ class BackendViewModel @Inject constructor(
     private val _audit = MutableStateFlow<Async<List<AuditEntry>>>(Async.Loading)
     val audit: StateFlow<Async<List<AuditEntry>>> = _audit.asStateFlow()
 
+    private val _health = MutableStateFlow<Async<HealthStatus>>(Async.Loading)
+    val health: StateFlow<Async<HealthStatus>> = _health.asStateFlow()
+
     init { refreshAll() }
 
     fun refreshAll() {
@@ -62,6 +66,7 @@ class BackendViewModel @Inject constructor(
     fun loadLoginLogs() { load(_loginLogs) { repo.loginLogs() } }
     fun loadPayments() { load(_payments) { repo.payments() } }
     fun loadAudit() { load(_audit) { repo.auditLog() } }
+    fun loadHealth() { load(_health) { repo.healthStatus() } }
 
     fun toggleFlag(key: String, enabled: Boolean) {
         viewModelScope.launch {

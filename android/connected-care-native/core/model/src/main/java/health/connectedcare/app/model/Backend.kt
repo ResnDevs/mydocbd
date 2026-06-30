@@ -85,6 +85,25 @@ data class PlatformPayment(
     val createdAt: String? = null,
 )
 
+/** GET /health response. */
+@Serializable
+data class HealthStatus(
+    val ok: Boolean = false,
+    val db: String = "down",
+    val redis: String = "optional",
+    val uptimeSec: Long = 0,
+    val counts: HealthCounts = HealthCounts(),
+    val integrations: Map<String, Boolean>? = null,
+)
+
+@Serializable
+data class HealthCounts(
+    val patients: Int = 0,
+    val users: Int = 0,
+    val prescriptions: Int = 0,
+    val drugs: Int = 0,
+)
+
 /**
  * GET /platform/users item. The backend also returns `passwordPlain`; it is intentionally
  * NOT declared here so it is never deserialized, held, or displayed by the app.

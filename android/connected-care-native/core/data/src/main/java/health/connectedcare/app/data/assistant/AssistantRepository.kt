@@ -4,6 +4,7 @@ import health.connectedcare.app.data.safeCall
 import health.connectedcare.app.model.AssistantDashboard
 import health.connectedcare.app.model.CheckInRequest
 import health.connectedcare.app.model.CreatePatientRequest
+import health.connectedcare.app.model.DeskInvoice
 import health.connectedcare.app.model.DoctorAppointment
 import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.PatientListItem
@@ -43,4 +44,8 @@ class AssistantRepository @Inject constructor(
         safeCall { api.callNext(if (chamberId != null) mapOf("chamberId" to chamberId) else emptyMap()) }
 
     suspend fun messages(): ApiResult<List<MessageThread>> = safeCall { api.messages() }
+
+    suspend fun deskBilling(): ApiResult<List<DeskInvoice>> = safeCall { api.deskBilling() }
+
+    suspend fun markPaid(id: String): ApiResult<Unit> = safeCall { api.markPaid(id) }
 }

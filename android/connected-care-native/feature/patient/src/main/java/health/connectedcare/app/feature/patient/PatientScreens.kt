@@ -1,5 +1,6 @@
 package health.connectedcare.app.feature.patient
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,10 +8,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -159,5 +165,39 @@ private fun HistoryCard(e: HistoryEvent) {
         if (e.date != null) Text(e.date!!, style = MaterialTheme.typography.bodySmall, color = cc.muted)
         if (e.description != null) Text(e.description!!, style = MaterialTheme.typography.bodySmall, color = cc.text)
         if (e.doctor != null) Text("Dr. ${e.doctor}", style = MaterialTheme.typography.bodySmall, color = cc.muted)
+    }
+}
+
+// ─── Help / FAQ ───────────────────────────────────────────────────────────────
+
+private val patientHelpItems = listOf(
+    "How do I view my prescriptions?" to "Go to History tab to see all past visits and prescriptions.",
+    "How do I track my medicines?" to "Tap the Meds tab. Mark each dose as taken when you take it.",
+    "How do I see my upcoming appointments?" to "Check the Visits tab for upcoming and past appointments.",
+    "How do I update my profile?" to "Go to Profile tab to view and update your details.",
+    "How do I share my medical records?" to "Your doctor can generate a share code. Use the web portal to manage shared access.",
+    "Who can I contact for support?" to "Contact your clinic directly. Their number appears on your appointment card.",
+    "How do I donate blood?" to "Go to Blood Support from the landing screen to register as a donor.",
+)
+
+@Composable
+fun PatientHelpScreen(modifier: Modifier = Modifier) {
+    val cc = LocalCcColors.current
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(CcSpacing.sm),
+    ) {
+        Text("Help & FAQ", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        Text("Common questions about using Connected Care", style = MaterialTheme.typography.bodySmall, color = cc.muted)
+        patientHelpItems.forEach { (q, a) ->
+            CcCard(Modifier.fillMaxWidth().clickable { expanded = if (expanded == q) null else q }) {
+                Text(q, style = MaterialTheme.typography.titleSmall, color = cc.heading, fontWeight = FontWeight.SemiBold)
+                if (expanded == q) {
+                    HorizontalDivider()
+                    Text(a, style = MaterialTheme.typography.bodyMedium, color = cc.text)
+                }
+            }
+        }
     }
 }

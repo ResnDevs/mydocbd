@@ -1,12 +1,15 @@
 package health.connectedcare.app.data.doctor
 
 import health.connectedcare.app.model.AssistantListItem
+import health.connectedcare.app.model.BillingPayment
+import health.connectedcare.app.model.BillingStatus
 import health.connectedcare.app.model.Chamber
 import health.connectedcare.app.model.DoctorAnalytics
 import health.connectedcare.app.model.DoctorAppointment
 import health.connectedcare.app.model.DoctorDashboard
 import health.connectedcare.app.model.DoctorProfile
 import health.connectedcare.app.model.Drug
+import health.connectedcare.app.model.FaqResponse
 import health.connectedcare.app.model.FollowUpEntry
 import health.connectedcare.app.model.IssuePrescriptionRequest
 import health.connectedcare.app.model.IssuePrescriptionResponse
@@ -65,4 +68,13 @@ interface DoctorApi {
 
     @GET("me")
     suspend fun profile(): Response<DoctorProfile>
+
+    @GET("billing/status")
+    suspend fun billingStatus(): Response<BillingStatus>
+
+    @GET("billing/payments")
+    suspend fun billingPayments(@Query("limit") limit: Int = 20): Response<List<BillingPayment>>
+
+    @GET("faq")
+    suspend fun faq(@Query("role") role: String = "doctor"): Response<FaqResponse>
 }

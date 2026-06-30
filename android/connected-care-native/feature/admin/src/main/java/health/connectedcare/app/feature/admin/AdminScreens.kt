@@ -183,6 +183,12 @@ fun AdminMoreScreen(onLogout: () -> Unit, onNav: (String) -> Unit, modifier: Mod
         Triple("payments", "Payments", "Payment transactions"),
         Triple("audit", "Audit log", "System activity log"),
         Triple("messages", "Messages", "Inbox & communication"),
+        Triple("prescriptions", "Prescriptions", "All prescriptions in org"),
+        Triple("loginlogs", "Login history", "Staff login audit trail"),
+        Triple("blood", "Blood support", "Donors & emergency requests"),
+        Triple("billing", "Billing", "Subscription & plans"),
+        Triple("settings", "Settings", "Password & preferences"),
+        Triple("faq", "FAQ", "Frequently asked questions"),
     )
     Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
         Text("More", style = MaterialTheme.typography.headlineLarge, color = cc.heading)

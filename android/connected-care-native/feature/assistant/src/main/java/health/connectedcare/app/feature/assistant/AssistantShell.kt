@@ -34,6 +34,18 @@ fun AssistantShell(onLogout: () -> Unit) {
     val widthDp = LocalConfiguration.current.screenWidthDp
     val sizeClass = if (widthDp < 600) WindowWidthSizeClass.Compact else WindowWidthSizeClass.Medium
 
+    val subRoutes = setOf("billing", "settings", "faq")
+    if (route in subRoutes) {
+        PortalScaffold(items = tabs, selectedRoute = "more", onSelect = { route = it }, widthSizeClass = sizeClass) { inner ->
+            when (route) {
+                "billing" -> AssistantBillingScreen(vm, inner)
+                "settings" -> AssistantSettingsScreen(vm, inner)
+                "faq" -> AssistantFaqScreen(inner)
+            }
+        }
+        return
+    }
+
     PortalScaffold(
         items = tabs,
         selectedRoute = route,
@@ -46,7 +58,7 @@ fun AssistantShell(onLogout: () -> Unit) {
             "patients" -> AssistantPatientsScreen(vm, inner)
             "register" -> RegisterPatientScreen(vm, inner)
             "visits" -> AssistantVisitsScreen(vm, inner)
-            "more" -> AssistantMoreScreen(vm, onLogout, inner)
+            "more" -> AssistantMoreScreen(vm, onLogout, onNav = { route = it }, inner)
         }
     }
 }

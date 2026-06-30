@@ -116,6 +116,71 @@ data class Payment(
     val createdAt: String? = null,
 )
 
+/** GET /admin/prescriptions item. */
+@Serializable
+data class AdminPrescription(
+    val id: String,
+    val patientName: String? = null,
+    val doctorName: String? = null,
+    val issuedAt: String? = null,
+    val medicationCount: Int = 0,
+    val status: String? = null,
+)
+
+/** GET /admin/blood/donors item. */
+@Serializable
+data class BloodDonorAdmin(
+    val id: String,
+    val name: String,
+    val bloodGroup: String,
+    val district: String? = null,
+    val availability: String? = null,
+    val active: Boolean = true,
+)
+
+/** GET /admin/blood/requests item. */
+@Serializable
+data class BloodRequest(
+    val id: String,
+    val patientName: String? = null,
+    val bloodGroup: String? = null,
+    val bagsNeeded: Int = 1,
+    val hospitalName: String? = null,
+    val status: String? = null,
+    val createdAt: String? = null,
+)
+
+/** GET /admin/organization response. */
+@Serializable
+data class AdminOrganization(
+    val id: String? = null,
+    val name: String? = null,
+    val supportPhone: String? = null,
+    val timezone: String? = null,
+)
+
+/** GET /billing/plans item (admin billing). */
+@Serializable
+data class BillingPlan(
+    val id: String,
+    val name: String? = null,
+    val seats: Int? = null,
+    val pricePerSeatBdt: Int? = null,
+    val features: List<String> = emptyList(),
+)
+
+/** GET /billing/status response (admin). */
+@Serializable
+data class AdminBillingStatus(
+    val planName: String? = null,
+    val status: String? = null,
+    val active: Boolean = false,
+    val renewsAt: String? = null,
+    val seats: Int? = null,
+    val usedSeats: Int? = null,
+    val monthlyAmountBdt: Double? = null,
+)
+
 /** GET /admin/doctors item. */
 @Serializable
 data class AdminDoctor(

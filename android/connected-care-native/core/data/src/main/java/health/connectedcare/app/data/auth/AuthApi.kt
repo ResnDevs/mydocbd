@@ -1,6 +1,7 @@
 package health.connectedcare.app.data.auth
 
 import health.connectedcare.app.model.AuthResponse
+import health.connectedcare.app.model.ChangePasswordRequest
 import health.connectedcare.app.model.ForgotPasswordRequest
 import health.connectedcare.app.model.LoginRequest
 import health.connectedcare.app.model.MessageResponse
@@ -56,4 +57,7 @@ interface AuthApi {
 
     @POST("auth/register/doctor")
     suspend fun registerDoctor(@Body body: RegisterDoctorRequest): Response<AuthResponse>
+
+    @POST("auth/change-password")
+    suspend fun changePassword(@Body body: ChangePasswordRequest): Response<MessageResponse>
 }

@@ -182,6 +182,40 @@ data class DoctorBillingSummary(
     val monthlyTotalBdt: Int? = null,
 )
 
+/** GET /billing/payments item (doctor billing). */
+@Serializable
+data class BillingPayment(
+    val id: String,
+    val amount: Double = 0.0,
+    val currency: String = "BDT",
+    val patientName: String? = null,
+    val gateway: String? = null,
+    val status: String? = null,
+    val createdAt: String? = null,
+)
+
+/** GET /billing/status response (doctor). */
+@Serializable
+data class BillingStatus(
+    val planName: String? = null,
+    val status: String? = null,
+    val active: Boolean = false,
+    val renewsAt: String? = null,
+)
+
+/** GET /faq?role=xxx item. */
+@Serializable
+data class FaqItem(
+    val question: String,
+    val answer: String,
+)
+
+/** GET /faq response wrapper. */
+@Serializable
+data class FaqResponse(
+    val items: List<FaqItem> = emptyList(),
+)
+
 /** GET /me/profile — doctor self profile. */
 @Serializable
 data class DoctorProfile(

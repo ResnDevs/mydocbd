@@ -4,14 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import health.connectedcare.app.common.Async
+import health.connectedcare.app.data.auth.AuthRepository
 import health.connectedcare.app.data.doctor.DoctorRepository
 import health.connectedcare.app.model.AssistantListItem
+import health.connectedcare.app.model.BillingPayment
+import health.connectedcare.app.model.BillingStatus
 import health.connectedcare.app.model.Chamber
 import health.connectedcare.app.model.DoctorAnalytics
 import health.connectedcare.app.model.DoctorAppointment
 import health.connectedcare.app.model.DoctorDashboard
 import health.connectedcare.app.model.DoctorProfile
 import health.connectedcare.app.model.Drug
+import health.connectedcare.app.model.FaqItem
+import health.connectedcare.app.model.FaqResponse
 import health.connectedcare.app.model.FollowUpEntry
 import health.connectedcare.app.model.IssuePrescriptionRequest
 import health.connectedcare.app.model.MessageThread
@@ -27,6 +32,7 @@ import javax.inject.Inject
 @HiltViewModel
 class DoctorViewModel @Inject constructor(
     private val repo: DoctorRepository,
+    private val authRepo: AuthRepository,
 ) : ViewModel() {
 
     private val _dashboard = MutableStateFlow<Async<DoctorDashboard>>(Async.Loading)
@@ -62,6 +68,15 @@ class DoctorViewModel @Inject constructor(
     private val _profile = MutableStateFlow<Async<DoctorProfile>>(Async.Loading)
     val profile: StateFlow<Async<DoctorProfile>> = _profile.asStateFlow()
 
+    private val _billingStatus = MutableStateFlow<Async<BillingStatus>>(Async.Loading)
+    val billingStatus: StateFlow<Async<BillingStatus>> = _billingStatus.asStateFlow()
+
+    private val _billingPayments = MutableStateFlow<Async<List<BillingPayment>>>(Async.Loading)
+    val billingPayments: StateFlow<Async<List<BillingPayment>>> = _billingPayments.asStateFlow()
+
+    private val _faq = MutableStateFlow<Async<FaqResponse>>(Async.Loading)
+    val faq: StateFlow<Async<FaqResponse>> = _faq.asStateFlow()
+
     val queueActionResult = MutableStateFlow<String?>(null)
     val prescribeResult = MutableStateFlow<String?>(null)
 
@@ -84,6 +99,15 @@ class DoctorViewModel @Inject constructor(
     fun loadAssistants() { load(_assistants) { repo.assistants() } }
     fun loadMessages() { load(_messages) { repo.messages() } }
     fun loadProfile() { load(_profile) { repo.profile() } }
+    fun loadBilling() {
+        load(_billingStatus) { repo.billingStatus() }
+        load(_billingPayments) { repo.billingPayments() }
+    }
+    fun loadFaq() { load(_faq) { repo.faq() } }
+
+    fun changePassword(current: String, new: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch { onDone(authRepo.changePassword(current, new)) }
+    }
 
     fun callNext() {
         viewModelScope.launch {

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import health.connectedcare.app.designsystem.component.CcButton
+import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
 import health.connectedcare.app.designsystem.component.CcTextField
@@ -184,32 +185,26 @@ fun RegisterPatientScreen(vm: AssistantViewModel, modifier: Modifier = Modifier)
 }
 
 @Composable
-fun AssistantMoreScreen(vm: AssistantViewModel, onLogout: () -> Unit, modifier: Modifier = Modifier) {
-    val messages by vm.messages.collectAsStateWithLifecycle()
+fun AssistantMoreScreen(vm: AssistantViewModel, onLogout: () -> Unit, onNav: (String) -> Unit = {}, modifier: Modifier = Modifier) {
     val cc = LocalCcColors.current
-    var showMessages by remember { mutableStateOf(false) }
+    val navItems = listOf(
+        Triple("billing", "Billing", "Today's invoices & payments"),
+        Triple("settings", "Settings", "Change password"),
+        Triple("faq", "FAQ", "Frequently asked questions"),
+    )
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
         Text("More", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
 
-        CcButton("Messages", {
-            vm.loadMessages()
-            showMessages = !showMessages
-        }, Modifier.fillMaxWidth(), variant = CcButtonVariant.SOFT)
-
-        if (showMessages) {
-            AsyncContent(messages, onRetry = vm::loadMessages) { list ->
-                if (list.isEmpty()) {
-                    Text("No messages.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.xs)) {
-                        list.forEach { m ->
-                            CcCard(Modifier.fillMaxWidth()) {
-                                m.from?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.muted) }
-                                m.subject?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cc.heading) }
-                                m.preview?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.muted, maxLines = 2) }
-                            }
+        Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+            navItems.forEach { (route, title, desc) ->
+                CcCard(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleSmall, color = cc.heading)
+                            Text(desc, style = MaterialTheme.typography.bodySmall, color = cc.muted)
                         }
+                        CcButton("Open", { onNav(route) }, size = CcButtonSize.SM, variant = CcButtonVariant.GHOST)
                     }
                 }
             }

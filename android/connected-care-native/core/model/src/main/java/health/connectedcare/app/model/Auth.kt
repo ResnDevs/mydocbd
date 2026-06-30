@@ -143,3 +143,9 @@ data class PnvStatus(
     val demoOtpActive: Boolean = false,
     val testSessionAvailable: Boolean = false,
 )
+
+@Serializable
+data class ChangePasswordRequest(
+    val currentPassword: String,
+    val newPassword: String,
+)

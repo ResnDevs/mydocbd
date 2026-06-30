@@ -3,6 +3,7 @@ package health.connectedcare.app.data.backend
 import health.connectedcare.app.data.safeCall
 import health.connectedcare.app.model.AuditEntry
 import health.connectedcare.app.model.FeatureFlag
+import health.connectedcare.app.model.HealthStatus
 import health.connectedcare.app.model.LoginLog
 import health.connectedcare.app.model.PlatformOrg
 import health.connectedcare.app.model.PlatformOverview
@@ -27,4 +28,6 @@ class BackendRepository @Inject constructor(
     suspend fun loginLogs(): ApiResult<List<LoginLog>> = safeCall { api.loginLogs() }
     suspend fun payments(): ApiResult<List<PlatformPayment>> = safeCall { api.payments() }
     suspend fun auditLog(): ApiResult<List<AuditEntry>> = safeCall { api.auditLog() }
+
+    suspend fun healthStatus(): ApiResult<HealthStatus> = safeCall { api.health() }
 }

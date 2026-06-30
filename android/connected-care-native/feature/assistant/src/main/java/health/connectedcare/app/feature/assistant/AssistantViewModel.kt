@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import health.connectedcare.app.common.Async
 import health.connectedcare.app.data.assistant.AssistantRepository
+import health.connectedcare.app.data.auth.AuthRepository
 import health.connectedcare.app.model.AssistantDashboard
 import health.connectedcare.app.model.CheckInRequest
 import health.connectedcare.app.model.CreatePatientRequest
+import health.connectedcare.app.model.DeskInvoice
 import health.connectedcare.app.model.DoctorAppointment
 import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.PatientListItem
@@ -22,6 +24,7 @@ import javax.inject.Inject
 @HiltViewModel
 class AssistantViewModel @Inject constructor(
     private val repo: AssistantRepository,
+    private val authRepo: AuthRepository,
 ) : ViewModel() {
 
     private val _dashboard = MutableStateFlow<Async<AssistantDashboard>>(Async.Loading)
@@ -39,6 +42,9 @@ class AssistantViewModel @Inject constructor(
     private val _messages = MutableStateFlow<Async<List<MessageThread>>>(Async.Loading)
     val messages: StateFlow<Async<List<MessageThread>>> = _messages.asStateFlow()
 
+    private val _billing = MutableStateFlow<Async<List<DeskInvoice>>>(Async.Loading)
+    val billing: StateFlow<Async<List<DeskInvoice>>> = _billing.asStateFlow()
+
     val queueActionResult = MutableStateFlow<String?>(null)
 
     init { refreshAll() }
@@ -52,6 +58,15 @@ class AssistantViewModel @Inject constructor(
 
     fun refreshQueue() { load(_queueState) { repo.queueState() } }
     fun loadMessages() { load(_messages) { repo.messages() } }
+    fun loadBilling() { load(_billing) { repo.deskBilling() } }
+
+    fun markPaid(id: String, onDone: () -> Unit) {
+        viewModelScope.launch { repo.markPaid(id); loadBilling(); onDone() }
+    }
+
+    fun changePassword(current: String, new: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch { onDone(authRepo.changePassword(current, new)) }
+    }
 
     fun createPatient(req: CreatePatientRequest, onDone: (String?) -> Unit) {
         viewModelScope.launch {

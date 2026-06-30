@@ -74,6 +74,9 @@ fun DoctorMoreScreen(
             Triple("assistants", "Assistants", "Your front-desk assistants"),
             Triple("messages", "Messages", "Inbox & patient messages"),
             Triple("profile", "Profile", "View & edit your profile"),
+            Triple("billing", "Billing", "Subscription & payment history"),
+            Triple("settings", "Settings", "Change password & preferences"),
+            Triple("faq", "FAQ", "Frequently asked questions"),
             Triple("prescribe", "Prescribe (walk-in)", "Issue a prescription now"),
         )
         Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
