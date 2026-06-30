@@ -1,0 +1,1 @@
+First release of the native Connected Care app: faster, fully native UI for patients, doctors and clinic staff. Bilingual English/বাংলা, light and dark themes.

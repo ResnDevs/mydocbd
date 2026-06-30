@@ -1,0 +1,2 @@
+https://drchamber.vercel.app/privacy
+# TODO: confirm this URL serves a public privacy policy before submitting to Play.
