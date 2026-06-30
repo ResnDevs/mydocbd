@@ -13,6 +13,8 @@ import health.connectedcare.app.feature.auth.ForgotPasswordScreen
 import health.connectedcare.app.feature.auth.LoginScreen
 import health.connectedcare.app.feature.auth.RegisterScreen
 import health.connectedcare.app.feature.auth.ResetPasswordScreen
+import health.connectedcare.app.feature.blood.BloodShell
+import health.connectedcare.app.feature.patient.PatientShell
 import health.connectedcare.app.feature.site.LandingScreen
 import health.connectedcare.app.model.UserRole
 
@@ -22,6 +24,7 @@ private object Routes {
     const val REGISTER = "register"
     const val FORGOT = "forgot"
     const val RESET = "reset"
+    const val BLOOD = "blood"
 }
 
 private fun portalForRole(role: UserRole?): Portal = when (role) {
@@ -42,10 +45,10 @@ fun RootNavHost() {
 
     CcTheme(portal = portal) {
         val current = session
-        if (current == null) {
-            UnauthNavHost()
-        } else {
-            PortalPlaceholderScreen(
+        when {
+            current == null -> UnauthNavHost()
+            current.user.role == UserRole.PATIENT -> PatientShell(onLogout = vm::logout)
+            else -> PortalPlaceholderScreen(
                 role = current.user.role,
                 name = current.user.name,
                 onLogout = vm::logout,
@@ -62,6 +65,7 @@ private fun UnauthNavHost() {
             LandingScreen(
                 onSignIn = { nav.navigate(Routes.LOGIN) },
                 onCreateAccount = { nav.navigate(Routes.REGISTER) },
+                onBloodSupport = { nav.navigate(Routes.BLOOD) },
             )
         }
         composable(Routes.LOGIN) {
@@ -81,6 +85,9 @@ private fun UnauthNavHost() {
         }
         composable(Routes.RESET) {
             ResetPasswordScreen(onBackToLogin = { nav.popBackStack(Routes.LOGIN, inclusive = false) })
+        }
+        composable(Routes.BLOOD) {
+            BloodShell(onExit = { nav.popBackStack(Routes.LANDING, inclusive = false) })
         }
     }
 }

@@ -26,4 +26,6 @@ include(
 include(
     ":feature:auth",
     ":feature:site",
+    ":feature:patient",
+    ":feature:blood",
 )

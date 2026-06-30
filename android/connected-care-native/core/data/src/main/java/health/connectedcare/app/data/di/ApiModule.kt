@@ -5,6 +5,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import health.connectedcare.app.data.auth.AuthApi
+import health.connectedcare.app.data.blood.BloodApi
+import health.connectedcare.app.data.patient.MeApi
 import retrofit2.Retrofit
 import javax.inject.Singleton
 
@@ -14,4 +16,12 @@ object ApiModule {
     @Provides
     @Singleton
     fun authApi(retrofit: Retrofit): AuthApi = retrofit.create(AuthApi::class.java)
+
+    @Provides
+    @Singleton
+    fun meApi(retrofit: Retrofit): MeApi = retrofit.create(MeApi::class.java)
+
+    @Provides
+    @Singleton
+    fun bloodApi(retrofit: Retrofit): BloodApi = retrofit.create(BloodApi::class.java)
 }

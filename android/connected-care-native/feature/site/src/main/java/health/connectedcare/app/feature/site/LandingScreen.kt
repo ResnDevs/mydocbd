@@ -28,6 +28,7 @@ import health.connectedcare.app.designsystem.theme.LocalCcColors
 fun LandingScreen(
     onSignIn: () -> Unit,
     onCreateAccount: () -> Unit,
+    onBloodSupport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cc = LocalCcColors.current
@@ -51,6 +52,7 @@ fun LandingScreen(
             Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
                 CcButton("Sign in", onSignIn, Modifier.fillMaxWidth(), size = CcButtonSize.LG)
                 CcButton("Create patient account", onCreateAccount, Modifier.fillMaxWidth(), variant = CcButtonVariant.SOFT, size = CcButtonSize.LG)
+                CcButton("Blood support", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST, size = CcButtonSize.LG)
             }
         }
 

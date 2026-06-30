@@ -72,6 +72,8 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":feature:auth"))
     implementation(project(":feature:site"))
+    implementation(project(":feature:patient"))
+    implementation(project(":feature:blood"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
