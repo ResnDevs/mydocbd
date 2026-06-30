@@ -23,3 +23,7 @@ include(
     ":core:ui",
     ":core:data",
 )
+include(
+    ":feature:auth",
+    ":feature:site",
+)

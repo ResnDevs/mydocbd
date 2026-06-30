@@ -14,19 +14,21 @@ enum class UserRole {
 }
 
 @Serializable
-data class Organization(
-    val id: String,
-    val name: String? = null,
-    val slug: String? = null,
+data class AssistantContext(
+    val doctorId: String,
+    val chamberId: String,
 )
 
+/** Matches backend userPayload(): flat org fields + optional assistant context. */
 @Serializable
 data class User(
     val id: String,
-    val name: String? = null,
+    val orgId: String? = null,
+    val orgSlug: String? = null,
+    val organizationName: String? = null,
     val role: UserRole,
+    val name: String? = null,
     val phone: String? = null,
     val email: String? = null,
-    val organizationId: String? = null,
-    val organization: Organization? = null,
+    val context: AssistantContext? = null,
 )

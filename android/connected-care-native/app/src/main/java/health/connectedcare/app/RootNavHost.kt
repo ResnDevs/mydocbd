@@ -2,34 +2,85 @@ package health.connectedcare.app
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import health.connectedcare.app.designsystem.theme.CcTheme
 import health.connectedcare.app.designsystem.theme.Portal
+import health.connectedcare.app.feature.auth.ForgotPasswordScreen
+import health.connectedcare.app.feature.auth.LoginScreen
+import health.connectedcare.app.feature.auth.RegisterScreen
+import health.connectedcare.app.feature.auth.ResetPasswordScreen
+import health.connectedcare.app.feature.site.LandingScreen
+import health.connectedcare.app.model.UserRole
 
-/**
- * Session-gated root. P0 shows the smoke screen; P1 replaces this with role routing
- * (no session → PublicGraph; doctor/assistant/admin/org/backend/patient → portal shell).
- */
+private object Routes {
+    const val LANDING = "landing"
+    const val LOGIN = "login"
+    const val REGISTER = "register"
+    const val FORGOT = "forgot"
+    const val RESET = "reset"
+}
+
+private fun portalForRole(role: UserRole?): Portal = when (role) {
+    UserRole.DOCTOR -> Portal.DOCTOR
+    UserRole.ASSISTANT -> Portal.ASSISTANT
+    UserRole.ADMIN -> Portal.ADMIN
+    UserRole.ORG_OWNER -> Portal.ORG
+    UserRole.BACKEND_ADMIN -> Portal.BACKEND
+    UserRole.PATIENT -> Portal.PATIENT
+    null -> Portal.PUBLIC
+}
+
 @Composable
 fun RootNavHost() {
-    val vm: SmokeViewModel = hiltViewModel()
-    val session by vm.sessionState.collectAsStateWithLifecycle()
-    val portal = when (session?.user?.role?.name) {
-        "DOCTOR" -> Portal.DOCTOR
-        "ASSISTANT" -> Portal.ASSISTANT
-        "ADMIN" -> Portal.ADMIN
-        "BACKEND_ADMIN" -> Portal.BACKEND
-        "PATIENT" -> Portal.PATIENT
-        "ORG_OWNER" -> Portal.ORG
-        else -> Portal.PUBLIC
-    }
+    val vm: RootViewModel = hiltViewModel()
+    val session by vm.session.collectAsStateWithLifecycle()
+    val portal = portalForRole(session?.user?.role)
+
     CcTheme(portal = portal) {
-        SmokeScreen(
-            modifier = Modifier,
-            sessionLabel = session?.user?.role?.name ?: "none (logged out)",
-            apiBaseUrl = vm.apiBaseUrl,
-        )
+        val current = session
+        if (current == null) {
+            UnauthNavHost()
+        } else {
+            PortalPlaceholderScreen(
+                role = current.user.role,
+                name = current.user.name,
+                onLogout = vm::logout,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnauthNavHost() {
+    val nav = rememberNavController()
+    NavHost(navController = nav, startDestination = Routes.LANDING) {
+        composable(Routes.LANDING) {
+            LandingScreen(
+                onSignIn = { nav.navigate(Routes.LOGIN) },
+                onCreateAccount = { nav.navigate(Routes.REGISTER) },
+            )
+        }
+        composable(Routes.LOGIN) {
+            LoginScreen(
+                onNavigateRegister = { nav.navigate(Routes.REGISTER) },
+                onNavigateForgot = { nav.navigate(Routes.FORGOT) },
+            )
+        }
+        composable(Routes.REGISTER) {
+            RegisterScreen(onBackToLogin = { nav.popBackStack(Routes.LOGIN, inclusive = false) })
+        }
+        composable(Routes.FORGOT) {
+            ForgotPasswordScreen(
+                onBackToLogin = { nav.popBackStack(Routes.LOGIN, inclusive = false) },
+                onHasToken = { nav.navigate(Routes.RESET) },
+            )
+        }
+        composable(Routes.RESET) {
+            ResetPasswordScreen(onBackToLogin = { nav.popBackStack(Routes.LOGIN, inclusive = false) })
+        }
     }
 }

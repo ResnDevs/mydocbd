@@ -182,7 +182,7 @@ Backend endpoints unchanged. **Android keeps native Firebase PNV** (silent carri
 - Logout: `POST /auth/logout` then `SessionStore.clear()`.
 
 ### Firebase PNV
-- Uses the Firebase Phone Number Verification SDK directly (same `FirebasePhoneNumberVerification` API the existing shell bridges via JS). Firebase project `doctor-d2a55`; new `applicationId` `health.connectedcare.native` must be added to the project with its SHA-1/SHA-256 and a `google-services.json`.
+- Uses the Firebase Phone Number Verification SDK directly (same `FirebasePhoneNumberVerification` API the existing shell bridges via JS). Firebase project `doctor-d2a55`; new `applicationId` `health.connectedcare.app` must be added to the project with its SHA-1/SHA-256 and a `google-services.json`.
 - Test session (dev/CI only): `GET /auth/pnv/test-session` when `FPNV_USE_TEST_SESSION=true`.
 
 ---
@@ -232,7 +232,7 @@ Derived from `frontend/apps/web/src/App.tsx`. Each web `<Route>` → 1 Compose s
 - **i18n (EN/বাংলা):** `res/values/strings.xml` + `res/values-bn/strings.xml`. `LanguageManager` persists choice (DataStore) and applies per-app locale. Bangla uses Hind Siliguri. Never bake text into images.
 - **Dark mode:** system-follow + manual override (DataStore). Every `CcColor` token has an explicit dark value matching `[data-theme=dark]`.
 - **Status display:** always icon + label + color, never color alone (CLAUDE.md non-negotiable).
-- **Payments:** bkash/nagad/rocket/sslcommerz/portwallet open in **Chrome Custom Tabs**; return via App Link `https://drchamber.vercel.app/app/billing/callback` or scheme `health.connectedcare.native://payment-callback` → handled in `MainActivity.onNewIntent`. No PCI handled natively.
+- **Payments:** bkash/nagad/rocket/sslcommerz/portwallet open in **Chrome Custom Tabs**; return via App Link `https://drchamber.vercel.app/app/billing/callback` or scheme `health.connectedcare.app://payment-callback` → handled in `MainActivity.onNewIntent`. No PCI handled natively.
 - **Push (FCM):** request `POST_NOTIFICATIONS` (Android 13+) on first login; register token → `POST /push/register`; notification `data.screen` → deep-link via NavController.
 - **File handling:** image via `PhotoPicker`; documents via `OpenDocument` → multipart upload. Prescription PDF → download bytes → `PdfRenderer` in a viewer screen → share via `ACTION_SEND`.
 - **Accessibility:** touch targets ≥ 48dp; `contentDescription` on all interactive/icon elements; TalkBack semantics; reduce-motion respected; status by icon+label.
@@ -271,7 +271,7 @@ Derived from `frontend/apps/web/src/App.tsx`. Each web `<Route>` → 1 Compose s
 | Persistence | EncryptedSharedPreferences (auth) + DataStore (prefs), no DB | Online-first, mirrors web SPA |
 | Phone auth | Firebase PNV + SMS OTP fallback | Native carrier verify — Android edge; reuses existing Firebase project |
 | Payments / video | Chrome Custom Tabs | Redirect gateways + teleconsult, no PCI native |
-| applicationId | `health.connectedcare.native` | Coexists with `health.connectedcare` and `health.connectedcare.patient` on one device |
+| applicationId | `health.connectedcare.app` | Coexists with `health.connectedcare` and `health.connectedcare.patient` on one device |
 | Directory | `android/connected-care-native/` | Isolated; web/backend/`mobile/` untouched |
 | Module count | `:app` + 7 `:core` + 9 `:feature` | Build speed + portal isolation |
 

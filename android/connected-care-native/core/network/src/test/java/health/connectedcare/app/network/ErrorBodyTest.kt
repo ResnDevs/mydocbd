@@ -9,16 +9,24 @@ class ErrorBodyTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun parses_unified_error_envelope() {
-        val raw = """{"error":{"code":"BAD_REQUEST","message":"Invalid contact"}}"""
+    fun parses_structured_envelope() {
+        val raw = """{"error":{"code":"MULTIPLE_ACCOUNTS","message":"Multiple accounts"}}"""
         val e = ErrorBody.parse(json, raw)
-        assertEquals("BAD_REQUEST", e?.code)
-        assertEquals("Invalid contact", e?.message)
+        assertEquals("MULTIPLE_ACCOUNTS", e?.code)
+        assertEquals("Multiple accounts", e?.message)
     }
 
     @Test
-    fun returns_null_for_non_envelope() {
+    fun parses_fastify_default_shape() {
+        val raw = """{"statusCode":404,"error":"Not Found","message":"No account found"}"""
+        val e = ErrorBody.parse(json, raw)
+        assertEquals("Not Found", e?.code)
+        assertEquals("No account found", e?.message)
+    }
+
+    @Test
+    fun returns_null_for_unparseable() {
         assertNull(ErrorBody.parse(json, "not json"))
-        assertNull(ErrorBody.parse(json, """{"message":"no code wrapper"}"""))
+        assertNull(ErrorBody.parse(json, ""))
     }
 }

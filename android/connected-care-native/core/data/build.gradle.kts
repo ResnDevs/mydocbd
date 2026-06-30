@@ -19,6 +19,7 @@ dependencies {
     api(project(":core:auth"))
     api(project(":core:model"))
     implementation(libs.okhttp.logging)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 }

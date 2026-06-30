@@ -70,6 +70,8 @@ dependencies {
     implementation(project(":core:auth"))
     implementation(project(":core:model"))
     implementation(project(":core:common"))
+    implementation(project(":feature:auth"))
+    implementation(project(":feature:site"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
