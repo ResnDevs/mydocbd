@@ -149,7 +149,7 @@ fun DoctorFaqScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
     val faq by vm.faq.collectAsStateWithLifecycle()
     val cc = LocalCcColors.current
     LaunchedEffect(Unit) { vm.loadFaq() }
-    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg),

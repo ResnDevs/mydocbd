@@ -16,7 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -183,7 +184,7 @@ private val patientHelpItems = listOf(
 @Composable
 fun PatientHelpScreen(modifier: Modifier = Modifier) {
     val cc = LocalCcColors.current
-    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf<String?>(null) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(CcSpacing.sm),

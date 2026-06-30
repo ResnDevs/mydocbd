@@ -141,7 +141,7 @@ private val assistantFaqItems = listOf(
 @Composable
 fun AssistantFaqScreen(modifier: Modifier = Modifier) {
     val cc = LocalCcColors.current
-    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf<String?>(null) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(CcSpacing.sm),

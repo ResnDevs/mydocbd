@@ -108,7 +108,7 @@ private fun LogRow(e: AuditEntry) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
                 Text(e.actor ?: "Unknown", style = MaterialTheme.typography.bodyMedium, color = cc.heading)
-                Text(listOfNotNull(e.role, e.ip, e.timeAgo).joinToString(" · "),
+                Text(listOfNotNull(e.role, e.ip, e.createdAt?.take(16)?.replace('T', ' ')).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = cc.muted)
             }
             Text(e.action ?: "", style = MaterialTheme.typography.bodySmall, color = cc.primary)
@@ -286,7 +286,7 @@ private val adminFaqItems = listOf(
 @Composable
 fun AdminFaqScreen(modifier: Modifier = Modifier) {
     val cc = LocalCcColors.current
-    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf<String?>(null) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(CcSpacing.sm),

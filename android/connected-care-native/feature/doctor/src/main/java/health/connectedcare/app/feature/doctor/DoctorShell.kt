@@ -10,6 +10,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
@@ -29,7 +30,7 @@ private val tabs = listOf(
 fun DoctorShell(onLogout: () -> Unit) {
     val vm: DoctorViewModel = hiltViewModel()
     var route by rememberSaveable { mutableStateOf("home") }
-    var prescribePatientId by rememberSaveable { mutableStateOf<String?>(null) }
+    var prescribePatientId by remember { mutableStateOf<String?>(null) }
     val widthDp = LocalConfiguration.current.screenWidthDp
     val sizeClass = if (widthDp < 600) WindowWidthSizeClass.Compact else WindowWidthSizeClass.Medium
 
