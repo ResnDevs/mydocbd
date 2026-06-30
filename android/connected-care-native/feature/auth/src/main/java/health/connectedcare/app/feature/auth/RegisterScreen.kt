@@ -31,9 +31,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import health.connectedcare.app.designsystem.component.CcBrandHeader
 import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
+import health.connectedcare.app.designsystem.component.CcStepper
 import health.connectedcare.app.designsystem.component.CcTextField
 import health.connectedcare.app.designsystem.theme.CcShape
 import health.connectedcare.app.designsystem.theme.CcSpacing
@@ -56,6 +58,14 @@ fun RegisterScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.xl),
         verticalArrangement = Arrangement.spacedBy(CcSpacing.md),
     ) {
+        CcBrandHeader()
+        val stepIndex = when (s.step) {
+            RegisterStep.ROLE -> 1
+            RegisterStep.CONTACT -> 2
+            RegisterStep.OTP -> 3
+            RegisterStep.DETAILS -> 4
+        }
+        CcStepper(current = stepIndex, total = 4)
         if (s.step != RegisterStep.ROLE) {
             TextButton(onClick = vm::back) { Text("← Back") }
         }
@@ -187,6 +197,6 @@ private fun BloodPicker(blood: String, onPick: (String) -> Unit) {
 private fun EmergencyBlood(onBloodSupport: () -> Unit) {
     val cc = LocalCcColors.current
     Text("EMERGENCY BLOOD SUPPORT", style = MaterialTheme.typography.labelSmall, color = cc.muted)
-    CcButton("Need blood? Knock us", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.CTA)
+    CcButton("Need blood? Knock us", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.DANGER)
     CcButton("Blood support overview", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST)
 }

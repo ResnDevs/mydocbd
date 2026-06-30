@@ -13,7 +13,7 @@ import health.connectedcare.app.designsystem.theme.CcShape
 import health.connectedcare.app.designsystem.theme.LocalPortalAccent
 
 enum class CcButtonSize { SM, DEF, LG }
-enum class CcButtonVariant { PRIMARY, SOFT, GHOST, CTA }
+enum class CcButtonVariant { PRIMARY, SOFT, GHOST, CTA, DANGER }
 
 private fun padFor(size: CcButtonSize): PaddingValues = when (size) {
     CcButtonSize.SM -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -44,9 +44,13 @@ fun CcButton(
                 CcButtonVariant.PRIMARY -> accent.primary
                 CcButtonVariant.SOFT -> accent.tintPrimary
                 CcButtonVariant.CTA -> Color(0xFFF3C4D5)
+                CcButtonVariant.DANGER -> Color(0xFFEF4444)
                 CcButtonVariant.GHOST -> accent.primary
             }
-            val content = if (variant == CcButtonVariant.PRIMARY) Color.White else accent.primary
+            val content = when (variant) {
+                CcButtonVariant.PRIMARY, CcButtonVariant.DANGER -> Color.White
+                else -> accent.primary
+            }
             Button(
                 onClick = onClick,
                 enabled = enabled,

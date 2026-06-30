@@ -24,6 +24,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import health.connectedcare.app.auth.FirebasePnv
 import kotlinx.coroutines.launch
+import health.connectedcare.app.designsystem.component.CcBrandHeader
 import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
@@ -54,6 +55,7 @@ fun LoginScreen(
             .padding(CcSpacing.xl),
         verticalArrangement = Arrangement.spacedBy(CcSpacing.md),
     ) {
+        CcBrandHeader()
         Text("Welcome back", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
         Text("Sign in to Connected Care", style = MaterialTheme.typography.bodyMedium, color = cc.muted)
 
@@ -82,7 +84,7 @@ fun LoginScreen(
         }
 
         Text("EMERGENCY BLOOD SUPPORT", style = MaterialTheme.typography.labelSmall, color = cc.muted)
-        CcButton("Need blood? Knock us", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.CTA)
+        CcButton("Need blood? Knock us", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.DANGER)
         CcButton("Emergency donor search", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST)
         CcButton("Blood support overview", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST)
     }
