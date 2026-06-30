@@ -30,6 +30,7 @@ data class LoginUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val info: String? = null,
+    val pnvEnabled: Boolean = false,
 )
 
 @HiltViewModel
@@ -40,6 +41,22 @@ class LoginViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(LoginUiState())
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val st = repo.pnvStatus()
+            _state.update { it.copy(pnvEnabled = st?.enabled == true) }
+        }
+    }
+
+    /** Completes a native carrier verification: [token] from FirebasePnv, null = unsupported → use OTP. */
+    fun pnvLogin(token: String?) = launchLoading {
+        if (token.isNullOrBlank()) {
+            _state.update { it.copy(error = "Carrier verification unavailable on this device. Use SMS code instead.") }
+            return@launchLoading
+        }
+        handle(repo.loginWithPnv(token))
+    }
 
     fun onContact(v: String) = _state.update { it.copy(contact = v, error = null) }
     fun onPassword(v: String) = _state.update { it.copy(password = v, error = null) }

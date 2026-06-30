@@ -2,11 +2,19 @@ package health.connectedcare.app.model
 
 import kotlinx.serialization.Serializable
 
-/** GET /org/overview and GET /org/billing (overview spreads the billing fields). */
 @Serializable
-data class OrgInfo(
+data class OrgRef(
+    val id: String? = null,
     val name: String? = null,
     val kind: String? = null,
+    val seatLimit: Int? = null,
+    val pricePerSeatBdt: Int? = null,
+)
+
+/** GET /org/overview and GET /org/billing — org name/kind are nested under `org`. */
+@Serializable
+data class OrgInfo(
+    val org: OrgRef? = null,
     val totalDoctors: Int = 0,
     val totalPatients: Int = 0,
     val activeDoctors: Int? = null,

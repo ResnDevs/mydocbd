@@ -65,7 +65,7 @@ private fun OrgOverviewScreen(vm: OrgViewModel, onLogout: () -> Unit, modifier: 
     val cc = LocalCcColors.current
     Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
         AsyncContent(overview, onRetry = vm::refreshAll) { o ->
-            Text(o.name ?: "Organization", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+            Text(o.org?.name ?: "Organization", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
             Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
                 Tile("Doctors", o.totalDoctors.toString(), Modifier.weight(1f))
                 Tile("Patients", o.totalPatients.toString(), Modifier.weight(1f))

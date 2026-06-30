@@ -7,6 +7,8 @@ import health.connectedcare.app.model.MessageResponse
 import health.connectedcare.app.model.MultipleAccountsResponse
 import health.connectedcare.app.model.OtpSendRequest
 import health.connectedcare.app.model.OtpVerifyRequest
+import health.connectedcare.app.model.PnvLoginRequest
+import health.connectedcare.app.model.PnvStatus
 import health.connectedcare.app.model.RegisterDoctorRequest
 import health.connectedcare.app.model.RegisterPatientRequest
 import health.connectedcare.app.model.RegisterSendOtpRequest
@@ -40,6 +42,16 @@ class AuthRepository @Inject constructor(
 
     suspend fun completeTwoFactor(challengeToken: String, code: String): AuthOutcome =
         authCall { api.twoFaComplete(TwoFaCompleteRequest(challengeToken, code)) }
+
+    suspend fun pnvStatus(): PnvStatus? = try {
+        val res = api.pnvStatus()
+        if (res.isSuccessful) res.body() else null
+    } catch (e: Exception) {
+        null
+    }
+
+    suspend fun loginWithPnv(token: String, role: UserRole? = null): AuthOutcome =
+        authCall { api.pnvLogin(PnvLoginRequest(token = token, role = role)) }
 
     suspend fun registerPatient(body: RegisterPatientRequest): AuthOutcome =
         authCall { api.registerPatient(body) }

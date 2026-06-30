@@ -11,14 +11,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import health.connectedcare.app.auth.FirebasePnv
+import kotlinx.coroutines.launch
 import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
@@ -36,6 +41,11 @@ fun LoginScreen(
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val cc = LocalCcColors.current
+    val activity = LocalContext.current as? Activity
+    val scope = rememberCoroutineScope()
+    val onCarrier: () -> Unit = {
+        activity?.let { act -> scope.launch { vm.pnvLogin(FirebasePnv.verifiedToken(act)) } }
+    }
 
     Column(
         modifier = modifier
@@ -50,7 +60,7 @@ fun LoginScreen(
         CcCard {
             Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
                 when (s.step) {
-                    LoginStep.CREDENTIALS -> Credentials(s, vm, onNavigateForgot)
+                    LoginStep.CREDENTIALS -> Credentials(s, vm, onNavigateForgot, onCarrier)
                     LoginStep.OTP_SENT -> OtpEntry(s, vm, "Verify code") { vm.verifyOtp() }
                     LoginStep.TWO_FACTOR -> OtpEntry(s, vm, "Verify 2FA") { vm.submitTwoFactor() }
                     LoginStep.PICK_ACCOUNT -> AccountPicker(s, vm)
@@ -79,7 +89,7 @@ fun LoginScreen(
 }
 
 @Composable
-private fun Credentials(s: LoginUiState, vm: LoginViewModel, onNavigateForgot: () -> Unit) {
+private fun Credentials(s: LoginUiState, vm: LoginViewModel, onNavigateForgot: () -> Unit, onCarrier: () -> Unit) {
     CcTextField(
         value = s.contact,
         onValueChange = vm::onContact,
@@ -106,6 +116,15 @@ private fun Credentials(s: LoginUiState, vm: LoginViewModel, onNavigateForgot: (
             variant = CcButtonVariant.GHOST,
             enabled = !s.loading,
         )
+        if (s.pnvEnabled) {
+            CcButton(
+                text = "Sign in with carrier",
+                onClick = onCarrier,
+                modifier = Modifier.fillMaxWidth(),
+                variant = CcButtonVariant.SOFT,
+                enabled = !s.loading,
+            )
+        }
         TextButton(onClick = onNavigateForgot) { Text("Forgot password?") }
     } else {
         CcButton(
