@@ -1,6 +1,7 @@
 package health.connectedcare.app.feature.assistant
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
@@ -19,6 +20,7 @@ import health.connectedcare.app.ui.shell.PortalScaffold
 
 private val tabs = listOf(
     NavItem("home", "Home", Icons.Filled.Dashboard),
+    NavItem("queue", "Queue", Icons.AutoMirrored.Filled.List),
     NavItem("patients", "Patients", Icons.Filled.Groups),
     NavItem("register", "Register", Icons.Filled.PersonAdd),
     NavItem("visits", "Visits", Icons.Filled.CalendarMonth),
@@ -40,10 +42,11 @@ fun AssistantShell(onLogout: () -> Unit) {
     ) { inner ->
         when (route) {
             "home" -> AssistantHomeScreen(vm, inner)
+            "queue" -> AssistantQueueScreen(vm, inner)
             "patients" -> AssistantPatientsScreen(vm, inner)
             "register" -> RegisterPatientScreen(vm, inner)
             "visits" -> AssistantVisitsScreen(vm, inner)
-            "more" -> AssistantMoreScreen(onLogout, inner)
+            "more" -> AssistantMoreScreen(vm, onLogout, inner)
         }
     }
 }

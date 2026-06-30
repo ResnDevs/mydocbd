@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useOptionalPortalT } from '../context/PortalI18nContext';
 import { ApiError } from '../lib/api';
 import { clearSession } from '../lib/session';
+import { isAndroidApp, loginUrl } from '../lib/android-app';
 
 interface Props {
   loading?: boolean;
@@ -55,7 +56,7 @@ export function PageState({
               className="btn btn-primary btn-sm"
               onClick={() => {
                 clearSession();
-                window.location.assign('/login?session=expired');
+                window.location.assign(isAndroidApp() ? loginUrl({ session: 'expired' }) : '/login?session=expired');
               }}
             >
               {t('common.logInAgain', 'Log in again')}

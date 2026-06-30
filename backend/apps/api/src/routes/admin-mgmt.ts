@@ -11,6 +11,7 @@ import {
 } from '@connected-care/backend-shared';
 import { requireRole } from '../plugins/auth-guard.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
+import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
 
 export async function adminMgmtRoutes(app: FastifyInstance) {
   app.get('/admin/organization', { preHandler: requireRole('admin', 'backend_admin') }, async (request) => {
@@ -155,37 +156,20 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Doctor not found in your organization' } });
     }
 
-    const token = `inv_${crypto.randomBytes(16).toString('hex')}`;
-    const expiresAt = new Date(Date.now() + 7 * 86400000);
-    const invite = await prisma.assistantInvite.create({
-      data: {
-        token,
+    return reply.status(201).send(
+      await createAndSendAssistantInvite({
         organizationId: request.user.orgId,
         doctorId: doctor.id,
-        phone: body.phone,
-        name: body.name,
-        chamberIds: body.chamberIds,
-        perms: body.perms,
-        expiresAt,
-      },
-    });
-
-    const env = loadEnv();
-    const inviteUrl = `${env.PUBLIC_WEB_URL.replace(/\/$/, '')}/register?invite=${token}`;
-
-    await prisma.auditLog.create({
-      data: {
-        organizationId: request.user.orgId,
         actorId: request.user.sub,
         actorName: request.user.name,
-        actorRole: 'admin',
-        action: 'assistant.invite',
-        target: invite.id,
-        detail: `${body.name} · ${inviteUrl}`,
-      },
-    });
-
-    return reply.status(201).send({ status: 'pending', inviteToken: token, inviteUrl, expiresAt: expiresAt.toISOString() });
+        actorRole: request.user.role,
+        name: body.name,
+        phone: body.phone,
+        email: body.email,
+        chamberIds: body.chamberIds,
+        perms: body.perms,
+      }),
+    );
   });
 
   app.patch('/admin/doctors/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {

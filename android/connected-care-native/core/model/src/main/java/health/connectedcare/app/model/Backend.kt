@@ -37,6 +37,54 @@ data class PlatformOrg(
     val createdAt: String? = null,
 )
 
+/** GET /platform/subscriptions item. */
+@Serializable
+data class PlatformSubscription(
+    val id: String,
+    val orgId: String? = null,
+    val orgName: String? = null,
+    val planName: String? = null,
+    val status: String? = null,
+    val active: Boolean = false,
+    val seats: Int = 0,
+    val renewsAt: String? = null,
+    val totalBdt: Double? = null,
+)
+
+/** GET /platform/feature-flags item. */
+@Serializable
+data class FeatureFlag(
+    val key: String,
+    val enabled: Boolean = false,
+    val description: String? = null,
+    val updatedAt: String? = null,
+)
+
+/** GET /platform/login-logs item. */
+@Serializable
+data class LoginLog(
+    val id: String,
+    val userId: String? = null,
+    val name: String? = null,
+    val role: String? = null,
+    val ip: String? = null,
+    val device: String? = null,
+    val createdAt: String? = null,
+    val success: Boolean = true,
+)
+
+/** GET /platform/payments item. */
+@Serializable
+data class PlatformPayment(
+    val id: String,
+    val orgName: String? = null,
+    val amount: Double = 0.0,
+    val currency: String = "BDT",
+    val status: String? = null,
+    val gateway: String? = null,
+    val createdAt: String? = null,
+)
+
 /**
  * GET /platform/users item. The backend also returns `passwordPlain`; it is intentionally
  * NOT declared here so it is never deserialized, held, or displayed by the app.

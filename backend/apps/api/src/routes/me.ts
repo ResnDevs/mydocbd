@@ -12,6 +12,8 @@ import { requireRole } from '../plugins/auth-guard.js';
 import { saveUpload } from '../services/storage.js';
 import { saveUserPushToken } from '../services/push.js';
 import { getTeleconsultRoom } from '../services/teleconsult.js';
+import { patientBloodDonorSchema } from '@connected-care/backend-shared';
+import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
 
 const patientNotificationPrefsSchema = z.object({
   smsAppointments: z.boolean().optional(),
@@ -56,6 +58,11 @@ export async function meRoutes(app: FastifyInstance) {
       sex: p.sex,
       blood: p.blood,
       phone: p.phone,
+      district: p.district,
+      area: p.area,
+      isBloodDonor: p.isBloodDonor,
+      lastDonationAt: p.lastDonationAt?.toISOString() ?? null,
+      donationCount: p.donationCount,
       conditions: p.conditions,
       allergies: p.allergies,
       vitals: p.vitals,
@@ -79,6 +86,77 @@ export async function meRoutes(app: FastifyInstance) {
       data: { settings: settings as Prisma.InputJsonValue },
     });
     return { ok: true, avatarUrl: `/api/v1/avatars/${encodeURIComponent(storageKey)}` };
+  });
+
+  app.patch('/me/blood-donor', { preHandler: requireRole('patient') }, async (request, reply) => {
+    const body = patientBloodDonorSchema.parse(request.body);
+    const profile = await prisma.patientProfile.findUnique({
+      where: { userId: request.user.sub },
+      include: { patient: true, user: true },
+    });
+    if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Profile not found' } });
+    const updated = await prisma.patient.update({
+      where: { id: profile.patientId },
+      data: {
+        ...(body.district !== undefined && { district: body.district }),
+        ...(body.area !== undefined && { area: body.area }),
+        ...(body.isBloodDonor !== undefined && { isBloodDonor: body.isBloodDonor }),
+        ...(body.lastDonationAt !== undefined && {
+          lastDonationAt: body.lastDonationAt ? new Date(body.lastDonationAt) : null,
+        }),
+      },
+    });
+    await syncBloodDonorFromUser({
+      name: updated.name,
+      mobile: updated.phone,
+      bloodGroup: updated.blood,
+      district: updated.district,
+      area: updated.area,
+      isBloodDonor: updated.isBloodDonor,
+      lastDonationAt: updated.lastDonationAt,
+      donationCount: updated.donationCount,
+    }).catch(() => undefined);
+    return {
+      ok: true,
+      district: updated.district,
+      area: updated.area,
+      isBloodDonor: updated.isBloodDonor,
+      lastDonationAt: updated.lastDonationAt?.toISOString() ?? null,
+      donationCount: updated.donationCount,
+    };
+  });
+
+  app.post('/patient/blood-donation', { preHandler: requireRole('patient') }, async (request, reply) => {
+    const profile = await prisma.patientProfile.findUnique({
+      where: { userId: request.user.sub },
+      include: { patient: true },
+    });
+    if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Profile not found' } });
+    const p = profile.patient;
+    if (!p.isBloodDonor) {
+      return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Register as a blood donor first' } });
+    }
+    const now = new Date();
+    const updated = await prisma.patient.update({
+      where: { id: p.id },
+      data: { lastDonationAt: now, donationCount: { increment: 1 } },
+    });
+    await syncBloodDonorFromUser({
+      name: updated.name,
+      mobile: updated.phone,
+      bloodGroup: updated.blood,
+      district: updated.district,
+      area: updated.area,
+      isBloodDonor: true,
+      lastDonationAt: now,
+      donationCount: updated.donationCount,
+    }).catch(() => undefined);
+    await recordBloodDonationForDonor(updated.phone).catch(() => undefined);
+    return {
+      ok: true,
+      lastDonationAt: updated.lastDonationAt?.toISOString(),
+      donationCount: updated.donationCount,
+    };
   });
 
   app.get('/me/notification-prefs', { preHandler: requireRole('patient') }, async (request) => {

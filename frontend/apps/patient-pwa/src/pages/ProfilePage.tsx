@@ -12,6 +12,12 @@ import {
   usePatient,
   type PatientNotificationPrefs,
 } from '@/context/PatientContext';
+import { patientFetch } from '@/lib/api';
+
+const BD_DISTRICTS = [
+  'Dhaka', 'Chattogram', 'Sylhet', 'Rajshahi', 'Khulna', 'Barishal', 'Rangpur', 'Mymensingh',
+  'Gazipur', 'Narayanganj', 'Cumilla', 'Bogura', 'Jessore', 'Cox\'s Bazar', 'Sylhet',
+] as const;
 
 export function ProfilePage() {
   const { t, i18n } = useTranslation();
@@ -36,6 +42,14 @@ export function ProfilePage() {
   });
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [bloodOpen, setBloodOpen] = useState(false);
+  const [isBloodDonor, setIsBloodDonor] = useState(false);
+  const [district, setDistrict] = useState('');
+  const [area, setArea] = useState('');
+  const [donationCount, setDonationCount] = useState(0);
+  const [lastDonationAt, setLastDonationAt] = useState('');
+  const [savingBlood, setSavingBlood] = useState(false);
+  const [recordingDonation, setRecordingDonation] = useState(false);
   const isBn = i18n.language === 'bn';
   const patientName = profile ? (isBn && profile.nameBn ? profile.nameBn : profile.name) : '…';
 
@@ -60,6 +74,16 @@ export function ProfilePage() {
     };
   }, [profile?.avatarUrl]);
 
+  useEffect(() => {
+    if (profile) {
+      setIsBloodDonor(!!profile.isBloodDonor);
+      setDistrict(profile.district ?? '');
+      setArea(profile.area ?? '');
+      setDonationCount(profile.donationCount ?? 0);
+      setLastDonationAt(profile.lastDonationAt?.slice(0, 10) ?? '');
+    }
+  }, [profile]);
+
   const rows = [
     {
       icon: 'profile',
@@ -68,18 +92,26 @@ export function ProfilePage() {
       action: () => showToast(t('profile.detailsSaved', { defaultValue: 'Details managed by your clinic' })),
     },
     {
-      icon: 'chat',
-      label: t('messages.clinicTitle', { defaultValue: 'Message your clinic' }),
-      sub: t('messages.clinicSub', { defaultValue: 'Follow-up questions between visits' }),
-      action: () => openSheet('messages'),
-    },
-    {
       icon: 'family',
       label: t('profile.familyProfiles'),
       sub: familyMembers.length
         ? t('profile.familyCountLive', { count: familyMembers.length, defaultValue: '{{count}} members' })
         : t('profile.familyEmpty', { defaultValue: 'Add dependents you manage' }),
       action: () => setFamilyOpen(true),
+    },
+    {
+      icon: 'bell',
+      label: 'Blood donor',
+      sub: isBloodDonor
+        ? `${profile?.blood ?? ''} · ${district || 'Set location'}`
+        : 'Join emergency donor directory',
+      action: () => setBloodOpen(true),
+    },
+    {
+      icon: 'chat',
+      label: t('messages.clinicTitle', { defaultValue: 'Message your clinic' }),
+      sub: t('messages.clinicSub', { defaultValue: 'Follow-up questions between visits' }),
+      action: () => openSheet('messages'),
     },
     {
       icon: 'bell',
@@ -100,6 +132,49 @@ export function ProfilePage() {
       action: () => setSecurityOpen(true),
     },
   ];
+
+  const saveBloodDonor = async () => {
+    if (isBloodDonor && (!district.trim() || !area.trim())) {
+      showToast('District and area required for donors');
+      return;
+    }
+    setSavingBlood(true);
+    try {
+      await patientFetch('/me/blood-donor', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          isBloodDonor,
+          district: district.trim() || null,
+          area: area.trim() || null,
+          lastDonationAt: lastDonationAt ? new Date(lastDonationAt).toISOString() : null,
+        }),
+      });
+      showToast('Blood donor info saved');
+      refresh();
+      setBloodOpen(false);
+    } catch {
+      showToast('Could not save blood donor info');
+    } finally {
+      setSavingBlood(false);
+    }
+  };
+
+  const recordDonation = async () => {
+    setRecordingDonation(true);
+    try {
+      const res = await patientFetch<{ lastDonationAt: string; donationCount: number }>('/patient/blood-donation', {
+        method: 'POST',
+      });
+      setLastDonationAt(res.lastDonationAt.slice(0, 10));
+      setDonationCount(res.donationCount);
+      showToast('Donation recorded');
+      refresh();
+    } catch {
+      showToast('Could not record donation');
+    } finally {
+      setRecordingDonation(false);
+    }
+  };
 
   const savePrefs = async () => {
     setSavingPrefs(true);
@@ -251,6 +326,37 @@ export function ProfilePage() {
           >
             {savingFamily ? 'Saving…' : t('profile.addFamily', { defaultValue: 'Add member' })}
           </button>
+        </div>
+      </Sheet>
+
+      <Sheet open={bloodOpen} onClose={() => setBloodOpen(false)} title="Blood donor" titleBn={isBn}>
+        <div className="sheet-body">
+          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 14 }}>
+            <input type="checkbox" checked={isBloodDonor} onChange={(e) => setIsBloodDonor(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>Register as blood donor in emergency directory</span>
+          </label>
+          {isBloodDonor && (
+            <>
+              <p className="muted" style={{ fontSize: 13, marginBottom: 10 }}>Blood group: {profile?.blood}</p>
+              <select className="input" value={district} onChange={(e) => setDistrict(e.target.value)} style={{ marginBottom: 8 }}>
+                <option value="">Select district…</option>
+                {BD_DISTRICTS.map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+              <input className="input" placeholder="Area / locality" value={area} onChange={(e) => setArea(e.target.value)} style={{ marginBottom: 8 }} />
+              <input className="input" type="date" value={lastDonationAt} onChange={(e) => setLastDonationAt(e.target.value)} style={{ marginBottom: 8 }} />
+              <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>Total donations: {donationCount}</p>
+            </>
+          )}
+          <button type="button" className="btn btn-primary" style={{ width: '100%', marginBottom: 8 }} disabled={savingBlood} onClick={() => void saveBloodDonor()}>
+            {savingBlood ? 'Saving…' : 'Save'}
+          </button>
+          {isBloodDonor && (
+            <button type="button" className="btn btn-soft" style={{ width: '100%' }} disabled={recordingDonation} onClick={() => void recordDonation()}>
+              {recordingDonation ? 'Recording…' : 'Record donation today'}
+            </button>
+          )}
         </div>
       </Sheet>
 

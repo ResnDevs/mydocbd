@@ -3,11 +3,10 @@ import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { prisma, UserRole } from '@connected-care/db';
 import { isEmailContact, loadEnv } from '@connected-care/backend-shared';
-import { delCache, getCache, getOtp, setCache, setOtp } from '../lib/redis.js';
+import { delCache, delOtp, getCache, getOtp, otpContactKey, setCache, setOtp } from '../lib/redis.js';
 import { fpnvPrimaryVerification } from '../lib/fpnv.js';
 import { sendEmail } from './email.js';
 
-const memoryOtp = new Map<string, string>();
 const memoryReset = new Map<string, string>();
 
 function generateOtpCode(): string {
@@ -18,16 +17,10 @@ function generateOtpCode(): string {
   return env.DEMO_OTP || '123456';
 }
 
-function otpKey(contact: string) {
-  const normalized = isEmailContact(contact) ? contact.trim().toLowerCase() : contact.replace(/\s/g, '');
-  return isEmailContact(contact) ? `email:${normalized}` : normalized;
-}
-
 export async function sendOtp(contact: string) {
   const code = generateOtpCode();
-  const key = otpKey(contact);
+  const key = otpContactKey(contact);
   await setOtp(key, code);
-  memoryOtp.set(key, code);
   const channel = isEmailContact(contact) ? 'email' : 'sms';
   const { renderSmsTemplate } = await import('./sms-templates.js');
   const message = await renderSmsTemplate('otp_verification', { otp: code });
@@ -42,7 +35,9 @@ export async function sendOtp(contact: string) {
   const env = loadEnv();
   let debugOtp: string | undefined;
   if (env.DEMO_OTP && !fpnvPrimaryVerification()) debugOtp = env.DEMO_OTP;
-  else if (env.NODE_ENV !== 'production' && (smsDemo || channel === 'email')) debugOtp = code;
+  else if (smsDemo && !fpnvPrimaryVerification()) debugOtp = code;
+  else if (smsDemo && fpnvPrimaryVerification()) debugOtp = code; // SMS demo fallback when carrier verify unavailable
+  else if (env.NODE_ENV !== 'production' && channel === 'email') debugOtp = code;
   return { ok: true, expiresIn: 300, channel, ...(debugOtp ? { debugOtp } : {}) };
 }
 
@@ -75,6 +70,45 @@ export async function setUserPassword(userId: string, password: string) {
   const fields = await buildPasswordFields(password);
   await prisma.user.update({ where: { id: userId }, data: fields });
   return { ok: true, passwordPlain: password };
+}
+
+export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user?.passwordHash) {
+    throw Object.assign(new Error('Password not set. Use OTP or complete registration.'), { statusCode: 400 });
+  }
+  const ok = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!ok) throw Object.assign(new Error('Current password is incorrect'), { statusCode: 401 });
+  return setUserPassword(userId, newPassword);
+}
+
+export async function updateUserContact(
+  userId: string,
+  data: { phone?: string; email?: string; currentPassword: string },
+) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user?.passwordHash) {
+    throw Object.assign(new Error('Set a password before changing contact details'), { statusCode: 400 });
+  }
+  const ok = await bcrypt.compare(data.currentPassword, user.passwordHash);
+  if (!ok) throw Object.assign(new Error('Current password is incorrect'), { statusCode: 401 });
+
+  const update: { phone?: string; email?: string | null } = {};
+  if (data.phone) {
+    const phone = data.phone.replace(/\s/g, '');
+    const conflict = await prisma.user.findFirst({
+      where: { organizationId: user.organizationId, phone, role: user.role, id: { not: userId } },
+    });
+    if (conflict) {
+      throw Object.assign(new Error('This phone number is already in use for your role'), { statusCode: 409 });
+    }
+    update.phone = phone;
+  }
+  if (data.email) {
+    update.email = data.email.trim().toLowerCase();
+  }
+  const updated = await prisma.user.update({ where: { id: userId }, data: update });
+  return { ok: true, phone: updated.phone, email: updated.email };
 }
 
 export async function resetPasswordWithToken(token: string, password: string) {
@@ -199,12 +233,13 @@ export async function verifyOtp(
   userId?: string,
 ) {
   const env = loadEnv();
-  const key = otpKey(contact);
-  const stored = (await getOtp(key)) ?? memoryOtp.get(key);
+  const key = otpContactKey(contact);
+  const stored = await getOtp(key);
   const demoAllowed = env.DEMO_OTP && !fpnvPrimaryVerification() && code === env.DEMO_OTP;
   if (code !== stored && !demoAllowed) {
     throw Object.assign(new Error('Invalid OTP'), { statusCode: 401 });
   }
+  await delOtp(key);
 
   return pickAccount(contact, role, orgSlug, userId);
 }

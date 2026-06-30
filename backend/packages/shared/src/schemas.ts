@@ -8,6 +8,9 @@ export function isEmailContact(value: string) {
   return value.includes('@');
 }
 
+export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
+export const bloodGroupSchema = z.enum(BLOOD_GROUPS);
+
 export const otpSendSchema = z.object({ contact: contactSchema });
 
 export const otpVerifySchema = z.object({
@@ -34,12 +37,29 @@ export const pnvLoginSchema = z.object({
   userId: z.string().optional(),
 });
 
+export const registerPnvVerifySchema = z.object({
+  token: z.string().min(20),
+});
+
 export const forgotPasswordSchema = z.object({ contact: contactSchema });
 
 export const resetPasswordSchema = z.object({
   token: z.string().min(16),
   password: z.string().min(6),
 });
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(6),
+});
+
+export const updateContactSchema = z
+  .object({
+    phone: z.string().regex(/^01\d{9}$/).optional(),
+    email: z.string().email().optional(),
+    currentPassword: z.string().min(1),
+  })
+  .refine((d) => d.phone || d.email, { message: 'Provide phone or email to update' });
 
 export const registerSendOtpSchema = z.object({ contact: contactSchema });
 
@@ -48,36 +68,59 @@ export const registerVerifyOtpSchema = z.object({
   code: z.string().length(6),
 });
 
-export const registerDoctorSchema = z.object({
-  signupToken: z.string(),
-  name: z.string().min(2),
-  email: emailSchema,
-  phone: phoneSchema.optional(),
-  password: z.string().min(6),
-  clinicName: z.string().min(2),
-  specialty: z.string().min(2),
-  bmdc: z.string().optional(),
-});
+export const registerDoctorSchema = z
+  .object({
+    signupToken: z.string(),
+    name: z.string().min(2),
+    email: emailSchema,
+    phone: phoneSchema.optional(),
+    password: z.string().min(6),
+    clinicName: z.string().min(2),
+    specialty: z.string().min(2),
+    bmdc: z.string().min(1, 'BMDC is required'),
+    blood: bloodGroupSchema.optional(),
+    district: z.string().optional(),
+    area: z.string().optional(),
+    isBloodDonor: z.boolean().default(false),
+  })
+  .refine((d) => !d.isBloodDonor || (d.blood && d.district?.trim() && d.area?.trim()), {
+    message: 'Blood group, district, and area are required when registering as a blood donor',
+  });
 
-export const registerPatientSchema = z.object({
-  signupToken: z.string(),
-  name: z.string().min(2),
-  nameBn: z.string().optional(),
-  email: emailSchema.optional(),
-  phone: phoneSchema.optional(),
-  password: z.string().min(6),
-  age: z.number().int().min(1).max(120),
-  sex: z.enum(['M', 'F']),
-  blood: z.string(),
-});
+export const registerPatientSchema = z
+  .object({
+    signupToken: z.string(),
+    name: z.string().min(2),
+    nameBn: z.string().optional(),
+    email: emailSchema.optional(),
+    phone: phoneSchema.optional(),
+    password: z.string().min(6),
+    age: z.number().int().min(1).max(120),
+    sex: z.enum(['M', 'F']),
+    blood: z.string(),
+    district: z.string().optional(),
+    area: z.string().optional(),
+    isBloodDonor: z.boolean().default(false),
+  })
+  .refine((d) => !d.isBloodDonor || (d.district?.trim() && d.area?.trim()), {
+    message: 'District and area are required when registering as a blood donor',
+  });
 
-export const registerAssistantSchema = z.object({
-  inviteToken: z.string(),
-  phone: phoneSchema,
-  code: z.string().length(6),
-  password: z.string().min(6),
-  name: z.string().min(2),
-});
+export const registerAssistantSchema = z
+  .object({
+    inviteToken: z.string(),
+    phone: phoneSchema,
+    code: z.string().length(6),
+    password: z.string().min(6),
+    name: z.string().min(2),
+    blood: bloodGroupSchema.optional(),
+    district: z.string().optional(),
+    area: z.string().optional(),
+    isBloodDonor: z.boolean().default(false),
+  })
+  .refine((d) => !d.isBloodDonor || (d.blood && d.district?.trim() && d.area?.trim()), {
+    message: 'Blood group, district, and area are required when registering as a blood donor',
+  });
 
 export const paymentInitSchema = z.object({
   planId: z.string(),
@@ -152,13 +195,45 @@ export const doctorSettingsSchema = z.object({
     .optional(),
 });
 
-export const doctorProfileSchema = z.object({
-  name: z.string().min(2),
-  spec: z.string().min(2),
-  bmdc: z.string().optional(),
-  consultationFeeBdt: z.number().int().min(0).max(100_000).optional(),
-  consultationHours: z.record(z.string()).optional(),
-});
+export const doctorProfileSchema = z
+  .object({
+    name: z.string().min(2),
+    spec: z.string().min(2),
+    bmdc: z.string().min(1, 'BMDC is required'),
+    consultationFeeBdt: z.number().int().min(0).max(100_000).optional(),
+    consultationHours: z.record(z.string()).optional(),
+    blood: bloodGroupSchema.optional().nullable(),
+    district: z.string().optional().nullable(),
+    area: z.string().optional().nullable(),
+    isBloodDonor: z.boolean().optional(),
+    lastDonationAt: z.string().datetime().optional().nullable(),
+  })
+  .refine((d) => !d.isBloodDonor || (d.blood && d.district?.trim() && d.area?.trim()), {
+    message: 'Blood group, district, and area are required for blood donors',
+  });
+
+export const assistantBloodDonorSchema = z
+  .object({
+    blood: bloodGroupSchema.optional().nullable(),
+    district: z.string().optional().nullable(),
+    area: z.string().optional().nullable(),
+    isBloodDonor: z.boolean().optional(),
+    lastDonationAt: z.string().datetime().optional().nullable(),
+  })
+  .refine((d) => !d.isBloodDonor || (d.blood && d.district?.trim() && d.area?.trim()), {
+    message: 'Blood group, district, and area are required for blood donors',
+  });
+
+export const patientBloodDonorSchema = z
+  .object({
+    district: z.string().optional().nullable(),
+    area: z.string().optional().nullable(),
+    isBloodDonor: z.boolean().optional(),
+    lastDonationAt: z.string().datetime().optional().nullable(),
+  })
+  .refine((d) => !d.isBloodDonor || (d.district?.trim() && d.area?.trim()), {
+    message: 'District and area are required for blood donors',
+  });
 
 export const deskInvoiceSchema = z.object({
   patientId: z.string(),
@@ -171,12 +246,18 @@ export const assistantContextSchema = z.object({
   chamberId: z.string(),
 });
 
-export const inviteAssistantSchema = z.object({
-  phone: phoneSchema,
+export const inviteAssistantBaseSchema = z.object({
+  phone: phoneSchema.optional(),
+  email: emailSchema.optional(),
   name: z.string(),
   chamberIds: z.array(z.string()),
   perms: z.array(z.string()),
 });
+
+export const inviteAssistantSchema = inviteAssistantBaseSchema.refine(
+  (d) => Boolean(d.phone || d.email),
+  { message: 'Phone or email is required' },
+);
 
 export const adminCreateDoctorSchema = z.object({
   name: z.string().min(2),
@@ -184,7 +265,7 @@ export const adminCreateDoctorSchema = z.object({
   email: emailSchema.optional(),
   password: z.string().min(6),
   specialty: z.string().min(2),
-  bmdc: z.string().optional(),
+  bmdc: z.string().min(1, 'BMDC is required'),
 });
 
 export const adminCreateStaffSchema = z.object({
@@ -195,12 +276,9 @@ export const adminCreateStaffSchema = z.object({
   role: z.enum(['admin']),
 });
 
-export const adminInviteAssistantSchema = inviteAssistantSchema.extend({
+export const adminInviteAssistantSchema = inviteAssistantBaseSchema.extend({
   doctorId: z.string(),
-});
-
-export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
-export const bloodGroupSchema = z.enum(BLOOD_GROUPS);
+}).refine((d) => Boolean(d.phone || d.email), { message: 'Phone or email is required' });
 
 export const bloodDonorCreateSchema = z.object({
   name: z.string().min(2),
@@ -218,6 +296,16 @@ export const bloodDonorCreateSchema = z.object({
 });
 
 export const bloodDonorUpdateSchema = bloodDonorCreateSchema.partial();
+
+export const bloodDonorPublicRegisterSchema = z.object({
+  name: z.string().min(2),
+  mobile: phoneSchema,
+  bloodGroup: bloodGroupSchema,
+  district: z.string().min(2),
+  area: z.string().min(2),
+  lastDonationAt: z.string().datetime().optional().nullable(),
+  orgSlug: z.string().optional(),
+});
 
 export const bloodKnockUsSchema = z.object({
   orgSlug: z.string().optional(),

@@ -6,7 +6,8 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./seed": "./prisma/seed.ts"
+    "./seed": "./prisma/seed.ts",
+    "./seed-core-drugs": "./prisma/seed-core-drugs.ts"
   },
   "scripts": {
     "generate": "dotenv -e ../../.env -- prisma generate",

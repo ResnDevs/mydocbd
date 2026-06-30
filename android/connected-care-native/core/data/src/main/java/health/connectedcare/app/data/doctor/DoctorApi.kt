@@ -1,12 +1,23 @@
 package health.connectedcare.app.data.doctor
 
+import health.connectedcare.app.model.AssistantListItem
+import health.connectedcare.app.model.Chamber
+import health.connectedcare.app.model.DoctorAnalytics
 import health.connectedcare.app.model.DoctorAppointment
 import health.connectedcare.app.model.DoctorDashboard
+import health.connectedcare.app.model.DoctorProfile
 import health.connectedcare.app.model.Drug
+import health.connectedcare.app.model.FollowUpEntry
+import health.connectedcare.app.model.IssuePrescriptionRequest
+import health.connectedcare.app.model.IssuePrescriptionResponse
+import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.Paginated
 import health.connectedcare.app.model.PatientListItem
+import health.connectedcare.app.model.QueueState
 import retrofit2.Response
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.http.Query
 
 interface DoctorApi {
@@ -21,4 +32,37 @@ interface DoctorApi {
 
     @GET("drugs")
     suspend fun drugs(@Query("q") query: String): Response<List<Drug>>
+
+    @GET("chambers")
+    suspend fun chambers(): Response<List<Chamber>>
+
+    @GET("queue/state")
+    suspend fun queueState(@Query("chamberId") chamberId: String? = null): Response<QueueState>
+
+    @POST("queue/call-next")
+    suspend fun callNext(@Body body: Map<String, String?> = emptyMap()): Response<Unit>
+
+    @POST("queue/complete")
+    suspend fun complete(@Body body: Map<String, String?> = emptyMap()): Response<Unit>
+
+    @POST("queue/skip")
+    suspend fun skip(@Body body: Map<String, String?> = emptyMap()): Response<Unit>
+
+    @GET("doctor/follow-ups")
+    suspend fun followUps(): Response<List<FollowUpEntry>>
+
+    @GET("doctor/analytics")
+    suspend fun analytics(): Response<DoctorAnalytics>
+
+    @GET("doctor/assistants")
+    suspend fun assistants(): Response<List<AssistantListItem>>
+
+    @GET("messages/inbox")
+    suspend fun messages(): Response<List<MessageThread>>
+
+    @POST("prescriptions")
+    suspend fun issuePrescription(@Body body: IssuePrescriptionRequest): Response<IssuePrescriptionResponse>
+
+    @GET("me")
+    suspend fun profile(): Response<DoctorProfile>
 }

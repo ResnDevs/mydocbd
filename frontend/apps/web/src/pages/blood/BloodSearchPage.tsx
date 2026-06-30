@@ -101,6 +101,7 @@ export default function BloodSearchPage() {
             <select id="sort" className="input" value={sort} onChange={(e) => setSort(e.target.value)}>
               <option value="district">{t('search.sortDistrict')}</option>
               <option value="bloodGroup">{t('search.sortGroup')}</option>
+              <option value="donationCount">Most donations</option>
             </select>
           </div>
         </div>
@@ -140,6 +141,11 @@ export default function BloodSearchPage() {
                   {d.lastDonationAt && (
                     <div className="blood-donor-meta">
                       {t('search.lastDonation', { date: d.lastDonationAt.slice(0, 10) })}
+                    </div>
+                  )}
+                  {(d.donationCount ?? 0) > 0 && (
+                    <div className="blood-donor-meta">
+                      {d.donationCount} donation{(d.donationCount ?? 0) === 1 ? '' : 's'} recorded
                     </div>
                   )}
                 </div>

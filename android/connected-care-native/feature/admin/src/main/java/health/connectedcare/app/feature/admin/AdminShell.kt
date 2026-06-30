@@ -32,6 +32,23 @@ fun AdminShell(onLogout: () -> Unit) {
     val widthDp = LocalConfiguration.current.screenWidthDp
     val sizeClass = if (widthDp < 600) WindowWidthSizeClass.Compact else WindowWidthSizeClass.Medium
 
+    val subRoutes = setOf("analytics", "staff", "chambers", "drugs", "payments", "audit", "messages")
+
+    if (route in subRoutes) {
+        PortalScaffold(items = tabs, selectedRoute = "more", onSelect = { route = it }, widthSizeClass = sizeClass) { inner ->
+            when (route) {
+                "analytics" -> AdminAnalyticsScreen(vm, inner)
+                "staff" -> AdminStaffScreen(vm, inner)
+                "chambers" -> AdminChambersScreen(vm, inner)
+                "drugs" -> AdminDrugsScreen(vm, inner)
+                "payments" -> AdminPaymentsScreen(vm, inner)
+                "audit" -> AdminAuditScreen(vm, inner)
+                "messages" -> AdminMessagesScreen(vm, inner)
+            }
+        }
+        return
+    }
+
     PortalScaffold(
         items = tabs,
         selectedRoute = route,
@@ -43,7 +60,7 @@ fun AdminShell(onLogout: () -> Unit) {
             "patients" -> AdminPatientsScreen(vm, inner)
             "doctors" -> AdminDoctorsScreen(vm, inner)
             "visits" -> AdminVisitsScreen(vm, inner)
-            "more" -> AdminMoreScreen(onLogout, inner)
+            "more" -> AdminMoreScreen(onLogout, onNav = { route = it }, inner)
         }
     }
 }

@@ -5,7 +5,7 @@ import { Pill, Search, Star, X } from 'lucide-react';
 import { Badge, Card } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { usePortalT } from '../../context/PortalI18nContext';
-import { toggleDrugFavorite, useDrugClasses, useDrugFavorites, useDrugs } from '../../hooks/clinical';
+import { toggleDrugFavorite, useDrugClasses, useDrugFavorites, useDrugStats, useDrugs } from '../../hooks/clinical';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 
 interface TrayItem {
@@ -40,6 +40,7 @@ export default function DrugSearchPage() {
 
   const debouncedQuery = useDebouncedValue(query, 200);
   const { data: drugClasses = [] } = useDrugClasses();
+  const { data: stats } = useDrugStats();
   const filters = ['All', ...drugClasses.slice(0, 12)];
   const { data: drugs = [], isLoading, isFetching } = useDrugs(debouncedQuery, filter);
   const { data: savedFavorites = [] } = useDrugFavorites();
@@ -69,6 +70,12 @@ export default function DrugSearchPage() {
         <h1>{t('drug.title', 'Drug Search')}</h1>
         <p>{t('drug.subtitle', 'Bangladesh medicine database · 21,000+ brands from medex.com.bd (Kaggle dataset)')}</p>
       </div>
+
+      {stats && stats.globalCatalog === 0 && (
+        <div className="auth-banner warn" style={{ marginBottom: 16 }}>
+          Medicine database is not loaded on the server. Contact your admin or run catalog seed from Backend → Medicine catalog.
+        </div>
+      )}
 
       <label className="bigsearch">
         <Search size={20} strokeWidth={2} />

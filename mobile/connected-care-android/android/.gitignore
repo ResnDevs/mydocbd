@@ -1,0 +1,4 @@
+# Add keystore.properties and connected-care-upload.jks (see keystore.properties.example)
+
+*.jks
+keystore.properties

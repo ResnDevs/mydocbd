@@ -5,14 +5,21 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23252B60'/><text x='50' y='68' font-size='50' text-anchor='middle' fill='%23A6CCC1' font-family='sans-serif' font-weight='700'>C</text></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Connected Care · Healthcare Platform</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
-      rel="stylesheet"
-    />
+    <script>
+      (function () {
+        if (new URLSearchParams(location.search).get('app') === 'android') {
+          document.documentElement.classList.add('android-app');
+          window.__CC_ANDROID__ = true;
+        }
+      })();
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <p style="margin:0;padding:40px 24px;font-family:system-ui,-apple-system,sans-serif;color:#252B60;text-align:center;font-size:16px">
+        Loading Connected Care…
+      </p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

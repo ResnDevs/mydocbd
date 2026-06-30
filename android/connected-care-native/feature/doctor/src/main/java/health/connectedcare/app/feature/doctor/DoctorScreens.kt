@@ -88,28 +88,6 @@ private fun QueueRow(e: QueueEntry) {
     }
 }
 
-@Composable
-fun DoctorQueueScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
-    val dash by vm.dashboard.collectAsStateWithLifecycle()
-    val cc = LocalCcColors.current
-    Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
-        Text("Queue", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
-        AsyncContent(dash, onRetry = vm::refreshAll) { d ->
-            d.current?.let {
-                Text("In consultation", style = MaterialTheme.typography.titleMedium, color = cc.success)
-                QueueRow(it)
-            }
-            Text("Waiting (${d.queuePreview.size})", style = MaterialTheme.typography.titleMedium, color = cc.heading)
-            if (d.queuePreview.isEmpty()) {
-                Text("No one waiting.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
-                    items(d.queuePreview) { QueueRow(it) }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun DoctorPatientsScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {

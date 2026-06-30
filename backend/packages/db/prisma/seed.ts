@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import { PrismaClient, UserRole } from '@prisma/client';
 import { buildPatientContent, platformNavContent, platformNavContentBn } from '@connected-care/cms';
 import { defaultThemeTokens } from '@connected-care/backend-shared';
+import { seedCoreDrugs } from './seed-core-drugs.js';
 
 const prisma = new PrismaClient();
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -279,7 +280,8 @@ export async function runSeed() {
     await prisma.medicineDose.create({ data: { patientId: patient.id, ...m } });
   }
 
-  // Global BD medicine catalog: run `npm run db:import-medicines` after seed (Kaggle medex dataset).
+  // Global BD medicine catalog (core brands; full medex: npm run db:import-medicines)
+  await seedCoreDrugs(prisma);
 
   const starterPlan = await prisma.subscriptionPlan.upsert({
     where: { id: 'plan-starter' },
@@ -613,6 +615,7 @@ export async function runDemoAuthSeed() {
   });
 
   console.log('Demo auth seed complete:', { org: org.slug, platform: platformOrg.slug });
+  await seedCoreDrugs(prisma);
 }
 
 const isDirectRun = process.argv[1]?.includes('seed');

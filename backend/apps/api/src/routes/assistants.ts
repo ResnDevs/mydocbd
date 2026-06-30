@@ -1,8 +1,9 @@
-import crypto from 'crypto';
 import type { FastifyInstance } from 'fastify';
-import { assistantContextSchema, inviteAssistantSchema } from '@connected-care/backend-shared';
+import { assistantBloodDonorSchema, assistantContextSchema, inviteAssistantSchema } from '@connected-care/backend-shared';
 import { prisma, Prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
+import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
 
 export async function assistantRoutes(app: FastifyInstance) {
   app.get('/chambers', { preHandler: requireAuth }, async (request) => {
@@ -133,6 +134,99 @@ export async function assistantRoutes(app: FastifyInstance) {
     return ctx;
   });
 
+  app.get('/assistants/profile', { preHandler: requireRole('assistant') }, async (request, reply) => {
+    const profile = await prisma.assistantProfile.findUnique({
+      where: { userId: request.user.sub },
+      include: { user: true },
+    });
+    if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Assistant profile not found' } });
+    return {
+      id: profile.id,
+      name: profile.user.name,
+      phone: profile.user.phone,
+      blood: profile.blood,
+      district: profile.district,
+      area: profile.area,
+      isBloodDonor: profile.isBloodDonor,
+      lastDonationAt: profile.lastDonationAt?.toISOString() ?? null,
+      donationCount: profile.donationCount,
+    };
+  });
+
+  app.patch('/assistants/profile', { preHandler: requireRole('assistant') }, async (request, reply) => {
+    const body = assistantBloodDonorSchema.parse(request.body);
+    const profile = await prisma.assistantProfile.findUnique({
+      where: { userId: request.user.sub },
+      include: { user: true },
+    });
+    if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Assistant profile not found' } });
+    const updated = await prisma.assistantProfile.update({
+      where: { id: profile.id },
+      data: {
+        ...(body.blood !== undefined && { blood: body.blood }),
+        ...(body.district !== undefined && { district: body.district }),
+        ...(body.area !== undefined && { area: body.area }),
+        ...(body.isBloodDonor !== undefined && { isBloodDonor: body.isBloodDonor }),
+        ...(body.lastDonationAt !== undefined && {
+          lastDonationAt: body.lastDonationAt ? new Date(body.lastDonationAt) : null,
+        }),
+      },
+    });
+    if (body.blood !== undefined || body.isBloodDonor !== undefined) {
+      await syncBloodDonorFromUser({
+        name: profile.user.name,
+        mobile: profile.user.phone,
+        bloodGroup: updated.blood ?? body.blood ?? 'O+',
+        district: updated.district,
+        area: updated.area,
+        isBloodDonor: updated.isBloodDonor,
+        lastDonationAt: updated.lastDonationAt,
+        donationCount: updated.donationCount,
+      }).catch(() => undefined);
+    }
+    return {
+      ok: true,
+      blood: updated.blood,
+      district: updated.district,
+      area: updated.area,
+      isBloodDonor: updated.isBloodDonor,
+      lastDonationAt: updated.lastDonationAt?.toISOString() ?? null,
+      donationCount: updated.donationCount,
+    };
+  });
+
+  app.post('/assistant/blood-donation', { preHandler: requireRole('assistant') }, async (request, reply) => {
+    const profile = await prisma.assistantProfile.findUnique({
+      where: { userId: request.user.sub },
+      include: { user: true },
+    });
+    if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Assistant profile not found' } });
+    if (!profile.isBloodDonor || !profile.blood) {
+      return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Register as a blood donor first' } });
+    }
+    const now = new Date();
+    const updated = await prisma.assistantProfile.update({
+      where: { id: profile.id },
+      data: { lastDonationAt: now, donationCount: { increment: 1 } },
+    });
+    await syncBloodDonorFromUser({
+      name: profile.user.name,
+      mobile: profile.user.phone,
+      bloodGroup: profile.blood,
+      district: profile.district,
+      area: profile.area,
+      isBloodDonor: true,
+      lastDonationAt: now,
+      donationCount: updated.donationCount,
+    }).catch(() => undefined);
+    await recordBloodDonationForDonor(profile.user.phone).catch(() => undefined);
+    return {
+      ok: true,
+      lastDonationAt: updated.lastDonationAt?.toISOString(),
+      donationCount: updated.donationCount,
+    };
+  });
+
   app.get('/assistants', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
     const doctor = await prisma.doctorProfile.findUnique({ where: { userId: request.user.sub } });
     if (!doctor && request.user.role !== 'admin') return [];
@@ -160,37 +254,18 @@ export async function assistantRoutes(app: FastifyInstance) {
     }
     if (!doctor) throw Object.assign(new Error('Doctor profile not found'), { statusCode: 404 });
 
-    const token = `inv_${crypto.randomBytes(16).toString('hex')}`;
-    const expiresAt = new Date(Date.now() + 7 * 86400000);
-    const invite = await prisma.assistantInvite.create({
-      data: {
-        token,
-        organizationId: request.user.orgId,
-        doctorId: doctor.id,
-        phone: body.phone,
-        name: body.name,
-        chamberIds: body.chamberIds,
-        perms: body.perms,
-        expiresAt,
-      },
+    return createAndSendAssistantInvite({
+      organizationId: request.user.orgId,
+      doctorId: doctor.id,
+      actorId: request.user.sub,
+      actorName: request.user.name,
+      actorRole: request.user.role,
+      name: body.name,
+      phone: body.phone,
+      email: body.email,
+      chamberIds: body.chamberIds,
+      perms: body.perms,
     });
-
-    const env = (await import('@connected-care/backend-shared')).loadEnv();
-    const inviteUrl = `${env.PUBLIC_WEB_URL.replace(/\/$/, '')}/register?invite=${token}`;
-
-    await prisma.auditLog.create({
-      data: {
-        organizationId: request.user.orgId,
-        actorId: request.user.sub,
-        actorName: request.user.name,
-        actorRole: 'doctor',
-        action: 'assistant.invite',
-        target: invite.id,
-        detail: `${body.name} · ${inviteUrl}`,
-      },
-    });
-
-    return { status: 'pending', inviteToken: token, inviteUrl, expiresAt: expiresAt.toISOString() };
   });
 
   app.post('/assistants/:id/revoke', { preHandler: requireRole('doctor') }, async (request) => {

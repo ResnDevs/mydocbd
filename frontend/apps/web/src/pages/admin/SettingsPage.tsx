@@ -5,6 +5,7 @@ import { AdminPortal } from '../../layouts/AdminPortal';
 import { PageState } from '../../components/PageState';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { TwoFactorCard } from '../../components/TwoFactorCard';
+import { AccountSecurityCard } from '../../components/AccountSecurityCard';
 import { apiFetch } from '../../lib/api';
 
 type OrgData = {
@@ -95,6 +96,7 @@ export default function SettingsPage() {
               </div>
             </Card>
             <TwoFactorCard />
+            <AccountSecurityCard />
           </div>
         )}
       </PageState>

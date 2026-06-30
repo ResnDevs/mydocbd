@@ -1,4 +1,5 @@
 import { clearSession, getSession, setSession, type ApiSession, type SessionUser } from './session';
+import { isAndroidApp, loginUrl } from './android-app';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
 
@@ -52,7 +53,7 @@ export async function apiFetch<T = unknown>(path: string, options: RequestInit =
   if (res.status === 401 && token) {
     clearSession();
     const next = encodeURIComponent(window.location.pathname + window.location.search);
-    window.location.assign(`/login?session=expired&next=${next}`);
+    window.location.assign(isAndroidApp() ? loginUrl({ session: 'expired', next }) : `/login?session=expired&next=${next}`);
     throw new ApiError('Session expired', 401);
   }
 
@@ -164,16 +165,26 @@ export async function apiPnvLogin(token: string, role?: string, orgSlug?: string
 }
 
 export async function apiRegisterSendOtp(contact: string) {
-  return apiFetch<{ ok: boolean; channel?: string }>('/auth/register/send-otp', {
-    method: 'POST',
-    body: JSON.stringify({ contact: normalizeContact(contact) }),
-  });
+  return apiFetch<{ ok: boolean; channel?: string; debugOtp?: string; expiresIn?: number }>(
+    '/auth/register/send-otp',
+    {
+      method: 'POST',
+      body: JSON.stringify({ contact: normalizeContact(contact) }),
+    },
+  );
 }
 
 export async function apiRegisterVerifyOtp(contact: string, code: string) {
   return apiFetch<{ signupToken: string; contact: string }>('/auth/register/verify-otp', {
     method: 'POST',
     body: JSON.stringify({ contact: normalizeContact(contact), code }),
+  });
+}
+
+export async function apiRegisterVerifyPnv(token: string) {
+  return apiFetch<{ signupToken: string; contact: string }>('/auth/register/pnv-verify', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
   });
 }
 
@@ -208,6 +219,7 @@ export async function apiGetInvite(token: string) {
   return apiFetch<{
     name: string;
     phone: string;
+    email?: string | null;
     doctorName: string;
     organizationName: string;
     expiresAt: string;

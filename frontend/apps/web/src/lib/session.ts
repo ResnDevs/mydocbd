@@ -3,6 +3,7 @@ export interface SessionUser {
   name: string;
   role: string;
   phone: string;
+  email?: string;
   orgId?: string;
   orgSlug?: string;
   organizationName?: string;
@@ -33,6 +34,12 @@ export function setSession(session: ApiSession) {
 export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem('cc_token');
+  try {
+    const bridge = (window as Window & { CcAndroid?: { clearSession?: () => void } }).CcAndroid;
+    bridge?.clearSession?.();
+  } catch {
+    /* ignore */
+  }
 }
 
 export function sessionRole(): string | null {

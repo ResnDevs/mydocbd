@@ -767,6 +767,12 @@ export function useDoctorProfile() {
         chambers: string;
         consultationFeeBdt?: number | null;
         consultationHours?: Record<string, string> | null;
+        blood?: string | null;
+        district?: string | null;
+        area?: string | null;
+        isBloodDonor?: boolean;
+        lastDonationAt?: string | null;
+        donationCount?: number;
         avatarUrl?: string | null;
         signatureUrl?: string | null;
         organizationName?: string | null;
@@ -778,9 +784,14 @@ export function useDoctorProfile() {
     mutationFn: (body: {
       name: string;
       spec: string;
-      bmdc?: string;
+      bmdc: string;
       consultationFeeBdt?: number;
       consultationHours?: Record<string, string>;
+      blood?: string | null;
+      district?: string | null;
+      area?: string | null;
+      isBloodDonor?: boolean;
+      lastDonationAt?: string | null;
     }) =>
       apiFetch('/doctor/profile', { method: 'PATCH', body: JSON.stringify(body) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['doctor-profile'] }),
@@ -943,11 +954,28 @@ export function useDoctorAssistants() {
   });
 }
 
+export type AssistantInviteDelivery = {
+  channel: 'email' | 'sms' | 'link';
+  sent: boolean;
+  demo?: boolean;
+  error?: string;
+};
+
 export function useAssistantInvite() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { phone: string; name: string; chamberIds: string[]; perms: string[] }) =>
-      apiFetch<{ inviteUrl?: string; inviteToken?: string }>('/assistants/invites', {
+    mutationFn: (body: {
+      phone?: string;
+      email?: string;
+      name: string;
+      chamberIds: string[];
+      perms: string[];
+    }) =>
+      apiFetch<{
+        inviteUrl?: string;
+        inviteToken?: string;
+        delivery?: AssistantInviteDelivery;
+      }>('/assistants/invites', {
         method: 'POST',
         body: JSON.stringify(body),
       }),

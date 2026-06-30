@@ -48,6 +48,9 @@ export default function BloodHomePage() {
           <Link className="lpbtn lpbtn-ghost lpbtn-lg" to="/blood/search">
             {t('home.searchDonors')}
           </Link>
+          <Link className="lpbtn lpbtn-ghost lpbtn-lg" to="/blood/register">
+            Register as donor
+          </Link>
         </div>
       </div>
 
@@ -90,6 +93,9 @@ export default function BloodHomePage() {
         <div style={{ marginTop: 20, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <Link className="btn btn-primary" to="/blood/knock-us">
             {t('home.submitEmergency')}
+          </Link>
+          <Link className="btn btn-ghost" to="/blood/register">
+            Register as donor
           </Link>
           <Link className="btn btn-ghost" to="/blood/contact">
             {t('home.askQuestion')}

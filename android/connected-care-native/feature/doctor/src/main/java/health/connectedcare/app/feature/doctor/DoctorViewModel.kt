@@ -5,10 +5,18 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import health.connectedcare.app.common.Async
 import health.connectedcare.app.data.doctor.DoctorRepository
+import health.connectedcare.app.model.AssistantListItem
+import health.connectedcare.app.model.Chamber
+import health.connectedcare.app.model.DoctorAnalytics
 import health.connectedcare.app.model.DoctorAppointment
 import health.connectedcare.app.model.DoctorDashboard
+import health.connectedcare.app.model.DoctorProfile
 import health.connectedcare.app.model.Drug
+import health.connectedcare.app.model.FollowUpEntry
+import health.connectedcare.app.model.IssuePrescriptionRequest
+import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.PatientListItem
+import health.connectedcare.app.model.QueueState
 import health.connectedcare.app.network.ApiResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,12 +41,84 @@ class DoctorViewModel @Inject constructor(
     private val _drugs = MutableStateFlow<Async<List<Drug>>?>(null)
     val drugs: StateFlow<Async<List<Drug>>?> = _drugs.asStateFlow()
 
+    private val _chambers = MutableStateFlow<Async<List<Chamber>>>(Async.Loading)
+    val chambers: StateFlow<Async<List<Chamber>>> = _chambers.asStateFlow()
+
+    private val _queueState = MutableStateFlow<Async<QueueState>>(Async.Loading)
+    val queueState: StateFlow<Async<QueueState>> = _queueState.asStateFlow()
+
+    private val _followUps = MutableStateFlow<Async<List<FollowUpEntry>>>(Async.Loading)
+    val followUps: StateFlow<Async<List<FollowUpEntry>>> = _followUps.asStateFlow()
+
+    private val _analytics = MutableStateFlow<Async<DoctorAnalytics>>(Async.Loading)
+    val analytics: StateFlow<Async<DoctorAnalytics>> = _analytics.asStateFlow()
+
+    private val _assistants = MutableStateFlow<Async<List<AssistantListItem>>>(Async.Loading)
+    val assistants: StateFlow<Async<List<AssistantListItem>>> = _assistants.asStateFlow()
+
+    private val _messages = MutableStateFlow<Async<List<MessageThread>>>(Async.Loading)
+    val messages: StateFlow<Async<List<MessageThread>>> = _messages.asStateFlow()
+
+    private val _profile = MutableStateFlow<Async<DoctorProfile>>(Async.Loading)
+    val profile: StateFlow<Async<DoctorProfile>> = _profile.asStateFlow()
+
+    val queueActionResult = MutableStateFlow<String?>(null)
+    val prescribeResult = MutableStateFlow<String?>(null)
+
     init { refreshAll() }
 
     fun refreshAll() {
         load(_dashboard) { repo.dashboard() }
         load(_patients) { repo.patients() }
         load(_appointments) { repo.appointments() }
+        load(_chambers) { repo.chambers() }
+        refreshQueueState()
+    }
+
+    fun refreshQueueState() {
+        load(_queueState) { repo.queueState() }
+    }
+
+    fun loadFollowUps() { load(_followUps) { repo.followUps() } }
+    fun loadAnalytics() { load(_analytics) { repo.analytics() } }
+    fun loadAssistants() { load(_assistants) { repo.assistants() } }
+    fun loadMessages() { load(_messages) { repo.messages() } }
+    fun loadProfile() { load(_profile) { repo.profile() } }
+
+    fun callNext() {
+        viewModelScope.launch {
+            when (val r = repo.callNext()) {
+                is ApiResult.Success -> { refreshQueueState(); load(_dashboard) { repo.dashboard() } }
+                is ApiResult.Failure -> queueActionResult.value = r.error.message
+            }
+        }
+    }
+
+    fun complete() {
+        viewModelScope.launch {
+            when (val r = repo.complete()) {
+                is ApiResult.Success -> { refreshQueueState(); load(_dashboard) { repo.dashboard() } }
+                is ApiResult.Failure -> queueActionResult.value = r.error.message
+            }
+        }
+    }
+
+    fun skip() {
+        viewModelScope.launch {
+            when (val r = repo.skip()) {
+                is ApiResult.Success -> { refreshQueueState(); load(_dashboard) { repo.dashboard() } }
+                is ApiResult.Failure -> queueActionResult.value = r.error.message
+            }
+        }
+    }
+
+    fun issuePrescription(body: IssuePrescriptionRequest, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            when (val r = repo.issuePrescription(body)) {
+                is ApiResult.Success -> onDone(null)
+                is ApiResult.Failure -> onDone(r.error.message)
+            }
+        }
     }
 
     fun searchDrugs(query: String) {

@@ -44,6 +44,8 @@ const envSchema = z.object({
   FIREBASE_PROJECT_ID: z.string().optional(),
   /** Firebase PNV test session token (7-day, from Console → Phone verification → Testing). For native SDK test mode. */
   FIREBASE_PNV_TEST_TOKEN: z.string().optional(),
+  /** When true, mobile clients may call enableTestSession (dev/CI only — returns fake test numbers). */
+  FPNV_USE_TEST_SESSION: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

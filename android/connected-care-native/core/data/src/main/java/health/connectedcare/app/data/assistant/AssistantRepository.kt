@@ -2,9 +2,12 @@ package health.connectedcare.app.data.assistant
 
 import health.connectedcare.app.data.safeCall
 import health.connectedcare.app.model.AssistantDashboard
+import health.connectedcare.app.model.CheckInRequest
 import health.connectedcare.app.model.CreatePatientRequest
 import health.connectedcare.app.model.DoctorAppointment
+import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.PatientListItem
+import health.connectedcare.app.model.QueueState
 import health.connectedcare.app.network.ApiResult
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,4 +32,15 @@ class AssistantRepository @Inject constructor(
 
     suspend fun createPatient(body: CreatePatientRequest): ApiResult<PatientListItem> =
         safeCall { api.createPatient(body) }
+
+    suspend fun queueState(chamberId: String? = null): ApiResult<QueueState> =
+        safeCall { api.queueState(chamberId) }
+
+    suspend fun checkIn(body: CheckInRequest): ApiResult<Unit> =
+        safeCall { api.checkIn(body) }
+
+    suspend fun callNext(chamberId: String? = null): ApiResult<Unit> =
+        safeCall { api.callNext(if (chamberId != null) mapOf("chamberId" to chamberId) else emptyMap()) }
+
+    suspend fun messages(): ApiResult<List<MessageThread>> = safeCall { api.messages() }
 }

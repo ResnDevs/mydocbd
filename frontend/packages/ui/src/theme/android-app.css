@@ -1,0 +1,481 @@
+/* Connected Care — Android WebView polish (all portals) */
+
+html.android-app,
+html.android-app body {
+  height: 100%;
+  margin: 0;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+html.android-app body {
+  background: var(--color-bg-soft);
+}
+
+html.android-app #root {
+  min-height: 100%;
+  min-height: 100dvh;
+}
+
+/* ── Auth / login / register ── */
+html.android-app .auth-stage {
+  min-height: 100dvh;
+}
+
+html.android-app .auth-aside {
+  display: none !important;
+}
+
+html.android-app .auth-main {
+  min-height: 100dvh;
+  padding: calc(12px + var(--cc-safe-top, 0px)) 18px 28px;
+}
+
+html.android-app .auth-mobile-brand {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+  cursor: default;
+  margin-bottom: 20px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-heading);
+}
+
+html.android-app .auth-mobile-brand .logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  font-size: 18px;
+}
+
+html.android-app .auth-back--hidden,
+html.android-app a.auth-back[href='/'] {
+  display: none !important;
+}
+
+html.android-app .input,
+html.android-app select.input,
+html.android-app textarea.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  font-size: 16px;
+  line-height: 1.25;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+html.android-app .auth-input-wrap .input {
+  min-height: 48px;
+  padding-left: 44px;
+  padding-right: 44px;
+}
+
+html.android-app .auth-input-wrap:not(:has(> svg)) .input {
+  padding-left: 14px;
+}
+
+html.android-app .auth-input-wrap.phone .input {
+  padding-left: 68px;
+}
+
+html.android-app .auth-input-wrap > svg {
+  left: 14px;
+  width: 20px;
+  height: 20px;
+}
+
+html.android-app .auth-eye {
+  right: 10px;
+}
+
+html.android-app .btn {
+  min-height: 48px;
+  font-size: 15px;
+  border-radius: 12px;
+}
+
+html.android-app .btn-lg {
+  min-height: 52px;
+  padding: 14px 18px;
+}
+
+html.android-app .auth-card {
+  max-width: 100%;
+}
+
+html.android-app .auth-card h1 {
+  font-size: 24px;
+}
+
+html.android-app .android-blood-block {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html.android-app .android-blood-block .blood-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  margin-bottom: 4px;
+}
+
+html.android-app .btn-blood-emergency {
+  background: #dc2626 !important;
+  border-color: #dc2626 !important;
+  color: #fff !important;
+}
+
+/* ── Portal shell (doctor, admin, org, assistant, backend) ── */
+html.android-app .app {
+  min-height: 100dvh;
+}
+
+html.android-app .main {
+  min-height: 100dvh;
+  margin-left: 0 !important;
+}
+
+html.android-app .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 48;
+  min-height: 72px;
+  height: auto;
+  padding: 12px 16px;
+  padding-top: calc(12px + var(--cc-safe-top, 0px));
+  gap: 12px;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+html.android-app .topbar .crumb {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+html.android-app .topbar .crumb b {
+  max-width: 100px;
+}
+
+html.android-app .topbar .searchbar {
+  order: unset;
+  flex: 1 1 auto;
+  max-width: 120px;
+  min-width: 44px;
+  margin-top: 0;
+  padding: 8px 10px;
+}
+
+html.android-app .topbar .searchbar input {
+  min-width: 0;
+}
+
+html.android-app .topbar .searchbar input::placeholder {
+  opacity: 0;
+}
+
+html.android-app .topbar .searchbar kbd {
+  display: none;
+}
+
+html.android-app .tb-prof-btn .nm {
+  display: none;
+}
+
+html.android-app .cc-android-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  padding-top: calc(8px + var(--cc-safe-top, 0px));
+  background: linear-gradient(135deg, #252B60, #4F5177);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+html.android-app .cc-android-brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.15);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+html.android-app .android-shell .topbar {
+  padding-top: 12px;
+}
+
+html.android-app .android-shell .cc-android-brand {
+  padding-top: calc(8px + var(--cc-safe-top, 0px));
+}
+
+html.android-app .cc-bottomnav {
+  display: flex;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 48;
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-border);
+  padding: 6px 8px calc(6px + var(--cc-safe-bottom, 0px));
+  justify-content: space-around;
+  gap: 2px;
+  box-shadow: 0 -4px 20px rgba(37, 43, 96, 0.08);
+}
+
+html.android-app .cc-bnav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  background: none;
+  padding: 8px 4px;
+  border-radius: 10px;
+  color: var(--color-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  min-width: 0;
+  min-height: 48px;
+  text-decoration: none;
+}
+
+html.android-app .cc-bnav svg {
+  stroke-width: 2;
+}
+
+html.android-app .cc-bnav.on {
+  color: var(--color-primary);
+  background: var(--tint-primary);
+}
+
+html.android-app .cc-bnav span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+html.android-app .android-shell .content {
+  padding-bottom: calc(76px + var(--cc-safe-bottom, 0px));
+}
+
+html.android-app .menu-btn {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+html.android-app .topbar .icon-btn {
+  width: 48px;
+  height: 48px;
+}
+
+html.android-app .content {
+  padding: 16px 14px 28px;
+}
+
+html.android-app .sidebar {
+  z-index: 50;
+  padding-top: 0;
+}
+
+html.android-app .sidebar .sb-brand {
+  padding-top: calc(20px + var(--cc-safe-top, 0px));
+  padding-bottom: 16px;
+  padding-left: 18px;
+  padding-right: 14px;
+  min-height: calc(56px + var(--cc-safe-top, 0px));
+  align-items: center;
+}
+
+html.android-app .sidebar .sb-close {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+}
+
+html.android-app .sidebar .sb-link {
+  min-height: 48px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+html.android-app .table-wrap,
+html.android-app .data-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.android-app .modal-overlay,
+html.android-app .imodal-overlay {
+  padding: 12px;
+  padding-bottom: calc(12px + var(--cc-safe-bottom, 0px));
+}
+
+/* ── Patient desktop portal ── */
+html.android-app .pd-shell {
+  min-height: 100dvh;
+}
+
+html.android-app .pd-main {
+  padding-bottom: calc(76px + var(--cc-safe-bottom, 0px));
+}
+
+html.android-app .pd-bottomnav {
+  z-index: 48;
+  padding-bottom: calc(10px + var(--cc-safe-bottom, 0px));
+}
+
+/* No floating theme toggle on Android — lives in Account/Settings */
+html.android-app .cc-bottomnav {
+  z-index: 52;
+}
+
+html.android-app .pd-top {
+  min-height: 72px;
+  padding: 12px 16px;
+  padding-top: calc(12px + var(--cc-safe-top, 0px));
+  align-items: center;
+}
+
+/* ── Blood support pages ── */
+html.android-app .blood-page,
+html.android-app .blood-form-page {
+  padding: 16px 14px 28px;
+}
+
+html.android-app .blood-form-field .input {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+html.android-app .blood-android .lpnav-in {
+  padding: calc(10px + var(--cc-safe-top, 0px)) 14px 10px;
+  gap: 10px;
+}
+
+html.android-app .blood-android-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--color-heading);
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+html.android-app .blood-android .lpnav .brand {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+}
+
+html.android-app .blood-android .lpnav-cta {
+  gap: 8px;
+}
+
+html.android-app .blood-android .lpnav-cta .lpbtn-danger {
+  padding: 10px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+html.android-app .blood-android-nav {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 14px 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+html.android-app .blood-android-nav::-webkit-scrollbar {
+  display: none;
+}
+
+html.android-app .blood-android-tab {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--color-text);
+  background: var(--color-bg-soft);
+  border: 1px solid var(--color-border);
+}
+
+html.android-app .blood-android-tab.on {
+  color: #fff;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+html.android-app .blood-android .blood-main {
+  padding: 20px 14px calc(28px + var(--cc-safe-bottom, 0px));
+}
+
+html.android-app .blood-android .blood-form {
+  padding: 18px 16px;
+}
+
+html.android-app .blood-android .blood-filters {
+  grid-template-columns: 1fr;
+}
+
+html.android-app .blood-android .blood-hero-cta {
+  flex-direction: column;
+}
+
+html.android-app .blood-android .blood-hero-cta .btn {
+  width: 100%;
+}
+
+html.android-app .grid-2,
+html.android-app .grid-3-reg,
+html.android-app .grid-2-wide {
+  grid-template-columns: 1fr;
+}
+
+html.android-app .patient-portal-desktop-embed .pd-in-portal .pd-content {
+  padding-bottom: calc(28px + var(--cc-safe-bottom, 0px));
+}
+
+html.android-app .patient-portal-desktop-embed .pd-in-portal .pd-fab {
+  bottom: calc(88px + var(--cc-safe-bottom, 0px));
+}
+html.android-app a[href='/portals'],
+html.android-app a[href='/site'],
+html.android-app a[href='/demo'] {
+  display: none !important;
+}

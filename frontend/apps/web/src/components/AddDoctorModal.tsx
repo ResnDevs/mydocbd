@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Stethoscope, X } from 'lucide-react';
+import { MEDICAL_SPECIALTIES } from '../lib/constants';
 
 export interface AddDoctorFormData {
   name: string;
@@ -23,6 +24,7 @@ export function AddDoctorModal({ open, onClose, onSubmit, loading }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('demo1234');
   const [specialty, setSpecialty] = useState('');
+  const [customSpecialty, setCustomSpecialty] = useState('');
   const [bmdc, setBmdc] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +35,7 @@ export function AddDoctorModal({ open, onClose, onSubmit, loading }: Props) {
       setEmail('');
       setPassword('demo1234');
       setSpecialty('');
+      setCustomSpecialty('');
       setBmdc('');
       setError(null);
     }
@@ -44,9 +47,18 @@ export function AddDoctorModal({ open, onClose, onSubmit, loading }: Props) {
     if (!name.trim()) return setError('Name is required');
     if (!/^01\d{9}$/.test(phone.replace(/\s/g, ''))) return setError('Enter a valid 11-digit mobile');
     if (password.length < 6) return setError('Password must be at least 6 characters');
-    if (!specialty.trim()) return setError('Specialty is required');
+    const resolvedSpecialty = specialty === 'Other' ? customSpecialty.trim() : specialty.trim();
+    if (!resolvedSpecialty) return setError('Specialty is required');
+    if (!bmdc.trim()) return setError('BMDC registration number is required');
     setError(null);
-    onSubmit({ name: name.trim(), phone: phone.replace(/\s/g, ''), email: email.trim(), password, specialty: specialty.trim(), bmdc: bmdc.trim() });
+    onSubmit({
+      name: name.trim(),
+      phone: phone.replace(/\s/g, ''),
+      email: email.trim(),
+      password,
+      specialty: resolvedSpecialty,
+      bmdc: bmdc.trim(),
+    });
   };
 
   return (
@@ -78,10 +90,21 @@ export function AddDoctorModal({ open, onClose, onSubmit, loading }: Props) {
           </label>
           <label>
             <span className="muted" style={{ fontSize: 12 }}>Specialty</span>
-            <input className="input" value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="Cardiology" />
+            <select className="input" value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
+              <option value="">Select specialty…</option>
+              {MEDICAL_SPECIALTIES.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
           </label>
+          {specialty === 'Other' && (
+            <label>
+              <span className="muted" style={{ fontSize: 12 }}>Your specialty</span>
+              <input className="input" value={customSpecialty} onChange={(e) => setCustomSpecialty(e.target.value)} placeholder="e.g. Sports Medicine" />
+            </label>
+          )}
           <label>
-            <span className="muted" style={{ fontSize: 12 }}>BMDC number (optional)</span>
+            <span className="muted" style={{ fontSize: 12 }}>BMDC registration (required)</span>
             <input className="input" value={bmdc} onChange={(e) => setBmdc(e.target.value)} placeholder="A-12345" />
           </label>
           {error && <p className="auth-error" style={{ margin: 0 }}>{error}</p>}

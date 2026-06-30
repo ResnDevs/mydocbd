@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { apiMe, ApiError, getApiToken } from '../lib/api';
 import { clearSession, getSession, sessionRole } from '../lib/session';
+import { isAndroidApp, loginUrl } from '../lib/android-app';
 
 type PortalRole = 'doctor' | 'assistant' | 'admin' | 'patient' | 'backend' | 'org';
 
@@ -45,7 +46,7 @@ export function PortalAuthLayout({ role, loginRole }: Props) {
         // Token role and stored session role disagree → stale session, re-login.
         if (me.user.role !== currentRole) {
           clearSession();
-          window.location.assign('/login?session=expired');
+          window.location.assign(isAndroidApp() ? loginUrl({ session: 'expired' }) : '/login?session=expired');
         }
       })
       .catch((e) => {
@@ -54,7 +55,7 @@ export function PortalAuthLayout({ role, loginRole }: Props) {
         // gone, 403 role rejected) that otherwise leave every query broken.
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
           clearSession();
-          window.location.assign('/login?session=expired');
+          window.location.assign(isAndroidApp() ? loginUrl({ session: 'expired' }) : '/login?session=expired');
         }
       });
     return () => {
@@ -66,6 +67,7 @@ export function PortalAuthLayout({ role, loginRole }: Props) {
     const nextPath = location.pathname + location.search;
     const roleHint = loginRole ?? (role === 'backend' ? 'backend_admin' : role === 'org' ? 'org_owner' : role);
     const params = new URLSearchParams({ next: nextPath, role: roleHint });
+    if (isAndroidApp()) params.set('app', 'android');
     if (token && currentRole && !allowed) params.set('logout', '1');
     const orgSlug = getSession()?.user.orgSlug;
     if (role === 'assistant' && orgSlug) params.set('org', orgSlug);

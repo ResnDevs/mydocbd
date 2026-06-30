@@ -3,16 +3,16 @@ import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { prisma, UserRole, type Prisma } from '@connected-care/db';
 import { isEmailContact, loadEnv } from '@connected-care/backend-shared';
-import { delCache, getCache, getOtp, setCache } from '../lib/redis.js';
+import { delCache, delOtp, getCache, getOtp, otpContactKey, setCache } from '../lib/redis.js';
 import { generatePatientId } from '../lib/patient-id.js';
 import { sendWelcomeEmail } from './email.js';
 import { dispatchWebhook } from './webhooks.js';
 import { sendOtp } from './auth.js';
 import { signToken, userPayload } from './auth.js';
-import { fpnvPrimaryVerification } from '../lib/fpnv.js';
+import { fpnvPrimaryVerification, normalizeFpnvPhone, verifyFpnvToken } from '../lib/fpnv.js';
+import { syncBloodDonorFromUser } from './blood-support.js';
 
 const memorySignup = new Map<string, string>();
-const memoryOtp = new Map<string, string>();
 
 function slugify(name: string) {
   return name
@@ -31,17 +31,31 @@ async function issueSignupToken(phone: string) {
 }
 
 function otpKey(contact: string) {
-  return isEmailContact(contact) ? `email:${contact}` : contact;
+  return otpContactKey(contact);
 }
 
 export async function verifySignupOtp(contact: string, code: string) {
   const env = loadEnv();
   const key = otpKey(contact);
-  const stored = (await getOtp(key)) ?? memoryOtp.get(key);
+  const stored = await getOtp(key);
   const demoAllowed = env.DEMO_OTP && !fpnvPrimaryVerification() && code === env.DEMO_OTP;
   if (code !== stored && !demoAllowed) {
     throw Object.assign(new Error('Invalid OTP'), { statusCode: 401 });
   }
+  await delOtp(key);
+  return issueSignupForContact(contact);
+}
+
+export async function verifySignupPnv(token: string) {
+  const payload = await verifyFpnvToken(token);
+  const contact = normalizeFpnvPhone(payload.sub);
+  if (!/^01\d{9}$/.test(contact)) {
+    throw Object.assign(new Error('Verified phone must be a Bangladesh mobile number'), { statusCode: 400 });
+  }
+  return issueSignupForContact(contact);
+}
+
+async function issueSignupForContact(contact: string) {
   const existing = isEmailContact(contact)
     ? await prisma.user.findFirst({ where: { email: { equals: contact, mode: 'insensitive' }, active: true } })
     : await prisma.user.findFirst({ where: { phone: contact, active: true } });
@@ -62,7 +76,11 @@ export async function registerDoctor(
     password: string;
     clinicName: string;
     specialty: string;
-    bmdc?: string;
+    bmdc: string;
+    blood?: string;
+    district?: string;
+    area?: string;
+    isBloodDonor?: boolean;
   },
 ) {
   const contact = await resolveSignupPhone(data.signupToken);
@@ -114,6 +132,10 @@ export async function registerDoctor(
           bmdc: data.bmdc,
           init,
           grad: 'linear-gradient(135deg, #8CB9F3, #252B60)',
+          blood: data.blood ?? null,
+          district: data.district?.trim() || null,
+          area: data.area?.trim() || null,
+          isBloodDonor: data.isBloodDonor ?? false,
         },
       },
     },
@@ -148,6 +170,17 @@ export async function registerDoctor(
     await sendWelcomeEmail(user.email, user.name, 'doctor').catch(() => undefined);
   }
 
+  if (data.isBloodDonor && data.blood) {
+    await syncBloodDonorFromUser({
+      name: data.name,
+      mobile: phone,
+      bloodGroup: data.blood,
+      district: data.district,
+      area: data.area,
+      isBloodDonor: true,
+    }).catch(() => undefined);
+  }
+
   await delCache(`signup:${data.signupToken}`);
   memorySignup.delete(`signup:${data.signupToken}`);
   const accessToken = signToken(app, user);
@@ -166,6 +199,9 @@ export async function registerPatient(
     age: number;
     sex: string;
     blood: string;
+    district?: string;
+    area?: string;
+    isBloodDonor?: boolean;
   },
 ) {
   const contact = await resolveSignupPhone(data.signupToken);
@@ -204,6 +240,9 @@ export async function registerPatient(
       sex: data.sex,
       blood: data.blood,
       phone,
+      district: data.district?.trim() || null,
+      area: data.area?.trim() || null,
+      isBloodDonor: data.isBloodDonor ?? false,
     },
   });
 
@@ -227,6 +266,17 @@ export async function registerPatient(
     await sendWelcomeEmail(email, data.name, 'patient').catch(() => undefined);
   }
 
+  if (data.isBloodDonor) {
+    await syncBloodDonorFromUser({
+      name: data.name,
+      mobile: phone,
+      bloodGroup: data.blood,
+      district: data.district,
+      area: data.area,
+      isBloodDonor: true,
+    }).catch(() => undefined);
+  }
+
   void dispatchWebhook(org.id, 'patient.registered', { patientId, userId: user.id, name: data.name });
 
   await delCache(`signup:${data.signupToken}`);
@@ -241,20 +291,36 @@ export async function registerPatient(
 
 export async function registerAssistant(
   app: FastifyInstance,
-  data: { inviteToken: string; phone: string; code: string; password: string; name: string },
+  data: {
+    inviteToken: string;
+    phone: string;
+    code: string;
+    password: string;
+    name: string;
+    blood?: string;
+    district?: string;
+    area?: string;
+    isBloodDonor?: boolean;
+  },
 ) {
   const env = loadEnv();
-  const stored = (await getOtp(data.phone)) ?? memoryOtp.get(data.phone);
+  const phoneKey = data.phone.replace(/\s/g, '');
+  const stored = await getOtp(phoneKey);
   const demoAllowed = env.DEMO_OTP && !fpnvPrimaryVerification() && data.code === env.DEMO_OTP;
   if (data.code !== stored && !demoAllowed) {
     throw Object.assign(new Error('Invalid OTP'), { statusCode: 401 });
   }
+  await delOtp(phoneKey);
 
   const invite = await prisma.assistantInvite.findFirst({
     where: { token: data.inviteToken, status: 'pending', expiresAt: { gt: new Date() } },
   });
   if (!invite) throw Object.assign(new Error('Invite expired or invalid'), { statusCode: 404 });
-  if (invite.phone.replace(/\D/g, '') !== data.phone.replace(/\D/g, '')) {
+  const invitePhone = invite.phone?.replace(/\D/g, '') ?? '';
+  const regPhone = data.phone.replace(/\D/g, '');
+  if (invite.email) {
+    // Email invite — assistant chooses their mobile at registration.
+  } else if (invitePhone && invitePhone !== regPhone) {
     throw Object.assign(new Error('Phone does not match invitation'), { statusCode: 400 });
   }
 
@@ -278,7 +344,14 @@ export async function registerAssistant(
         role: UserRole.assistant,
         name: data.name,
         assistantProfile: {
-          create: { init, grad: 'linear-gradient(135deg,#A6CCC1,#3F7A68)' },
+          create: {
+            init,
+            grad: 'linear-gradient(135deg,#A6CCC1,#3F7A68)',
+            blood: data.blood ?? null,
+            district: data.district?.trim() || null,
+            area: data.area?.trim() || null,
+            isBloodDonor: data.isBloodDonor ?? false,
+          },
         },
       },
     });
@@ -292,7 +365,25 @@ export async function registerAssistant(
     const hasProfile = await prisma.assistantProfile.findUnique({ where: { userId: existing.id } });
     if (!hasProfile) {
       await prisma.assistantProfile.create({
-        data: { userId: existing.id, init, grad: 'linear-gradient(135deg,#A6CCC1,#3F7A68)' },
+        data: {
+          userId: existing.id,
+          init,
+          grad: 'linear-gradient(135deg,#A6CCC1,#3F7A68)',
+          blood: data.blood ?? null,
+          district: data.district?.trim() || null,
+          area: data.area?.trim() || null,
+          isBloodDonor: data.isBloodDonor ?? false,
+        },
+      });
+    } else if (data.isBloodDonor || data.blood) {
+      await prisma.assistantProfile.update({
+        where: { userId: existing.id },
+        data: {
+          blood: data.blood ?? undefined,
+          district: data.district?.trim() || null,
+          area: data.area?.trim() || null,
+          isBloodDonor: data.isBloodDonor ?? false,
+        },
       });
     }
   }
@@ -330,6 +421,17 @@ export async function registerAssistant(
     data: { status: 'accepted', usedAt: new Date() },
   });
 
+  if (data.isBloodDonor && data.blood) {
+    await syncBloodDonorFromUser({
+      name: data.name,
+      mobile: data.phone,
+      bloodGroup: data.blood,
+      district: data.district,
+      area: data.area,
+      isBloodDonor: true,
+    }).catch(() => undefined);
+  }
+
   const fullUser = await prisma.user.findUnique({
     where: { id: user.id },
     include: { assistantProfile: { include: { context: true } }, organization: true },
@@ -354,7 +456,8 @@ export async function getInvitePreview(token: string) {
   const org = await prisma.organization.findUnique({ where: { id: invite.organizationId } });
   return {
     name: invite.name,
-    phone: invite.phone,
+    phone: invite.phone ?? '',
+    email: invite.email ?? null,
     doctorName: doctor?.user.name ?? 'Doctor',
     organizationName: org?.name ?? 'Clinic',
     expiresAt: invite.expiresAt.toISOString(),
@@ -370,7 +473,10 @@ async function resolveSignupPhone(signupToken: string) {
 
 export async function registerSendOtp(contact: string) {
   const result = await sendOtp(contact);
-  const key = otpKey(contact);
-  memoryOtp.set(key, (await getOtp(key)) ?? loadEnv().DEMO_OTP);
-  return { ok: true, expiresIn: 300, channel: result.channel };
+  return {
+    ok: true,
+    expiresIn: 300,
+    channel: result.channel,
+    ...(result.debugOtp ? { debugOtp: result.debugOtp } : {}),
+  };
 }

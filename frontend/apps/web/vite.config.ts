@@ -32,5 +32,9 @@ export default defineConfig(({ mode }) => {
       '/health': { target: apiTarget, changeOrigin: true },
     },
   },
+  build: {
+    /** Android System WebView on older devices lacks newest JS — keep output compatible */
+    target: 'es2018',
+  },
   };
 });

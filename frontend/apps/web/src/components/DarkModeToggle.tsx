@@ -1,8 +1,13 @@
 import { Moon, Sun } from 'lucide-react';
 import { useDarkMode } from '../hooks/useDarkMode';
+import { isAndroidApp } from '../lib/android-app';
 
+/** Floating theme toggle — hidden in Android app (theme lives in Account/Settings). */
 export function DarkModeToggle() {
   const { dark, toggle } = useDarkMode();
+
+  if (isAndroidApp()) return null;
+
   return (
     <button
       type="button"

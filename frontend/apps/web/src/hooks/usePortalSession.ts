@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { apiLogout } from '../lib/api';
+import { isAndroidApp, loginUrl } from '../lib/android-app';
 import { getSession } from '../lib/session';
 
 export function usePortalSession() {
@@ -9,7 +10,7 @@ export function usePortalSession() {
 
   const logout = async () => {
     await apiLogout();
-    navigate('/login?logout=1');
+    navigate(isAndroidApp() ? loginUrl({ logout: '1' }) : '/login?logout=1');
   };
 
   const initials =

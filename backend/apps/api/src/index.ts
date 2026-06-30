@@ -45,11 +45,20 @@ import { requireAuth } from './plugins/auth-guard.js';
 import { userPayload } from './services/auth.js';
 import { getQueuePayload } from './services/queue.js';
 import { Redis } from 'ioredis';
-import { getRedis } from './lib/redis.js';
+import { getRedis, ensureAuthOtpTable } from './lib/redis.js';
+import { ensureDrugCatalog } from './lib/drug-catalog.js';
+import { ensureBloodDonorSchema } from './lib/blood-donor-schema.js';
+import { ensureAssistantInviteSchema } from './lib/assistant-invite-schema.js';
 import { buildCorsOriginConfig } from './lib/cors-origins.js';
 
 const env = loadEnv();
 logProductionWarnings();
+await Promise.all([
+  ensureAuthOtpTable(),
+  ensureDrugCatalog(),
+  ensureBloodDonorSchema(),
+  ensureAssistantInviteSchema(),
+]);
 
 const app = Fastify({ logger: true });
 
@@ -94,7 +103,13 @@ app.get('/health', async () => {
   let db: 'up' | 'down' = 'down';
   let redis: 'up' | 'down' | 'optional' = 'optional';
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    // Supabase pooler (pgbouncer) often rejects $queryRaw prepared statements; count() works.
+    await Promise.race([
+      prisma.user.count(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('db health timeout')), 5000),
+      ),
+    ]);
     db = 'up';
   } catch {
     db = 'down';
@@ -105,10 +120,11 @@ app.get('/health', async () => {
   } catch {
     redis = 'optional';
   }
-  const [patients, users, prescriptions] = await Promise.all([
+  const [patients, users, prescriptions, drugs] = await Promise.all([
     prisma.patient.count().catch(() => 0),
     prisma.user.count().catch(() => 0),
     prisma.prescription.count().catch(() => 0),
+    prisma.drug.count({ where: { organizationId: null } }).catch(() => 0),
   ]);
   let integrations: Record<string, boolean> | null = null;
   try {
@@ -140,7 +156,8 @@ app.get('/health', async () => {
     redis,
     version: 'v1',
     uptimeSec: Math.floor(process.uptime()),
-    counts: { patients, users, prescriptions },
+    counts: { patients, users, prescriptions, drugs },
+    catalog: { connected: drugs > 0, globalCount: drugs },
     integrations,
     security: assessProductionSecurity(),
   };

@@ -10,7 +10,8 @@ type Health = {
   db: string;
   redis: string;
   uptimeSec?: number;
-  counts?: { patients: number; users: number; prescriptions: number };
+  counts?: { patients: number; users: number; prescriptions: number; drugs?: number };
+  catalog?: { connected: boolean; globalCount: number };
   integrations?: Record<string, boolean> | null;
   security?: {
     production: boolean;
@@ -61,6 +62,16 @@ export default function BackendStatusPage() {
     const sec = health.security;
     return [
       { id: 'db', label: 'PostgreSQL connected', ok: health.db === 'up' },
+      {
+        id: 'medicine-catalog',
+        label: 'Medicine database connected',
+        ok: (health.catalog?.connected ?? (health.counts?.drugs ?? 0) > 0) || false,
+        href: '/backend/drugs',
+        note:
+          health.catalog && !health.catalog.connected
+            ? 'Global catalog empty — API will auto-seed core medicines on restart, or POST /setup/seed-drugs'
+            : undefined,
+      },
       { id: 'redis', label: 'Redis cache', ok: health.redis === 'up', optional: health.redis !== 'up' },
       { id: 'sms', label: 'SMS gateway configured', ok: integ.sms ?? false, href: '/backend/sms' },
       { id: 'email', label: 'Email gateway configured', ok: integ.email ?? false, href: '/backend/email' },

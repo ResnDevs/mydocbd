@@ -2,6 +2,7 @@ package health.connectedcare.app.feature.doctor
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -31,13 +32,13 @@ import health.connectedcare.app.designsystem.theme.LocalCcColors
 import health.connectedcare.app.model.Drug
 import health.connectedcare.app.ui.AsyncContent
 
-private val upcoming = listOf(
-    "Prescribe", "Follow-ups", "Messages", "Analytics", "AI assistant",
-    "Profile", "Settings", "Billing", "Assistants", "Chambers", "FAQ",
-)
-
 @Composable
-fun DoctorMoreScreen(vm: DoctorViewModel, onLogout: () -> Unit, modifier: Modifier = Modifier) {
+fun DoctorMoreScreen(
+    vm: DoctorViewModel,
+    onLogout: () -> Unit,
+    onNav: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val drugs by vm.drugs.collectAsStateWithLifecycle()
     val cc = LocalCcColors.current
     var query by remember { mutableStateOf("") }
@@ -46,31 +47,56 @@ fun DoctorMoreScreen(vm: DoctorViewModel, onLogout: () -> Unit, modifier: Modifi
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(CcSpacing.md),
     ) {
-        Text("Drug search", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        Text("More", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+
+        // Drug search section
+        Text("Drug search", style = MaterialTheme.typography.titleMedium, color = cc.heading)
         CcTextField(query, { query = it; vm.searchDrugs(it) }, "Search medicines (name or generic)")
         when (val r = drugs) {
-            null -> Text("Type at least 2 letters to search the drug database.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
+            null -> Text("Type at least 2 letters to search.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
             else -> AsyncContent(r) { list ->
                 if (list.isEmpty()) Text("No matches.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
                 else LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(CcSpacing.sm),
-                    modifier = Modifier.heightIn(max = 360.dp),
+                    modifier = Modifier.heightIn(max = 300.dp),
                 ) {
                     items(list, key = { it.id }) { DrugRow(it) }
                 }
             }
         }
 
-        Text("More tools", style = MaterialTheme.typography.titleMedium, color = cc.heading)
-        CcCard(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.xs)) {
-                upcoming.forEach {
-                    Text("$it — coming in a later build", style = MaterialTheme.typography.bodyMedium, color = cc.muted)
-                }
+        // Feature navigation cards
+        Text("Tools", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+        val items = listOf(
+            Triple("chambers", "Chambers", "Manage your clinic chambers"),
+            Triple("followups", "Follow-ups", "Patients due for follow-up"),
+            Triple("analytics", "Analytics", "Prescription & revenue stats"),
+            Triple("assistants", "Assistants", "Your front-desk assistants"),
+            Triple("messages", "Messages", "Inbox & patient messages"),
+            Triple("profile", "Profile", "View & edit your profile"),
+            Triple("prescribe", "Prescribe (walk-in)", "Issue a prescription now"),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+            items.forEach { (route, title, desc) ->
+                FeatureCard(title, desc) { onNav(route) }
             }
         }
 
         CcButton("Sign out", onLogout, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST)
+    }
+}
+
+@Composable
+private fun FeatureCard(title: String, desc: String, onClick: () -> Unit) {
+    val cc = LocalCcColors.current
+    CcCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = cc.heading, fontWeight = FontWeight.SemiBold)
+                Text(desc, style = MaterialTheme.typography.bodySmall, color = cc.muted)
+            }
+            CcButton("Open", onClick, size = CcButtonSize.SM, variant = CcButtonVariant.GHOST)
+        }
     }
 }
 

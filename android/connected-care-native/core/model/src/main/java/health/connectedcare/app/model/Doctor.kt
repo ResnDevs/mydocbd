@@ -67,3 +67,131 @@ data class Drug(
     val drugClass: String? = null,
     val favorite: Boolean = false,
 )
+
+/** GET /chambers item (doctor or admin). */
+@Serializable
+data class Chamber(
+    val id: String,
+    val name: String,
+    val city: String? = null,
+    val address: String? = null,
+    val phone: String? = null,
+    val active: Boolean = true,
+    val logoUrl: String? = null,
+)
+
+/** GET /doctor/follow-ups item. */
+@Serializable
+data class FollowUpEntry(
+    val patientId: String,
+    val name: String,
+    val daysOverdue: Int = 0,
+    val lastVisit: String? = null,
+    val diagnosis: String? = null,
+    val blood: String? = null,
+)
+
+/** GET /doctor/analytics response. */
+@Serializable
+data class DoctorAnalytics(
+    val totalPatients: Int = 0,
+    val totalPrescriptions: Int = 0,
+    val totalRevenueBdt: Double = 0.0,
+    val weeklyVolume: List<WeeklyBucket> = emptyList(),
+)
+
+@Serializable
+data class WeeklyBucket(val label: String, val patients: Int = 0, val prescriptions: Int = 0)
+
+/** GET /doctor/assistants item. */
+@Serializable
+data class AssistantListItem(
+    val id: String,
+    val userId: String? = null,
+    val name: String? = null,
+    val phone: String? = null,
+    val email: String? = null,
+    val active: Boolean = true,
+    val chamberIds: List<String> = emptyList(),
+)
+
+/** GET /messages/inbox item. */
+@Serializable
+data class MessageThread(
+    val id: String,
+    val from: String? = null,
+    val subject: String? = null,
+    val preview: String? = null,
+    val unread: Boolean = false,
+    val createdAt: String? = null,
+)
+
+/** POST /prescriptions body. */
+@Serializable
+data class IssuePrescriptionRequest(
+    val patientId: String,
+    val dx: String,
+    val lines: List<PrescriptionLine>,
+    val advice: List<String> = emptyList(),
+    val clinicalNote: String? = null,
+)
+
+@Serializable
+data class PrescriptionLine(
+    val name: String,
+    val generic: String? = null,
+    val dose: String,
+    val timing: String,
+    val duration: String,
+)
+
+/** POST /prescriptions response. */
+@Serializable
+data class IssuePrescriptionResponse(
+    val id: String? = null,
+    val shareUrl: String? = null,
+    val message: String? = null,
+)
+
+/** POST /queue/check-in body. */
+@Serializable
+data class CheckInRequest(
+    val patientId: String? = null,
+    val name: String? = null,
+    val phone: String? = null,
+    val initialDiagnosis: String? = null,
+    val chamberId: String? = null,
+)
+
+/** GET /queue/state response. */
+@Serializable
+data class QueueState(
+    val current: QueueEntry? = null,
+    val waiting: List<QueueEntry> = emptyList(),
+    val chamberId: String? = null,
+)
+
+/** Doctor billing summary from /admin/doctors (own entry). */
+@Serializable
+data class DoctorBillingSummary(
+    val plan: String? = null,
+    val status: String? = null,
+    val active: Boolean = false,
+    val renewsAt: String? = null,
+    val pricePerSeatBdt: Int? = null,
+    val monthlyTotalBdt: Int? = null,
+)
+
+/** GET /me/profile — doctor self profile. */
+@Serializable
+data class DoctorProfile(
+    val id: String? = null,
+    val name: String? = null,
+    val email: String? = null,
+    val phone: String? = null,
+    val spec: String? = null,
+    val bmdc: String? = null,
+    val clinicName: String? = null,
+    val bio: String? = null,
+    val avatarUrl: String? = null,
+)

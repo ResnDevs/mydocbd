@@ -35,6 +35,7 @@ import BackendUsers from './pages/backend/UsersPage';
 import BackendOrganizations from './pages/backend/OrganizationsPage';
 import BackendOrganizationDetail from './pages/backend/OrganizationDetailPage';
 import BackendLoginLogs from './pages/backend/LoginLogsPage';
+import BackendAccount from './pages/backend/AccountPage';
 import BackendSubscriptions from './pages/backend/SubscriptionsPage';
 import LandingPage from './pages/public/LandingPage';
 import WebsitePage from './pages/public/WebsitePage';
@@ -113,6 +114,7 @@ import BloodSearchPage from './pages/blood/BloodSearchPage';
 import BloodKnockUsPage from './pages/blood/BloodKnockUsPage';
 import BloodContactPage from './pages/blood/BloodContactPage';
 import BloodGuidelinesPage from './pages/blood/BloodGuidelinesPage';
+import BloodDonorRegisterPage from './pages/blood/BloodDonorRegisterPage';
 import BloodDonorsPage from './pages/admin/blood/BloodDonorsPage';
 import BloodRequestsPage from './pages/admin/blood/BloodRequestsPage';
 import BloodContactsPage from './pages/admin/blood/BloodContactsPage';
@@ -142,6 +144,7 @@ export default function App() {
         <Route path="knock-us" element={<BloodKnockUsPage />} />
         <Route path="contact" element={<BloodContactPage />} />
         <Route path="guidelines" element={<BloodGuidelinesPage />} />
+        <Route path="register" element={<BloodDonorRegisterPage />} />
       </Route>
 
       <Route path="/patient" element={<PatientPortalRedirect />} />
@@ -272,6 +275,7 @@ export default function App() {
         <Route path="blood/contacts" element={<BloodContactsPage />} />
         <Route path="blood/emails" element={<BloodEmailLogsPage />} />
         <Route path="help" element={<BackendFaq />} />
+        <Route path="account" element={<BackendAccount />} />
         <Route path="*" element={<Navigate to="/backend" replace />} />
       </Route>
     </Routes>

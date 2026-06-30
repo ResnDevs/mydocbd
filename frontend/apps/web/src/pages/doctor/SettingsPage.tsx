@@ -4,6 +4,7 @@ import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { PageState } from '../../components/PageState';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { TwoFactorCard } from '../../components/TwoFactorCard';
+import { AccountSecurityCard } from '../../components/AccountSecurityCard';
 import { useDoctorSettings } from '../../hooks/clinical';
 
 export default function SettingsPage() {
@@ -105,7 +106,10 @@ export default function SettingsPage() {
           </Card>
         </div>
         <div style={{ maxWidth: 640, marginTop: 18 }}>
-          <TwoFactorCard />
+          <AccountSecurityCard />
+          <div style={{ marginTop: 18 }}>
+            <TwoFactorCard />
+          </div>
         </div>
       </PageState>
     </DoctorPortal>

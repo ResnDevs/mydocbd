@@ -1,0 +1,271 @@
+package health.connectedcare.app.feature.doctor
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import health.connectedcare.app.designsystem.component.CcButton
+import health.connectedcare.app.designsystem.component.CcButtonSize
+import health.connectedcare.app.designsystem.component.CcButtonVariant
+import health.connectedcare.app.designsystem.component.CcCard
+import health.connectedcare.app.designsystem.theme.CcSpacing
+import health.connectedcare.app.designsystem.theme.LocalCcColors
+import health.connectedcare.app.model.AssistantListItem
+import health.connectedcare.app.model.Chamber
+import health.connectedcare.app.model.DoctorAnalytics
+import health.connectedcare.app.model.DoctorProfile
+import health.connectedcare.app.model.FollowUpEntry
+import health.connectedcare.app.model.MessageThread
+import health.connectedcare.app.ui.AsyncContent
+
+// --- Chambers ---
+
+@Composable
+fun DoctorChambersScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
+    val chambers by vm.chambers.collectAsStateWithLifecycle()
+    val cc = LocalCcColors.current
+    LaunchedEffect(Unit) { /* chambers loaded in refreshAll */ }
+    Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+        Text("Chambers", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        AsyncContent(chambers, onRetry = { /* no reload here */ }) { list ->
+            if (list.isEmpty()) {
+                Text("No chambers configured.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+                    items(list, key = { it.id }) { ChamberCard(it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChamberCard(c: Chamber) {
+    val cc = LocalCcColors.current
+    CcCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(c.name, style = MaterialTheme.typography.titleMedium, color = cc.heading, fontWeight = FontWeight.SemiBold)
+                listOfNotNull(c.city, c.address).joinToString(", ").takeIf { it.isNotBlank() }
+                    ?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.muted) }
+                c.phone?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.muted) }
+            }
+            if (c.active) {
+                Text("Active", style = MaterialTheme.typography.bodySmall, color = cc.success)
+            }
+        }
+    }
+}
+
+// --- Follow-ups ---
+
+@Composable
+fun DoctorFollowUpsScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
+    val followUps by vm.followUps.collectAsStateWithLifecycle()
+    val cc = LocalCcColors.current
+    LaunchedEffect(Unit) { vm.loadFollowUps() }
+    Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+        Text("Follow-ups", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        Text("Patients due for a follow-up visit", style = MaterialTheme.typography.bodySmall, color = cc.muted)
+        AsyncContent(followUps, onRetry = vm::loadFollowUps) { list ->
+            if (list.isEmpty()) {
+                Text("No follow-ups pending.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+                    items(list, key = { it.patientId }) { FollowUpCard(it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FollowUpCard(f: FollowUpEntry) {
+    val cc = LocalCcColors.current
+    CcCard(Modifier.fillMaxWidth()) {
+        Text(f.name, style = MaterialTheme.typography.titleMedium, color = cc.heading, fontWeight = FontWeight.SemiBold)
+        val sub = buildString {
+            if (f.daysOverdue > 0) append("${f.daysOverdue}d overdue")
+            f.lastVisit?.let { append(" · Last: $it") }
+            f.diagnosis?.let { append(" · $it") }
+            f.blood?.let { append(" · $it") }
+        }
+        if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = cc.muted)
+    }
+}
+
+// --- Analytics ---
+
+@Composable
+fun DoctorAnalyticsScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
+    val analytics by vm.analytics.collectAsStateWithLifecycle()
+    val cc = LocalCcColors.current
+    LaunchedEffect(Unit) { vm.loadAnalytics() }
+    Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
+        Text("Analytics", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        AsyncContent(analytics, onRetry = vm::loadAnalytics) { data ->
+            Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+                StatTile("Patients", data.totalPatients.toString(), Modifier.weight(1f))
+                StatTile("Prescriptions", data.totalPrescriptions.toString(), Modifier.weight(1f))
+                StatTile("Revenue (৳)", data.totalRevenueBdt.toLong().toString(), Modifier.weight(1f))
+            }
+            if (data.weeklyVolume.isNotEmpty()) {
+                Text("Weekly volume", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                CcCard(Modifier.fillMaxWidth()) {
+                    data.weeklyVolume.forEach { bucket ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(bucket.label, style = MaterialTheme.typography.bodySmall, color = cc.muted)
+                            Text(
+                                "${bucket.patients}p / ${bucket.prescriptions}rx",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cc.heading,
+                            )
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    val cc = LocalCcColors.current
+    CcCard(modifier) {
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = cc.primary, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = cc.muted)
+    }
+}
+
+// --- Assistants ---
+
+@Composable
+fun DoctorAssistantsScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
+    val assistants by vm.assistants.collectAsStateWithLifecycle()
+    val cc = LocalCcColors.current
+    LaunchedEffect(Unit) { vm.loadAssistants() }
+    Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+        Text("Assistants", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        AsyncContent(assistants, onRetry = vm::loadAssistants) { list ->
+            if (list.isEmpty()) {
+                Text("No assistants. Invite one from the web portal.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+                    items(list, key = { it.id }) { AssistantCard(it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantCard(a: AssistantListItem) {
+    val cc = LocalCcColors.current
+    CcCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text(a.name ?: "Assistant", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                listOfNotNull(a.phone, a.email).joinToString(" · ").takeIf { it.isNotBlank() }
+                    ?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.muted) }
+            }
+            Text(if (a.active) "Active" else "Inactive",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (a.active) cc.success else cc.muted)
+        }
+    }
+}
+
+// --- Messages ---
+
+@Composable
+fun DoctorMessagesScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
+    val messages by vm.messages.collectAsStateWithLifecycle()
+    val cc = LocalCcColors.current
+    LaunchedEffect(Unit) { vm.loadMessages() }
+    Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+        Text("Messages", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        AsyncContent(messages, onRetry = vm::loadMessages) { list ->
+            if (list.isEmpty()) {
+                Text("No messages.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+                    items(list, key = { it.id }) { MessageRow(it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageRow(m: MessageThread) {
+    val cc = LocalCcColors.current
+    CcCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(m.from ?: "Unknown", style = MaterialTheme.typography.titleSmall,
+                    color = if (m.unread) cc.heading else cc.muted, fontWeight = if (m.unread) FontWeight.Bold else FontWeight.Normal)
+                m.subject?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cc.heading) }
+                m.preview?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.muted, maxLines = 2) }
+            }
+            if (m.unread) {
+                Text("●", color = cc.primary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+// --- Profile ---
+
+@Composable
+fun DoctorProfileScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
+    val profile by vm.profile.collectAsStateWithLifecycle()
+    val cc = LocalCcColors.current
+    LaunchedEffect(Unit) { vm.loadProfile() }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
+        Text("Profile", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        AsyncContent(profile, onRetry = vm::loadProfile) { p ->
+            CcCard(Modifier.fillMaxWidth()) {
+                ProfileRow("Name", p.name)
+                ProfileRow("Phone", p.phone)
+                ProfileRow("Email", p.email)
+                ProfileRow("Specialty", p.spec)
+                ProfileRow("BMDC", p.bmdc)
+                ProfileRow("Clinic", p.clinicName)
+                p.bio?.let {
+                    Text("Bio", style = MaterialTheme.typography.bodySmall, color = cc.muted)
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = cc.text)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileRow(label: String, value: String?) {
+    value ?: return
+    val cc = LocalCcColors.current
+    Column {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = cc.muted)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = cc.heading)
+        HorizontalDivider()
+    }
+}

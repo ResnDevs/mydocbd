@@ -10,6 +10,11 @@ export interface PatientProfile {
   sex: string;
   blood: string;
   phone: string;
+  district?: string | null;
+  area?: string | null;
+  isBloodDonor?: boolean;
+  lastDonationAt?: string | null;
+  donationCount?: number;
   conditions?: string[];
   allergies?: string[];
   avatarUrl?: string | null;

@@ -17,6 +17,7 @@ interface Props {
   permissionDefs: PermissionDef[];
   initial?: Partial<InviteFormData>;
   title?: string;
+  loading?: boolean;
 }
 
 const DEFAULT_PERMS: PermissionKey[] = ['appts', 'register', 'queue'];
@@ -29,6 +30,7 @@ export function InviteAssistantModal({
   permissionDefs,
   initial,
   title = 'Invite an assistant',
+  loading = false,
 }: Props) {
   const [contact, setContact] = useState('');
   const [name, setName] = useState('');
@@ -144,12 +146,15 @@ export function InviteAssistantModal({
             </div>
           </div>
         </div>
+        <p className="muted" style={{ margin: '0 16px 0', fontSize: 12 }}>
+          Invitations are sent by email or SMS when configured. Otherwise the invite link is copied for you to share.
+        </p>
         <div className="imodal-f">
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="btn btn-primary" onClick={handleSubmit}>
-            {initial ? 'Save changes' : 'Send invite'}
+          <button type="button" className="btn btn-primary" onClick={handleSubmit} disabled={loading}>
+            {loading ? 'Sending…' : initial ? 'Save changes' : 'Send invite'}
           </button>
         </div>
       </div>

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -183,16 +184,37 @@ fun RegisterPatientScreen(vm: AssistantViewModel, modifier: Modifier = Modifier)
 }
 
 @Composable
-fun AssistantMoreScreen(onLogout: () -> Unit, modifier: Modifier = Modifier) {
+fun AssistantMoreScreen(vm: AssistantViewModel, onLogout: () -> Unit, modifier: Modifier = Modifier) {
+    val messages by vm.messages.collectAsStateWithLifecycle()
     val cc = LocalCcColors.current
-    val upcoming = listOf("Queue check-in", "Billing", "Messages", "Uploads", "Settings", "Help")
-    Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
+    var showMessages by remember { mutableStateOf(false) }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
         Text("More", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
-        CcCard(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.xs)) {
-                upcoming.forEach { Text("$it — coming in a later build", style = MaterialTheme.typography.bodyMedium, color = cc.muted) }
+
+        CcButton("Messages", {
+            vm.loadMessages()
+            showMessages = !showMessages
+        }, Modifier.fillMaxWidth(), variant = CcButtonVariant.SOFT)
+
+        if (showMessages) {
+            AsyncContent(messages, onRetry = vm::loadMessages) { list ->
+                if (list.isEmpty()) {
+                    Text("No messages.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.xs)) {
+                        list.forEach { m ->
+                            CcCard(Modifier.fillMaxWidth()) {
+                                m.from?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.muted) }
+                                m.subject?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cc.heading) }
+                                m.preview?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.muted, maxLines = 2) }
+                            }
+                        }
+                    }
+                }
             }
         }
+
         CcButton("Sign out", onLogout, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST)
     }
 }

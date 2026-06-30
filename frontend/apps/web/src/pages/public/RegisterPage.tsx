@@ -7,10 +7,13 @@ import {
   apiRegisterPatient,
   apiRegisterSendOtp,
   apiRegisterVerifyOtp,
+  apiRegisterVerifyPnv,
   roleHome,
 } from '../../lib/api';
+import { isAndroidApp, withAndroidAppQuery } from '../../lib/android-app';
+import { fetchPnvStatus, nativePnvVerify, normalizeBdPhone, type PnvStatus } from '../../lib/fpnv';
 import { Building2, ChevronLeft, Eye, EyeOff, Lock, Mail, Phone, RefreshCw, Stethoscope, User, UserPlus } from 'lucide-react';
-import { BLOOD_GROUPS, MEDICAL_SPECIALTIES, passwordStrength } from '../../lib/constants';
+import { BLOOD_GROUPS, BD_DISTRICTS, MEDICAL_SPECIALTIES, passwordStrength } from '../../lib/constants';
 
 type AccountType = 'doctor' | 'patient';
 type Step = 'type' | 'phone' | 'otp' | 'profile' | 'done';
@@ -33,6 +36,7 @@ export default function RegisterPage() {
   const [invite, setInvite] = useState<{
     name: string;
     phone: string;
+    email?: string | null;
     doctorName: string;
     organizationName: string;
   } | null>(null);
@@ -44,7 +48,12 @@ export default function RegisterPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [clinicName, setClinicName] = useState('');
   const [specialty, setSpecialty] = useState('');
+  const [customSpecialty, setCustomSpecialty] = useState('');
   const [bmdc, setBmdc] = useState('');
+  const [doctorBlood, setDoctorBlood] = useState('B+');
+  const [district, setDistrict] = useState('');
+  const [area, setArea] = useState('');
+  const [isBloodDonor, setIsBloodDonor] = useState(false);
   const [age, setAge] = useState('');
   const [sex, setSex] = useState('M');
   const [blood, setBlood] = useState('B+');
@@ -52,6 +61,18 @@ export default function RegisterPage() {
   const [homePath, setHomePath] = useState('/login');
   const [pendingTour, setPendingTour] = useState(false);
   const [redirectIn, setRedirectIn] = useState(3);
+  const [pnvStatus, setPnvStatus] = useState<PnvStatus | null>(null);
+  const [pnvLoading, setPnvLoading] = useState(false);
+  const [pnvStatusMessage, setPnvStatusMessage] = useState<string | null>(null);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpHint, setOtpHint] = useState<string | null>(null);
+  const [otpChannel, setOtpChannel] = useState<string | null>(null);
+  const isAndroidNative = isAndroidApp();
+
+  useEffect(() => {
+    void fetchPnvStatus().then(setPnvStatus).catch(() => setPnvStatus(null));
+  }, []);
 
   useEffect(() => {
     if (!inviteToken) return;
@@ -59,7 +80,7 @@ export default function RegisterPage() {
       .then((data) => {
         setInvite(data);
         setName(data.name);
-        setPhone(data.phone);
+        if (data.phone && !data.email) setPhone(data.phone);
       })
       .catch(() => setError('Invitation link is invalid or expired.'));
   }, [inviteToken]);
@@ -81,46 +102,145 @@ export default function RegisterPage() {
   useEffect(() => {
     if (step !== 'done') return;
     if (redirectIn <= 0) {
-      navigate(homePath);
+      navigate(isAndroidNative ? withAndroidAppQuery(homePath) : homePath);
       return;
     }
     const t = setTimeout(() => setRedirectIn((n) => n - 1), 1000);
     return () => clearTimeout(t);
-  }, [step, redirectIn, homePath, navigate]);
+  }, [step, redirectIn, homePath, navigate, isAndroidNative]);
 
   const isEmail = (value: string) => value.includes('@');
 
-  const sendOtp = async () => {
+  const sendOtp = async (normalizedContact?: string) => {
     setError(null);
+    setOtpHint(null);
+    const value = (normalizedContact ?? (inviteToken ? phone : contact)).trim();
+    const normalized = isEmail(value) ? value.toLowerCase() : value.replace(/\s/g, '');
+    if (!isEmail(normalized) && !/^01\d{9}$/.test(normalized)) {
+      setError('Enter a valid mobile (01XXXXXXXXX) or email address');
+      return false;
+    }
+    setOtpSending(true);
+    try {
+      const res = await apiRegisterSendOtp(normalized);
+      if (!inviteToken) setContact(normalized);
+      setOtpChannel(res.channel ?? null);
+      if (res.debugOtp) {
+        setOtpHint(res.debugOtp);
+        setOtp(res.debugOtp);
+      } else {
+        setOtp('');
+      }
+      setStep('otp');
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not send OTP');
+      return false;
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const skipToSms = async () => {
+    setError(null);
+    setPnvStatusMessage(null);
     const value = (inviteToken ? phone : contact).trim();
     const normalized = isEmail(value) ? value.toLowerCase() : value.replace(/\s/g, '');
     if (!isEmail(normalized) && !/^01\d{9}$/.test(normalized)) {
       setError('Enter a valid mobile (01XXXXXXXXX) or email address');
       return;
     }
+    if (!inviteToken) setContact(normalized);
+    setPnvStatusMessage('Sending SMS verification code…');
+    const ok = await sendOtp(normalized);
+    if (ok) setPnvStatusMessage(null);
+  };
+
+  const tryCarrierVerify = async (enteredContact: string): Promise<boolean> => {
+    if (!isAndroidNative || !pnvStatus?.enabled || inviteToken) return false;
+    if (isEmail(enteredContact)) return false;
+
+    setPnvLoading(true);
+    setError(null);
+    setPnvStatusMessage(
+      'Checking with your carrier… Watch for Google consent sheet. Mobile data required.',
+    );
     try {
-      await apiRegisterSendOtp(normalized);
-      if (!inviteToken) setContact(normalized);
-      setStep('otp');
+      const verified = await nativePnvVerify(pnvStatus);
+      if (!verified?.token) {
+        setPnvStatusMessage('Carrier verify unavailable — sending SMS code…');
+        await sendOtp(enteredContact);
+        setPnvStatusMessage('Carrier verify unavailable — SMS code sent');
+        return false;
+      }
+
+      const simPhone = normalizeBdPhone(verified.phoneNumber);
+      const res = await apiRegisterVerifyPnv(verified.token);
+      setSignupToken(res.signupToken);
+      setPhone(res.contact);
+      setContact(res.contact);
+
+      const entered = normalizeBdPhone(enteredContact);
+      if (entered.length === 11 && simPhone.length === 11 && entered !== res.contact) {
+        setError(null);
+        /* API uses SIM-verified number; may differ from typed digits */
+      }
+
+      setPnvStatusMessage(null);
+      setStep('profile');
+      return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not send OTP');
+      console.warn('[Register] carrier verify failed', e);
+      setPnvStatusMessage('Carrier verify unavailable — sending SMS code…');
+      await sendOtp(enteredContact);
+      setPnvStatusMessage('Carrier verify unavailable — SMS code sent');
+      return false;
+    } finally {
+      setPnvLoading(false);
     }
+  };
+
+  const continueVerification = async () => {
+    setError(null);
+    setPnvStatusMessage(null);
+    const value = (inviteToken ? phone : contact).trim();
+    const normalized = isEmail(value) ? value.toLowerCase() : value.replace(/\s/g, '');
+    if (!isEmail(normalized) && !/^01\d{9}$/.test(normalized)) {
+      setError('Enter a valid mobile (01XXXXXXXXX) or email address');
+      return;
+    }
+    if (!inviteToken) setContact(normalized);
+
+    const shouldTryPnv =
+      isAndroidNative && pnvStatus?.enabled && !inviteToken && !isEmail(normalized);
+    if (shouldTryPnv) {
+      if (await tryCarrierVerify(normalized)) return;
+      return;
+    }
+    await sendOtp(normalized);
   };
 
   const verifyOtp = async () => {
     setError(null);
+    if (otp.length < 6) {
+      setError('Enter the 6-digit verification code');
+      return;
+    }
+    setOtpVerifying(true);
     try {
       if (inviteToken) {
         setStep('profile');
         return;
       }
-      const res = await apiRegisterVerifyOtp(contact, otp);
+      const res = await apiRegisterVerifyOtp(contact.replace(/\s/g, ''), otp);
       setSignupToken(res.signupToken);
       if (isEmail(contact)) setEmail(contact);
       else setPhone(contact);
       setStep('profile');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Invalid OTP');
+    } finally {
+      setOtpVerifying(false);
     }
   };
 
@@ -141,21 +261,50 @@ export default function RegisterPage() {
 
     try {
       if (inviteToken) {
+        if (isBloodDonor) {
+          if (!doctorBlood) {
+            setError('Blood group is required for donors');
+            return;
+          }
+          if (!district.trim() || !area.trim()) {
+            setError('District and area are required for blood donors');
+            return;
+          }
+        }
         const res = await apiRegisterAssistant({
           inviteToken,
           phone: phone.replace(/\s/g, ''),
           code: otp || (isDev ? '123456' : ''),
           password,
           name: name || invite?.name || 'Assistant',
+          blood: isBloodDonor ? doctorBlood : undefined,
+          district: isBloodDonor ? district : undefined,
+          area: isBloodDonor ? area : undefined,
+          isBloodDonor,
         });
         finish(res.home ?? roleHome(res.user.role));
         return;
       }
 
       if (accountType === 'doctor') {
-        if (!clinicName.trim() || !specialty.trim()) {
+        const resolvedSpecialty = specialty === 'Other' ? customSpecialty.trim() : specialty;
+        if (!clinicName.trim() || !resolvedSpecialty) {
           setError('Clinic name and specialty are required');
           return;
+        }
+        if (!bmdc.trim()) {
+          setError('BMDC registration number is required');
+          return;
+        }
+        if (isBloodDonor) {
+          if (!doctorBlood) {
+            setError('Blood group is required for donors');
+            return;
+          }
+          if (!district.trim() || !area.trim()) {
+            setError('District and area are required for blood donors');
+            return;
+          }
         }
         const doctorEmail = email || (isEmail(contact) ? contact : '');
         const doctorPhone = phone || (isEmail(contact) ? '' : contact.replace(/\s/g, ''));
@@ -174,11 +323,19 @@ export default function RegisterPage() {
           phone: phone || (isEmail(contact) ? undefined : contact.replace(/\s/g, '')),
           password,
           clinicName,
-          specialty,
-          bmdc: bmdc || undefined,
+          specialty: resolvedSpecialty,
+          bmdc: bmdc.trim(),
+          blood: isBloodDonor ? doctorBlood : undefined,
+          district: isBloodDonor ? district : undefined,
+          area: isBloodDonor ? area : undefined,
+          isBloodDonor,
         });
         finish(res.home ?? '/app/dashboard', { showDoctorTour: true });
       } else {
+        if (isBloodDonor && (!district.trim() || !area.trim())) {
+          setError('District and area are required for blood donors');
+          return;
+        }
         const patientPhone = phone || (isEmail(contact) ? '' : contact.replace(/\s/g, ''));
         if (!/^01\d{9}$/.test(patientPhone)) {
           setError('A valid Bangladesh mobile number is required');
@@ -193,6 +350,9 @@ export default function RegisterPage() {
           age: Number(age),
           sex,
           blood,
+          district: isBloodDonor ? district : undefined,
+          area: isBloodDonor ? area : undefined,
+          isBloodDonor,
         });
         finish(res.home ?? '/patient/desktop');
       }
@@ -231,6 +391,17 @@ export default function RegisterPage() {
       </aside>
 
       <main className="auth-main">
+        {isAndroidNative ? (
+          <div className="auth-mobile-brand">
+            <div className="logo">C</div>
+            Connected Care
+          </div>
+        ) : (
+          <Link className="auth-mobile-brand" to="/">
+            <div className="logo">C</div>
+            Connected Care
+          </Link>
+        )}
         <div className="auth-card" style={{ maxWidth: 480 }}>
           <div className="reg-progress" style={{ display: 'flex', gap: 6, marginBottom: 24 }}>
             {(inviteToken ? ['phone', 'otp', 'profile'] : ['type', 'phone', 'otp', 'profile']).map((s, i) => (
@@ -282,7 +453,7 @@ export default function RegisterPage() {
                 Continue
               </button>
               <div className="auth-foot">
-                Already have an account? <Link to="/login">Sign in</Link>
+                Already have an account? <Link to={withAndroidAppQuery('/login')}>Sign in</Link>
               </div>
             </>
           )}
@@ -292,14 +463,41 @@ export default function RegisterPage() {
               <button type="button" className="auth-back" onClick={() => setStep(inviteToken ? 'phone' : 'type')}>
                 <ChevronLeft size={18} /> Back
               </button>
-              <h1>{inviteToken ? 'Confirm your phone' : 'Mobile or email'}</h1>
-              <p className="lede">We&apos;ll verify with a one-time code.</p>
+              <h1>{inviteToken ? (invite?.email ? 'Your mobile number' : 'Confirm your phone') : 'Mobile or email'}</h1>
+              <p className="lede">
+                {inviteToken && invite?.email
+                  ? `Invited as ${invite.email}. Enter your Bangladesh mobile — we'll verify with a one-time code.`
+                  : isAndroidNative && pnvStatus?.enabled && !inviteToken
+                  ? 'Tap Continue — your carrier will confirm this phone (consent sheet). Must match the SIM in this device.'
+                  : "We'll verify with a one-time code."}
+              </p>
+              {isAndroidNative && pnvStatus?.enabled && !inviteToken && !contact.includes('@') && (
+                <div className="auth-banner info" style={{ marginBottom: 16 }}>
+                  Checking with your carrier uses mobile data. Watch for a Google consent sheet, or use SMS code instead.
+                </div>
+              )}
+              {pnvStatusMessage && (
+                <div className="auth-banner info" style={{ marginBottom: 16 }}>
+                  {pnvStatusMessage}
+                </div>
+              )}
               <div className="auth-field">
                 <label>{inviteToken ? 'Phone' : 'Mobile number or email'}</label>
-                {inviteToken ? (
+                {inviteToken && !invite?.email ? (
                   <div className="auth-phone-row">
                     <span className="auth-phone-code">🇧🇩 +88</span>
                     <input className="input" type="tel" value={phone} disabled placeholder="01XXXXXXXXX" />
+                  </div>
+                ) : inviteToken && invite?.email ? (
+                  <div className="auth-phone-row">
+                    <span className="auth-phone-code">🇧🇩 +88</span>
+                    <input
+                      className="input"
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value.replace(/\s/g, ''))}
+                      placeholder="01XXXXXXXXX"
+                    />
                   </div>
                 ) : (
                   <div className="auth-input-wrap">
@@ -315,9 +513,25 @@ export default function RegisterPage() {
                 )}
               </div>
               {error && <p className="auth-error">{error}</p>}
-              <button type="button" className="btn btn-primary btn-lg auth-submit" onClick={() => void sendOtp()}>
-                Send verification code
+              <button
+                type="button"
+                className="btn btn-primary btn-lg auth-submit"
+                disabled={otpSending || pnvLoading}
+                onClick={() => void continueVerification()}
+              >
+                {otpSending || pnvLoading ? 'Verifying…' : 'Continue'}
               </button>
+              {isAndroidNative && pnvStatus?.enabled && !inviteToken && !contact.includes('@') && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ marginTop: 12 }}
+                  disabled={otpSending || pnvLoading}
+                  onClick={() => void skipToSms()}
+                >
+                  Use SMS code instead
+                </button>
+              )}
             </>
           )}
 
@@ -328,23 +542,44 @@ export default function RegisterPage() {
               </button>
               <h1>Enter code</h1>
               <p className="lede">
-                Sent to {inviteToken ? `+88 ${phone}` : contact.includes('@') ? contact : `+88 ${contact}`}
+                {otpChannel === 'email'
+                  ? `We emailed a code to ${contact}`
+                  : `We texted a code to ${inviteToken ? `+88 ${phone}` : contact.includes('@') ? contact : `+88 ${contact}`}`}
               </p>
+              {otpHint && (
+                <div className="auth-banner info" style={{ marginBottom: 16 }}>
+                  {otpChannel === 'sms' ? 'SMS gateway is in demo mode. ' : ''}
+                  Your verification code: <b>{otpHint}</b>
+                </div>
+              )}
+              {!otpHint && otpChannel === 'sms' && (
+                <div className="auth-banner info" style={{ marginBottom: 16 }}>
+                  SMS can take up to a minute. Tap resend if you don&apos;t receive a code.
+                </div>
+              )}
               <input
                 className="input"
                 placeholder="6-digit code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 value={otp}
                 maxLength={6}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
               />
               {error && <p className="auth-error">{error}</p>}
-              <button type="button" className="btn btn-primary btn-lg auth-submit" style={{ marginTop: 16 }} onClick={() => void verifyOtp()}>
-                Verify
+              <button
+                type="button"
+                className="btn btn-primary btn-lg auth-submit"
+                style={{ marginTop: 16 }}
+                disabled={otpVerifying || otp.length < 6}
+                onClick={() => void verifyOtp()}
+              >
+                {otpVerifying ? 'Verifying…' : 'Verify'}
               </button>
-              <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => void sendOtp()}>
-                <RefreshCw size={14} /> Resend code
+              <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} disabled={otpSending || pnvLoading} onClick={() => void sendOtp()}>
+                <RefreshCw size={14} /> {otpSending || pnvLoading ? 'Sending…' : 'Resend code'}
               </button>
-              {isDev && <p className="muted" style={{ fontSize: 12 }}>Demo OTP: 123456</p>}
+              {isDev && !otpHint && <p className="muted" style={{ fontSize: 12 }}>Demo OTP: 123456</p>}
             </>
           )}
 
@@ -419,10 +654,62 @@ export default function RegisterPage() {
                         ))}
                       </select>
                     </div>
+                    {specialty === 'Other' && (
+                      <div className="auth-field">
+                        <label>Your specialty</label>
+                        <input
+                          className="input"
+                          value={customSpecialty}
+                          onChange={(e) => setCustomSpecialty(e.target.value)}
+                          placeholder="e.g. Sports Medicine"
+                        />
+                      </div>
+                    )}
                     <div className="auth-field">
-                      <label>BMDC (optional)</label>
-                      <input className="input" value={bmdc} onChange={(e) => setBmdc(e.target.value)} />
+                      <label>BMDC registration (required)</label>
+                      <input className="input" value={bmdc} onChange={(e) => setBmdc(e.target.value)} placeholder="A-12345" />
                     </div>
+                  </div>
+                  <div className="mcard" style={{ padding: 14, marginBottom: 12 }}>
+                    <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                      <input
+                        type="checkbox"
+                        checked={isBloodDonor}
+                        onChange={(e) => setIsBloodDonor(e.target.checked)}
+                        style={{ marginTop: 3 }}
+                      />
+                      <span>
+                        <strong>Register as blood donor</strong>
+                        <span className="muted" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>
+                          Join the emergency donor directory
+                        </span>
+                      </span>
+                    </label>
+                    {isBloodDonor && (
+                      <div className="grid-2" style={{ gap: 12, marginTop: 12 }}>
+                        <div className="auth-field">
+                          <label>Blood group</label>
+                          <select className="input" value={doctorBlood} onChange={(e) => setDoctorBlood(e.target.value)}>
+                            {BLOOD_GROUPS.map((g) => (
+                              <option key={g} value={g}>{g}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="auth-field">
+                          <label>District</label>
+                          <select className="input" value={district} onChange={(e) => setDistrict(e.target.value)}>
+                            <option value="">Select…</option>
+                            {BD_DISTRICTS.map((d) => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="auth-field" style={{ gridColumn: '1 / -1' }}>
+                          <label>Area / locality</label>
+                          <input className="input" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Dhanmondi, Mirpur…" />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -448,6 +735,86 @@ export default function RegisterPage() {
                       ))}
                     </select>
                   </div>
+                </div>
+              )}
+
+              {inviteToken && (
+                <div className="mcard" style={{ padding: 14, marginBottom: 12 }}>
+                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                    <input
+                      type="checkbox"
+                      checked={isBloodDonor}
+                      onChange={(e) => setIsBloodDonor(e.target.checked)}
+                      style={{ marginTop: 3 }}
+                    />
+                    <span>
+                      <strong>Register as blood donor</strong>
+                      <span className="muted" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>
+                        Join the emergency donor directory
+                      </span>
+                    </span>
+                  </label>
+                  {isBloodDonor && (
+                    <div className="grid-2" style={{ gap: 12, marginTop: 12 }}>
+                      <div className="auth-field">
+                        <label>Blood group</label>
+                        <select className="input" value={doctorBlood} onChange={(e) => setDoctorBlood(e.target.value)}>
+                          {BLOOD_GROUPS.map((g) => (
+                            <option key={g} value={g}>{g}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="auth-field">
+                        <label>District</label>
+                        <select className="input" value={district} onChange={(e) => setDistrict(e.target.value)}>
+                          <option value="">Select…</option>
+                          {BD_DISTRICTS.map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="auth-field" style={{ gridColumn: '1 / -1' }}>
+                        <label>Area / locality</label>
+                        <input className="input" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Dhanmondi, Mirpur…" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {accountType === 'patient' && !inviteToken && (
+                <div className="mcard" style={{ padding: 14, marginBottom: 12 }}>
+                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                    <input
+                      type="checkbox"
+                      checked={isBloodDonor}
+                      onChange={(e) => setIsBloodDonor(e.target.checked)}
+                      style={{ marginTop: 3 }}
+                    />
+                    <span>
+                      <strong>Register as blood donor</strong>
+                      <span className="muted" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>
+                        Help others find donors in emergencies
+                      </span>
+                    </span>
+                  </label>
+                  {isBloodDonor && (
+                    <div className="grid-2" style={{ gap: 12, marginTop: 12 }}>
+                      <div className="auth-field">
+                        <label>District</label>
+                        <select className="input" value={district} onChange={(e) => setDistrict(e.target.value)}>
+                          <option value="">Select…</option>
+                          {BD_DISTRICTS.map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="auth-field">
+                        <label>Area / locality</label>
+                        <input className="input" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Dhanmondi, Mirpur…" />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -512,7 +879,7 @@ export default function RegisterPage() {
               <p className="muted" style={{ fontSize: 13, marginTop: 12 }}>
                 Redirecting in {redirectIn}s…
               </p>
-              <button type="button" className="btn btn-primary" style={{ marginTop: 16 }} onClick={() => navigate(homePath)}>
+              <button type="button" className="btn btn-primary" style={{ marginTop: 16 }} onClick={() => navigate(isAndroidNative ? withAndroidAppQuery(homePath) : homePath)}>
                 {homePath.startsWith('/app')
                   ? 'Open doctor portal'
                   : homePath.startsWith('/desk')
@@ -521,6 +888,21 @@ export default function RegisterPage() {
                       ? 'Open patient portal'
                       : 'Continue'}
               </button>
+            </div>
+          )}
+
+          {isAndroidNative && (step === 'type' || step === 'phone') && (
+            <div className="android-blood-block">
+              <div className="blood-label">Emergency blood support</div>
+              <Link to={withAndroidAppQuery('/blood/knock-us')} className="btn btn-primary btn-lg btn-blood-emergency">
+                Need blood? Knock us
+              </Link>
+              <Link to={withAndroidAppQuery('/blood/search')} className="btn btn-ghost">
+                Emergency donor search
+              </Link>
+              <Link to={withAndroidAppQuery('/blood')} className="btn btn-ghost btn-sm">
+                Blood support overview
+              </Link>
             </div>
           )}
         </div>

@@ -71,6 +71,7 @@ export type BloodDonor = {
   division?: string | null;
   gender?: string | null;
   lastDonationAt?: string | null;
+  donationCount?: number;
   availability: string;
   active: boolean;
   registeredAt: string;
@@ -146,6 +147,13 @@ export type BloodStats = {
 
 export function fetchBloodStats(params: SearchParams = {}) {
   return apiFetch<BloodStats>(`/blood/stats${qs(params)}`);
+}
+
+export function registerPublicBloodDonor(body: Record<string, unknown>) {
+  return apiFetch<{ id: string; status: string }>('/blood/donors/register', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export function adminListDonors(params: SearchParams = {}) {

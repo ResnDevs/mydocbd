@@ -92,6 +92,8 @@ export const backendNav: NavItem[] = [
   { id: 'feature-flags', label: 'Feature flags', icon: 'billing', href: '/backend/feature-flags' },
   { id: 'backups', label: 'Backups', icon: 'upload', href: '/backend/backups' },
   { id: 'cms-settings', label: 'Platform settings', icon: 'settings', href: '/backend/cms/settings' },
+  { sec: 'Account' },
+  { id: 'account', label: 'My account', icon: 'profile', href: '/backend/account' },
 ];
 
 export const orgNav: NavItem[] = [
@@ -127,6 +129,50 @@ export const adminNav: NavItem[] = [
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/admin/help' },
   { id: 'settings', label: 'Settings', icon: 'settings', href: '/admin/settings' },
 ];
+
+/** Primary tabs for Android bottom navigation (all portals). */
+export const mobileBottomNav: Record<PortalRole, NavItem[]> = {
+  patient: [
+    { id: 'home', label: 'Home', icon: 'dashboard', href: '/patient/desktop' },
+    { id: 'medicines', label: 'Meds', icon: 'rx', href: '/patient/desktop/medicines' },
+    { id: 'history', label: 'History', icon: 'history', href: '/patient/desktop/history' },
+    { id: 'appointments', label: 'Appts', icon: 'appts', href: '/patient/desktop/appointments' },
+    { id: 'profile', label: 'Profile', icon: 'profile', href: '/patient/desktop/profile' },
+  ],
+  doctor: [
+    { id: 'dashboard', label: 'Home', icon: 'dashboard', href: '/app/dashboard' },
+    { id: 'queue', label: 'Queue', icon: 'queue', href: '/app/queue' },
+    { id: 'patients', label: 'Patients', icon: 'patients', href: '/app/patients' },
+    { id: 'messages', label: 'Messages', icon: 'help', href: '/app/messages' },
+    { id: 'settings', label: 'Settings', icon: 'settings', href: '/app/settings' },
+  ],
+  assistant: [
+    { id: 'dashboard', label: 'Home', icon: 'dashboard', href: '/desk' },
+    { id: 'queue', label: 'Queue', icon: 'queue', href: '/desk/queue' },
+    { id: 'register', label: 'Register', icon: 'register', href: '/desk/register' },
+    { id: 'patients', label: 'Patients', icon: 'patients', href: '/desk/patients' },
+    { id: 'settings', label: 'Settings', icon: 'settings', href: '/desk/settings' },
+  ],
+  admin: [
+    { id: 'dashboard', label: 'Home', icon: 'dashboard', href: '/admin' },
+    { id: 'patients', label: 'Patients', icon: 'patients', href: '/admin/patients' },
+    { id: 'queue', label: 'Queue', icon: 'queue', href: '/admin/queue' },
+    { id: 'staff', label: 'Staff', icon: 'staff', href: '/admin/staff' },
+    { id: 'settings', label: 'Settings', icon: 'settings', href: '/admin/settings' },
+  ],
+  org: [
+    { id: 'dashboard', label: 'Home', icon: 'dashboard', href: '/org' },
+    { id: 'doctors', label: 'Doctors', icon: 'doctors', href: '/org/doctors' },
+    { id: 'billing', label: 'Billing', icon: 'billing', href: '/org/billing' },
+  ],
+  backend: [
+    { id: 'dashboard', label: 'Home', icon: 'dashboard', href: '/backend' },
+    { id: 'users', label: 'Users', icon: 'staff', href: '/backend/users' },
+    { id: 'organizations', label: 'Orgs', icon: 'chambers', href: '/backend/organizations' },
+    { id: 'status', label: 'Status', icon: 'analytics', href: '/backend/status' },
+    { id: 'account', label: 'Account', icon: 'profile', href: '/backend/account' },
+  ],
+};
 
 export const platformAdminNav: NavItem[] = [
   { sec: 'Overview' },

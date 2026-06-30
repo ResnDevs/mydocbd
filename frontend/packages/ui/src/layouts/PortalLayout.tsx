@@ -12,8 +12,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { NavItem, Notification, PortalRole } from '@connected-care/types';
-import { adminNav, assistantNav, backendNav, doctorNav, orgNav, patientNav, portalConfigs, portalHelpHref } from '../nav-config';
+import { adminNav, assistantNav, backendNav, doctorNav, orgNav, patientNav, portalConfigs, portalHelpHref, mobileBottomNav } from '../nav-config';
 import { getNavIcon } from '../icons';
+import { isAndroidApp } from '../lib/android-app';
 
 export interface PortalLayoutProps {
   role: PortalRole;
@@ -72,6 +73,7 @@ const profileLinks: Record<PortalRole, Array<{ label: string; href: string; dang
     { label: 'Log out', href: '/login', danger: true },
   ],
   backend: [
+    { label: 'My account', href: '/backend/account' },
     { label: 'API status', href: '/backend/status' },
     { label: 'Platform settings', href: '/backend/cms/settings' },
     { label: 'Log out', href: '/login', danger: true },
@@ -82,6 +84,14 @@ const profileLinks: Record<PortalRole, Array<{ label: string; href: string; dang
     { label: 'Log out', href: '/login', danger: true },
   ],
 };
+
+function bottomNavActive(href: string, pathname: string): boolean {
+  const rootPaths = ['/backend', '/admin', '/org', '/desk', '/app/dashboard', '/patient/desktop'];
+  if (rootPaths.includes(href)) {
+    return pathname === href || pathname === `${href}/`;
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function PortalLayout({
   role,
@@ -145,6 +155,8 @@ export function PortalLayout({
   const location = useLocation();
   const unread = notifications.filter((n) => n.unread).length;
   const navScrollKey = `portal-nav-scroll-${role}`;
+  const androidApp = isAndroidApp();
+  const bottomTabs = mobileBottomNav[role] ?? [];
 
   useLayoutEffect(() => {
     const el = sbNavRef.current;
@@ -210,7 +222,7 @@ export function PortalLayout({
     : [title];
 
   return (
-    <div className={`app portal-${role}${sidebarOpen ? ' sidebar-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}${sidebarVariant === 'light' ? ' sidebar-light' : ''}`}>
+    <div className={`app portal-${role}${sidebarOpen ? ' sidebar-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}${sidebarVariant === 'light' ? ' sidebar-light' : ''}${androidApp ? ' android-shell' : ''}`}>
       {sidebarOpen && (
         <button
           type="button"
@@ -294,6 +306,12 @@ export function PortalLayout({
         </div>
       </aside>
       <div className="main">
+        {androidApp && (
+          <div className="cc-android-brand" aria-hidden="true">
+            <span className="cc-android-brand-logo">C</span>
+            <span className="cc-android-brand-text">Connected Care</span>
+          </div>
+        )}
         <header className="topbar">
           <button
             type="button"
@@ -319,9 +337,11 @@ export function PortalLayout({
             <input
               ref={searchRef}
               placeholder={
-                role === 'assistant'
-                  ? 'Search patient by name, phone, ID…'
-                  : 'Search patient by name, phone, ID, token…'
+                androidApp
+                  ? ''
+                  : role === 'assistant'
+                    ? 'Search patient by name, phone, ID…'
+                    : 'Search patient by name, phone, ID, token…'
               }
               value={search}
               onChange={(e) => {
@@ -329,7 +349,7 @@ export function PortalLayout({
                 onSearch?.(e.target.value);
               }}
             />
-            <kbd>⌘K</kbd>
+            {!androidApp && <kbd>⌘K</kbd>}
           </label>
           <div className="top-actions">
             {primaryAction && (
@@ -502,6 +522,25 @@ export function PortalLayout({
         <main className={`content pagefade${location.pathname.includes('history') ? '' : ''}`}>
           {children}
         </main>
+        {androidApp && bottomTabs.length > 0 && (
+          <nav className="cc-bottomnav" aria-label="Main navigation">
+            {bottomTabs.map((item) => {
+              const Icon = getNavIcon(item.icon);
+              const active = bottomNavActive(item.href!, location.pathname);
+              return (
+                <Link
+                  key={item.id}
+                  to={item.href!}
+                  className={`cc-bnav${active ? ' on' : ''}`}
+                  onClick={() => setSidebarOpen(false)}
+                >
+                  <Icon size={20} strokeWidth={2} />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        )}
       </div>
     </div>
   );

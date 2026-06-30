@@ -6,9 +6,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import health.connectedcare.app.common.Async
 import health.connectedcare.app.data.assistant.AssistantRepository
 import health.connectedcare.app.model.AssistantDashboard
+import health.connectedcare.app.model.CheckInRequest
 import health.connectedcare.app.model.CreatePatientRequest
 import health.connectedcare.app.model.DoctorAppointment
+import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.PatientListItem
+import health.connectedcare.app.model.QueueState
 import health.connectedcare.app.network.ApiResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,13 +33,25 @@ class AssistantViewModel @Inject constructor(
     private val _appointments = MutableStateFlow<Async<List<DoctorAppointment>>>(Async.Loading)
     val appointments: StateFlow<Async<List<DoctorAppointment>>> = _appointments.asStateFlow()
 
+    private val _queueState = MutableStateFlow<Async<QueueState>>(Async.Loading)
+    val queueState: StateFlow<Async<QueueState>> = _queueState.asStateFlow()
+
+    private val _messages = MutableStateFlow<Async<List<MessageThread>>>(Async.Loading)
+    val messages: StateFlow<Async<List<MessageThread>>> = _messages.asStateFlow()
+
+    val queueActionResult = MutableStateFlow<String?>(null)
+
     init { refreshAll() }
 
     fun refreshAll() {
         load(_dashboard) { repo.dashboard() }
         load(_patients) { repo.patients() }
         load(_appointments) { repo.appointments() }
+        refreshQueue()
     }
+
+    fun refreshQueue() { load(_queueState) { repo.queueState() } }
+    fun loadMessages() { load(_messages) { repo.messages() } }
 
     fun createPatient(req: CreatePatientRequest, onDone: (String?) -> Unit) {
         viewModelScope.launch {
@@ -46,6 +61,24 @@ class AssistantViewModel @Inject constructor(
                     is ApiResult.Failure -> r.error.message
                 },
             )
+        }
+    }
+
+    fun checkIn(req: CheckInRequest, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            when (val r = repo.checkIn(req)) {
+                is ApiResult.Success -> { refreshQueue(); onDone(null) }
+                is ApiResult.Failure -> onDone(r.error.message)
+            }
+        }
+    }
+
+    fun callNext() {
+        viewModelScope.launch {
+            when (val r = repo.callNext()) {
+                is ApiResult.Success -> refreshQueue()
+                is ApiResult.Failure -> queueActionResult.value = r.error.message
+            }
         }
     }
 

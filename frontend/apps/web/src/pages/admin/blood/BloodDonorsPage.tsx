@@ -13,6 +13,7 @@ import {
   adminUpdateDonor,
   type BloodDonor,
 } from '../../../lib/blood';
+import { BD_DISTRICTS } from '../../../lib/constants';
 
 const emptyForm = {
   name: '',
@@ -25,6 +26,8 @@ const emptyForm = {
   division: '',
   gender: '',
   availability: 'available',
+  lastDonationAt: '',
+  donationCount: '',
 };
 
 const DONOR_FIELDS: { key: keyof typeof emptyForm; label: string; hint?: string }[] = [
@@ -38,6 +41,8 @@ const DONOR_FIELDS: { key: keyof typeof emptyForm; label: string; hint?: string 
   { key: 'division', label: 'Division' },
   { key: 'gender', label: 'Gender' },
   { key: 'availability', label: 'Availability' },
+  { key: 'lastDonationAt', label: 'Last donation', hint: 'YYYY-MM-DD' },
+  { key: 'donationCount', label: 'Donation count', hint: 'Read-only on edit — use portal record' },
 ];
 
 export default function BloodDonorsPage() {
@@ -71,8 +76,14 @@ export default function BloodDonorsPage() {
   const save = async () => {
     setSaving(true);
     try {
-      if (editId) await adminUpdateDonor(editId, form);
-      else await adminCreateDonor(form);
+      if (editId) await adminUpdateDonor(editId, {
+        ...form,
+        lastDonationAt: form.lastDonationAt ? new Date(form.lastDonationAt).toISOString() : null,
+      });
+      else await adminCreateDonor({
+        ...form,
+        lastDonationAt: form.lastDonationAt ? new Date(form.lastDonationAt).toISOString() : null,
+      });
       setShowForm(false);
       setEditId(null);
       setForm(emptyForm);
@@ -98,6 +109,8 @@ export default function BloodDonorsPage() {
       division: d.division ?? '',
       gender: d.gender ?? '',
       availability: d.availability,
+      lastDonationAt: d.lastDonationAt?.slice(0, 10) ?? '',
+      donationCount: String(d.donationCount ?? 0),
     });
     setShowForm(true);
   };
@@ -177,6 +190,7 @@ export default function BloodDonorsPage() {
         <select className="input" aria-label="Sort donors" value={sort} onChange={(e) => setSort(e.target.value)}>
           <option value="bloodGroup">Sort: blood group</option>
           <option value="district">Sort: district</option>
+          <option value="donationCount">Sort: most donations</option>
         </select>
         <button
           type="button"
@@ -222,6 +236,26 @@ export default function BloodDonorsPage() {
                       <option value="available">Available</option>
                       <option value="unavailable">Unavailable</option>
                     </select>
+                  ) : key === 'district' ? (
+                    <select
+                      className="input"
+                      value={form.district}
+                      onChange={(e) => setForm({ ...form, district: e.target.value })}
+                    >
+                      <option value="">Select…</option>
+                      {BD_DISTRICTS.map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                  ) : key === 'lastDonationAt' ? (
+                    <input
+                      className="input"
+                      type="date"
+                      value={form.lastDonationAt}
+                      onChange={(e) => setForm({ ...form, lastDonationAt: e.target.value })}
+                    />
+                  ) : key === 'donationCount' ? (
+                    <input className="input" value={form.donationCount} readOnly />
                   ) : (
                     <input
                       className="input"
@@ -254,6 +288,8 @@ export default function BloodDonorsPage() {
                   <th>Mobile</th>
                   <th>Group</th>
                   <th>Location</th>
+                  <th>Last donation</th>
+                  <th>Donations</th>
                   <th>Status</th>
                   <th aria-label="Actions" />
                 </tr>
@@ -279,6 +315,8 @@ export default function BloodDonorsPage() {
                       </Badge>
                     </td>
                     <td>{[d.area, d.district].filter(Boolean).join(', ') || '—'}</td>
+                    <td>{d.lastDonationAt ? d.lastDonationAt.slice(0, 10) : '—'}</td>
+                    <td>{d.donationCount ?? 0}</td>
                     <td>
                       {d.availability === 'available' ? (
                         <Badge variant="success" dot={false}>

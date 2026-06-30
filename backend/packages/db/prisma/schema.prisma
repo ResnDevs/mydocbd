@@ -137,15 +137,21 @@ model User {
 }
 
 model DoctorProfile {
-  id                    String  @id @default(cuid())
-  userId                String  @unique
+  id                    String    @id @default(cuid())
+  userId                String    @unique
   spec                  String
   bmdc                  String?
   init                  String
   grad                  String
-  worksWithoutAssistant Boolean @default(false)
+  worksWithoutAssistant Boolean   @default(false)
   consultationFeeBdt    Int?
   consultationHours     Json?
+  blood                 String?
+  district              String?
+  area                  String?
+  lastDonationAt        DateTime?
+  donationCount         Int       @default(0)
+  isBloodDonor          Boolean   @default(false)
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   chambers Chamber[]
@@ -175,10 +181,16 @@ model DoctorSubscription {
 }
 
 model AssistantProfile {
-  id     String @id @default(cuid())
-  userId String @unique
-  init   String
-  grad   String
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  init           String
+  grad           String
+  blood          String?
+  district       String?
+  area           String?
+  lastDonationAt DateTime?
+  donationCount  Int       @default(0)
+  isBloodDonor   Boolean   @default(false)
 
   user  User @relation(fields: [userId], references: [id], onDelete: Cascade)
   links DoctorAssistantLink[] @relation("AssistantLinks")
@@ -204,6 +216,11 @@ model Patient {
   sex            String
   blood          String
   phone          String
+  district       String?
+  area           String?
+  lastDonationAt DateTime?
+  donationCount  Int      @default(0)
+  isBloodDonor   Boolean  @default(false)
   conditions     Json     @default("[]")
   allergies      Json     @default("[]")
   vitals         Json     @default("{}")
@@ -845,6 +862,7 @@ model BloodDonor {
   division       String?
   gender         String?
   lastDonationAt DateTime?
+  donationCount  Int                    @default(0)
   availability   BloodDonorAvailability @default(available)
   active         Boolean                @default(true)
   registeredAt   DateTime               @default(now())
@@ -917,7 +935,8 @@ model AssistantInvite {
   token          String   @unique
   organizationId String
   doctorId       String
-  phone          String
+  phone          String?
+  email          String?
   name           String
   chamberIds     Json     @default("[]")
   perms          Json     @default("[]")
@@ -927,5 +946,15 @@ model AssistantInvite {
   createdAt      DateTime @default(now())
 
   @@index([phone])
+  @@index([email])
   @@index([token])
+}
+
+/// Short-lived OTP codes for auth/register (serverless-safe when Redis is unavailable).
+model AuthOtp {
+  contact   String   @id
+  code      String
+  expiresAt DateTime @map("expires_at")
+
+  @@map("auth_otps")
 }

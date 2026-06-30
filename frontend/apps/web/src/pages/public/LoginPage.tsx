@@ -3,14 +3,15 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   apiComplete2fa,
   apiLogin,
+  apiMe,
   apiPnvLogin,
   apiSendOtp,
   apiVerifyOtp,
   clearApiToken,
   roleHome,
 } from '../../lib/api';
-import { fetchPnvStatus, nativePnvVerify, type PnvStatus } from '../../lib/fpnv';
-import { Capacitor } from '@capacitor/core';
+import { fetchPnvStatus, nativePnvVerify, normalizeBdPhone, type PnvStatus } from '../../lib/fpnv';
+import { isAndroidApp, withAndroidAppQuery, loginUrl } from '../../lib/android-app';
 import {
   pickAccountForNext,
   portalLabel,
@@ -78,7 +79,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [pnvStatus, setPnvStatus] = useState<PnvStatus | null>(null);
   const [pnvLoading, setPnvLoading] = useState(false);
-  const isAndroidNative = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  const isAndroidNative = isAndroidApp();
+  const isAndroidAppShell =
+    searchParams.get('app') === 'android' ||
+    (typeof window !== 'undefined' && !!(window as Window & { __CC_ANDROID__?: boolean }).__CC_ANDROID__);
   const preferredOrg = orgParam?.trim() || null;
   const sessionExpired = searchParams.get('session') === 'expired';
   const [existingSession, setExistingSession] = useState(() => getSession());
@@ -114,6 +118,17 @@ export default function LoginPage() {
       const next = searchParams.get('next');
       const role = searchParams.get('role');
       const org = searchParams.get('org');
+      if (isAndroidAppShell) {
+        navigate(
+          loginUrl({
+            ...(next ? { next } : {}),
+            ...(role ? { role } : {}),
+            ...(org ? { org } : {}),
+          }),
+          { replace: true },
+        );
+        return;
+      }
       const params = new URLSearchParams();
       if (next) params.set('next', next);
       if (role) params.set('role', role);
@@ -122,7 +137,34 @@ export default function LoginPage() {
       return;
     }
     setExistingSession(getSession());
-  }, [searchParams, navigate]);
+  }, [searchParams, navigate, isAndroidAppShell]);
+
+  useEffect(() => {
+    if (!isAndroidAppShell) return;
+    if (searchParams.get('logout') === '1') return;
+    if (searchParams.get('session') === 'expired') return;
+    const session = getSession();
+    if (!session?.user || step !== 'login' || sessionMismatch) return;
+
+    let cancelled = false;
+    void apiMe()
+      .then(() => {
+        if (cancelled) return;
+        const dest = resolvePostLoginPath(
+          roleHome(session.user.role),
+          session.user.role,
+          safeNext,
+        );
+        navigate(withAndroidAppQuery(dest), { replace: true });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        clearApiToken();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAndroidAppShell, searchParams, step, safeNext, sessionMismatch, navigate]);
 
   const finishLogin = (home: string, role: string) => {
     const destination = resolvePostLoginPath(home, role, safeNext);
@@ -200,13 +242,48 @@ export default function LoginPage() {
 
   const sendOtp = async () => {
     setError(null);
+    const normalized = contact.trim().replace(/\s/g, '');
+    if (!normalized) {
+      setError('Enter your mobile number or email first');
+      return;
+    }
+    const isPhone = /^01\d{9}$/.test(normalized);
+
+    if (isAndroidNative && isPhone && pnvStatus?.enabled) {
+      setPnvLoading(true);
+      try {
+        const verified = await nativePnvVerify(pnvStatus);
+        if (verified?.token) {
+          const entered = normalizeBdPhone(normalized);
+          const simPhone = normalizeBdPhone(verified.phoneNumber);
+          if (entered.length === 11 && simPhone.length === 11 && entered !== simPhone) {
+            setError(`Your SIM number is ${simPhone}. Use that number or sign in with carrier verify.`);
+            return;
+          }
+          await handlePnvLogin(undefined, verified.token);
+          return;
+        }
+        if (pnvStatus.primary === 'firebase_pnv' && !pnvStatus.smsConfigured) {
+          setError('Carrier verify did not complete. Allow the consent prompt, keep mobile data on, or use SMS code below.');
+        }
+      } catch {
+        if (pnvStatus?.primary === 'firebase_pnv' && !pnvStatus?.smsConfigured) {
+          setError('Carrier verification failed. SMS fallback is not configured.');
+          return;
+        }
+      } finally {
+        setPnvLoading(false);
+      }
+    }
+
     try {
-      const res = await apiSendOtp(contact);
-      if (res.debugOtp && pnvStatus?.demoOtpActive !== false) {
+      const res = await apiSendOtp(normalized);
+      if (res.debugOtp) {
         setOtpHint(res.debugOtp);
-        if (res.debugOtp) setOtp(res.debugOtp);
+        setOtp(res.debugOtp);
       } else {
         setOtpHint(null);
+        setOtp('');
       }
       setUseOtp(true);
       setStep('otp');
@@ -215,15 +292,14 @@ export default function LoginPage() {
     }
   };
 
-  const handlePnvLogin = async (userId?: string) => {
+  const handlePnvLogin = async (userId?: string, pnvToken?: string) => {
     setError(null);
     setPnvLoading(true);
     try {
-      const verified = await nativePnvVerify();
-      if (!verified?.token) {
-        setError('Firebase carrier verification is only available in the Android app with a supported SIM.');
-        return;
-      }
+      const verified = pnvToken
+        ? { token: pnvToken, phoneNumber: '' }
+        : await nativePnvVerify();
+      if (!verified?.token) return;
       const pickedId = userId ?? selectedUserId;
       const res = await apiPnvLogin(
         verified.token,
@@ -281,10 +357,17 @@ export default function LoginPage() {
       </aside>
 
       <main className="auth-main">
-        <Link className="auth-mobile-brand" to="/">
-          <div className="logo">C</div>
-          Connected Care
-        </Link>
+        {isAndroidAppShell ? (
+          <div className="auth-mobile-brand">
+            <div className="logo">C</div>
+            Connected Care
+          </div>
+        ) : (
+          <Link className="auth-mobile-brand" to="/">
+            <div className="logo">C</div>
+            Connected Care
+          </Link>
+        )}
         <div className="auth-card" style={{ maxWidth: 440 }}>
           {sessionExpired && (
             <div className="auth-banner warn" style={{ marginBottom: 16 }}>
@@ -318,11 +401,17 @@ export default function LoginPage() {
 
           {step === 'login' && (
             <>
-              <Link to="/" className="auth-back">
-                <ChevronLeft size={18} /> Home
-              </Link>
+              {!isAndroidAppShell && (
+                <Link to="/" className="auth-back">
+                  <ChevronLeft size={18} /> Home
+                </Link>
+              )}
               <h1>Sign in</h1>
-              <p className="lede">Enter your mobile number or email and password.</p>
+              <p className="lede">
+                {isAndroidAppShell
+                  ? 'One account for every portal — we route you automatically after sign-in.'
+                  : 'Enter your mobile number or email and password.'}
+              </p>
 
               {preferredRole === 'assistant' && (
                 <div className="auth-banner info" style={{ marginBottom: 16 }}>
@@ -375,32 +464,29 @@ export default function LoginPage() {
 
               <div className="auth-divider">or</div>
 
-              {pnvStatus?.enabled && isAndroidNative && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-lg auth-submit"
-                  disabled={pnvLoading}
-                  onClick={() => void handlePnvLogin()}
-                >
-                  <Shield size={17} />
-                  {pnvLoading ? 'Verifying with carrier…' : 'Verify with Firebase (carrier)'}
-                </button>
-              )}
-
-              {pnvStatus?.enabled && !pnvStatus.demoOtpActive && (
-                <div className="auth-banner info" style={{ marginBottom: 12, fontSize: 13 }}>
-                  Phone sign-in uses Firebase carrier verification on Android, or SMS on web (demo code <b>123456</b> is disabled).
-                </div>
-              )}
-
-              <button type="button" className="btn btn-ghost btn-lg auth-submit" onClick={() => void sendOtp()}>
+              <button type="button" className="btn btn-ghost btn-lg auth-submit" disabled={pnvLoading} onClick={() => void sendOtp()}>
                 <Phone size={17} />
-                Sign in with SMS code
+                {pnvLoading ? 'Verifying…' : 'Sign in with SMS code'}
               </button>
 
               <div className="auth-foot">
-                New here? <Link to="/register">Create account</Link>
+                New here? <Link to={withAndroidAppQuery('/register')}>Create account</Link>
               </div>
+
+              {isAndroidAppShell && (
+                <div className="android-blood-block">
+                  <div className="blood-label">Emergency blood support</div>
+                  <Link to={withAndroidAppQuery('/blood/knock-us')} className="btn btn-primary btn-lg btn-blood-emergency">
+                    Need blood? Knock us
+                  </Link>
+                  <Link to={withAndroidAppQuery('/blood/search')} className="btn btn-ghost">
+                    Emergency donor search
+                  </Link>
+                  <Link to={withAndroidAppQuery('/blood')} className="btn btn-ghost btn-sm">
+                    Blood support overview
+                  </Link>
+                </div>
+              )}
 
               {isDev && (
                 <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>

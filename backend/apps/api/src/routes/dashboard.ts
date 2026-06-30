@@ -5,6 +5,7 @@ import { requireRole } from '../plugins/auth-guard.js';
 import { isPlatformAdminUser } from '../lib/platform-admin.js';
 import { getQueuePayload } from '../services/queue.js';
 import { sendSms } from '../services/sms.js';
+import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
 import { saveUpload } from '../services/storage.js';
 
 function formatTimeAgo(date: Date): string {
@@ -55,6 +56,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
       chambers: doctor.chambers.map((c) => c.name).join(', ') || '—',
       consultationFeeBdt: doctor.consultationFeeBdt,
       consultationHours: doctor.consultationHours,
+      blood: doctor.blood,
+      district: doctor.district,
+      area: doctor.area,
+      isBloodDonor: doctor.isBloodDonor,
+      lastDonationAt: doctor.lastDonationAt?.toISOString() ?? null,
+      donationCount: doctor.donationCount,
       avatarUrl: avatarKey ? `/api/v1/avatars/${encodeURIComponent(avatarKey)}` : null,
       signatureUrl: signatureKey ? `/api/v1/avatars/${encodeURIComponent(signatureKey)}` : null,
       // Clinic identity for the prescription letterhead — only meaningful for org (clinic) doctors.
@@ -104,13 +111,68 @@ export async function dashboardRoutes(app: FastifyInstance) {
         where: { id: doctor.id },
         data: {
           spec: body.spec,
-          bmdc: body.bmdc ?? null,
+          bmdc: body.bmdc,
           consultationFeeBdt: body.consultationFeeBdt ?? null,
           consultationHours: body.consultationHours ?? undefined,
+          ...(body.blood !== undefined && { blood: body.blood }),
+          ...(body.district !== undefined && { district: body.district }),
+          ...(body.area !== undefined && { area: body.area }),
+          ...(body.isBloodDonor !== undefined && { isBloodDonor: body.isBloodDonor }),
+          ...(body.lastDonationAt !== undefined && {
+            lastDonationAt: body.lastDonationAt ? new Date(body.lastDonationAt) : null,
+          }),
         },
       }),
     ]);
+    const updated = await prisma.doctorProfile.findUnique({
+      where: { id: doctor.id },
+      include: { user: true },
+    });
+    if (updated) {
+      await syncBloodDonorFromUser({
+        name: updated.user.name,
+        mobile: updated.user.phone,
+        bloodGroup: updated.blood ?? body.blood ?? 'O+',
+        district: updated.district,
+        area: updated.area,
+        isBloodDonor: updated.isBloodDonor,
+        lastDonationAt: updated.lastDonationAt,
+        donationCount: updated.donationCount,
+      }).catch(() => undefined);
+    }
     return { ok: true, name: body.name, spec: body.spec, bmdc: body.bmdc };
+  });
+
+  app.post('/doctor/blood-donation', { preHandler: requireRole('doctor') }, async (request, reply) => {
+    const doctor = await prisma.doctorProfile.findUnique({
+      where: { userId: request.user.sub },
+      include: { user: true },
+    });
+    if (!doctor) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Doctor profile not found' } });
+    if (!doctor.isBloodDonor || !doctor.blood) {
+      return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Register as a blood donor first' } });
+    }
+    const now = new Date();
+    const updated = await prisma.doctorProfile.update({
+      where: { id: doctor.id },
+      data: { lastDonationAt: now, donationCount: { increment: 1 } },
+    });
+    await syncBloodDonorFromUser({
+      name: doctor.user.name,
+      mobile: doctor.user.phone,
+      bloodGroup: doctor.blood,
+      district: doctor.district,
+      area: doctor.area,
+      isBloodDonor: true,
+      lastDonationAt: now,
+      donationCount: updated.donationCount,
+    }).catch(() => undefined);
+    await recordBloodDonationForDonor(doctor.user.phone).catch(() => undefined);
+    return {
+      ok: true,
+      lastDonationAt: updated.lastDonationAt?.toISOString(),
+      donationCount: updated.donationCount,
+    };
   });
 
   app.get('/doctor/settings', { preHandler: requireRole('doctor') }, async (request, reply) => {

@@ -1,27 +1,25 @@
-# Patient Android releases
+# Android releases
 
-## Install
+## All portals (recommended)
 
-**Latest APK:** `Connected-Care-Patient.apk` (also copied to your Downloads folder when built locally)
+**Login-first app** — all six roles via one sign-in.
+
+| File | Purpose |
+|------|---------|
+| `Connected-Care-All-Portals.apk` | Share with testers (`adb install -r`) |
+| `Connected-Care-All-Portals.aab` | Google Play Console upload |
+
+Rebuild:
 
 ```bash
-adb install -r releases/Connected-Care-Patient.apk
+npm run mobile:all:build:android   # debug APK
+npm run mobile:all:bundle:android    # release AAB (needs keystore.properties)
 ```
 
-## Rebuild from source
+## Patient-only (legacy Capacitor)
 
-Android project lives in **`mobile/connected-care-patient/`** (separate from the web PWA).
+`Connected-Care-Patient.apk` — patient portal only from `mobile/connected-care-patient/`.
 
 ```bash
 npm run mobile:build:android
-cp mobile/connected-care-patient/android/app/build/outputs/apk/debug/app-debug.apk releases/Connected-Care-Patient.apk
 ```
-
-## What’s included
-
-Same mobile-optimized patient portal as web `/patient/desktop`:
-
-- Home, Medicines, History, Appointments, Profile
-- Sign in, Create account, Forgot password, Help & FAQ
-- Firebase carrier sign-in (Android), push notifications
-- API: `https://drchamber-api.vercel.app/api/v1`

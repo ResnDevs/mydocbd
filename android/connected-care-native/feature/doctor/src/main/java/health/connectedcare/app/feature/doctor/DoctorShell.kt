@@ -29,8 +29,36 @@ private val tabs = listOf(
 fun DoctorShell(onLogout: () -> Unit) {
     val vm: DoctorViewModel = hiltViewModel()
     var route by rememberSaveable { mutableStateOf("home") }
+    var prescribePatientId by rememberSaveable { mutableStateOf<String?>(null) }
     val widthDp = LocalConfiguration.current.screenWidthDp
     val sizeClass = if (widthDp < 600) WindowWidthSizeClass.Compact else WindowWidthSizeClass.Medium
+
+    if (route == "prescribe" || route == "prescribe_walkin") {
+        PortalScaffold(items = tabs, selectedRoute = "queue", onSelect = { route = it }, widthSizeClass = sizeClass) { inner ->
+            DoctorPrescribeScreen(
+                patientId = prescribePatientId,
+                vm = vm,
+                onBack = { route = "queue" },
+                modifier = inner,
+            )
+        }
+        return
+    }
+
+    val subRoutes = setOf("chambers", "followups", "analytics", "assistants", "messages", "profile")
+    if (route in subRoutes) {
+        PortalScaffold(items = tabs, selectedRoute = "more", onSelect = { route = it }, widthSizeClass = sizeClass) { inner ->
+            when (route) {
+                "chambers" -> DoctorChambersScreen(vm, inner)
+                "followups" -> DoctorFollowUpsScreen(vm, inner)
+                "analytics" -> DoctorAnalyticsScreen(vm, inner)
+                "assistants" -> DoctorAssistantsScreen(vm, inner)
+                "messages" -> DoctorMessagesScreen(vm, inner)
+                "profile" -> DoctorProfileScreen(vm, inner)
+            }
+        }
+        return
+    }
 
     PortalScaffold(
         items = tabs,
@@ -40,10 +68,20 @@ fun DoctorShell(onLogout: () -> Unit) {
     ) { inner ->
         when (route) {
             "home" -> DoctorHomeScreen(vm, inner)
-            "queue" -> DoctorQueueScreen(vm, inner)
+            "queue" -> DoctorQueueScreen(vm, onPrescribe = { pid ->
+                prescribePatientId = pid
+                route = "prescribe"
+            }, inner)
             "patients" -> DoctorPatientsScreen(vm, inner)
             "visits" -> DoctorVisitsScreen(vm, inner)
-            "more" -> DoctorMoreScreen(vm, onLogout, inner)
+            "more" -> DoctorMoreScreen(vm, onLogout, onNav = { sub ->
+                if (sub == "prescribe") {
+                    prescribePatientId = null
+                    route = "prescribe"
+                } else {
+                    route = sub
+                }
+            }, inner)
         }
     }
 }

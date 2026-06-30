@@ -53,6 +53,69 @@ data class Subscription(
     val renewsAt: String? = null,
 )
 
+/** GET /dashboard/admin/analytics response. */
+@Serializable
+data class AdminAnalytics(
+    val totalPatients: Int = 0,
+    val totalPrescriptions: Int = 0,
+    val totalRevenueBdt: Double = 0.0,
+    val weeklyVolume: List<AdminWeeklyBucket> = emptyList(),
+)
+
+@Serializable
+data class AdminWeeklyBucket(val label: String, val patients: Int = 0, val prescriptions: Int = 0)
+
+/** GET /admin/staff item. */
+@Serializable
+data class StaffMember(
+    val id: String,
+    val userId: String? = null,
+    val name: String? = null,
+    val phone: String? = null,
+    val email: String? = null,
+    val role: String? = null,
+    val active: Boolean = true,
+    val doctorName: String? = null,
+)
+
+/** GET /audit item. */
+@Serializable
+data class AuditEntry(
+    val id: String,
+    val action: String? = null,
+    val actor: String? = null,
+    val role: String? = null,
+    val target: String? = null,
+    val ip: String? = null,
+    val createdAt: String? = null,
+    val detail: String? = null,
+)
+
+/** GET /admin/chambers item. */
+@Serializable
+data class AdminChamber(
+    val id: String,
+    val name: String,
+    val city: String? = null,
+    val address: String? = null,
+    val phone: String? = null,
+    val active: Boolean = true,
+    val doctorId: String? = null,
+)
+
+/** GET /admin/payments item. */
+@Serializable
+data class Payment(
+    val id: String,
+    val amount: Double = 0.0,
+    val currency: String = "BDT",
+    val status: String? = null,
+    val gateway: String? = null,
+    val patientName: String? = null,
+    val doctorName: String? = null,
+    val createdAt: String? = null,
+)
+
 /** GET /admin/doctors item. */
 @Serializable
 data class AdminDoctor(

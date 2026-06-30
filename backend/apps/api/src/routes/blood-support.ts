@@ -3,6 +3,7 @@ import { prisma } from '@connected-care/db';
 import {
   bloodContactSchema,
   bloodDonorCreateSchema,
+  bloodDonorPublicRegisterSchema,
   bloodDonorUpdateSchema,
   bloodKnockUsSchema,
   bloodRequestStatusSchema,
@@ -60,9 +61,11 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     const { limit, offset } = parsePagination(q);
     const where = donorWhere(orgId, q, { publicOnly: true });
     const orderBy =
-      q.sort === 'bloodGroup'
-        ? [{ bloodGroup: 'asc' as const }, { name: 'asc' as const }]
-        : [{ district: 'asc' as const }, { name: 'asc' as const }];
+      q.sort === 'donationCount'
+        ? [{ donationCount: 'desc' as const }, { name: 'asc' as const }]
+        : q.sort === 'bloodGroup'
+          ? [{ bloodGroup: 'asc' as const }, { name: 'asc' as const }]
+          : [{ district: 'asc' as const }, { name: 'asc' as const }];
     const [items, total] = await Promise.all([
       prisma.bloodDonor.findMany({ where, orderBy, skip: offset, take: limit }),
       prisma.bloodDonor.count({ where }),
@@ -155,6 +158,22 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     return reply.status(201).send({ id: record.id });
   });
 
+  app.post('/blood/donors/register', bloodPublicPostLimit, async (request, reply) => {
+    const body = bloodDonorPublicRegisterSchema.parse(request.body);
+    const orgId = await resolveBloodOrgId(body.orgSlug);
+    const { orgSlug: _s, lastDonationAt, ...data } = body;
+    const donor = await prisma.bloodDonor.create({
+      data: {
+        organizationId: orgId,
+        ...data,
+        lastDonationAt: lastDonationAt ? new Date(lastDonationAt) : null,
+        active: true,
+        availability: 'available',
+      },
+    });
+    return reply.status(201).send({ id: donor.id, status: 'active' });
+  });
+
   // —— Admin ——
   app.get('/admin/blood/donors', { preHandler: requireRole('admin') }, async (request) => {
     const q = request.query as Record<string, string | undefined>;
@@ -163,9 +182,11 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     if (q.active === 'false') where.active = false;
     else if (q.active !== 'all') where.active = true;
     const orderBy =
-      q.sort === 'bloodGroup'
-        ? [{ bloodGroup: 'asc' as const }, { name: 'asc' as const }]
-        : [{ registeredAt: 'desc' as const }];
+      q.sort === 'donationCount'
+        ? [{ donationCount: 'desc' as const }, { name: 'asc' as const }]
+        : q.sort === 'bloodGroup'
+          ? [{ bloodGroup: 'asc' as const }, { name: 'asc' as const }]
+          : [{ registeredAt: 'desc' as const }];
     const [items, total] = await Promise.all([
       prisma.bloodDonor.findMany({ where, orderBy, skip: offset, take: limit }),
       prisma.bloodDonor.count({ where }),
@@ -270,7 +291,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
       where,
       orderBy: [{ bloodGroup: 'asc' }, { name: 'asc' }],
     });
-    const header = 'name,mobile,bloodGroup,area,district,division,availability,lastDonationAt,registeredAt';
+    const header = 'name,mobile,bloodGroup,area,district,division,availability,lastDonationAt,donationCount,registeredAt';
     const rows = donors.map((d) =>
       [
         d.name,
@@ -281,6 +302,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
         d.division ?? '',
         d.availability,
         d.lastDonationAt?.toISOString().slice(0, 10) ?? '',
+        d.donationCount,
         d.registeredAt.toISOString().slice(0, 10),
       ]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)

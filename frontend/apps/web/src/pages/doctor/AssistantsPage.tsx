@@ -34,19 +34,50 @@ export default function AssistantsPage() {
       : links.filter((l) => (l.chamberIds as string[]).includes(chamberFilter));
 
   const handleInvite = async (data: InviteFormData) => {
-    const phone = data.contact.replace(/\D/g, '').slice(-11);
-    const res = await invite.mutateAsync({
-      phone,
-      name: data.name,
-      chamberIds: data.chamberIds,
-      perms: data.perms,
-    }) as { inviteUrl?: string };
-    setInviteOpen(false);
-    if (res.inviteUrl) {
-      void navigator.clipboard?.writeText(res.inviteUrl);
-      showToast(`Invite link copied for ${data.name}`);
-    } else {
-      showToast(`Invite sent to ${data.name}`);
+    const isEmailContact = data.contact.includes('@');
+    try {
+      const res = await invite.mutateAsync(
+        isEmailContact
+          ? {
+              email: data.contact.trim().toLowerCase(),
+              name: data.name,
+              chamberIds: data.chamberIds,
+              perms: data.perms,
+            }
+          : {
+              phone: data.contact.replace(/\s/g, ''),
+              name: data.name,
+              chamberIds: data.chamberIds,
+              perms: data.perms,
+            },
+      );
+      setInviteOpen(false);
+      const { delivery, inviteUrl } = res;
+      if (delivery?.channel === 'email' && delivery.sent) {
+        showToast(`Invitation email sent to ${data.contact}`);
+      } else if (delivery?.channel === 'email') {
+        if (inviteUrl) void navigator.clipboard?.writeText(inviteUrl);
+        showToast(
+          delivery.error
+            ? `Email failed — link copied for ${data.name}`
+            : `Invitation email sent to ${data.contact}`,
+        );
+      } else if (delivery?.channel === 'sms' && delivery.sent) {
+        showToast(`Invitation SMS sent to ${data.contact}`);
+      } else if (inviteUrl) {
+        void navigator.clipboard?.writeText(inviteUrl);
+        showToast(
+          delivery?.demo
+            ? `SMS gateway not connected — invite link copied for ${data.name}`
+            : delivery?.error
+              ? `${delivery.error} — link copied`
+              : `Invite link copied for ${data.name}`,
+        );
+      } else {
+        showToast(`Invite sent to ${data.name}`);
+      }
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Invite failed');
     }
   };
 
@@ -161,6 +192,7 @@ export default function AssistantsPage() {
         chambers={chambers as Chamber[]}
         permissionDefs={PERM_DEFS.map((p) => ({ key: p.key as PermissionKey, label: p.label, desc: '' }))}
         title="Invite an assistant"
+        loading={invite.isPending}
       />
     </DoctorPortal>
   );

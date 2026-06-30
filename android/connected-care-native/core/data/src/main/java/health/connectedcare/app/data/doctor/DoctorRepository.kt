@@ -1,10 +1,19 @@
 package health.connectedcare.app.data.doctor
 
 import health.connectedcare.app.data.safeCall
+import health.connectedcare.app.model.AssistantListItem
+import health.connectedcare.app.model.Chamber
+import health.connectedcare.app.model.DoctorAnalytics
 import health.connectedcare.app.model.DoctorAppointment
 import health.connectedcare.app.model.DoctorDashboard
+import health.connectedcare.app.model.DoctorProfile
 import health.connectedcare.app.model.Drug
+import health.connectedcare.app.model.FollowUpEntry
+import health.connectedcare.app.model.IssuePrescriptionRequest
+import health.connectedcare.app.model.IssuePrescriptionResponse
+import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.PatientListItem
+import health.connectedcare.app.model.QueueState
 import health.connectedcare.app.network.ApiResult
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,4 +37,31 @@ class DoctorRepository @Inject constructor(
         }
 
     suspend fun searchDrugs(query: String): ApiResult<List<Drug>> = safeCall { api.drugs(query) }
+
+    suspend fun chambers(): ApiResult<List<Chamber>> = safeCall { api.chambers() }
+
+    suspend fun queueState(chamberId: String? = null): ApiResult<QueueState> =
+        safeCall { api.queueState(chamberId) }
+
+    suspend fun callNext(chamberId: String? = null): ApiResult<Unit> =
+        safeCall { api.callNext(if (chamberId != null) mapOf("chamberId" to chamberId) else emptyMap()) }
+
+    suspend fun complete(chamberId: String? = null): ApiResult<Unit> =
+        safeCall { api.complete(if (chamberId != null) mapOf("chamberId" to chamberId) else emptyMap()) }
+
+    suspend fun skip(chamberId: String? = null): ApiResult<Unit> =
+        safeCall { api.skip(if (chamberId != null) mapOf("chamberId" to chamberId) else emptyMap()) }
+
+    suspend fun followUps(): ApiResult<List<FollowUpEntry>> = safeCall { api.followUps() }
+
+    suspend fun analytics(): ApiResult<DoctorAnalytics> = safeCall { api.analytics() }
+
+    suspend fun assistants(): ApiResult<List<AssistantListItem>> = safeCall { api.assistants() }
+
+    suspend fun messages(): ApiResult<List<MessageThread>> = safeCall { api.messages() }
+
+    suspend fun issuePrescription(body: IssuePrescriptionRequest): ApiResult<IssuePrescriptionResponse> =
+        safeCall { api.issuePrescription(body) }
+
+    suspend fun profile(): ApiResult<DoctorProfile> = safeCall { api.profile() }
 }

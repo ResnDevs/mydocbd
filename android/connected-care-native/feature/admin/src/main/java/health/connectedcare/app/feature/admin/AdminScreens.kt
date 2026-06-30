@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import health.connectedcare.app.designsystem.component.CcButton
+import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
 import health.connectedcare.app.designsystem.component.CcTextField
@@ -171,14 +173,30 @@ private fun VisitRow(a: DoctorAppointment) {
 }
 
 @Composable
-fun AdminMoreScreen(onLogout: () -> Unit, modifier: Modifier = Modifier) {
+fun AdminMoreScreen(onLogout: () -> Unit, onNav: (String) -> Unit, modifier: Modifier = Modifier) {
     val cc = LocalCcColors.current
-    val upcoming = listOf("Analytics", "Staff", "Chambers", "Drugs", "Billing", "Payments", "Login logs", "Audit", "Blood admin", "Settings")
+    val items = listOf(
+        Triple("analytics", "Analytics", "Prescriptions & revenue stats"),
+        Triple("staff", "Staff", "Manage assistants & front desk"),
+        Triple("chambers", "Chambers", "Clinic chamber management"),
+        Triple("drugs", "Drug catalog", "Browse & manage drug database"),
+        Triple("payments", "Payments", "Payment transactions"),
+        Triple("audit", "Audit log", "System activity log"),
+        Triple("messages", "Messages", "Inbox & communication"),
+    )
     Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
         Text("More", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
-        CcCard(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.xs)) {
-                upcoming.forEach { Text("$it — coming in a later build", style = MaterialTheme.typography.bodyMedium, color = cc.muted) }
+        Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+            items.forEach { (route, title, desc) ->
+                CcCard(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleSmall, color = cc.heading)
+                            Text(desc, style = MaterialTheme.typography.bodySmall, color = cc.muted)
+                        }
+                        CcButton("Open", { onNav(route) }, size = CcButtonSize.SM, variant = CcButtonVariant.GHOST)
+                    }
+                }
             }
         }
         CcButton("Sign out", onLogout, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST)

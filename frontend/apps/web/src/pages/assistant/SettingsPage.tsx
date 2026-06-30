@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, PageHeader, useToast } from '@connected-care/ui';
 import { TwoFactorCard } from '../../components/TwoFactorCard';
+import { AccountSecurityCard } from '../../components/AccountSecurityCard';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { PageState } from '../../components/PageState';
+import { BloodDonorSection, type BloodDonorFields } from '../../components/BloodDonorSection';
 import { apiFetch } from '../../lib/api';
 import { useAssistantLinks } from '../../hooks/clinical';
 
@@ -21,6 +23,28 @@ export default function SettingsPage() {
   const [chamberId, setChamberId] = useState('');
   const [printToken, setPrintToken] = useState(true);
   const [smsReminders, setSmsReminders] = useState(true);
+  const [bloodDonor, setBloodDonor] = useState<BloodDonorFields>({});
+  const [savingBlood, setSavingBlood] = useState(false);
+  const [recordingDonation, setRecordingDonation] = useState(false);
+
+  const { data: assistantProfile } = useQuery({
+    queryKey: ['assistant-profile'],
+    queryFn: () =>
+      apiFetch<BloodDonorFields & { name: string; phone: string }>('/assistants/profile'),
+  });
+
+  useEffect(() => {
+    if (assistantProfile) {
+      setBloodDonor({
+        blood: assistantProfile.blood ?? null,
+        district: assistantProfile.district ?? null,
+        area: assistantProfile.area ?? null,
+        isBloodDonor: assistantProfile.isBloodDonor ?? false,
+        lastDonationAt: assistantProfile.lastDonationAt ?? null,
+        donationCount: assistantProfile.donationCount ?? 0,
+      });
+    }
+  }, [assistantProfile]);
 
   useEffect(() => {
     if (context) {
@@ -66,6 +90,42 @@ export default function SettingsPage() {
   const activeLink = links.find((l) => l.doctor.id === doctorId);
   const chambers = activeLink?.chambers ?? [];
 
+  const saveBloodDonor = async () => {
+    setSavingBlood(true);
+    try {
+      await apiFetch('/assistants/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(bloodDonor),
+      });
+      qc.invalidateQueries({ queryKey: ['assistant-profile'] });
+      showToast('Blood donor info saved');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setSavingBlood(false);
+    }
+  };
+
+  const recordDonation = async () => {
+    setRecordingDonation(true);
+    try {
+      const res = await apiFetch<{ lastDonationAt: string; donationCount: number }>('/assistant/blood-donation', {
+        method: 'POST',
+      });
+      setBloodDonor((prev) => ({
+        ...prev,
+        lastDonationAt: res.lastDonationAt,
+        donationCount: res.donationCount,
+      }));
+      showToast('Donation recorded');
+      qc.invalidateQueries({ queryKey: ['assistant-profile'] });
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not record donation');
+    } finally {
+      setRecordingDonation(false);
+    }
+  };
+
   return (
     <AssistantPortal activePage="settings" title="Settings">
       <PageHeader title="Settings" subtitle="Reception desk preferences" />
@@ -108,8 +168,24 @@ export default function SettingsPage() {
             </button>
           </div>
         </div>
+        <Card style={{ marginTop: 20, maxWidth: 560 }}>
+          <div className="card-h"><h3>Blood donor</h3></div>
+          <div style={{ padding: 20 }}>
+            <BloodDonorSection
+              value={bloodDonor}
+              onChange={setBloodDonor}
+              onSave={saveBloodDonor}
+              onRecordDonation={recordDonation}
+              saving={savingBlood}
+              recording={recordingDonation}
+            />
+          </div>
+        </Card>
         <div style={{ marginTop: 20, maxWidth: 560 }}>
-          <TwoFactorCard />
+          <AccountSecurityCard />
+          <div style={{ marginTop: 20 }}>
+            <TwoFactorCard />
+          </div>
         </div>
       </PageState>
     </AssistantPortal>

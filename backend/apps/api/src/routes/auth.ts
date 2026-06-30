@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { prisma } from '@connected-care/db';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requireAuth, requireRole } from '../plugins/auth-guard.js';
 import { getCache, setCache, delCache } from '../lib/redis.js';
 import { isEmailContact } from '@connected-care/backend-shared';
 import {
@@ -11,11 +11,14 @@ import {
   otpVerifySchema,
   pnvLoginSchema,
   resetPasswordSchema,
+  changePasswordSchema,
+  updateContactSchema,
   registerAssistantSchema,
   registerDoctorSchema,
   registerPatientSchema,
   registerSendOtpSchema,
   registerVerifyOtpSchema,
+  registerPnvVerifySchema,
 } from '@connected-care/backend-shared';
 import {
   logLoginAttempt,
@@ -23,6 +26,8 @@ import {
   loginWithVerifiedPhone,
   requestPasswordReset,
   resetPasswordWithToken,
+  changePassword,
+  updateUserContact,
   roleHome,
   sendOtp,
   signToken,
@@ -36,6 +41,7 @@ import {
   registerPatient,
   registerSendOtp,
   verifySignupOtp,
+  verifySignupPnv,
 } from '../services/register.js';
 import {
   disableTwoFactor,
@@ -46,6 +52,7 @@ import {
   verifyTwoFactorLogin,
 } from '../services/two-factor.js';
 import { fpnvConfigured, fpnvPrimaryVerification, normalizeFpnvPhone, verifyFpnvToken } from '../lib/fpnv.js';
+import { getIntegrationSettings, getPlatformOrgId } from '../services/integrations.js';
 import { loadEnv } from '@connected-care/backend-shared';
 
 function clientMeta(request: FastifyRequest) {
@@ -103,24 +110,47 @@ export async function authRoutes(app: FastifyInstance) {
     }
   });
 
+function fpnvUseTestSession() {
+  const env = loadEnv();
+  const flag = env.FPNV_USE_TEST_SESSION?.trim().toLowerCase();
+  return flag === 'true' || flag === '1';
+}
+
   app.get('/auth/pnv/status', async () => {
     const env = loadEnv();
     const enabled = fpnvConfigured();
     const demoOtpActive = Boolean(env.DEMO_OTP?.trim() && env.DEMO_OTP !== 'false' && env.DEMO_OTP !== '0');
+    const useTestSession = fpnvUseTestSession();
+    let smsConfigured = false;
+    try {
+      const platformId = await getPlatformOrgId();
+      if (platformId) {
+        const s = await getIntegrationSettings(platformId);
+        smsConfigured = s.sms.configured;
+      }
+    } catch {
+      /* optional */
+    }
     return {
       enabled,
       projectId: env.FIREBASE_PROJECT_ID?.trim() || null,
-      testSessionAvailable: Boolean(env.FIREBASE_PNV_TEST_TOKEN?.trim()),
+      testSessionAvailable: useTestSession && Boolean(env.FIREBASE_PNV_TEST_TOKEN?.trim()),
+      useTestSession,
       demoOtpActive,
-      /** Legacy SMS OTP is fallback on web; native Android should use PNV. */
-      otpFallback: enabled ? 'sms' : 'sms',
+      smsConfigured,
+      otpFallback: enabled && (smsConfigured || !fpnvPrimaryVerification()) ? 'sms' : 'pnv',
       primary: enabled ? 'firebase_pnv' : 'sms_otp',
     };
   });
 
-  /** Native apps fetch the Console test-session token (7-day expiry; rotate in Firebase Console). */
+  /** Native apps fetch test-session token only when FPNV_USE_TEST_SESSION=true (dev/CI). */
   app.get('/auth/pnv/test-session', async (_request, reply) => {
     const env = loadEnv();
+    if (!fpnvUseTestSession()) {
+      return reply.status(404).send({
+        error: { code: 'TEST_SESSION_DISABLED', message: 'Test session disabled in production — use real carrier verify' },
+      });
+    }
     const token = env.FIREBASE_PNV_TEST_TOKEN?.trim();
     if (!token) {
       return reply.status(404).send({ error: { code: 'NOT_CONFIGURED', message: 'FPNV test session token is not set' } });
@@ -217,6 +247,11 @@ export async function authRoutes(app: FastifyInstance) {
     return reply.send(await verifySignupOtp(normalizeContact(body.contact), body.code));
   });
 
+  app.post('/auth/register/pnv-verify', authLimit, async (request, reply) => {
+    const body = registerPnvVerifySchema.parse(request.body);
+    return reply.send(await verifySignupPnv(body.token));
+  });
+
   app.post('/auth/register/doctor', async (request, reply) => {
     const body = registerDoctorSchema.parse(request.body);
     const result = await registerDoctor(app, body);
@@ -269,21 +304,21 @@ export async function authRoutes(app: FastifyInstance) {
     });
   });
 
-  app.get('/auth/2fa/status', { preHandler: requireRole('doctor', 'admin', 'assistant', 'patient') }, async (request) => {
+  app.get('/auth/2fa/status', { preHandler: requireRole('doctor', 'admin', 'assistant', 'patient', 'backend_admin', 'org_owner') }, async (request) => {
     return getTwoFactorStatus(request.user.orgId, request.user.sub);
   });
 
-  app.post('/auth/2fa/setup', { preHandler: requireRole('doctor', 'admin', 'assistant', 'patient') }, async (request) => {
+  app.post('/auth/2fa/setup', { preHandler: requireRole('doctor', 'admin', 'assistant', 'patient', 'backend_admin', 'org_owner') }, async (request) => {
     return startTwoFactorSetup(request.user.orgId, request.user.sub, request.user.name);
   });
 
-  app.post('/auth/2fa/enable', { preHandler: requireRole('doctor', 'admin', 'assistant', 'patient') }, async (request) => {
+  app.post('/auth/2fa/enable', { preHandler: requireRole('doctor', 'admin', 'assistant', 'patient', 'backend_admin', 'org_owner') }, async (request) => {
     const { code } = request.body as { code?: string };
     if (!code) throw Object.assign(new Error('Authenticator code required'), { statusCode: 400 });
     return enableTwoFactor(request.user.orgId, request.user.sub, code);
   });
 
-  app.post('/auth/2fa/disable', { preHandler: requireRole('doctor', 'admin', 'assistant', 'patient') }, async (request) => {
+  app.post('/auth/2fa/disable', { preHandler: requireRole('doctor', 'admin', 'assistant', 'patient', 'backend_admin', 'org_owner') }, async (request) => {
     const { code } = request.body as { code?: string };
     if (!code) throw Object.assign(new Error('Authenticator code required'), { statusCode: 400 });
     return disableTwoFactor(request.user.orgId, request.user.sub, code);
@@ -301,5 +336,15 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/auth/reset-password', async (request, reply) => {
     const body = resetPasswordSchema.parse(request.body);
     return reply.send(await resetPasswordWithToken(body.token, body.password));
+  });
+
+  app.post('/auth/change-password', { preHandler: requireAuth }, async (request, reply) => {
+    const body = changePasswordSchema.parse(request.body);
+    return reply.send(await changePassword(request.user.sub, body.currentPassword, body.newPassword));
+  });
+
+  app.patch('/auth/me/contact', { preHandler: requireAuth }, async (request, reply) => {
+    const body = updateContactSchema.parse(request.body);
+    return reply.send(await updateUserContact(request.user.sub, body));
   });
 }

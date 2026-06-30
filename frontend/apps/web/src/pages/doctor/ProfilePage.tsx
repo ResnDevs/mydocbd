@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, PageHeader, useToast } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { PageState } from '../../components/PageState';
+import { BloodDonorSection, type BloodDonorFields } from '../../components/BloodDonorSection';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { useDoctorProfile } from '../../hooks/clinical';
 import { apiFetch, getApiToken } from '../../lib/api';
@@ -39,6 +40,8 @@ export default function ProfilePage() {
   const [bmdc, setBmdc] = useState('');
   const [fee, setFee] = useState('');
   const [hours, setHours] = useState('Mon–Fri 9:00–17:00');
+  const [bloodDonor, setBloodDonor] = useState<BloodDonorFields>({});
+  const [recordingDonation, setRecordingDonation] = useState(false);
   const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
   const [signatureSrc, setSignatureSrc] = useState<string | null>(null);
 
@@ -52,6 +55,14 @@ export default function ProfilePage() {
       if (h && typeof h === 'object') {
         setHours(Object.entries(h).map(([k, v]) => `${k}: ${v}`).join(', ') || 'Mon–Fri 9:00–17:00');
       }
+      setBloodDonor({
+        blood: data.blood ?? null,
+        district: data.district ?? null,
+        area: data.area ?? null,
+        isBloodDonor: data.isBloodDonor ?? false,
+        lastDonationAt: data.lastDonationAt ?? null,
+        donationCount: data.donationCount ?? 0,
+      });
     }
   }, [data]);
 
@@ -150,13 +161,56 @@ export default function ProfilePage() {
       await update.mutateAsync({
         name,
         spec,
-        bmdc: bmdc || undefined,
+        bmdc: bmdc.trim(),
         consultationFeeBdt: fee ? Number(fee) : undefined,
         consultationHours,
+        blood: bloodDonor.blood ?? undefined,
+        district: bloodDonor.district ?? undefined,
+        area: bloodDonor.area ?? undefined,
+        isBloodDonor: bloodDonor.isBloodDonor,
+        lastDonationAt: bloodDonor.lastDonationAt ?? undefined,
       });
       showToast('Profile saved');
     } catch {
       showToast('Could not save profile');
+    }
+  };
+
+  const saveBloodDonor = async () => {
+    try {
+      await update.mutateAsync({
+        name,
+        spec,
+        bmdc: bmdc.trim(),
+        blood: bloodDonor.blood ?? undefined,
+        district: bloodDonor.district ?? undefined,
+        area: bloodDonor.area ?? undefined,
+        isBloodDonor: bloodDonor.isBloodDonor,
+        lastDonationAt: bloodDonor.lastDonationAt ?? undefined,
+      });
+      showToast('Blood donor info saved');
+    } catch {
+      showToast('Could not save blood donor info');
+    }
+  };
+
+  const recordDonation = async () => {
+    setRecordingDonation(true);
+    try {
+      const res = await apiFetch<{ lastDonationAt: string; donationCount: number }>('/doctor/blood-donation', {
+        method: 'POST',
+      });
+      setBloodDonor((prev) => ({
+        ...prev,
+        lastDonationAt: res.lastDonationAt,
+        donationCount: res.donationCount,
+      }));
+      showToast('Donation recorded');
+      void qc.invalidateQueries({ queryKey: ['doctor-profile'] });
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not record donation');
+    } finally {
+      setRecordingDonation(false);
     }
   };
 
@@ -198,8 +252,8 @@ export default function ProfilePage() {
                   <input className="input" value={spec} onChange={(e) => setSpec(e.target.value)} />
                 </div>
                 <div className="auth-field">
-                  <label>{t('common.bmdcRegistration', 'BMDC registration')}</label>
-                  <input className="input" value={bmdc} onChange={(e) => setBmdc(e.target.value)} />
+                  <label>{t('common.bmdcRegistration', 'BMDC registration')} (required)</label>
+                  <input className="input" value={bmdc} onChange={(e) => setBmdc(e.target.value)} required />
                 </div>
                 <div className="auth-field">
                   <label>Chamber</label>
@@ -222,6 +276,19 @@ export default function ProfilePage() {
                 <button type="button" className="btn btn-primary" disabled={update.isPending} onClick={() => void save()}>
                   {t('common.saveChanges', 'Save changes')}
                 </button>
+              </div>
+            </Card>
+            <Card>
+              <div className="card-h"><h3>Blood donor</h3></div>
+              <div style={{ padding: 20 }}>
+                <BloodDonorSection
+                  value={bloodDonor}
+                  onChange={setBloodDonor}
+                  onSave={saveBloodDonor}
+                  onRecordDonation={recordDonation}
+                  saving={update.isPending}
+                  recording={recordingDonation}
+                />
               </div>
             </Card>
             <Card>
