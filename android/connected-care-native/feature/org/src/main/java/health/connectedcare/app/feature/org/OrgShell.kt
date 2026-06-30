@@ -9,28 +9,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import health.connectedcare.app.designsystem.component.CcButton
+import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
+import health.connectedcare.app.designsystem.component.CcTextField
 import health.connectedcare.app.designsystem.theme.CcSpacing
 import health.connectedcare.app.designsystem.theme.LocalCcColors
+import health.connectedcare.app.model.CreateOrgDoctorRequest
+import health.connectedcare.app.model.OrgChamberInput
 import health.connectedcare.app.model.OrgDoctor
 import health.connectedcare.app.model.OrgInfo
 import health.connectedcare.app.ui.AsyncContent
@@ -50,10 +59,17 @@ fun OrgShell(onLogout: () -> Unit) {
     val widthDp = LocalConfiguration.current.screenWidthDp
     val sizeClass = if (widthDp < 600) WindowWidthSizeClass.Compact else WindowWidthSizeClass.Medium
 
+    if (route == "add_doctor") {
+        PortalScaffold(tabs, "doctors", { route = it }, sizeClass) { inner ->
+            OrgAddDoctorScreen(vm, onDone = { route = "doctors" }, inner)
+        }
+        return
+    }
+
     PortalScaffold(tabs, route, { route = it }, sizeClass) { inner ->
         when (route) {
             "overview" -> OrgOverviewScreen(vm, onLogout, inner)
-            "doctors" -> OrgDoctorsScreen(vm, inner)
+            "doctors" -> OrgDoctorsScreen(vm, onAdd = { route = "add_doctor" }, inner)
             "billing" -> OrgBillingScreen(vm, inner)
         }
     }
@@ -87,29 +103,121 @@ private fun Tile(label: String, value: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun OrgDoctorsScreen(vm: OrgViewModel, modifier: Modifier) {
+private fun OrgDoctorsScreen(vm: OrgViewModel, onAdd: () -> Unit, modifier: Modifier) {
     val doctors by vm.doctors.collectAsStateWithLifecycle()
     val cc = LocalCcColors.current
     Column(modifier.fillMaxSize().padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
-        Text("Doctors", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Doctors", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+            CcButton("+ Add", onAdd, size = CcButtonSize.SM, variant = CcButtonVariant.SOFT)
+        }
         AsyncContent(doctors, onRetry = vm::refreshAll) { list ->
             if (list.isEmpty()) Text("No doctors.", color = cc.muted, style = MaterialTheme.typography.bodyMedium)
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
-                items(list, key = { it.id }) { DoctorRow(it) }
+                items(list, key = { it.id }) { DoctorRow(it, vm) }
             }
         }
     }
 }
 
 @Composable
-private fun DoctorRow(d: OrgDoctor) {
+private fun DoctorRow(d: OrgDoctor, vm: OrgViewModel) {
     val cc = LocalCcColors.current
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     CcCard(Modifier.fillMaxWidth()) {
-        Text(d.name ?: "Doctor", style = MaterialTheme.typography.titleMedium, color = cc.heading, fontWeight = FontWeight.SemiBold)
-        Text(
-            listOfNotNull(d.spec, d.chambers.firstOrNull()?.name, if (d.external) "external" else null).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall, color = cc.muted,
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(d.name ?: "Doctor", style = MaterialTheme.typography.titleMedium, color = cc.heading, fontWeight = FontWeight.SemiBold)
+                Text(
+                    listOfNotNull(d.spec, d.chambers.firstOrNull()?.name, if (d.external) "external" else null).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = cc.muted,
+                )
+            }
+            CcButton(
+                if (busy) "…" else if (d.active) "Suspend" else "Activate",
+                {
+                    busy = true; error = null
+                    vm.setDoctorActive(d.id, !d.active) { err ->
+                        busy = false
+                        error = err
+                    }
+                },
+                size = CcButtonSize.SM,
+                variant = if (d.active) CcButtonVariant.GHOST else CcButtonVariant.SOFT,
+                enabled = !busy,
+            )
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.danger) }
+    }
+}
+
+@Composable
+private fun OrgAddDoctorScreen(vm: OrgViewModel, onDone: () -> Unit, modifier: Modifier) {
+    val cc = LocalCcColors.current
+    var name by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var specialty by rememberSaveable { mutableStateOf("") }
+    var bmdc by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var chamberName by rememberSaveable { mutableStateOf("") }
+    var city by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    var schedule by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(CcSpacing.sm),
+    ) {
+        TextButton(onClick = onDone) { Text("← Back") }
+        Text("Add doctor", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
+        Text("Adds a doctor seat to your organization and creates their first chamber.", style = MaterialTheme.typography.bodySmall, color = cc.muted)
+
+        CcTextField(name, { name = it }, "Full name")
+        CcTextField(phone, { phone = it }, "Mobile (login ID)")
+        CcTextField(specialty, { specialty = it }, "Specialty")
+        CcTextField(bmdc, { bmdc = it }, "BMDC number (optional)")
+        CcTextField(email, { email = it }, "Email (optional)")
+        CcTextField(password, { password = it }, "Password (leave blank if doctor already has an account)", isPassword = true)
+
+        Text("First chamber", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+        CcTextField(chamberName, { chamberName = it }, "Chamber name")
+        CcTextField(city, { city = it }, "City")
+        CcTextField(address, { address = it }, "Address")
+        CcTextField(schedule, { schedule = it }, "Schedule (e.g. Sat–Thu · 6–9 PM)")
+
+        CcButton(
+            if (busy) "Adding…" else "Add doctor",
+            {
+                if (name.trim().length < 2 || phone.trim().length < 6 || specialty.trim().length < 2 ||
+                    chamberName.trim().length < 2 || city.trim().length < 2 || address.trim().length < 2 || schedule.trim().length < 2
+                ) {
+                    error = "Fill in name, mobile, specialty and all chamber fields."
+                    return@CcButton
+                }
+                busy = true; error = null
+                vm.addDoctor(
+                    CreateOrgDoctorRequest(
+                        name = name.trim(),
+                        phone = phone.trim(),
+                        specialty = specialty.trim(),
+                        chamber = OrgChamberInput(chamberName.trim(), city.trim(), address.trim(), schedule.trim()),
+                        password = password.trim().ifBlank { null },
+                        email = email.trim().ifBlank { null },
+                        bmdc = bmdc.trim().ifBlank { null },
+                    ),
+                ) { err ->
+                    busy = false
+                    if (err == null) onDone() else error = err
+                }
+            },
+            Modifier.fillMaxWidth(),
+            enabled = !busy,
         )
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.danger) }
     }
 }
 

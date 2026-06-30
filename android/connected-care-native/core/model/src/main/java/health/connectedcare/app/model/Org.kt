@@ -38,3 +38,23 @@ data class OrgDoctor(
     val active: Boolean = false,
     val chambers: List<ChamberRef> = emptyList(),
 )
+
+@Serializable
+data class OrgChamberInput(
+    val name: String,
+    val city: String,
+    val address: String,
+    val schedule: String,
+)
+
+/** POST /org/doctors body. */
+@Serializable
+data class CreateOrgDoctorRequest(
+    val name: String,
+    val phone: String,
+    val specialty: String,
+    val chamber: OrgChamberInput,
+    val password: String? = null,
+    val email: String? = null,
+    val bmdc: String? = null,
+)

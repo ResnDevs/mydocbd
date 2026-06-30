@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import health.connectedcare.app.common.Async
 import health.connectedcare.app.data.org.OrgRepository
+import health.connectedcare.app.model.CreateOrgDoctorRequest
 import health.connectedcare.app.model.OrgDoctor
 import health.connectedcare.app.model.OrgInfo
 import health.connectedcare.app.network.ApiResult
@@ -34,6 +35,24 @@ class OrgViewModel @Inject constructor(
         load(_overview) { repo.overview() }
         load(_billing) { repo.billing() }
         load(_doctors) { repo.doctors() }
+    }
+
+    fun addDoctor(body: CreateOrgDoctorRequest, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            when (val r = repo.addDoctor(body)) {
+                is ApiResult.Success -> { onDone(null); load(_doctors) { repo.doctors() } }
+                is ApiResult.Failure -> onDone(r.error.message)
+            }
+        }
+    }
+
+    fun setDoctorActive(id: String, active: Boolean, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            when (val r = repo.setDoctorActive(id, active)) {
+                is ApiResult.Success -> { onDone(null); load(_doctors) { repo.doctors() } }
+                is ApiResult.Failure -> onDone(r.error.message)
+            }
+        }
     }
 
     private fun <T> load(flow: MutableStateFlow<Async<T>>, call: suspend () -> ApiResult<T>) {
