@@ -32,4 +32,5 @@ include(
     ":feature:assistant",
     ":feature:admin",
     ":feature:org",
+    ":feature:backend",
 )

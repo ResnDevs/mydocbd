@@ -78,6 +78,7 @@ dependencies {
     implementation(project(":feature:assistant"))
     implementation(project(":feature:admin"))
     implementation(project(":feature:org"))
+    implementation(project(":feature:backend"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
