@@ -49,19 +49,25 @@ class LoginViewModel @Inject constructor(
         it.copy(mode = mode, step = LoginStep.CREDENTIALS, error = null, info = null, code = "")
     }
 
-    private fun normalizedContact(): String {
-        val c = _state.value.contact.trim()
-        return if (PhoneFormatter.isEmail(c)) c.lowercase() else PhoneFormatter.normalizeBd(c)
-    }
+    private fun normalizedContact(): String = PhoneFormatter.normalize(_state.value.contact)
 
     fun submitPassword(userId: String? = null) = launchLoading {
         handle(repo.loginWithPassword(normalizedContact(), _state.value.password, userId = userId))
     }
 
     fun sendOtp() = launchLoading {
-        val err = repo.sendOtp(normalizedContact())
-        if (err == null) _state.update { it.copy(step = LoginStep.OTP_SENT, info = "Code sent") }
-        else _state.update { it.copy(error = err) }
+        val r = repo.sendOtp(normalizedContact())
+        if (r.ok) {
+            _state.update {
+                it.copy(
+                    step = LoginStep.OTP_SENT,
+                    info = r.debugOtp?.let { c -> "Demo mode — your code: $c" } ?: "Code sent to your mobile.",
+                    code = r.debugOtp ?: "",
+                )
+            }
+        } else {
+            _state.update { it.copy(error = r.error) }
+        }
     }
 
     fun verifyOtp(userId: String? = null) = launchLoading {

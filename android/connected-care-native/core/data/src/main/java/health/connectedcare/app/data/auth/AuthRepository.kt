@@ -7,6 +7,7 @@ import health.connectedcare.app.model.MessageResponse
 import health.connectedcare.app.model.MultipleAccountsResponse
 import health.connectedcare.app.model.OtpSendRequest
 import health.connectedcare.app.model.OtpVerifyRequest
+import health.connectedcare.app.model.RegisterDoctorRequest
 import health.connectedcare.app.model.RegisterPatientRequest
 import health.connectedcare.app.model.RegisterSendOtpRequest
 import health.connectedcare.app.model.RegisterVerifyOtpRequest
@@ -43,8 +44,11 @@ class AuthRepository @Inject constructor(
     suspend fun registerPatient(body: RegisterPatientRequest): AuthOutcome =
         authCall { api.registerPatient(body) }
 
-    suspend fun sendOtp(contact: String): String? =
-        voidCall { api.otpSend(OtpSendRequest(contact)) }
+    suspend fun registerDoctor(body: RegisterDoctorRequest): AuthOutcome =
+        authCall { api.registerDoctor(body) }
+
+    suspend fun sendOtp(contact: String): SendOtpResult =
+        otpCall { api.otpSend(OtpSendRequest(contact)) }
 
     suspend fun forgotPassword(contact: String): String? =
         voidCall { api.forgotPassword(ForgotPasswordRequest(contact)) }
@@ -52,8 +56,8 @@ class AuthRepository @Inject constructor(
     suspend fun resetPassword(token: String, password: String): String? =
         voidCall { api.resetPassword(ResetPasswordRequest(token, password)) }
 
-    suspend fun registerSendOtp(contact: String): String? =
-        voidCall { api.registerSendOtp(RegisterSendOtpRequest(contact)) }
+    suspend fun registerSendOtp(contact: String): SendOtpResult =
+        otpCall { api.registerSendOtp(RegisterSendOtpRequest(contact)) }
 
     /** Returns the signupToken on success, or an error message. */
     suspend fun registerVerifyOtp(contact: String, code: String): Result<String> = try {
@@ -79,6 +83,15 @@ class AuthRepository @Inject constructor(
             if (res.isSuccessful) null else parseError(res).message
         } catch (e: Exception) {
             e.message ?: "Network error"
+        }
+
+    private suspend fun otpCall(block: suspend () -> Response<MessageResponse>): SendOtpResult =
+        try {
+            val res = block()
+            if (res.isSuccessful) SendOtpResult(ok = true, debugOtp = res.body()?.debugOtp)
+            else SendOtpResult(ok = false, error = parseError(res).message)
+        } catch (e: Exception) {
+            SendOtpResult(ok = false, error = e.message ?: "Network error")
         }
 
     private fun interpret(res: Response<AuthResponse>): AuthOutcome {

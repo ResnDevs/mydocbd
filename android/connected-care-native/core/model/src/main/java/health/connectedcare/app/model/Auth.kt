@@ -58,6 +58,22 @@ data class RegisterVerifyOtpRequest(
 )
 
 @Serializable
+data class RegisterDoctorRequest(
+    val signupToken: String,
+    val name: String,
+    val email: String,
+    val password: String,
+    val clinicName: String,
+    val specialty: String,
+    val bmdc: String,
+    val phone: String? = null,
+    val blood: String? = null,
+    val district: String? = null,
+    val area: String? = null,
+    val isBloodDonor: Boolean = false,
+)
+
+@Serializable
 data class RegisterPatientRequest(
     val signupToken: String,
     val name: String,
@@ -107,12 +123,15 @@ data class RegisterVerifyResponse(
     val signupToken: String,
 )
 
-/** Generic ok/message for otp-send, forgot, reset. */
+/** Generic ok/message for otp-send, forgot, reset. `debugOtp` is present in SMS demo mode. */
 @Serializable
 data class MessageResponse(
     val ok: Boolean? = null,
     val message: String? = null,
     val code: String? = null,
+    val debugOtp: String? = null,
+    val expiresIn: Int? = null,
+    val channel: String? = null,
 )
 
 @Serializable

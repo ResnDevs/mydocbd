@@ -30,6 +30,7 @@ import health.connectedcare.app.designsystem.theme.LocalCcColors
 fun LoginScreen(
     onNavigateRegister: () -> Unit,
     onNavigateForgot: () -> Unit,
+    onBloodSupport: () -> Unit,
     modifier: Modifier = Modifier,
     vm: LoginViewModel = hiltViewModel(),
 ) {
@@ -67,8 +68,13 @@ fun LoginScreen(
         }
 
         TextButton(onClick = onNavigateRegister, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("New patient? Create an account")
+            Text("New here? Create an account")
         }
+
+        Text("EMERGENCY BLOOD SUPPORT", style = MaterialTheme.typography.labelSmall, color = cc.muted)
+        CcButton("Need blood? Knock us", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.CTA)
+        CcButton("Emergency donor search", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST)
+        CcButton("Blood support overview", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST)
     }
 }
 
@@ -94,7 +100,7 @@ private fun Credentials(s: LoginUiState, vm: LoginViewModel, onNavigateForgot: (
             enabled = !s.loading,
         )
         CcButton(
-            text = "Use OTP instead",
+            text = "Sign in with SMS code",
             onClick = { vm.setMode(LoginMode.OTP) },
             modifier = Modifier.fillMaxWidth(),
             variant = CcButtonVariant.GHOST,

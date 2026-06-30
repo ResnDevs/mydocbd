@@ -82,10 +82,14 @@ private fun UnauthNavHost() {
             LoginScreen(
                 onNavigateRegister = { nav.navigate(Routes.REGISTER) },
                 onNavigateForgot = { nav.navigate(Routes.FORGOT) },
+                onBloodSupport = { nav.navigate(Routes.BLOOD) },
             )
         }
         composable(Routes.REGISTER) {
-            RegisterScreen(onBackToLogin = { nav.popBackStack(Routes.LOGIN, inclusive = false) })
+            RegisterScreen(
+                onBackToLogin = { nav.navigate(Routes.LOGIN) },
+                onBloodSupport = { nav.navigate(Routes.BLOOD) },
+            )
         }
         composable(Routes.FORGOT) {
             ForgotPasswordScreen(

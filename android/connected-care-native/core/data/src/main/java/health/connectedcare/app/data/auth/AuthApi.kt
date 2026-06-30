@@ -8,6 +8,7 @@ import health.connectedcare.app.model.OtpSendRequest
 import health.connectedcare.app.model.OtpVerifyRequest
 import health.connectedcare.app.model.PnvLoginRequest
 import health.connectedcare.app.model.PnvStatus
+import health.connectedcare.app.model.RegisterDoctorRequest
 import health.connectedcare.app.model.RegisterPatientRequest
 import health.connectedcare.app.model.RegisterSendOtpRequest
 import health.connectedcare.app.model.RegisterVerifyOtpRequest
@@ -52,4 +53,7 @@ interface AuthApi {
 
     @POST("auth/register/patient")
     suspend fun registerPatient(@Body body: RegisterPatientRequest): Response<AuthResponse>
+
+    @POST("auth/register/doctor")
+    suspend fun registerDoctor(@Body body: RegisterDoctorRequest): Response<AuthResponse>
 }

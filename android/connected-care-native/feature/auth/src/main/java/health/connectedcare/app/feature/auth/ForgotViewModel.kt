@@ -35,8 +35,7 @@ class ForgotViewModel @Inject constructor(
     fun onPassword(v: String) = _state.update { it.copy(password = v, error = null) }
 
     fun requestReset() = launchLoading {
-        val c = _state.value.contact.trim()
-        val contact = if (PhoneFormatter.isEmail(c)) c.lowercase() else PhoneFormatter.normalizeBd(c)
+        val contact = PhoneFormatter.normalize(_state.value.contact)
         val err = repo.forgotPassword(contact)
         if (err == null) _state.update { it.copy(info = "If the account exists, a reset link has been sent.") }
         else _state.update { it.copy(error = err) }

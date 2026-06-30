@@ -1,17 +1,21 @@
 package health.connectedcare.app.common
 
+/**
+ * Contact normalization — mirrors the web client EXACTLY
+ * (frontend/apps/web/src/lib/api.ts `normalizeContact`):
+ *   email  -> trimmed + lowercased
+ *   phone  -> trimmed + whitespace removed, kept as `01XXXXXXXXX`
+ *
+ * The backend phone regex is `^01\d{9}$`, so the raw `01…` form must be sent.
+ * Do NOT convert to `+880…` — that fails validation ("Invalid Bangladesh phone").
+ * The `+88` shown in the UI is a display-only prefix and is never sent.
+ */
 object PhoneFormatter {
-    /** Bangladesh: produce +8801XXXXXXXXX from 01…, 8801…, or +8801… input. */
-    fun normalizeBd(input: String): String {
-        val digits = input.filter { it.isDigit() }
-        return when {
-            digits.startsWith("8801") -> "+$digits"
-            digits.startsWith("01") -> "+88$digits"
-            digits.startsWith("1") && digits.length == 10 -> "+880$digits"
-            else -> if (input.startsWith("+")) input else "+$digits"
-        }
+    fun normalize(contact: String): String {
+        val trimmed = contact.trim()
+        return if (trimmed.contains('@')) trimmed.lowercase() else trimmed.replace(Regex("\\s"), "")
     }
 
     /** True if the contact looks like an email (vs a phone number). Mirrors backend isEmailContact. */
-    fun isEmail(contact: String): Boolean = contact.contains("@")
+    fun isEmail(contact: String): Boolean = contact.contains('@')
 }
