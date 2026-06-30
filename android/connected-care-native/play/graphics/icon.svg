@@ -1,0 +1,8 @@
+<!-- Play Store app icon source. Export to 512x512 PNG (32-bit, no alpha) as icon.png.
+     Matches the in-app adaptive icon: bg #252B60, white medical cross, mint dot. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#252B60"/>
+  <path fill="#FFFFFF"
+        d="M232 142 h48 a10 10 0 0 1 10 10 v70 h70 a10 10 0 0 1 10 10 v48 a10 10 0 0 1 -10 10 h-70 v70 a10 10 0 0 1 -10 10 h-48 a10 10 0 0 1 -10 -10 v-70 h-70 a10 10 0 0 1 -10 -10 v-48 a10 10 0 0 1 10 -10 h70 v-70 a10 10 0 0 1 10 -10 z"/>
+  <circle cx="256" cy="388" r="22" fill="#A6CCC1"/>
+</svg>

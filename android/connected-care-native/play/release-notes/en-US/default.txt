@@ -1,1 +1,1 @@
-First release of the native Connected Care app: faster, fully native UI for patients, doctors and clinic staff. Bilingual English/বাংলা, light and dark themes.
+Native Connected Care for patients, doctors, clinic assistants, admins and platform staff. Fast, fully native UI with English/বাংলা and light/dark themes. Patient portal, doctor desk, clinic admin and blood support — all built in.

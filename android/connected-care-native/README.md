@@ -86,6 +86,20 @@ Play Console checklist:
 - Privacy policy URL · Data Safety form · Content rating (IARC) · Target audience · Health apps declaration.
 - App access: provide a demo account (reviewers can't carrier-verify phone) — see `play/review-account.md`.
 
+## Push notifications (FCM) — enable
+
+FCM code ships but is **inert until** a `google-services.json` for `health.connectedcare.app` is added:
+1. Firebase console → project `doctor-d2a55` → add Android app `health.connectedcare.app` (+ debug suffix `.debug` if testing debug builds). Register the keystore SHA-1/SHA-256 (see above).
+2. Download `google-services.json` → `app/google-services.json` (git-ignored).
+3. In `app/build.gradle.kts` add `id("com.google.gms.google-services")` and in root add the classpath/plugin `com.google.gms:google-services`.
+4. Rebuild. `CloudMessagingService` then receives tokens (→ `POST /me/push-token`) and messages; tap routes via `screen` extra into `DeepLinkBus`.
+
+## Deep links / App Links
+
+- Custom scheme `health.connectedcare.app://…` (payment callbacks, push) and `https://drchamber.vercel.app/*` App Links are declared in the manifest.
+- To auto-verify the https links, host `/.well-known/assetlinks.json` on `drchamber.vercel.app` with this app's package + signing SHA-256.
+- Incoming links land in `MainActivity` → `DeepLinkBus`; nested portal routing reads from there.
+
 ## Status
 
 **P0 (foundation) complete and building** — multi-module Gradle, design system (tokens + theme + components), networking (Retrofit + auth interceptor + error model), session store (EncryptedSharedPreferences), Hilt DI graph, adaptive scaffold, signed APK/AAB pipeline, Play metadata scaffold. The app currently shows a smoke screen proving theme + DI + network wiring.

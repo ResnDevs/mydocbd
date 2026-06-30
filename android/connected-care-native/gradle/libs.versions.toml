@@ -20,6 +20,7 @@ securityCrypto = "1.1.0-alpha06"
 datastore = "1.1.1"
 coil = "2.7.0"
 firebaseBom = "33.7.0"
+browser = "1.8.0"
 appcompat = "1.7.0"
 junit = "4.13.2"
 robolectric = "4.14.1"
@@ -60,6 +61,7 @@ androidx-datastore-preferences = { module = "androidx.datastore:datastore-prefer
 coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging-ktx" }
+androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
