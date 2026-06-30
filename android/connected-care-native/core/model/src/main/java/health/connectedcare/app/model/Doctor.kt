@@ -240,3 +240,11 @@ data class DoctorProfile(
     val bio: String? = null,
     val avatarUrl: String? = null,
 )
+
+/** POST /doctor/profile/avatar or /doctor/profile/signature response. */
+@Serializable
+data class UploadResponse(
+    val ok: Boolean = false,
+    val avatarUrl: String? = null,
+    val signatureUrl: String? = null,
+)

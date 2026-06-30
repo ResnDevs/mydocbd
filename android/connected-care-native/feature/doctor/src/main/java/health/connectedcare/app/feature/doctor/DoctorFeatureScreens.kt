@@ -1,5 +1,7 @@
 package health.connectedcare.app.feature.doctor
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import health.connectedcare.app.designsystem.component.CcBarChart
@@ -241,6 +244,36 @@ private fun MessageRow(m: MessageThread) {
 fun DoctorProfileScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
     val profile by vm.profile.collectAsStateWithLifecycle()
     val cc = LocalCcColors.current
+    val context = LocalContext.current
+    var avatarStatus by remember { mutableStateOf<String?>(null) }
+    var avatarBusy by remember { mutableStateOf(false) }
+    var signatureStatus by remember { mutableStateOf<String?>(null) }
+    var signatureBusy by remember { mutableStateOf(false) }
+
+    fun readBytes(uri: android.net.Uri): ByteArray? =
+        runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bytes = readBytes(uri)
+        if (bytes == null) { avatarStatus = "Could not read image."; return@rememberLauncherForActivityResult }
+        avatarBusy = true; avatarStatus = null
+        vm.uploadAvatar(bytes, "avatar.jpg") { err ->
+            avatarBusy = false
+            avatarStatus = err ?: "Photo updated."
+        }
+    }
+    val signaturePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bytes = readBytes(uri)
+        if (bytes == null) { signatureStatus = "Could not read image."; return@rememberLauncherForActivityResult }
+        signatureBusy = true; signatureStatus = null
+        vm.uploadSignature(bytes, "signature.png") { err ->
+            signatureBusy = false
+            signatureStatus = err ?: "Signature updated."
+        }
+    }
+
     LaunchedEffect(Unit) { vm.loadProfile() }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(CcSpacing.lg), verticalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
         Text("Profile", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
@@ -257,6 +290,28 @@ fun DoctorProfileScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = cc.text)
                 }
             }
+        }
+        CcCard(Modifier.fillMaxWidth()) {
+            Text("Photo & signature", style = MaterialTheme.typography.titleSmall, color = cc.heading, fontWeight = FontWeight.SemiBold)
+            Text("Used on your profile and prescription letterhead.", style = MaterialTheme.typography.bodySmall, color = cc.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+                CcButton(
+                    if (avatarBusy) "…" else "Change photo",
+                    { avatarPicker.launch("image/*") },
+                    Modifier.weight(1f),
+                    variant = CcButtonVariant.SOFT,
+                    enabled = !avatarBusy,
+                )
+                CcButton(
+                    if (signatureBusy) "…" else "Upload signature",
+                    { signaturePicker.launch("image/*") },
+                    Modifier.weight(1f),
+                    variant = CcButtonVariant.SOFT,
+                    enabled = !signatureBusy,
+                )
+            }
+            avatarStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it == "Photo updated.") cc.success else cc.danger) }
+            signatureStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it == "Signature updated.") cc.success else cc.danger) }
         }
     }
 }

@@ -29,6 +29,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import javax.inject.Inject
 
 @HiltViewModel
@@ -196,6 +199,27 @@ class DoctorViewModel @Inject constructor(
             when (val r = repo.teleconsult(apptId)) {
                 is ApiResult.Success -> onResult(r.data.joinUrl, null)
                 is ApiResult.Failure -> onResult(null, r.error.message)
+            }
+        }
+    }
+
+    private fun filePart(name: String, bytes: ByteArray, fileName: String): MultipartBody.Part =
+        MultipartBody.Part.createFormData(name, fileName, bytes.toRequestBody("image/*".toMediaTypeOrNull()))
+
+    fun uploadAvatar(bytes: ByteArray, fileName: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            when (val r = repo.uploadAvatar(filePart("file", bytes, fileName))) {
+                is ApiResult.Success -> { onDone(null); loadProfile() }
+                is ApiResult.Failure -> onDone(r.error.message)
+            }
+        }
+    }
+
+    fun uploadSignature(bytes: ByteArray, fileName: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            when (val r = repo.uploadSignature(filePart("file", bytes, fileName))) {
+                is ApiResult.Success -> onDone(null)
+                is ApiResult.Failure -> onDone(r.error.message)
             }
         }
     }

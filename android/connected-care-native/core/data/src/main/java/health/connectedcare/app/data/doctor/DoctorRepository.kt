@@ -20,7 +20,9 @@ import health.connectedcare.app.model.MessageThread
 import health.connectedcare.app.model.PatientListItem
 import health.connectedcare.app.model.QueueState
 import health.connectedcare.app.model.TeleconsultRoom
+import health.connectedcare.app.model.UploadResponse
 import health.connectedcare.app.network.ApiResult
+import okhttp3.MultipartBody
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -80,4 +82,8 @@ class DoctorRepository @Inject constructor(
     suspend fun aiChat(body: AiChatRequest): ApiResult<AiChatResponse> = safeCall { api.aiChat(body) }
 
     suspend fun teleconsult(apptId: String): ApiResult<TeleconsultRoom> = safeCall { api.teleconsult(apptId) }
+
+    suspend fun uploadAvatar(file: MultipartBody.Part): ApiResult<UploadResponse> = safeCall { api.uploadAvatar(file) }
+
+    suspend fun uploadSignature(file: MultipartBody.Part): ApiResult<UploadResponse> = safeCall { api.uploadSignature(file) }
 }

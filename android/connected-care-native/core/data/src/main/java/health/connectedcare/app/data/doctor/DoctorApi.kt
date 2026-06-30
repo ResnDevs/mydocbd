@@ -20,10 +20,14 @@ import health.connectedcare.app.model.Paginated
 import health.connectedcare.app.model.PatientListItem
 import health.connectedcare.app.model.QueueState
 import health.connectedcare.app.model.TeleconsultRoom
+import health.connectedcare.app.model.UploadResponse
+import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -87,4 +91,12 @@ interface DoctorApi {
 
     @GET("appointments/{id}/teleconsult")
     suspend fun teleconsult(@Path("id") apptId: String): Response<TeleconsultRoom>
+
+    @Multipart
+    @POST("doctor/profile/avatar")
+    suspend fun uploadAvatar(@Part file: MultipartBody.Part): Response<UploadResponse>
+
+    @Multipart
+    @POST("doctor/profile/signature")
+    suspend fun uploadSignature(@Part file: MultipartBody.Part): Response<UploadResponse>
 }
