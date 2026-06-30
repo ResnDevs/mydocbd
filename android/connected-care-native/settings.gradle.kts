@@ -28,4 +28,5 @@ include(
     ":feature:site",
     ":feature:patient",
     ":feature:blood",
+    ":feature:doctor",
 )
