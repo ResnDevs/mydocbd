@@ -13,7 +13,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
 
 @Composable
 fun CcAvatar(
@@ -26,7 +25,7 @@ fun CcAvatar(
         .take(2)
         .joinToString("") { it.first().uppercase() }
         .ifBlank { "?" }
-    val color = CcColor.AvatarPalette[abs(name.hashCode()) % CcColor.AvatarPalette.size]
+    val color = CcColor.AvatarPalette[(name.hashCode() and Int.MAX_VALUE) % CcColor.AvatarPalette.size]
 
     Box(
         modifier = modifier
