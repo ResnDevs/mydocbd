@@ -36,6 +36,7 @@ import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
 import health.connectedcare.app.designsystem.component.CcStatTile
+import health.connectedcare.app.designsystem.component.CcStatusPill
 import health.connectedcare.app.designsystem.component.CcTextField
 import health.connectedcare.app.designsystem.theme.CcSpacing
 import health.connectedcare.app.designsystem.theme.LocalCcColors
@@ -184,9 +185,7 @@ private fun AssistantCard(a: AssistantListItem) {
                 listOfNotNull(a.phone, a.email).joinToString(" · ").takeIf { it.isNotBlank() }
                     ?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.muted) }
             }
-            Text(if (a.active) "Active" else "Inactive",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (a.active) cc.success else cc.muted)
+            CcStatusPill(if (a.active) "Active" else "Inactive", if (a.active) cc.success else cc.muted)
         }
     }
 }
