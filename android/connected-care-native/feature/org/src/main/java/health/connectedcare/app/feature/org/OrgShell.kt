@@ -45,6 +45,11 @@ import health.connectedcare.app.model.OrgInfo
 import health.connectedcare.app.ui.AsyncContent
 import health.connectedcare.app.ui.shell.NavItem
 import health.connectedcare.app.ui.shell.PortalScaffold
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 
 private val tabs = listOf(
     NavItem("overview", "Overview", Icons.Filled.Dashboard),
@@ -52,25 +57,41 @@ private val tabs = listOf(
     NavItem("billing", "Billing", Icons.Filled.Payments),
 )
 
+private object OrgRoutes {
+    const val OVERVIEW = "overview"
+    const val DOCTORS = "doctors"
+    const val BILLING = "billing"
+    const val ADD_DOCTOR = "add_doctor"
+}
+
 @Composable
 fun OrgShell(onLogout: () -> Unit) {
     val vm: OrgViewModel = hiltViewModel()
-    var route by rememberSaveable { mutableStateOf("overview") }
+    val navController = rememberNavController()
     val widthDp = LocalConfiguration.current.screenWidthDp
     val sizeClass = if (widthDp < 600) WindowWidthSizeClass.Compact else WindowWidthSizeClass.Medium
 
-    if (route == "add_doctor") {
-        PortalScaffold(tabs, "doctors", { route = it }, sizeClass) { inner ->
-            OrgAddDoctorScreen(vm, onDone = { route = "doctors" }, inner)
-        }
-        return
-    }
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: OrgRoutes.OVERVIEW
+    val selectedTab = if (currentRoute == OrgRoutes.ADD_DOCTOR) OrgRoutes.DOCTORS else currentRoute
 
-    PortalScaffold(tabs, route, { route = it }, sizeClass) { inner ->
-        when (route) {
-            "overview" -> OrgOverviewScreen(vm, onLogout, inner)
-            "doctors" -> OrgDoctorsScreen(vm, onAdd = { route = "add_doctor" }, inner)
-            "billing" -> OrgBillingScreen(vm, inner)
+    PortalScaffold(
+        items = tabs,
+        selectedRoute = selectedTab,
+        onSelect = { route ->
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        },
+        widthSizeClass = sizeClass,
+    ) { inner ->
+        NavHost(navController = navController, startDestination = OrgRoutes.OVERVIEW) {
+            composable(OrgRoutes.OVERVIEW) { OrgOverviewScreen(vm, onLogout, inner) }
+            composable(OrgRoutes.DOCTORS) { OrgDoctorsScreen(vm, onAdd = { navController.navigate(OrgRoutes.ADD_DOCTOR) }, inner) }
+            composable(OrgRoutes.BILLING) { OrgBillingScreen(vm, inner) }
+            composable(OrgRoutes.ADD_DOCTOR) { OrgAddDoctorScreen(vm, onDone = { navController.popBackStack() }, inner) }
         }
     }
 }
