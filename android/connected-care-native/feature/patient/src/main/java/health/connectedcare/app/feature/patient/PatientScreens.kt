@@ -3,6 +3,7 @@ package health.connectedcare.app.feature.patient
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,11 +19,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import health.connectedcare.app.common.CustomTabs
+import health.connectedcare.app.designsystem.component.CcAvatar
 import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
@@ -182,10 +186,19 @@ fun HistoryScreen(vm: PatientViewModel, modifier: Modifier = Modifier) {
 private fun HistoryCard(e: HistoryEvent) {
     val cc = LocalCcColors.current
     CcCard(Modifier.fillMaxWidth()) {
-        Text(e.title ?: e.eventType ?: "Event", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+        if (e.doctor != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                CcAvatar(e.doctor!!, size = 28.dp)
+                Column {
+                    Text(e.title ?: e.eventType ?: "Event", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                    Text("Dr. ${e.doctor}", style = MaterialTheme.typography.bodySmall, color = cc.muted)
+                }
+            }
+        } else {
+            Text(e.title ?: e.eventType ?: "Event", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+        }
         if (e.date != null) Text(e.date!!, style = MaterialTheme.typography.bodySmall, color = cc.muted)
         if (e.description != null) Text(e.description!!, style = MaterialTheme.typography.bodySmall, color = cc.text)
-        if (e.doctor != null) Text("Dr. ${e.doctor}", style = MaterialTheme.typography.bodySmall, color = cc.muted)
     }
 }
 
