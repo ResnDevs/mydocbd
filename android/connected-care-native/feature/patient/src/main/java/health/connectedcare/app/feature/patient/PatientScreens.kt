@@ -19,12 +19,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import health.connectedcare.app.common.CustomTabs
 import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
+import health.connectedcare.app.designsystem.component.CcStatusPill
 import health.connectedcare.app.designsystem.theme.CcSpacing
 import health.connectedcare.app.designsystem.theme.LocalCcColors
 import health.connectedcare.app.model.Appointment
@@ -91,6 +94,7 @@ fun AppointmentsScreen(vm: PatientViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun AppointmentCard(a: Appointment) {
     val cc = LocalCcColors.current
+    val context = LocalContext.current
     CcCard(Modifier.fillMaxWidth()) {
         Text(fmtSlot(a.slotAt), style = MaterialTheme.typography.titleMedium, color = cc.heading)
         Text(
@@ -98,8 +102,24 @@ private fun AppointmentCard(a: Appointment) {
             style = MaterialTheme.typography.bodyMedium,
             color = cc.muted,
         )
+        a.status?.let { status ->
+            val pillColor = when (status) {
+                "confirmed" -> cc.success
+                "pending" -> cc.orange
+                else -> cc.danger
+            }
+            CcStatusPill(status, pillColor)
+        }
         if (a.initialDiagnosis != null) {
             Text(a.initialDiagnosis!!, style = MaterialTheme.typography.bodySmall, color = cc.text)
+        }
+        if (a.type == "video" && a.status == "confirmed" && !a.joinUrl.isNullOrBlank()) {
+            CcButton(
+                "Join video",
+                { CustomTabs.open(context, a.joinUrl!!) },
+                size = CcButtonSize.SM,
+                variant = CcButtonVariant.PRIMARY,
+            )
         }
     }
 }
