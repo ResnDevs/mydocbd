@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "health.connectedcare.native"
+    namespace = "health.connectedcare.nativeapp"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "health.connectedcare.native"
+        applicationId = "health.connectedcare.nativeapp"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

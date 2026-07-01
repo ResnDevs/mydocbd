@@ -1,4 +1,4 @@
-package health.connectedcare.native.navigation
+package health.connectedcare.nativeapp.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
@@ -9,7 +9,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import health.connectedcare.native.designsystem.CcColor
+import health.connectedcare.nativeapp.designsystem.CcColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

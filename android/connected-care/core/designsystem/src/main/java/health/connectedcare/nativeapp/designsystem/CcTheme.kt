@@ -1,4 +1,4 @@
-package health.connectedcare.native.designsystem
+package health.connectedcare.nativeapp.designsystem
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography

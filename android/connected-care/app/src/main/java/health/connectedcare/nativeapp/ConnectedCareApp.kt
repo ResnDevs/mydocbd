@@ -1,4 +1,4 @@
-package health.connectedcare.native
+package health.connectedcare.nativeapp
 
 import android.app.Application
 

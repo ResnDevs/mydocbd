@@ -1,12 +1,12 @@
-package health.connectedcare.native
+package health.connectedcare.nativeapp
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import health.connectedcare.native.designsystem.CcTheme
-import health.connectedcare.native.navigation.RootNavHost
-import health.connectedcare.native.ui.PlaceholderScreen
+import health.connectedcare.nativeapp.designsystem.CcTheme
+import health.connectedcare.nativeapp.navigation.RootNavHost
+import health.connectedcare.nativeapp.ui.PlaceholderScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -1,4 +1,4 @@
-package health.connectedcare.native.designsystem
+package health.connectedcare.nativeapp.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box

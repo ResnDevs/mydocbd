@@ -17,7 +17,7 @@
 - No standalone JDK 21 exists on this machine — only JDK 25 (breaks the Kotlin compiler) and Android Studio's bundled JBR 21 at `/Applications/Android Studio.app/Contents/jbr/Contents/Home`. Every `./gradlew` invocation in this plan must export `JAVA_HOME` to that path.
 - `ANDROID_HOME` is `$HOME/Library/Android/sdk`. `platforms/android-35` and `build-tools/35.0.0` already exist there (confirmed). `platform-tools/adb` already exists.
 - Design tokens (colors) come from `docs/superpowers/specs/2026-07-01-android-native-fullrebuild-design.md`: `primary #252B60`, `mint #A6CCC1`, `blue #8CB9F3`, `pink #E6C3CC`. This plan adds `orange #F3B78C` and `yellow #F3E38C` to complete the 5-color avatar palette referenced by that spec.
-- Package base / applicationId: **`health.connectedcare.native`** — deliberately distinct from the webshell's `health.connectedcare` and the patient PWA's `health.connectedcare.patient`, so all three can be installed side-by-side on the same phone for comparison.
+- Package base / applicationId: **`health.connectedcare.nativeapp`** — deliberately distinct from the webshell's `health.connectedcare` and the patient PWA's `health.connectedcare.patient`, so all three can be installed side-by-side on the same phone for comparison.
 
 ---
 
@@ -291,7 +291,7 @@ plugins {
 }
 
 android {
-    namespace = "health.connectedcare.native.designsystem"
+    namespace = "health.connectedcare.nativeapp.designsystem"
     compileSdk = 35
 
     defaultConfig {
@@ -329,7 +329,7 @@ dependencies {
 
 `CcColor.kt`:
 ```kotlin
-package health.connectedcare.native.designsystem
+package health.connectedcare.nativeapp.designsystem
 
 import androidx.compose.ui.graphics.Color
 
@@ -355,7 +355,7 @@ object CcColor {
 
 `CcTheme.kt`:
 ```kotlin
-package health.connectedcare.native.designsystem
+package health.connectedcare.nativeapp.designsystem
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -387,7 +387,7 @@ fun CcTheme(content: @Composable () -> Unit) {
 - [ ] **Step 5: `CcAvatar`**
 
 ```kotlin
-package health.connectedcare.native.designsystem
+package health.connectedcare.nativeapp.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -436,7 +436,7 @@ fun CcAvatar(
 - [ ] **Step 6: `CcStatusPill`**
 
 ```kotlin
-package health.connectedcare.native.designsystem
+package health.connectedcare.nativeapp.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
@@ -472,7 +472,7 @@ fun CcStatusPill(
 - [ ] **Step 7: `CcStatTile`**
 
 ```kotlin
-package health.connectedcare.native.designsystem
+package health.connectedcare.nativeapp.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -509,7 +509,7 @@ fun CcStatTile(
 - [ ] **Step 8: `CcCard`**
 
 ```kotlin
-package health.connectedcare.native.designsystem
+package health.connectedcare.nativeapp.designsystem
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
@@ -565,7 +565,7 @@ plugins {
 }
 
 android {
-    namespace = "health.connectedcare.native.navigation"
+    namespace = "health.connectedcare.nativeapp.navigation"
     compileSdk = 35
 
     defaultConfig {
@@ -604,7 +604,7 @@ dependencies {
 - [ ] **Step 3: `Routes`**
 
 ```kotlin
-package health.connectedcare.native.navigation
+package health.connectedcare.nativeapp.navigation
 
 object Routes {
     const val HOME = "home"
@@ -616,7 +616,7 @@ object Routes {
 - [ ] **Step 4: `DrawerItem`**
 
 ```kotlin
-package health.connectedcare.native.navigation
+package health.connectedcare.nativeapp.navigation
 
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -630,7 +630,7 @@ data class DrawerItem(
 - [ ] **Step 5: `PortalTopBar`**
 
 ```kotlin
-package health.connectedcare.native.navigation
+package health.connectedcare.nativeapp.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
@@ -641,7 +641,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import health.connectedcare.native.designsystem.CcColor
+import health.connectedcare.nativeapp.designsystem.CcColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -667,7 +667,7 @@ fun PortalTopBar(
 - [ ] **Step 6: `PortalDrawer`**
 
 ```kotlin
-package health.connectedcare.native.navigation
+package health.connectedcare.nativeapp.navigation
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -680,7 +680,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import health.connectedcare.native.designsystem.CcColor
+import health.connectedcare.nativeapp.designsystem.CcColor
 
 @Composable
 fun PortalDrawer(
@@ -718,7 +718,7 @@ fun PortalDrawer(
 - [ ] **Step 7: `RootNavHost`**
 
 ```kotlin
-package health.connectedcare.native.navigation
+package health.connectedcare.nativeapp.navigation
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -829,11 +829,11 @@ plugins {
 }
 
 android {
-    namespace = "health.connectedcare.native"
+    namespace = "health.connectedcare.nativeapp"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "health.connectedcare.native"
+        applicationId = "health.connectedcare.nativeapp"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -908,7 +908,7 @@ dependencies {
 - [ ] **Step 3: Application class**
 
 ```kotlin
-package health.connectedcare.native
+package health.connectedcare.nativeapp
 
 import android.app.Application
 
@@ -918,15 +918,15 @@ class ConnectedCareApp : Application()
 - [ ] **Step 4: `MainActivity`**
 
 ```kotlin
-package health.connectedcare.native
+package health.connectedcare.nativeapp
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import health.connectedcare.native.designsystem.CcTheme
-import health.connectedcare.native.navigation.RootNavHost
-import health.connectedcare.native.ui.PlaceholderScreen
+import health.connectedcare.nativeapp.designsystem.CcTheme
+import health.connectedcare.nativeapp.navigation.RootNavHost
+import health.connectedcare.nativeapp.ui.PlaceholderScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -944,7 +944,7 @@ class MainActivity : ComponentActivity() {
 - [ ] **Step 5: `PlaceholderScreen`**
 
 ```kotlin
-package health.connectedcare.native.ui
+package health.connectedcare.nativeapp.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -955,8 +955,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import health.connectedcare.native.designsystem.CcColor
-import health.connectedcare.native.designsystem.CcStatTile
+import health.connectedcare.nativeapp.designsystem.CcColor
+import health.connectedcare.nativeapp.designsystem.CcStatTile
 
 @Composable
 fun PlaceholderScreen(route: String) {
@@ -1063,7 +1063,7 @@ Expected: one `device` entry. If empty, repeat Task 3 Step 4 (boot) before conti
 
 ```bash
 "$HOME/Library/Android/sdk/platform-tools/adb" install -r "app/build/outputs/apk/debug/app-debug.apk"
-"$HOME/Library/Android/sdk/platform-tools/adb" shell am start -n health.connectedcare.native/.MainActivity
+"$HOME/Library/Android/sdk/platform-tools/adb" shell am start -n health.connectedcare.nativeapp/.MainActivity
 sleep 3
 "$HOME/Library/Android/sdk/platform-tools/adb" exec-out screencap -p > /tmp/p0-01-home.png
 ```
@@ -1102,7 +1102,7 @@ Read `/tmp/p0-04-after-back.png`: confirm the app is **still open** (not kicked 
 sleep 1
 "$HOME/Library/Android/sdk/platform-tools/adb" shell dumpsys window | grep -i "mCurrentFocus"
 ```
-Expected: focus has moved away from `health.connectedcare.native` (app exits on second back from the true start destination — correct, expected Android behavior, not a bug).
+Expected: focus has moved away from `health.connectedcare.nativeapp` (app exits on second back from the true start destination — correct, expected Android behavior, not a bug).
 
 - [ ] **Step 8: If any of Steps 4–7 shows wrong behavior (blank screen, crash, drawer doesn't open, back exits to phone home on the FIRST press from a non-start screen), stop and fix the root cause before marking this task done.** Do not report P0 as complete on a clean compile alone — that is the exact failure mode this whole plan exists to prevent.
 

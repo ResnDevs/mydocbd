@@ -1,4 +1,4 @@
-package health.connectedcare.native.ui
+package health.connectedcare.nativeapp.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,8 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import health.connectedcare.native.designsystem.CcColor
-import health.connectedcare.native.designsystem.CcStatTile
+import health.connectedcare.nativeapp.designsystem.CcColor
+import health.connectedcare.nativeapp.designsystem.CcStatTile
 
 @Composable
 fun PlaceholderScreen(route: String) {

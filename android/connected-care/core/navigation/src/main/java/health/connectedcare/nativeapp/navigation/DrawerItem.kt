@@ -1,4 +1,4 @@
-package health.connectedcare.native.navigation
+package health.connectedcare.nativeapp.navigation
 
 import androidx.compose.ui.graphics.vector.ImageVector
 

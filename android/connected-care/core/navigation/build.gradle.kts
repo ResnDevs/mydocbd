@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "health.connectedcare.native.navigation"
+    namespace = "health.connectedcare.nativeapp.navigation"
     compileSdk = 35
 
     defaultConfig {

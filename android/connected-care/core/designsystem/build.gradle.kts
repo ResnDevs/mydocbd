@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "health.connectedcare.native.designsystem"
+    namespace = "health.connectedcare.nativeapp.designsystem"
     compileSdk = 35
 
     defaultConfig {

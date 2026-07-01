@@ -1,4 +1,4 @@
-package health.connectedcare.native.navigation
+package health.connectedcare.nativeapp.navigation
 
 object Routes {
     const val HOME = "home"
