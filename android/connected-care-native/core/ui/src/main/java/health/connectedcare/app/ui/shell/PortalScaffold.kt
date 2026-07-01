@@ -50,7 +50,7 @@ fun PortalScaffold(
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = accent.primary,
                                 selectedTextColor = accent.primary,
-                                indicatorColor = accent.tintPrimary,
+                                indicatorColor = accent.primary.copy(alpha = 0.14f),
                                 unselectedIconColor = cc.muted,
                                 unselectedTextColor = cc.muted,
                             ),
@@ -71,7 +71,7 @@ fun PortalScaffold(
                         colors = NavigationRailItemDefaults.colors(
                             selectedIconColor = accent.primary,
                             selectedTextColor = accent.primary,
-                            indicatorColor = accent.tintPrimary,
+                            indicatorColor = accent.primary.copy(alpha = 0.14f),
                             unselectedIconColor = cc.muted,
                             unselectedTextColor = cc.muted,
                         ),
