@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -19,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -186,19 +187,19 @@ fun HistoryScreen(vm: PatientViewModel, modifier: Modifier = Modifier) {
 private fun HistoryCard(e: HistoryEvent) {
     val cc = LocalCcColors.current
     CcCard(Modifier.fillMaxWidth()) {
-        if (e.doctor != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
+            if (e.doctor != null) {
                 CcAvatar(e.doctor!!, size = 28.dp)
-                Column {
-                    Text(e.title ?: e.eventType ?: "Event", style = MaterialTheme.typography.titleMedium, color = cc.heading)
-                    Text("Dr. ${e.doctor}", style = MaterialTheme.typography.bodySmall, color = cc.muted)
-                }
+            } else {
+                Spacer(Modifier.size(28.dp))
             }
-        } else {
-            Text(e.title ?: e.eventType ?: "Event", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+            Column {
+                Text(e.title ?: e.eventType ?: "Event", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                if (e.doctor != null) Text("Dr. ${e.doctor}", style = MaterialTheme.typography.bodySmall, color = cc.muted)
+                if (e.date != null) Text(e.date!!, style = MaterialTheme.typography.bodySmall, color = cc.muted)
+                if (e.description != null) Text(e.description!!, style = MaterialTheme.typography.bodySmall, color = cc.text)
+            }
         }
-        if (e.date != null) Text(e.date!!, style = MaterialTheme.typography.bodySmall, color = cc.muted)
-        if (e.description != null) Text(e.description!!, style = MaterialTheme.typography.bodySmall, color = cc.text)
     }
 }
 
