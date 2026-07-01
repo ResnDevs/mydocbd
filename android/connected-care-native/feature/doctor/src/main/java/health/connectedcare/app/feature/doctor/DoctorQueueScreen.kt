@@ -17,7 +17,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import health.connectedcare.app.designsystem.component.CcAvatar
 import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
@@ -45,6 +47,7 @@ fun DoctorQueueScreen(vm: DoctorViewModel, onPrescribe: (patientId: String?) -> 
                 Text("Now consulting", style = MaterialTheme.typography.titleMedium, color = cc.success)
                 CcCard(Modifier.fillMaxWidth()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+                        CcAvatar(cur.name ?: "Patient")
                         cur.token?.let { tok ->
                             Text("#$tok", style = MaterialTheme.typography.titleMedium, color = cc.primary)
                         }
@@ -105,6 +108,7 @@ private fun WaitingRow(e: QueueEntry, onPrescribe: () -> Unit) {
     val cc = LocalCcColors.current
     CcCard(Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+            CcAvatar(e.name ?: "Patient", size = 32.dp)
             e.token?.let { tok -> Text("#$tok", style = MaterialTheme.typography.titleSmall, color = cc.primary) }
             Column(Modifier.weight(1f)) {
                 Text(e.name ?: "Patient", style = MaterialTheme.typography.bodyMedium, color = cc.heading)
