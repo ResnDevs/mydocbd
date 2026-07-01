@@ -164,13 +164,18 @@ private fun VisitRow(a: DoctorAppointment, vm: DoctorViewModel) {
                 Column {
                     Text(a.name ?: "Patient", style = MaterialTheme.typography.titleMedium, color = cc.heading)
                     Text(fmtTime(a.time), style = MaterialTheme.typography.bodySmall, color = cc.muted)
-                    a.status?.let { status ->
-                        val pillColor = when (status) {
-                            "confirmed" -> cc.success
-                            "pending" -> cc.orange
-                            else -> cc.danger
+                    Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.xs)) {
+                        a.status?.let { status ->
+                            val pillColor = when (status) {
+                                "confirmed" -> cc.success
+                                "pending" -> cc.orange
+                                else -> cc.danger
+                            }
+                            CcStatusPill(status, pillColor)
                         }
-                        CcStatusPill(status, pillColor)
+                        if (a.type == "video") {
+                            CcStatusPill("Video", cc.blue)
+                        }
                     }
                     (a.initialDiagnosis ?: a.meta)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.text) }
                 }
