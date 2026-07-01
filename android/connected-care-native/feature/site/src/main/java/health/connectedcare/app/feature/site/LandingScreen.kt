@@ -51,7 +51,7 @@ fun LandingScreen(
         CcCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
                 CcButton("Sign in", onSignIn, Modifier.fillMaxWidth(), size = CcButtonSize.LG)
-                CcButton("Create patient account", onCreateAccount, Modifier.fillMaxWidth(), variant = CcButtonVariant.SOFT, size = CcButtonSize.LG)
+                CcButton("Create an account", onCreateAccount, Modifier.fillMaxWidth(), variant = CcButtonVariant.SOFT, size = CcButtonSize.LG)
                 CcButton("Blood support", onBloodSupport, Modifier.fillMaxWidth(), variant = CcButtonVariant.GHOST, size = CcButtonSize.LG)
             }
         }
