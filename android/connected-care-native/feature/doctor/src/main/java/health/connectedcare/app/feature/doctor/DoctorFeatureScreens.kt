@@ -35,6 +35,7 @@ import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
+import health.connectedcare.app.designsystem.component.CcStatTile
 import health.connectedcare.app.designsystem.component.CcTextField
 import health.connectedcare.app.designsystem.theme.CcSpacing
 import health.connectedcare.app.designsystem.theme.LocalCcColors
@@ -134,9 +135,9 @@ fun DoctorAnalyticsScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
         Text("Analytics", style = MaterialTheme.typography.headlineLarge, color = cc.heading)
         AsyncContent(analytics, onRetry = vm::loadAnalytics) { data ->
             Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.sm)) {
-                StatTile("Patients", data.totalPatients.toString(), Modifier.weight(1f))
-                StatTile("Prescriptions", data.totalPrescriptions.toString(), Modifier.weight(1f))
-                StatTile("Revenue (৳)", data.totalRevenueBdt.toLong().toString(), Modifier.weight(1f))
+                CcStatTile("Patients", data.totalPatients.toString(), Modifier.weight(1f))
+                CcStatTile("Prescriptions", data.totalPrescriptions.toString(), Modifier.weight(1f))
+                CcStatTile("Revenue (৳)", data.totalRevenueBdt.toLong().toString(), Modifier.weight(1f))
             }
             if (data.weeklyVolume.isNotEmpty()) {
                 Text("Patients per week", style = MaterialTheme.typography.titleMedium, color = cc.heading)
@@ -149,15 +150,6 @@ fun DoctorAnalyticsScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    val cc = LocalCcColors.current
-    CcCard(modifier) {
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = cc.primary, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = cc.muted)
     }
 }
 
