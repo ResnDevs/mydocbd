@@ -42,23 +42,3 @@ val CcLight = CcColors(
     yellow = Color(0xFFEDD768),
     cta = Color(0xFFF3C4D5),
 )
-
-val CcDark = CcColors(
-    primary = Color(0xFF9BB4F0),
-    primaryDark = Color(0xFF0F1117),
-    heading = Color(0xFFE8ECF4),
-    text = Color(0xFFC5CBE0),
-    muted = Color(0xFF8B93B0),
-    bg = Color(0xFF141820),
-    bgSoft = Color(0xFF1A2030),
-    surface = Color(0xFF222A3C),
-    border = Color(0xFF2E3850),
-    success = Color(0xFF4ADE80),
-    danger = Color(0xFFF87171),
-    orange = Color(0xFFFB923C),
-    mint = Color(0xFFA6CCC1),
-    blue = Color(0xFF8CB9F3),
-    pink = Color(0xFFE6C3CC),
-    yellow = Color(0xFFEDD768),
-    cta = Color(0xFFF3C4D5),
-)
