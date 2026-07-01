@@ -10,44 +10,63 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import health.connectedcare.app.ui.shell.NavItem
 import health.connectedcare.app.ui.shell.PortalScaffold
 
+private object PatientRoutes {
+    const val HOME = "home"
+    const val APPOINTMENTS = "appointments"
+    const val MEDICINES = "medicines"
+    const val HISTORY = "history"
+    const val PROFILE = "profile"
+    const val HELP = "help"
+}
+
 private val tabs = listOf(
-    NavItem("home", "Home", Icons.Filled.Home),
-    NavItem("appointments", "Visits", Icons.Filled.CalendarMonth),
-    NavItem("medicines", "Meds", Icons.Filled.Medication),
-    NavItem("history", "History", Icons.Filled.History),
-    NavItem("profile", "Profile", Icons.Filled.Person),
-    NavItem("help", "Help", Icons.Filled.Help),
+    NavItem(PatientRoutes.HOME, "Home", Icons.Filled.Home),
+    NavItem(PatientRoutes.APPOINTMENTS, "Visits", Icons.Filled.CalendarMonth),
+    NavItem(PatientRoutes.MEDICINES, "Meds", Icons.Filled.Medication),
+    NavItem(PatientRoutes.HISTORY, "History", Icons.Filled.History),
+    NavItem(PatientRoutes.PROFILE, "Profile", Icons.Filled.Person),
+    NavItem(PatientRoutes.HELP, "Help", Icons.Filled.Help),
 )
 
 @Composable
 fun PatientShell(onLogout: () -> Unit) {
     val vm: PatientViewModel = hiltViewModel()
-    var route by rememberSaveable { mutableStateOf("home") }
+    val navController = rememberNavController()
     val widthDp = LocalConfiguration.current.screenWidthDp
     val sizeClass = if (widthDp < 600) WindowWidthSizeClass.Compact else WindowWidthSizeClass.Medium
 
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: PatientRoutes.HOME
+
     PortalScaffold(
         items = tabs,
-        selectedRoute = route,
-        onSelect = { route = it },
+        selectedRoute = currentRoute,
+        onSelect = { route ->
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        },
         widthSizeClass = sizeClass,
     ) { inner ->
-        when (route) {
-            "home" -> PatientHomeScreen(vm, inner)
-            "appointments" -> AppointmentsScreen(vm, inner)
-            "medicines" -> MedicinesScreen(vm, inner)
-            "history" -> HistoryScreen(vm, inner)
-            "profile" -> ProfileScreen(vm, onLogout, inner)
-            "help" -> PatientHelpScreen(inner)
+        NavHost(navController = navController, startDestination = PatientRoutes.HOME) {
+            composable(PatientRoutes.HOME) { PatientHomeScreen(vm, inner) }
+            composable(PatientRoutes.APPOINTMENTS) { AppointmentsScreen(vm, inner) }
+            composable(PatientRoutes.MEDICINES) { MedicinesScreen(vm, inner) }
+            composable(PatientRoutes.HISTORY) { HistoryScreen(vm, inner) }
+            composable(PatientRoutes.PROFILE) { ProfileScreen(vm, onLogout, inner) }
+            composable(PatientRoutes.HELP) { PatientHelpScreen(inner) }
         }
     }
 }
