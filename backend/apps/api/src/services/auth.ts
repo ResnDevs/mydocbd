@@ -34,10 +34,10 @@ export async function sendOtp(contact: string) {
   }
   const env = loadEnv();
   let debugOtp: string | undefined;
-  if (env.DEMO_OTP && !fpnvPrimaryVerification()) debugOtp = env.DEMO_OTP;
-  else if (smsDemo && !fpnvPrimaryVerification()) debugOtp = code;
-  else if (smsDemo && fpnvPrimaryVerification()) debugOtp = code; // SMS demo fallback when carrier verify unavailable
-  else if (env.NODE_ENV !== 'production' && channel === 'email') debugOtp = code;
+  if (env.NODE_ENV !== 'production') {
+    if (env.DEMO_OTP && !fpnvPrimaryVerification()) debugOtp = env.DEMO_OTP;
+    else if (smsDemo || channel === 'email') debugOtp = code;
+  }
   return { ok: true, expiresIn: 300, channel, ...(debugOtp ? { debugOtp } : {}) };
 }
 
@@ -235,13 +235,29 @@ export async function verifyOtp(
   const env = loadEnv();
   const key = otpContactKey(contact);
   const stored = await getOtp(key);
-  const demoAllowed = env.DEMO_OTP && !fpnvPrimaryVerification() && code === env.DEMO_OTP;
+  const privilegedRoles: UserRole[] = [
+    UserRole.doctor,
+    UserRole.assistant,
+    UserRole.admin,
+    UserRole.org_owner,
+    UserRole.backend_admin,
+  ];
+  const demoAllowed =
+    env.NODE_ENV !== 'production' &&
+    env.DEMO_OTP &&
+    !fpnvPrimaryVerification() &&
+    code === env.DEMO_OTP &&
+    !(role && privilegedRoles.includes(role));
   if (code !== stored && !demoAllowed) {
     throw Object.assign(new Error('Invalid OTP'), { statusCode: 401 });
   }
   await delOtp(key);
 
-  return pickAccount(contact, role, orgSlug, userId);
+  const result = await pickAccount(contact, role, orgSlug, userId);
+  if (code !== stored && privilegedRoles.includes(result.user.role)) {
+    throw Object.assign(new Error('Invalid OTP'), { statusCode: 401 });
+  }
+  return result;
 }
 
 export async function loginWithPassword(
