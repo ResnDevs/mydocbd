@@ -153,7 +153,7 @@ private fun MedicineCard(m: Medicine, onTaken: () -> Unit) {
             color = cc.muted,
         )
         if (m.taken) {
-            Text("Taken today", style = MaterialTheme.typography.bodySmall, color = cc.success)
+            CcStatusPill("Taken today", cc.success)
         } else {
             CcButton("Mark taken", onTaken, size = CcButtonSize.SM, variant = CcButtonVariant.SOFT)
         }
