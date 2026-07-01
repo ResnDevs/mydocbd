@@ -15,16 +15,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import health.connectedcare.app.common.CustomTabs
+import health.connectedcare.app.designsystem.component.CcAvatar
 import health.connectedcare.app.designsystem.component.CcButton
 import health.connectedcare.app.designsystem.component.CcButtonSize
 import health.connectedcare.app.designsystem.component.CcButtonVariant
 import health.connectedcare.app.designsystem.component.CcCard
+import health.connectedcare.app.designsystem.component.CcStatusPill
 import health.connectedcare.app.designsystem.component.CcTextField
 import health.connectedcare.app.designsystem.theme.CcSpacing
 import health.connectedcare.app.designsystem.theme.LocalCcColors
@@ -83,7 +87,8 @@ private fun KpiTile(k: Kpi, modifier: Modifier = Modifier) {
 private fun QueueRow(e: QueueEntry) {
     val cc = LocalCcColors.current
     CcCard(Modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+            CcAvatar(e.name ?: "Patient", size = 32.dp)
             e.token?.let { Text("#$it", style = MaterialTheme.typography.titleMedium, color = cc.primary) }
             Column {
                 Text(e.name ?: "Patient", style = MaterialTheme.typography.bodyMedium, color = cc.heading)
@@ -117,12 +122,17 @@ fun DoctorPatientsScreen(vm: DoctorViewModel, modifier: Modifier = Modifier) {
 private fun PatientRow(p: PatientListItem) {
     val cc = LocalCcColors.current
     CcCard(Modifier.fillMaxWidth()) {
-        Text(p.name, style = MaterialTheme.typography.titleMedium, color = cc.heading, fontWeight = FontWeight.SemiBold)
-        Text(
-            listOfNotNull(p.age?.let { "Age $it" }, p.sex, p.blood?.let { "Blood $it" }, p.phone).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = cc.muted,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(CcSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+            CcAvatar(p.name)
+            Column {
+                Text(p.name, style = MaterialTheme.typography.titleMedium, color = cc.heading, fontWeight = FontWeight.SemiBold)
+                Text(
+                    listOfNotNull(p.age?.let { "Age $it" }, p.sex, p.blood?.let { "Blood $it" }, p.phone).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cc.muted,
+                )
+            }
+        }
     }
 }
 
@@ -149,14 +159,21 @@ private fun VisitRow(a: DoctorAppointment, vm: DoctorViewModel) {
     var joinError by remember { mutableStateOf<String?>(null) }
     CcCard(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text(a.name ?: "Patient", style = MaterialTheme.typography.titleMedium, color = cc.heading)
-                Text(
-                    listOfNotNull(fmtTime(a.time), a.type, a.status).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cc.muted,
-                )
-                (a.initialDiagnosis ?: a.meta)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.text) }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(CcSpacing.md)) {
+                CcAvatar(a.name ?: "Patient")
+                Column {
+                    Text(a.name ?: "Patient", style = MaterialTheme.typography.titleMedium, color = cc.heading)
+                    Text(fmtTime(a.time), style = MaterialTheme.typography.bodySmall, color = cc.muted)
+                    a.status?.let { status ->
+                        val pillColor = when (status) {
+                            "confirmed" -> cc.success
+                            "pending" -> cc.orange
+                            else -> cc.danger
+                        }
+                        CcStatusPill(status, pillColor)
+                    }
+                    (a.initialDiagnosis ?: a.meta)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cc.text) }
+                }
             }
             if (a.type == "video" && a.status == "confirmed") {
                 CcButton(
