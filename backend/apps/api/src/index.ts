@@ -4,6 +4,7 @@ import jwt from '@fastify/jwt';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
+import crypto from 'node:crypto';
 import { loadEnv } from '@connected-care/backend-shared';
 import { prisma } from '@connected-care/db';
 import { authRoutes } from './routes/auth.js';
@@ -42,7 +43,9 @@ import { getIntegrationSettings, getPlatformOrgId } from './services/integration
 import { runAppointmentReminders, runMedicineReminders } from './services/reminders.js';
 import { runPlatformBackup, shouldRunScheduledBackup } from './services/backups.js';
 import { requireAuth } from './plugins/auth-guard.js';
+import { ipBlockPlugin } from './plugins/ip-block.js';
 import { userPayload } from './services/auth.js';
+import { trackRequest } from './lib/ddos-protection.js';
 import { getQueuePayload } from './services/queue.js';
 import { Redis } from 'ioredis';
 import { getRedis, ensureAuthOtpTable } from './lib/redis.js';
@@ -66,17 +69,43 @@ await app.register(cors, { origin: buildCorsOriginConfig(env.CORS_ORIGIN) });
 await app.register(jwt, { secret: env.JWT_SECRET, sign: { expiresIn: '7d' } });
 await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
 await app.register(websocket);
+await app.register(ipBlockPlugin);
+
+app.addHook('onRequest', async (request, reply) => {
+  const requestId = (request.headers['x-request-id'] as string) || crypto.randomUUID();
+  request.headers['x-request-id'] = requestId;
+  reply.header('X-Request-Id', requestId);
+});
+
+app.addHook('onRequest', async (request, reply) => {
+  const blocked = await trackRequest(request.ip);
+  if (blocked) {
+    reply.status(429).send({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' } });
+  }
+});
 
 app.addHook('onSend', async (_request, reply, payload) => {
   reply.header('X-Content-Type-Options', 'nosniff');
   reply.header('X-Frame-Options', 'DENY');
+  reply.header('X-XSS-Protection', '1; mode=block');
   reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
-  reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  reply.header('X-Robots-Tag', 'noindex, nofollow');
   if (env.NODE_ENV === 'production') {
-    reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    reply.header('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
     reply.header(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https: wss:; frame-ancestors 'none'",
+      [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: https:",
+        "connect-src 'self' https: wss:",
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "upgrade-insecure-requests",
+      ].join('; '),
     );
   }
   return payload;
@@ -210,12 +239,10 @@ await app.register(
     await searchRoutes(api);
     await bloodSupportRoutes(api);
 
-    api.get('/ws/queue', { websocket: true }, (socket, request) => {
+    api.get('/ws/queue', { websocket: true }, async (socket, request) => {
       const { chamberId, token } = request.query as { chamberId?: string; token?: string };
-      if (!chamberId || !token) {
-        socket.close();
-        return;
-      }
+      if (!chamberId || !token) { socket.close(); return; }
+      try { await api.jwt.verify(token); } catch { socket.close(); return; }
 
       let sub: Redis | null = null;
       try {

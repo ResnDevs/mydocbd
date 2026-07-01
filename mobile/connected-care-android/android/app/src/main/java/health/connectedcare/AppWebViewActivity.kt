@@ -83,9 +83,11 @@ class AppWebViewActivity : AppCompatActivity() {
         errorMessage = findViewById(R.id.errorMessage)
         findViewById<MaterialButton>(R.id.retryButton).setOnClickListener { hardReload() }
 
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT) {
-            WebView.setWebContentsDebuggingEnabled(true)
-        }
+        // Disable WebView debugging in release builds; only enable in debug
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+
+        // Safe Browsing protects against known malicious URLs
+        WebView.startSafeBrowsing(this, null)
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -94,7 +96,11 @@ class AppWebViewActivity : AppCompatActivity() {
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
-            allowFileAccess = true
+            allowFileAccess = false
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
             mediaPlaybackRequiresUserGesture = false
             loadsImagesAutomatically = true
             cacheMode = WebSettings.LOAD_DEFAULT

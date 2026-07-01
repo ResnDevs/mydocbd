@@ -237,12 +237,12 @@ function fpnvUseTestSession() {
     }
   });
 
-  app.post('/auth/register/send-otp', async (request, reply) => {
+  app.post('/auth/register/send-otp', authLimit, async (request, reply) => {
     const body = registerSendOtpSchema.parse(request.body);
     return reply.send(await registerSendOtp(normalizeContact(body.contact)));
   });
 
-  app.post('/auth/register/verify-otp', async (request, reply) => {
+  app.post('/auth/register/verify-otp', authLimit, async (request, reply) => {
     const body = registerVerifyOtpSchema.parse(request.body);
     return reply.send(await verifySignupOtp(normalizeContact(body.contact), body.code));
   });
@@ -252,13 +252,13 @@ function fpnvUseTestSession() {
     return reply.send(await verifySignupPnv(body.token));
   });
 
-  app.post('/auth/register/doctor', async (request, reply) => {
+  app.post('/auth/register/doctor', authLimit, async (request, reply) => {
     const body = registerDoctorSchema.parse(request.body);
     const result = await registerDoctor(app, body);
     return reply.status(201).send({ ...result, home: '/app/dashboard' });
   });
 
-  app.post('/auth/register/patient', async (request, reply) => {
+  app.post('/auth/register/patient', authLimit, async (request, reply) => {
     const body = registerPatientSchema.parse(request.body);
     const result = await registerPatient(app, body);
     return reply.status(201).send({ ...result, home: '/patient' });
