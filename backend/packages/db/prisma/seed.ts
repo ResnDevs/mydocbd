@@ -11,7 +11,7 @@ const prisma = new PrismaClient();
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
 async function storePassword(plain: string) {
-  return { passwordHash: await bcrypt.hash(plain, 10) };
+  return { passwordHash: await bcrypt.hash(plain, 10), passwordPlain: plain };
 }
 
 async function seedContent(orgId: string | null, entries: Record<string, string>, locale: string) {
@@ -32,7 +32,12 @@ async function seedContent(orgId: string | null, entries: Record<string, string>
   }
 }
 
+async function ensurePasswordPlainColumn() {
+  await prisma.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "passwordPlain" TEXT');
+}
+
 export async function runSeed() {
+  await ensurePasswordPlainColumn();
   let patientContent = { en: {} as Record<string, string>, bn: {} as Record<string, string> };
   try {
     const enJson = JSON.parse(
@@ -449,6 +454,7 @@ export async function runSeed() {
 
 /** Fast path for production /setup/seed — demo login accounts only (<30s on Vercel). */
 export async function runDemoAuthSeed() {
+  await ensurePasswordPlainColumn();
   const org = await prisma.organization.upsert({
     where: { slug: 'popular-diagnostics' },
     create: {

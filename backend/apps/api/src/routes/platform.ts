@@ -763,6 +763,7 @@ export async function platformRoutes(app: FastifyInstance) {
       email: u.email,
       role: u.role,
       active: u.active,
+      passwordPlain: u.passwordPlain,
       organizationName: u.organization.name,
       organizationSlug: u.organization.slug,
       organizationKind: u.organization.kind,
@@ -824,6 +825,7 @@ export async function platformRoutes(app: FastifyInstance) {
       phone: user.phone,
       email: user.email,
       role: user.role,
+      passwordPlain: user.passwordPlain,
       active: user.active,
     };
   });
@@ -1082,6 +1084,7 @@ export async function platformRoutes(app: FastifyInstance) {
       phone: updated.phone,
       role: updated.role,
       active: updated.active,
+      passwordPlain: updated.passwordPlain,
     };
   });
 
@@ -1102,7 +1105,7 @@ export async function platformRoutes(app: FastifyInstance) {
         detail: user.name,
       },
     });
-    return { ok: true };
+    return { ok: true, passwordPlain: result.passwordPlain };
   });
 
   app.delete('/platform/users/:id', { preHandler: platformGuard }, async (request, reply) => {
