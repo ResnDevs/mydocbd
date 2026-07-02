@@ -14,6 +14,19 @@
 - `ConnectedCare-v1.0.0-release.apk` — signed release APK (sideload / direct install)
 - `ConnectedCare-v1.0.0-release.aab` — signed Android App Bundle (Play Store upload)
 
+## Feature parity (F1–F6, all live-verified, R8-clean)
+
+Full web/webshell parity across every portal:
+- **F1** — Light/Dark/System theme toggle (default Light) + shared Settings/Help on all portals
+- **F2 Doctor** — Messages, Drug Search, Follow-ups, Analytics, My Assistants, My Chambers, AI Chat, Profile, Subscription, Help
+- **F3 Patient** — History, Health tools (vitals/reminders/refills), Family, Ask AI, Need blood?, Help
+- **F4 Assistant** — Register Patient, Appointments, Messages, Upload Reports (file-picker multipart), Help
+- **F5 Org+Admin** — Org Help; Admin Doctors/Prescriptions/Analytics/Reviews/Feature flags/Help
+- **F6 Backend** — Doctors (cross-org), Plans, Integrations, Blood donors, Feature flags, Backups, Help
+
+**Pending (blocked):** SMS-code sign-in via Firebase PNV needs `app/google-services.json`
+(project `doctor-d2a55`) — real-SIM verify. Password login works for all roles today.
+
 ## Rebuild
 
 ```bash
