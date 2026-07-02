@@ -1,6 +1,7 @@
 package health.connectedcare.nativeapp.network
 
 import health.connectedcare.nativeapp.model.ApiErrorEnvelope
+import health.connectedcare.nativeapp.model.FlatErrorBody
 import health.connectedcare.nativeapp.model.ForgotPasswordRequest
 import health.connectedcare.nativeapp.model.LoginRequest
 import health.connectedcare.nativeapp.model.MultipleAccountsBody
@@ -118,9 +119,14 @@ class AuthRepository(
                 ?.takeIf { it.accounts.isNotEmpty() }
                 ?.let { return AuthResult.MultipleAccounts(it.accounts) }
         }
-        val message = runCatching { json.decodeFromString(ApiErrorEnvelope.serializer(), bodyString) }
+        // Fastify's flat shape ({ statusCode, error: "...", message: "..." }) is
+        // the common case; a few routes nest it as { error: { message } }. Try
+        // flat first, then nested.
+        val flatMessage = runCatching { json.decodeFromString(FlatErrorBody.serializer(), bodyString) }
+            .getOrNull()?.message
+        val nestedMessage = runCatching { json.decodeFromString(ApiErrorEnvelope.serializer(), bodyString) }
             .getOrNull()?.error?.message
-        return AuthResult.Error(message ?: "Something went wrong")
+        return AuthResult.Error(flatMessage ?: nestedMessage ?: "Something went wrong")
     }
 
     private fun readErrorBody(body: ResponseBody): String = body.use { it.string() }

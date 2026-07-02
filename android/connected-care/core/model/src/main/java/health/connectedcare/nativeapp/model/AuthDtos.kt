@@ -60,6 +60,17 @@ data class ApiErrorDetail(
     val message: String = "Something went wrong",
 )
 
+// Fastify's default error shape is flat: { statusCode, error: "Unauthorized",
+// message: "..." }. Here `error` is a STRING, so this DTO only reads `message`
+// and relies on ignoreUnknownKeys to skip the string `error` field.
+@Serializable
+data class FlatErrorBody(
+    val message: String? = null,
+)
+
+// A few custom routes nest it instead as { error: { code, message } } — here
+// `error` is an OBJECT. Kept separate because the two shapes disagree on the
+// type of the `error` field.
 @Serializable
 data class ApiErrorEnvelope(
     val error: ApiErrorDetail? = null,
