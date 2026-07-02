@@ -40,4 +40,25 @@ interface BackendApi {
 
     @GET("admin/feature-flags")
     suspend fun featureFlags(): PlatformFlags
+
+    // ---- User management actions (web parity) ----
+    @retrofit2.http.PATCH("platform/users/{id}")
+    suspend fun updateUser(@retrofit2.http.Path("id") id: String, @retrofit2.http.Body body: UpdateUserBody): PlatformUser
+
+    @retrofit2.http.POST("platform/users/{id}/reset-password")
+    suspend fun resetUserPassword(@retrofit2.http.Path("id") id: String): ResetPasswordResult
+
+    @retrofit2.http.DELETE("platform/users/{id}")
+    suspend fun deleteUser(@retrofit2.http.Path("id") id: String): kotlinx.serialization.json.JsonObject
 }
+
+@kotlinx.serialization.Serializable
+data class UpdateUserBody(
+    val active: Boolean? = null,
+    val name: String? = null,
+    val phone: String? = null,
+    val role: String? = null,
+)
+
+@kotlinx.serialization.Serializable
+data class ResetPasswordResult(val ok: Boolean = false, val passwordPlain: String? = null)

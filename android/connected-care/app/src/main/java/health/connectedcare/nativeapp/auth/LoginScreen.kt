@@ -29,6 +29,8 @@ import android.app.Activity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import health.connectedcare.nativeapp.designsystem.CcColor
@@ -199,10 +201,15 @@ fun LoginScreen(authRepository: AuthRepository, onLoggedIn: () -> Unit, onForgot
         }
 
         if (method == LoginMethod.PASSWORD) {
+            var showPassword by rememberSaveable { mutableStateOf(false) }
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
                 label = { Text("Password") },
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Hide" else "Show") }
+                },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
             TextButton(onClick = onForgotPassword, modifier = Modifier.padding(top = 4.dp)) {

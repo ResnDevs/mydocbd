@@ -23,4 +23,11 @@ class BackendRepository(private val api: BackendApi) {
     suspend fun integrations(): ApiResult<IntegrationsDto> = apiCall { api.integrations() }
     suspend fun bloodDonors(): ApiResult<List<PlatformBloodDonor>> = apiCall { api.bloodDonors() }
     suspend fun featureFlags(): ApiResult<PlatformFlags> = apiCall { api.featureFlags() }
+
+    // ---- User management actions ----
+    suspend fun setUserActive(id: String, active: Boolean): ApiResult<PlatformUser> =
+        apiCall { api.updateUser(id, UpdateUserBody(active = active)) }
+    suspend fun resetUserPassword(id: String): ApiResult<ResetPasswordResult> =
+        apiCall { api.resetUserPassword(id) }
+    suspend fun deleteUser(id: String): ApiResult<Unit> = apiCall { api.deleteUser(id); Unit }
 }

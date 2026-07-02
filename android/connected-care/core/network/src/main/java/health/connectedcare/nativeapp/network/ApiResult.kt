@@ -27,6 +27,10 @@ suspend fun <T> apiCall(block: suspend () -> T): ApiResult<T> = try {
     ApiResult.Error(msg ?: "Something went wrong")
 } catch (e: IOException) {
     ApiResult.Error("Cannot reach the server. Check your connection.")
+} catch (e: kotlinx.serialization.SerializationException) {
+    // Never surface raw parser errors — the screen still works, the row that
+    // failed to decode is reported plainly.
+    ApiResult.Error("Couldn't read the server response. Pull to retry or update the app.")
 } catch (e: Exception) {
     ApiResult.Error(e.message ?: "Something went wrong")
 }

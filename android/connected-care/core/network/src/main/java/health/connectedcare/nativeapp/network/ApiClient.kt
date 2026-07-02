@@ -8,8 +8,18 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
-/** Single JSON config shared by the converter and every error-body parse. */
-val ApiJson: Json = Json { ignoreUnknownKeys = true }
+/**
+ * Single JSON config shared by the converter and every error-body parse.
+ * The backend is untyped JS: real production rows carry explicit nulls,
+ * numbers-as-strings and extra keys that demo data never had — so parse
+ * as leniently as possible and coerce nulls into field defaults.
+ */
+val ApiJson: Json = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+    isLenient = true
+    explicitNulls = false
+}
 
 object ApiClient {
     /**

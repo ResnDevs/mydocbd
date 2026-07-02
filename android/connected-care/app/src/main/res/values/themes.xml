@@ -1,3 +1,7 @@
 <resources>
-    <style name="Theme.ConnectedCare" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Light-first app. The in-app Light/Dark/System toggle owns theming;
+         the OS must never repaint us (see values-v29 forceDarkAllowed). -->
+    <style name="Theme.ConnectedCare" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FAFAFC</item>
+    </style>
 </resources>

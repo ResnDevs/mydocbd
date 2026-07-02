@@ -47,7 +47,12 @@ class BackendOrgsViewModel(private val repo: BackendRepository) : ViewModel() {
     }
 }
 
-data class UsersUiState(val loading: Boolean = false, val users: List<PlatformUser> = emptyList(), val error: String? = null)
+data class UsersUiState(
+    val loading: Boolean = false,
+    val users: List<PlatformUser> = emptyList(),
+    val error: String? = null,
+    val toast: String? = null,
+)
 
 class BackendUsersViewModel(private val repo: BackendRepository) : ViewModel() {
     private val _state = MutableStateFlow(UsersUiState())
@@ -56,11 +61,43 @@ class BackendUsersViewModel(private val repo: BackendRepository) : ViewModel() {
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
             _state.value = when (val r = repo.users()) {
-                is ApiResult.Success -> UsersUiState(users = r.data)
-                is ApiResult.Error -> UsersUiState(error = r.message)
+                is ApiResult.Success -> _state.value.copy(loading = false, users = r.data)
+                is ApiResult.Error -> _state.value.copy(loading = false, error = r.message)
             }
         }
     }
+
+    fun setActive(id: String, active: Boolean) {
+        viewModelScope.launch {
+            when (val r = repo.setUserActive(id, active)) {
+                is ApiResult.Success -> { _state.value = _state.value.copy(toast = if (active) "User activated" else "User suspended"); load() }
+                is ApiResult.Error -> _state.value = _state.value.copy(toast = r.message)
+            }
+        }
+    }
+
+    fun resetPassword(id: String) {
+        viewModelScope.launch {
+            when (val r = repo.resetUserPassword(id)) {
+                is ApiResult.Success -> {
+                    _state.value = _state.value.copy(toast = "New password: ${r.data.passwordPlain ?: "generated"}")
+                    load()
+                }
+                is ApiResult.Error -> _state.value = _state.value.copy(toast = r.message)
+            }
+        }
+    }
+
+    fun delete(id: String) {
+        viewModelScope.launch {
+            when (val r = repo.deleteUser(id)) {
+                is ApiResult.Success -> { _state.value = _state.value.copy(toast = "User deleted"); load() }
+                is ApiResult.Error -> _state.value = _state.value.copy(toast = r.message)
+            }
+        }
+    }
+
+    fun clearToast() { _state.value = _state.value.copy(toast = null) }
 }
 
 data class PaymentsUiState(val loading: Boolean = false, val payments: List<PlatformPayment> = emptyList(), val error: String? = null)

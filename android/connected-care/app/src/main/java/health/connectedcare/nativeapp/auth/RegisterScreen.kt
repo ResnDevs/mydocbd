@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,8 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import health.connectedcare.nativeapp.designsystem.CcColor
@@ -55,6 +60,13 @@ fun RegisterScreen(authRepository: AuthRepository, onRegistered: () -> Unit) {
     var age by rememberSaveable { mutableStateOf("") }
     var sex by rememberSaveable { mutableStateOf("M") }
     var blood by rememberSaveable { mutableStateOf("O+") }
+    // Web-parity fields
+    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
+    var district by rememberSaveable { mutableStateOf("") }
+    var area by rememberSaveable { mutableStateOf("") }
+    var isBloodDonor by rememberSaveable { mutableStateOf(false) }
+    var acceptedTerms by rememberSaveable { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
 
@@ -132,15 +144,39 @@ fun RegisterScreen(authRepository: AuthRepository, onRegistered: () -> Unit) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full name") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone (01XXXXXXXXX)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                 OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email (optional)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-                OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it }, label = { Text("Password") },
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Hide" else "Show") }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
+                OutlinedTextField(
+                    value = confirmPassword, onValueChange = { confirmPassword = it }, label = { Text("Confirm password") },
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    isError = confirmPassword.isNotEmpty() && confirmPassword != password,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
                 if (isDoctor) {
                     OutlinedTextField(value = clinicName, onValueChange = { clinicName = it }, label = { Text("Clinic name") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     OutlinedTextField(value = specialty, onValueChange = { specialty = it }, label = { Text("Specialty") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     OutlinedTextField(value = bmdc, onValueChange = { bmdc = it }, label = { Text("BMDC registration number") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                    OutlinedTextField(value = blood, onValueChange = { blood = it }, label = { Text("Blood group") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                 } else {
                     OutlinedTextField(value = age, onValueChange = { age = it }, label = { Text("Age") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     OutlinedTextField(value = sex, onValueChange = { sex = it }, label = { Text("Sex (M/F)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     OutlinedTextField(value = blood, onValueChange = { blood = it }, label = { Text("Blood group") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                }
+                OutlinedTextField(value = district, onValueChange = { district = it }, label = { Text("District") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                OutlinedTextField(value = area, onValueChange = { area = it }, label = { Text("Area") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Checkbox(checked = isBloodDonor, onCheckedChange = { isBloodDonor = it })
+                    Text("I want to be a blood donor")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Checkbox(checked = acceptedTerms, onCheckedChange = { acceptedTerms = it })
+                    Text("I accept the terms & privacy policy")
                 }
                 Button(
                     onClick = {
@@ -154,6 +190,8 @@ fun RegisterScreen(authRepository: AuthRepository, onRegistered: () -> Unit) {
                                         signupToken = token, name = name, email = email.ifBlank { null },
                                         phone = phone.ifBlank { null }, password = password,
                                         clinicName = clinicName, specialty = specialty, bmdc = bmdc,
+                                        blood = blood.ifBlank { null }, district = district.ifBlank { null },
+                                        area = area.ifBlank { null }, isBloodDonor = isBloodDonor,
                                     ),
                                 )
                             } else {
@@ -162,6 +200,8 @@ fun RegisterScreen(authRepository: AuthRepository, onRegistered: () -> Unit) {
                                         signupToken = token, name = name, email = email.ifBlank { null },
                                         phone = phone.ifBlank { null }, password = password,
                                         age = age.toIntOrNull() ?: 0, sex = sex, blood = blood,
+                                        district = district.ifBlank { null }, area = area.ifBlank { null },
+                                        isBloodDonor = isBloodDonor,
                                     ),
                                 )
                             }
@@ -173,9 +213,13 @@ fun RegisterScreen(authRepository: AuthRepository, onRegistered: () -> Unit) {
                             loading = false
                         }
                     },
-                    enabled = !loading && name.isNotBlank() && password.isNotBlank(),
+                    enabled = !loading && name.isNotBlank() && password.isNotBlank() &&
+                        password == confirmPassword && acceptedTerms,
                     modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
                 ) { Text("Create account") }
+                if (confirmPassword.isNotEmpty() && confirmPassword != password) {
+                    Text("Passwords do not match", color = CcColor.ErrorRed, modifier = Modifier.padding(top = 4.dp))
+                }
             }
         }
 
