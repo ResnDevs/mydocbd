@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import health.connectedcare.nativeapp.auth.AuthNavHost
 import health.connectedcare.nativeapp.doctor.DoctorContainer
 import health.connectedcare.nativeapp.doctor.doctorPortalDestinations
+import health.connectedcare.nativeapp.patient.PatientContainer
+import health.connectedcare.nativeapp.patient.patientPortalDestinations
 import health.connectedcare.nativeapp.model.UserRoles
 import health.connectedcare.nativeapp.navigation.PortalDestination
 import health.connectedcare.nativeapp.navigation.Routes
@@ -49,6 +51,14 @@ fun AppNavHost(container: AppContainer) {
                     val doctorContainer = remember { DoctorContainer(context) }
                     RootNavHost(
                         destinations = doctorPortalDestinations(doctorContainer),
+                        headerTitle = s.user.name,
+                        onLogout = onLogout,
+                    )
+                }
+                UserRoles.PATIENT -> {
+                    val patientContainer = remember { PatientContainer(context) }
+                    RootNavHost(
+                        destinations = patientPortalDestinations(patientContainer),
                         headerTitle = s.user.name,
                         onLogout = onLogout,
                     )
