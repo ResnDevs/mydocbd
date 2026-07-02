@@ -1,7 +1,16 @@
 package health.connectedcare.nativeapp.data.doctor
 
+import health.connectedcare.nativeapp.auth.TokenStore
+import health.connectedcare.nativeapp.network.ApiClient
 import health.connectedcare.nativeapp.network.ApiResult
 import health.connectedcare.nativeapp.network.apiCall
+
+/**
+ * Builds a [DoctorRepository] wired to the shared authed Retrofit client. Lives
+ * here (not in :app) so the app module never needs Retrofit on its classpath.
+ */
+fun createDoctorRepository(tokenStore: TokenStore): DoctorRepository =
+    DoctorRepository(ApiClient.retrofit(tokenStore).create(DoctorApi::class.java))
 
 class DoctorRepository(private val api: DoctorApi) {
     suspend fun dashboard(): ApiResult<DoctorDashboard> = apiCall { api.dashboard() }

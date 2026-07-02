@@ -3,14 +3,24 @@ package health.connectedcare.nativeapp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import health.connectedcare.nativeapp.auth.AuthNavHost
+import health.connectedcare.nativeapp.doctor.DoctorContainer
+import health.connectedcare.nativeapp.doctor.doctorPortalDestinations
+import health.connectedcare.nativeapp.model.UserRoles
+import health.connectedcare.nativeapp.navigation.PortalDestination
 import health.connectedcare.nativeapp.navigation.Routes
 import health.connectedcare.nativeapp.navigation.RootNavHost
 import health.connectedcare.nativeapp.network.SessionState
@@ -21,25 +31,40 @@ import kotlinx.coroutines.launch
 fun AppNavHost(container: AppContainer) {
     val state by container.sessionManager.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         container.sessionManager.restore()
     }
 
-    when (state) {
+    when (val s = state) {
         is SessionState.Unknown -> Box(Modifier.fillMaxSize()) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
         }
         is SessionState.Unauthenticated -> AuthNavHost(container.authRepository)
-        is SessionState.Authenticated -> RootNavHost { route ->
-            PlaceholderScreen(
-                route = route,
-                onLogout = if (route == Routes.SETTINGS) {
-                    { scope.launch { container.authRepository.logout() } }
-                } else {
-                    null
-                },
-            )
+        is SessionState.Authenticated -> {
+            val onLogout = { scope.launch { container.authRepository.logout() }; Unit }
+            when (s.user.role) {
+                UserRoles.DOCTOR -> {
+                    val doctorContainer = remember { DoctorContainer(context) }
+                    RootNavHost(
+                        destinations = doctorPortalDestinations(doctorContainer),
+                        headerTitle = s.user.name,
+                        onLogout = onLogout,
+                    )
+                }
+                else -> RootNavHost(
+                    destinations = fallbackDestinations(),
+                    headerTitle = s.user.name,
+                    onLogout = onLogout,
+                )
+            }
         }
     }
 }
+
+private fun fallbackDestinations(): List<PortalDestination> = listOf(
+    PortalDestination(Routes.HOME, "Home", Icons.Filled.Home) { PlaceholderScreen("Home") },
+    PortalDestination(Routes.PROFILE, "Profile", Icons.Filled.Person) { PlaceholderScreen("Profile") },
+    PortalDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings) { PlaceholderScreen("Settings") },
+)

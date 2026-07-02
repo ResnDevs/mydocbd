@@ -40,12 +40,14 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:auth"))
     implementation(project(":core:network"))
+    implementation(project(":core:data"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.compose.material.icons.extended)
 
     implementation(platform(libs.compose.bom))
     implementation("androidx.compose.ui:ui")

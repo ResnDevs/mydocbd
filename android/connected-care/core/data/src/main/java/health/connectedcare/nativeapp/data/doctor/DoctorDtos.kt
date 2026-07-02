@@ -3,12 +3,15 @@ package health.connectedcare.nativeapp.data.doctor
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class Kpi(val label: String = "", val value: String = "")
+data class Kpi(
+    val label: String = "",
+    @Serializable(with = LenientStringSerializer::class) val value: String = "",
+)
 
 @Serializable
 data class QueueEntry(
     val id: String,
-    val token: String? = null,
+    @Serializable(with = LenientStringSerializer::class) val token: String? = null,
     val name: String = "",
     val meta: String? = null,
     val status: String? = null,
@@ -74,11 +77,11 @@ data class PatientSearchResult(val items: List<Patient> = emptyList())
 @Serializable
 data class VitalReading(
     val at: String? = null,
-    val bp: String? = null,
-    val pulse: String? = null,
-    val weight: String? = null,
-    val glucose: String? = null,
-    val temp: String? = null,
+    @Serializable(with = LenientStringSerializer::class) val bp: String? = null,
+    @Serializable(with = LenientStringSerializer::class) val pulse: String? = null,
+    @Serializable(with = LenientStringSerializer::class) val weight: String? = null,
+    @Serializable(with = LenientStringSerializer::class) val glucose: String? = null,
+    @Serializable(with = LenientStringSerializer::class) val temp: String? = null,
     val notes: String? = null,
 )
 
