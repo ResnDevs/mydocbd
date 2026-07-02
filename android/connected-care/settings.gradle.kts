@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ConnectedCare"
-include(":app", ":core:designsystem", ":core:navigation", ":core:model", ":core:auth", ":core:network")
+include(":app", ":core:designsystem", ":core:navigation", ":core:model", ":core:auth", ":core:network", ":core:data")
