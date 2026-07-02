@@ -27,6 +27,8 @@ import health.connectedcare.nativeapp.org.OrgContainer
 import health.connectedcare.nativeapp.org.orgPortalDestinations
 import health.connectedcare.nativeapp.admin.AdminContainer
 import health.connectedcare.nativeapp.admin.adminPortalDestinations
+import health.connectedcare.nativeapp.backend.BackendContainer
+import health.connectedcare.nativeapp.backend.backendPortalDestinations
 import health.connectedcare.nativeapp.model.UserRoles
 import health.connectedcare.nativeapp.navigation.PortalDestination
 import health.connectedcare.nativeapp.navigation.Routes
@@ -89,6 +91,14 @@ fun AppNavHost(container: AppContainer) {
                     val adminContainer = remember { AdminContainer(context) }
                     RootNavHost(
                         destinations = adminPortalDestinations(adminContainer),
+                        headerTitle = s.user.name,
+                        onLogout = onLogout,
+                    )
+                }
+                UserRoles.BACKEND_ADMIN -> {
+                    val backendContainer = remember { BackendContainer(context) }
+                    RootNavHost(
+                        destinations = backendPortalDestinations(backendContainer),
                         headerTitle = s.user.name,
                         onLogout = onLogout,
                     )
