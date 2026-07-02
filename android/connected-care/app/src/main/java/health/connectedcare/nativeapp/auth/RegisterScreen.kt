@@ -1,0 +1,185 @@
+package health.connectedcare.nativeapp.auth
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import health.connectedcare.nativeapp.designsystem.CcColor
+import health.connectedcare.nativeapp.model.RegisterDoctorRequest
+import health.connectedcare.nativeapp.model.RegisterPatientRequest
+import health.connectedcare.nativeapp.network.AuthRepository
+import health.connectedcare.nativeapp.network.AuthResult
+import kotlinx.coroutines.launch
+
+private enum class RegisterStep { ROLE, CONTACT, OTP, PROFILE }
+
+@Composable
+fun RegisterScreen(authRepository: AuthRepository, onRegistered: () -> Unit) {
+    var step by remember { mutableStateOf(RegisterStep.ROLE) }
+    var isDoctor by remember { mutableStateOf(false) }
+    var contact by remember { mutableStateOf("") }
+    var otp by remember { mutableStateOf("") }
+    var signupToken by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var clinicName by remember { mutableStateOf("") }
+    var specialty by remember { mutableStateOf("") }
+    var bmdc by remember { mutableStateOf("") }
+    var age by remember { mutableStateOf("") }
+    var sex by remember { mutableStateOf("M") }
+    var blood by remember { mutableStateOf("O+") }
+
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+    ) {
+        Text("Create an account", color = CcColor.Primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+
+        when (step) {
+            RegisterStep.ROLE -> {
+                Row(modifier = Modifier.padding(top = 16.dp)) {
+                    FilterChip(selected = !isDoctor, onClick = { isDoctor = false }, label = { Text("Patient") })
+                    Spacer(modifier = Modifier.width(12.dp))
+                    FilterChip(selected = isDoctor, onClick = { isDoctor = true }, label = { Text("Doctor") })
+                }
+                Button(onClick = { step = RegisterStep.CONTACT }, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                    Text("Continue")
+                }
+            }
+            RegisterStep.CONTACT -> {
+                OutlinedTextField(
+                    value = contact,
+                    onValueChange = { contact = it },
+                    label = { Text("Phone or email") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                )
+                Button(
+                    onClick = {
+                        loading = true
+                        error = null
+                        scope.launch {
+                            when (val result = authRepository.registerSendOtp(contact)) {
+                                is AuthResult.Success -> step = RegisterStep.OTP
+                                is AuthResult.Error -> error = result.message
+                                else -> error = "Unexpected response"
+                            }
+                            loading = false
+                        }
+                    },
+                    enabled = !loading && contact.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                ) { Text("Send code") }
+            }
+            RegisterStep.OTP -> {
+                OutlinedTextField(
+                    value = otp,
+                    onValueChange = { otp = it },
+                    label = { Text("6-digit code") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                )
+                Button(
+                    onClick = {
+                        loading = true
+                        error = null
+                        scope.launch {
+                            when (val result = authRepository.registerVerifyOtp(contact, otp)) {
+                                is AuthResult.Success -> {
+                                    signupToken = result.data.signupToken
+                                    step = RegisterStep.PROFILE
+                                }
+                                is AuthResult.Error -> error = result.message
+                                else -> error = "Unexpected response"
+                            }
+                            loading = false
+                        }
+                    },
+                    enabled = !loading && otp.length == 6,
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                ) { Text("Verify") }
+            }
+            RegisterStep.PROFILE -> {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full name") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone (01XXXXXXXXX)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email (optional)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                if (isDoctor) {
+                    OutlinedTextField(value = clinicName, onValueChange = { clinicName = it }, label = { Text("Clinic name") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                    OutlinedTextField(value = specialty, onValueChange = { specialty = it }, label = { Text("Specialty") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                    OutlinedTextField(value = bmdc, onValueChange = { bmdc = it }, label = { Text("BMDC registration number") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                } else {
+                    OutlinedTextField(value = age, onValueChange = { age = it }, label = { Text("Age") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                    OutlinedTextField(value = sex, onValueChange = { sex = it }, label = { Text("Sex (M/F)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                    OutlinedTextField(value = blood, onValueChange = { blood = it }, label = { Text("Blood group") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                }
+                Button(
+                    onClick = {
+                        val token = signupToken ?: return@Button
+                        loading = true
+                        error = null
+                        scope.launch {
+                            val result = if (isDoctor) {
+                                authRepository.registerDoctor(
+                                    RegisterDoctorRequest(
+                                        signupToken = token, name = name, email = email.ifBlank { null },
+                                        phone = phone.ifBlank { null }, password = password,
+                                        clinicName = clinicName, specialty = specialty, bmdc = bmdc,
+                                    ),
+                                )
+                            } else {
+                                authRepository.registerPatient(
+                                    RegisterPatientRequest(
+                                        signupToken = token, name = name, email = email.ifBlank { null },
+                                        phone = phone.ifBlank { null }, password = password,
+                                        age = age.toIntOrNull() ?: 0, sex = sex, blood = blood,
+                                    ),
+                                )
+                            }
+                            when (result) {
+                                is AuthResult.Success -> onRegistered()
+                                is AuthResult.Error -> error = result.message
+                                else -> error = "Unexpected response"
+                            }
+                            loading = false
+                        }
+                    },
+                    enabled = !loading && name.isNotBlank() && password.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                ) { Text("Create account") }
+            }
+        }
+
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.padding(top = 16.dp))
+        }
+        error?.let { Text(it, color = CcColor.ErrorRed, modifier = Modifier.padding(top = 12.dp)) }
+    }
+}

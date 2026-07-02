@@ -1,0 +1,186 @@
+package health.connectedcare.nativeapp.auth
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import health.connectedcare.nativeapp.designsystem.CcColor
+import health.connectedcare.nativeapp.model.AccountOption
+import health.connectedcare.nativeapp.network.AuthRepository
+import health.connectedcare.nativeapp.network.AuthResult
+import kotlinx.coroutines.launch
+
+private enum class LoginMethod { PASSWORD, OTP }
+
+@Composable
+fun LoginScreen(authRepository: AuthRepository, onLoggedIn: () -> Unit, onForgotPassword: () -> Unit) {
+    var contact by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var otp by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf(LoginMethod.PASSWORD) }
+    var otpSent by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var accountOptions by remember { mutableStateOf<List<AccountOption>?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val requires2faMessage = "This account uses two-factor login, which isn't supported in this app version yet. Please use the web app."
+
+    fun submitPassword(userId: String? = null) {
+        loading = true
+        error = null
+        scope.launch {
+            when (val result = authRepository.loginWithPassword(contact, password, userId)) {
+                is AuthResult.Success -> onLoggedIn()
+                is AuthResult.MultipleAccounts -> accountOptions = result.accounts
+                is AuthResult.Requires2fa -> error = requires2faMessage
+                is AuthResult.Error -> error = result.message
+            }
+            loading = false
+        }
+    }
+
+    fun sendOtp() {
+        loading = true
+        error = null
+        scope.launch {
+            when (val result = authRepository.sendOtp(contact)) {
+                is AuthResult.Success -> otpSent = true
+                is AuthResult.Error -> error = result.message
+                else -> error = "Unexpected response"
+            }
+            loading = false
+        }
+    }
+
+    fun verifyOtp(userId: String? = null) {
+        loading = true
+        error = null
+        scope.launch {
+            when (val result = authRepository.verifyOtp(contact, otp, userId)) {
+                is AuthResult.Success -> onLoggedIn()
+                is AuthResult.MultipleAccounts -> accountOptions = result.accounts
+                is AuthResult.Requires2fa -> error = requires2faMessage
+                is AuthResult.Error -> error = result.message
+            }
+            loading = false
+        }
+    }
+
+    accountOptions?.let { options ->
+        AlertDialog(
+            onDismissRequest = { accountOptions = null },
+            title = { Text("Choose an account") },
+            text = {
+                LazyColumn {
+                    items(options) { account ->
+                        ListItem(
+                            headlineContent = { Text(account.label) },
+                            supportingContent = { Text(account.role) },
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                        TextButton(onClick = {
+                            val selected = account.userId
+                            accountOptions = null
+                            if (method == LoginMethod.PASSWORD) submitPassword(selected) else verifyOtp(selected)
+                        }) { Text("Continue as ${account.label}") }
+                    }
+                }
+            },
+            confirmButton = {},
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("Log in", color = CcColor.Primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = contact,
+            onValueChange = { contact = it; otpSent = false },
+            label = { Text("Phone or email") },
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        )
+
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            SegmentedButton(
+                selected = method == LoginMethod.PASSWORD,
+                onClick = { method = LoginMethod.PASSWORD },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            ) { Text("Password") }
+            SegmentedButton(
+                selected = method == LoginMethod.OTP,
+                onClick = { method = LoginMethod.OTP },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            ) { Text("Code (patients)") }
+        }
+
+        if (method == LoginMethod.PASSWORD) {
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Password") },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
+            TextButton(onClick = onForgotPassword, modifier = Modifier.padding(top = 4.dp)) {
+                Text("Forgot password?")
+            }
+            Button(
+                onClick = { submitPassword() },
+                enabled = !loading && contact.isNotBlank() && password.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            ) { Text("Log in") }
+        } else {
+            if (!otpSent) {
+                Button(
+                    onClick = { sendOtp() },
+                    enabled = !loading && contact.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                ) { Text("Send code") }
+            } else {
+                OutlinedTextField(
+                    value = otp,
+                    onValueChange = { otp = it },
+                    label = { Text("6-digit code") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
+                Button(
+                    onClick = { verifyOtp() },
+                    enabled = !loading && otp.length == 6,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                ) { Text("Verify") }
+            }
+        }
+
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.padding(top = 16.dp))
+        }
+        error?.let { Text(it, color = CcColor.ErrorRed, modifier = Modifier.padding(top = 12.dp)) }
+    }
+}

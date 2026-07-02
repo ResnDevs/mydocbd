@@ -1,0 +1,47 @@
+package health.connectedcare.nativeapp.auth
+
+import androidx.compose.runtime.Composable
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import health.connectedcare.nativeapp.network.AuthRepository
+
+@Composable
+fun AuthNavHost(authRepository: AuthRepository) {
+    val navController = rememberNavController()
+    NavHost(navController = navController, startDestination = AuthRoutes.LANDING) {
+        composable(AuthRoutes.LANDING) {
+            LandingScreen(
+                onLogin = { navController.navigate(AuthRoutes.LOGIN) },
+                onRegister = { navController.navigate(AuthRoutes.REGISTER) },
+            )
+        }
+        composable(AuthRoutes.LOGIN) {
+            LoginScreen(
+                authRepository = authRepository,
+                onLoggedIn = { /* SessionManager state flip drives AppNavHost */ },
+                onForgotPassword = { navController.navigate(AuthRoutes.FORGOT_PASSWORD) },
+            )
+        }
+        composable(AuthRoutes.REGISTER) {
+            RegisterScreen(
+                authRepository = authRepository,
+                onRegistered = { /* SessionManager state flip drives AppNavHost */ },
+            )
+        }
+        composable(AuthRoutes.FORGOT_PASSWORD) {
+            ForgotPasswordScreen(
+                authRepository = authRepository,
+                onResetLinkGoTo = { navController.navigate(AuthRoutes.RESET_PASSWORD) },
+            )
+        }
+        composable(AuthRoutes.RESET_PASSWORD) {
+            ResetPasswordScreen(
+                authRepository = authRepository,
+                onResetComplete = {
+                    navController.navigate(AuthRoutes.LOGIN) { popUpTo(AuthRoutes.LANDING) }
+                },
+            )
+        }
+    }
+}
