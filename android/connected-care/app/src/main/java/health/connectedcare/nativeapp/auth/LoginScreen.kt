@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -37,11 +38,11 @@ private enum class LoginMethod { PASSWORD, OTP }
 
 @Composable
 fun LoginScreen(authRepository: AuthRepository, onLoggedIn: () -> Unit, onForgotPassword: () -> Unit) {
-    var contact by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var otp by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf(LoginMethod.PASSWORD) }
-    var otpSent by remember { mutableStateOf(false) }
+    var contact by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var otp by rememberSaveable { mutableStateOf("") }
+    var method by rememberSaveable { mutableStateOf(LoginMethod.PASSWORD) }
+    var otpSent by rememberSaveable { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var accountOptions by remember { mutableStateOf<List<AccountOption>?>(null) }

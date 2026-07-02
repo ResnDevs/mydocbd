@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -35,24 +36,24 @@ private enum class RegisterStep { ROLE, CONTACT, OTP, PROFILE }
 
 @Composable
 fun RegisterScreen(authRepository: AuthRepository, onRegistered: () -> Unit) {
-    var step by remember { mutableStateOf(RegisterStep.ROLE) }
-    var isDoctor by remember { mutableStateOf(false) }
-    var contact by remember { mutableStateOf("") }
-    var otp by remember { mutableStateOf("") }
-    var signupToken by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var step by rememberSaveable { mutableStateOf(RegisterStep.ROLE) }
+    var isDoctor by rememberSaveable { mutableStateOf(false) }
+    var contact by rememberSaveable { mutableStateOf("") }
+    var otp by rememberSaveable { mutableStateOf("") }
+    var signupToken by rememberSaveable { mutableStateOf<String?>(null) }
+    var loading by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var clinicName by remember { mutableStateOf("") }
-    var specialty by remember { mutableStateOf("") }
-    var bmdc by remember { mutableStateOf("") }
-    var age by remember { mutableStateOf("") }
-    var sex by remember { mutableStateOf("M") }
-    var blood by remember { mutableStateOf("O+") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var clinicName by rememberSaveable { mutableStateOf("") }
+    var specialty by rememberSaveable { mutableStateOf("") }
+    var bmdc by rememberSaveable { mutableStateOf("") }
+    var age by rememberSaveable { mutableStateOf("") }
+    var sex by rememberSaveable { mutableStateOf("M") }
+    var blood by rememberSaveable { mutableStateOf("O+") }
 
     val scope = rememberCoroutineScope()
 

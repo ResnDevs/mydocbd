@@ -15,7 +15,6 @@ import health.connectedcare.nativeapp.model.RegisterVerifyOtpRequest
 import health.connectedcare.nativeapp.model.RegisterVerifyOtpResponse
 import health.connectedcare.nativeapp.model.ResetPasswordRequest
 import health.connectedcare.nativeapp.model.SessionUser
-import kotlinx.serialization.json.Json
 import okhttp3.ResponseBody
 import retrofit2.HttpException
 import java.io.IOException
@@ -29,7 +28,7 @@ class AuthRepository(
     private val api: AuthApi,
     private val sessionManager: SessionManager,
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = ApiJson
 
     suspend fun sendOtp(contact: String): AuthResult<OtpSendResponse> =
         safeCall { api.sendOtp(OtpSendRequest(normalizeContact(contact))) }
@@ -74,7 +73,15 @@ class AuthRepository(
             }
         }
 
-    fun logout() = sessionManager.logout()
+    /**
+     * Best-effort server-side logout, then clear local session. The server call
+     * is fire-and-forget: bearer tokens are stateless so a failed/slow call must
+     * never block the user from logging out locally.
+     */
+    suspend fun logout() {
+        runCatching { api.logout() }
+        sessionManager.logout()
+    }
 
     private suspend fun handleAuthResponse(block: suspend () -> health.connectedcare.nativeapp.model.AuthResponse): AuthResult<SessionUser> {
         return when (val result = safeCall(block)) {

@@ -31,7 +31,10 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.kotlinx.serialization)
     implementation(libs.okhttp)
-    debugImplementation(libs.okhttp.logging.interceptor)
+    // Must be `implementation`, not `debugImplementation`: ApiClient (in src/main)
+    // references HttpLoggingInterceptor unconditionally and only gates the log
+    // LEVEL at runtime, so a release build needs the class on the classpath too.
+    implementation(libs.okhttp.logging.interceptor)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
 }

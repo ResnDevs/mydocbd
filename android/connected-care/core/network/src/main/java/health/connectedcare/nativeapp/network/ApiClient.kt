@@ -8,10 +8,16 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
-object ApiClient {
-    private val json = Json { ignoreUnknownKeys = true }
+/** Single JSON config shared by the converter and every error-body parse. */
+val ApiJson: Json = Json { ignoreUnknownKeys = true }
 
-    fun create(tokenStore: TokenStore): AuthApi {
+object ApiClient {
+    /**
+     * Shared Retrofit instance (one OkHttp client, one auth interceptor, one
+     * converter). Portal API interfaces are created off this so they all share
+     * the same auth + config.
+     */
+    fun retrofit(tokenStore: TokenStore): Retrofit {
         val loggingInterceptor = HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) {
                 HttpLoggingInterceptor.Level.BODY
@@ -25,12 +31,12 @@ object ApiClient {
             .build()
 
         val contentType = "application/json".toMediaType()
-        val retrofit = Retrofit.Builder()
+        return Retrofit.Builder()
             .baseUrl(ApiConfig.BASE_URL)
             .client(client)
-            .addConverterFactory(json.asConverterFactory(contentType))
+            .addConverterFactory(ApiJson.asConverterFactory(contentType))
             .build()
-
-        return retrofit.create(AuthApi::class.java)
     }
+
+    fun create(tokenStore: TokenStore): AuthApi = retrofit(tokenStore).create(AuthApi::class.java)
 }
