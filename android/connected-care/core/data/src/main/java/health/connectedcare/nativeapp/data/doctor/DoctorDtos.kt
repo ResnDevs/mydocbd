@@ -16,6 +16,7 @@ data class QueueEntry(
     val meta: String? = null,
     val status: String? = null,
     val patientId: String? = null,
+    val initialDiagnosis: String? = null,
 )
 
 @Serializable
