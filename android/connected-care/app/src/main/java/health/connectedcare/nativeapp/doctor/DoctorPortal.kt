@@ -4,11 +4,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
@@ -91,7 +91,7 @@ fun doctorPortalDestinations(container: DoctorContainer): List<PortalDestination
         PortalDestination(DoctorRoutes.APPOINTMENTS, "Appointments", Icons.Filled.CalendarMonth) {
             DoctorAppointmentsScreen(vm = rememberVm { AppointmentsViewModel(repo) })
         },
-        PortalDestination("doctor_messages", "Messages", Icons.Filled.Chat) {
+        PortalDestination("doctor_messages", "Messages", Icons.AutoMirrored.Filled.Chat) {
             DoctorMessagesScreen(vm = rememberVm { DoctorMessagesViewModel(repo) })
         },
         PortalDestination("doctor_drugs", "Drug Search", Icons.Filled.Medication) {
@@ -118,7 +118,7 @@ fun doctorPortalDestinations(container: DoctorContainer): List<PortalDestination
         PortalDestination("doctor_subscription", "Subscription", Icons.Filled.CreditCard) {
             DoctorSubscriptionScreen(vm = rememberVm { DoctorSubscriptionViewModel(repo) })
         },
-        PortalDestination("doctor_help", "Help & FAQ", Icons.Filled.Help) {
+        PortalDestination("doctor_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) {
             HelpFaqScreen()
         },
     )

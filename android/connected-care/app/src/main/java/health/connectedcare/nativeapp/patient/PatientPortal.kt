@@ -5,7 +5,7 @@ import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Medication
@@ -69,7 +69,7 @@ fun patientPortalDestinations(container: PatientContainer): List<PortalDestinati
         PortalDestination(PatientRoutes.PROFILE, "Profile", Icons.Filled.Person) {
             PatientProfileScreen(vm = rememberVm { PatientProfileViewModel(repo) })
         },
-        PortalDestination("patient_help", "Help & FAQ", Icons.Filled.Help) {
+        PortalDestination("patient_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) {
             HelpFaqScreen()
         },
     )

@@ -1,3 +1,9 @@
+// EncryptedSharedPreferences/MasterKey are deprecated by androidx with no
+// shipped replacement; they remain the supported way to encrypt small secrets
+// at rest, and migrating stores would invalidate every signed-in session.
+// Suppressed deliberately — revisit when Google publishes a successor.
+@file:Suppress("DEPRECATION")
+
 package health.connectedcare.nativeapp.auth
 
 import android.content.Context

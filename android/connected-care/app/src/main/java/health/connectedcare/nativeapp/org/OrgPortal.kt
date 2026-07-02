@@ -2,7 +2,7 @@ package health.connectedcare.nativeapp.org
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.runtime.Composable
@@ -33,7 +33,7 @@ fun orgPortalDestinations(container: OrgContainer): List<PortalDestination> {
         PortalDestination("org_billing", "Billing", Icons.Filled.Payments) {
             OrgBillingScreen(vm = rememberVm { OrgBillingViewModel(repo) })
         },
-        PortalDestination("org_help", "Help & FAQ", Icons.Filled.Help) {
+        PortalDestination("org_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) {
             HelpFaqScreen()
         },
     )

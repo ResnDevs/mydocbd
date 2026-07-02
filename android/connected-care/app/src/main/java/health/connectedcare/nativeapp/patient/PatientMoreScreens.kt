@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -240,7 +240,7 @@ fun PatientAiScreen(vm: PatientAiViewModel) {
         ui.error?.let { Text(it, color = CcColor.ErrorRed, fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message") }, singleLine = true)
-            IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = MaterialTheme.colorScheme.primary) }
         }
     }
 }

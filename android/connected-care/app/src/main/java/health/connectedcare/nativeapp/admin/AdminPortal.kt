@@ -6,7 +6,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.People
@@ -74,7 +74,7 @@ fun adminPortalDestinations(container: AdminContainer): List<PortalDestination> 
         PortalDestination("admin_audit", "Audit", Icons.Filled.History) {
             AdminAuditScreen(vm = rememberVm { AdminAuditViewModel(repo) })
         },
-        PortalDestination("admin_help", "Help & FAQ", Icons.Filled.Help) {
+        PortalDestination("admin_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) {
             HelpFaqScreen()
         },
     )

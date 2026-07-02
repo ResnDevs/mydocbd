@@ -2,10 +2,10 @@ package health.connectedcare.nativeapp.assistant
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Upload
@@ -43,13 +43,13 @@ fun assistantPortalDestinations(container: AssistantContainer): List<PortalDesti
         PortalDestination("assistant_appointments", "Appointments", Icons.Filled.CalendarMonth) {
             AssistantAppointmentsScreen(vm = rememberVm { AssistantAppointmentsViewModel(repo) })
         },
-        PortalDestination("assistant_messages", "Messages", Icons.Filled.Chat) {
+        PortalDestination("assistant_messages", "Messages", Icons.AutoMirrored.Filled.Chat) {
             AssistantMessagesScreen(vm = rememberVm { AssistantMessagesViewModel(repo) })
         },
         PortalDestination("assistant_reports", "Upload Reports", Icons.Filled.Upload) {
             AssistantReportsScreen(vm = rememberVm { AssistantReportsViewModel(repo) })
         },
-        PortalDestination("assistant_help", "Help & FAQ", Icons.Filled.Help) {
+        PortalDestination("assistant_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) {
             HelpFaqScreen()
         },
     )

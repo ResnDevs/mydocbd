@@ -7,7 +7,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.automirrored.filled.Login
@@ -69,7 +69,7 @@ fun backendPortalDestinations(container: BackendContainer): List<PortalDestinati
         PortalDestination("backend_audit", "Audit", Icons.Filled.History) {
             BackendAuditScreen(vm = rememberVm { BackendAuditViewModel(repo) })
         },
-        PortalDestination("backend_help", "Help & FAQ", Icons.Filled.Help) {
+        PortalDestination("backend_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) {
             HelpFaqScreen()
         },
     )
