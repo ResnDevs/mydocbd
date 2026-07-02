@@ -21,4 +21,23 @@ interface BackendApi {
 
     @GET("audit")
     suspend fun audit(@Query("limit") limit: Int): List<BackendAudit>
+
+    // ---- F6: backend all-access ----
+    @GET("platform/doctors")
+    suspend fun doctors(): List<PlatformDoctor>
+
+    @GET("platform/plans")
+    suspend fun plans(): List<PlatformPlan>
+
+    @GET("platform/backups")
+    suspend fun backups(): List<Backup>
+
+    @GET("integrations")
+    suspend fun integrations(): IntegrationsDto
+
+    @GET("admin/blood/donors")
+    suspend fun bloodDonors(): List<PlatformBloodDonor>
+
+    @GET("admin/feature-flags")
+    suspend fun featureFlags(): PlatformFlags
 }

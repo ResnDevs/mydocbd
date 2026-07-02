@@ -1,10 +1,17 @@
 package health.connectedcare.nativeapp.backend
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.runtime.Composable
@@ -13,6 +20,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import health.connectedcare.nativeapp.data.backend.BackendRepository
 import health.connectedcare.nativeapp.navigation.PortalDestination
+import health.connectedcare.nativeapp.ui.HelpFaqScreen
 
 @Composable
 private inline fun <reified VM : ViewModel> rememberVm(crossinline create: () -> VM): VM =
@@ -40,8 +48,29 @@ fun backendPortalDestinations(container: BackendContainer): List<PortalDestinati
         PortalDestination("backend_logins", "Login logs", Icons.Filled.Login) {
             BackendLoginLogsScreen(vm = rememberVm { BackendLoginLogsViewModel(repo) })
         },
+        PortalDestination("backend_doctors", "Doctors", Icons.Filled.MedicalServices) {
+            BackendDoctorsScreen(vm = rememberVm { BackendDoctorsViewModel(repo) })
+        },
+        PortalDestination("backend_plans", "Plans", Icons.Filled.CardMembership) {
+            BackendPlansScreen(vm = rememberVm { BackendPlansViewModel(repo) })
+        },
+        PortalDestination("backend_integrations", "Integrations", Icons.Filled.Hub) {
+            BackendIntegrationsScreen(vm = rememberVm { BackendIntegrationsViewModel(repo) })
+        },
+        PortalDestination("backend_blood", "Blood donors", Icons.Filled.Bloodtype) {
+            BackendBloodScreen(vm = rememberVm { BackendBloodViewModel(repo) })
+        },
+        PortalDestination("backend_flags", "Feature flags", Icons.Filled.Flag) {
+            BackendFlagsScreen(vm = rememberVm { BackendFlagsViewModel(repo) })
+        },
+        PortalDestination("backend_backups", "Backups", Icons.Filled.Backup) {
+            BackendBackupsScreen(vm = rememberVm { BackendBackupsViewModel(repo) })
+        },
         PortalDestination("backend_audit", "Audit", Icons.Filled.History) {
             BackendAuditScreen(vm = rememberVm { BackendAuditViewModel(repo) })
+        },
+        PortalDestination("backend_help", "Help & FAQ", Icons.Filled.Help) {
+            HelpFaqScreen()
         },
     )
 }
