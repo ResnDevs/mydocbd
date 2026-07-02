@@ -788,12 +788,17 @@ class AuthRepository(
         return when (val result = safeCall(block)) {
             is AuthResult.Success -> {
                 val body = result.data
+                // Capture nullable props into locals: they live in core:model, a
+                // separate module, so Kotlin cannot smart-cast them in place.
+                val challengeToken = body.challengeToken
+                val accessToken = body.accessToken
+                val user = body.user
                 when {
-                    body.requires2fa == true && body.challengeToken != null ->
-                        AuthResult.Requires2fa(body.challengeToken)
-                    body.accessToken != null && body.user != null -> {
-                        sessionManager.setAuthenticated(body.accessToken, body.user)
-                        AuthResult.Success(body.user)
+                    body.requires2fa == true && challengeToken != null ->
+                        AuthResult.Requires2fa(challengeToken)
+                    accessToken != null && user != null -> {
+                        sessionManager.setAuthenticated(accessToken, user)
+                        AuthResult.Success(user)
                     }
                     else -> AuthResult.Error("Unexpected response from server")
                 }
