@@ -6,10 +6,10 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import health.connectedcare.nativeapp.designsystem.CcColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -24,9 +24,11 @@ fun PortalTopBar(
                 Icon(Icons.Filled.Menu, contentDescription = "Open menu")
             }
         },
+        // Theme-aware: white/dark surface with matching title colour.
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-            containerColor = CcColor.Surface,
-            titleContentColor = CcColor.TextPrimary,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
         ),
     )
 }
