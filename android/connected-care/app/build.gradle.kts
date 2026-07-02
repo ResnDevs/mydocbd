@@ -84,6 +84,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.compose.material.icons.extended)
+    implementation(libs.coil.compose)
+    implementation(libs.androidx.browser)
 
     implementation(platform(libs.compose.bom))
     implementation("androidx.compose.ui:ui")

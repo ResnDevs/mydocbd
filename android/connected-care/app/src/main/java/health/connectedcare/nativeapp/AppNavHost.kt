@@ -35,6 +35,7 @@ import health.connectedcare.nativeapp.navigation.Routes
 import health.connectedcare.nativeapp.navigation.RootNavHost
 import health.connectedcare.nativeapp.network.SessionState
 import health.connectedcare.nativeapp.ui.PlaceholderScreen
+import health.connectedcare.nativeapp.ui.SettingsScreen
 import kotlinx.coroutines.launch
 
 @Composable
@@ -58,7 +59,7 @@ fun AppNavHost(container: AppContainer) {
                 UserRoles.DOCTOR -> {
                     val doctorContainer = remember { DoctorContainer(context) }
                     RootNavHost(
-                        destinations = doctorPortalDestinations(doctorContainer),
+                        destinations = doctorPortalDestinations(doctorContainer) + settingsDestination(onLogout),
                         headerTitle = s.user.name,
                         onLogout = onLogout,
                     )
@@ -66,7 +67,7 @@ fun AppNavHost(container: AppContainer) {
                 UserRoles.PATIENT -> {
                     val patientContainer = remember { PatientContainer(context) }
                     RootNavHost(
-                        destinations = patientPortalDestinations(patientContainer),
+                        destinations = patientPortalDestinations(patientContainer) + settingsDestination(onLogout),
                         headerTitle = s.user.name,
                         onLogout = onLogout,
                     )
@@ -74,7 +75,7 @@ fun AppNavHost(container: AppContainer) {
                 UserRoles.ASSISTANT -> {
                     val assistantContainer = remember { AssistantContainer(context) }
                     RootNavHost(
-                        destinations = assistantPortalDestinations(assistantContainer),
+                        destinations = assistantPortalDestinations(assistantContainer) + settingsDestination(onLogout),
                         headerTitle = s.user.name,
                         onLogout = onLogout,
                     )
@@ -82,7 +83,7 @@ fun AppNavHost(container: AppContainer) {
                 UserRoles.ORG_OWNER -> {
                     val orgContainer = remember { OrgContainer(context) }
                     RootNavHost(
-                        destinations = orgPortalDestinations(orgContainer),
+                        destinations = orgPortalDestinations(orgContainer) + settingsDestination(onLogout),
                         headerTitle = s.user.name,
                         onLogout = onLogout,
                     )
@@ -90,7 +91,7 @@ fun AppNavHost(container: AppContainer) {
                 UserRoles.ADMIN -> {
                     val adminContainer = remember { AdminContainer(context) }
                     RootNavHost(
-                        destinations = adminPortalDestinations(adminContainer),
+                        destinations = adminPortalDestinations(adminContainer) + settingsDestination(onLogout),
                         headerTitle = s.user.name,
                         onLogout = onLogout,
                     )
@@ -98,7 +99,7 @@ fun AppNavHost(container: AppContainer) {
                 UserRoles.BACKEND_ADMIN -> {
                     val backendContainer = remember { BackendContainer(context) }
                     RootNavHost(
-                        destinations = backendPortalDestinations(backendContainer),
+                        destinations = backendPortalDestinations(backendContainer) + settingsDestination(onLogout),
                         headerTitle = s.user.name,
                         onLogout = onLogout,
                     )
@@ -118,3 +119,9 @@ private fun fallbackDestinations(): List<PortalDestination> = listOf(
     PortalDestination(Routes.PROFILE, "Profile", Icons.Filled.Person) { PlaceholderScreen("Profile") },
     PortalDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings) { PlaceholderScreen("Settings") },
 )
+
+/** Shared Settings drawer item appended to every role — theme toggle + logout. */
+private fun settingsDestination(onLogout: () -> Unit): PortalDestination =
+    PortalDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings) {
+        SettingsScreen(onLogout = onLogout)
+    }

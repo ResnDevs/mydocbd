@@ -11,4 +11,5 @@ class AppContainer(context: Context) {
     private val api = ApiClient.create(tokenStore)
     val sessionManager = SessionManager(tokenStore, api)
     val authRepository = AuthRepository(api, sessionManager)
+    val themeController = ThemeController(context.applicationContext)
 }
