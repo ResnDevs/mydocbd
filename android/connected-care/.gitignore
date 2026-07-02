@@ -6,3 +6,8 @@
 **/build/
 /captures
 .cxx/
+
+# Signing secrets — NEVER commit
+keystore.properties
+*.keystore
+*.jks
