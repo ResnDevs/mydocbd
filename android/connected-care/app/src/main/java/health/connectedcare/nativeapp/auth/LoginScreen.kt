@@ -25,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import android.app.Activity
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,7 +49,12 @@ fun LoginScreen(authRepository: AuthRepository, onLoggedIn: () -> Unit, onForgot
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var accountOptions by remember { mutableStateOf<List<AccountOption>?>(null) }
+    // PNV (carrier-verified phone sign-in): token kept for account-picker retry;
+    // fallback flips the Code tab to the legacy SMS OTP flow.
+    var lastPnvToken by remember { mutableStateOf<String?>(null) }
+    var pnvFallback by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val activity = LocalContext.current as? Activity
 
     val requires2faMessage = "This account uses two-factor login, which isn't supported in this app version yet. Please use the web app."
 
@@ -92,6 +99,46 @@ fun LoginScreen(authRepository: AuthRepository, onLoggedIn: () -> Unit, onForgot
         }
     }
 
+    /** Exchange a PNV token for a session (fresh verify, or picker retry with [userId]). */
+    suspend fun exchangePnvToken(token: String, userId: String? = null) {
+        when (val result = authRepository.pnvLogin(token, userId)) {
+            is AuthResult.Success -> onLoggedIn()
+            is AuthResult.MultipleAccounts -> accountOptions = result.accounts
+            is AuthResult.Requires2fa -> error = requires2faMessage
+            is AuthResult.Error -> error = result.message
+        }
+    }
+
+    /** Carrier-verified sign-in: PNV first, SMS OTP as fallback. */
+    fun pnvSignIn() {
+        val act = activity ?: run { pnvFallback = true; return }
+        loading = true
+        error = null
+        scope.launch {
+            // Server decides the primary path; dev/CI may hand out a test-session token.
+            val status = (authRepository.pnvStatus() as? AuthResult.Success)?.data
+            if (status == null || !status.enabled) {
+                pnvFallback = true
+                loading = false
+                return@launch
+            }
+            val testToken = if (status.useTestSession && status.testSessionAvailable) {
+                (authRepository.pnvTestSession() as? AuthResult.Success)?.data?.testSessionToken
+            } else null
+            PnvClient.getVerifiedToken(act, testToken).fold(
+                onSuccess = { token ->
+                    lastPnvToken = token
+                    exchangePnvToken(token)
+                },
+                onFailure = { e ->
+                    error = "Phone verification unavailable (${e.message ?: "unsupported"}). Try the SMS code instead."
+                    pnvFallback = true
+                },
+            )
+            loading = false
+        }
+    }
+
     accountOptions?.let { options ->
         AlertDialog(
             onDismissRequest = { accountOptions = null },
@@ -107,7 +154,15 @@ fun LoginScreen(authRepository: AuthRepository, onLoggedIn: () -> Unit, onForgot
                         TextButton(onClick = {
                             val selected = account.userId
                             accountOptions = null
-                            if (method == LoginMethod.PASSWORD) submitPassword(selected) else verifyOtp(selected)
+                            when {
+                                method == LoginMethod.PASSWORD -> submitPassword(selected)
+                                lastPnvToken != null -> scope.launch {
+                                    loading = true
+                                    exchangePnvToken(lastPnvToken!!, selected)
+                                    loading = false
+                                }
+                                else -> verifyOtp(selected)
+                            }
                         }) { Text("Continue as ${account.label}") }
                     }
                 }
@@ -159,7 +214,18 @@ fun LoginScreen(authRepository: AuthRepository, onLoggedIn: () -> Unit, onForgot
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             ) { Text("Log in") }
         } else {
-            if (!otpSent) {
+            if (!pnvFallback) {
+                // Primary: carrier-verified sign-in via Firebase PNV (no code typing).
+                Button(
+                    onClick = { pnvSignIn() },
+                    enabled = !loading,
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                ) { Text("Verify my number & sign in") }
+                TextButton(
+                    onClick = { pnvFallback = true },
+                    modifier = Modifier.padding(top = 4.dp),
+                ) { Text("Use SMS code instead") }
+            } else if (!otpSent) {
                 Button(
                     onClick = { sendOtp() },
                     enabled = !loading && contact.isNotBlank(),

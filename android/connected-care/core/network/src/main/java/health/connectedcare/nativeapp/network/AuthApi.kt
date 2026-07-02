@@ -51,7 +51,31 @@ interface AuthApi {
 
     @POST("auth/reset-password")
     suspend fun resetPassword(@Body body: ResetPasswordRequest): SimpleOkResponse
+
+    // ---- Firebase Phone Number Verification (carrier-verified sign-in) ----
+    @GET("auth/pnv/status")
+    suspend fun pnvStatus(): PnvStatus
+
+    @GET("auth/pnv/test-session")
+    suspend fun pnvTestSession(): PnvTestSession
+
+    @POST("auth/pnv/login")
+    suspend fun pnvLogin(@Body body: PnvLoginRequest): AuthResponse
 }
 
 @kotlinx.serialization.Serializable
 data class MeResponse(val user: SessionUser)
+
+@kotlinx.serialization.Serializable
+data class PnvStatus(
+    val enabled: Boolean = false,
+    val primary: String = "sms_otp",
+    val useTestSession: Boolean = false,
+    val testSessionAvailable: Boolean = false,
+)
+
+@kotlinx.serialization.Serializable
+data class PnvTestSession(val testSessionToken: String = "")
+
+@kotlinx.serialization.Serializable
+data class PnvLoginRequest(val token: String, val role: String? = null, val userId: String? = null)

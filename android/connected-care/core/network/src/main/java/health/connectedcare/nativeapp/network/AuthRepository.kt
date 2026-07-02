@@ -43,6 +43,15 @@ class AuthRepository(
             api.login(LoginRequest(normalizeContact(contact), password, userId, role))
         }
 
+    // ---- Firebase Phone Number Verification ----
+    suspend fun pnvStatus(): AuthResult<PnvStatus> = safeCall { api.pnvStatus() }
+
+    suspend fun pnvTestSession(): AuthResult<PnvTestSession> = safeCall { api.pnvTestSession() }
+
+    /** Exchange a carrier-verified PNV token for a session (phone sign-in). */
+    suspend fun pnvLogin(token: String, userId: String? = null, role: String? = null): AuthResult<SessionUser> =
+        handleAuthResponse { api.pnvLogin(PnvLoginRequest(token, role, userId)) }
+
     suspend fun registerSendOtp(contact: String): AuthResult<OtpSendResponse> =
         safeCall { api.registerSendOtp(RegisterSendOtpRequest(normalizeContact(contact))) }
 

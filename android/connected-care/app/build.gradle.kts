@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Firebase (PNV) is only wired when the config file exists — keeps the build
+// green on clones without it.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // Release signing config read from the gitignored keystore.properties (never
 // commit the keystore or passwords). If absent (e.g. a fresh clone / CI without
 // secrets), the release build falls back to unsigned so it still assembles.
@@ -23,8 +29,8 @@ android {
         applicationId = "health.connectedcare.nativeapp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     signingConfigs {
@@ -86,6 +92,9 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
     implementation(libs.coil.compose)
     implementation(libs.androidx.browser)
+    // Firebase Phone Number Verification — carrier-verified phone sign-in.
+    // Explicit version (no BoM) to stay on the compileSdk-35 toolchain.
+    implementation("com.google.firebase:firebase-pnv:16.1.1")
 
     implementation(platform(libs.compose.bom))
     implementation("androidx.compose.ui:ui")

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| Version | 1.1.0 (versionCode 2) |
+| Version | 1.2.0 (versionCode 3) |
 | Package / applicationId | `health.connectedcare.nativeapp` |
 | minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
 | API backend | `https://drchamber-api.vercel.app/api/v1` |
@@ -11,8 +11,8 @@
 
 ## Files
 
-- `ConnectedCare-v1.1.0-release.apk` — signed release APK (sideload / direct install)
-- `ConnectedCare-v1.1.0-release.aab` — signed Android App Bundle (Play Store upload)
+- `ConnectedCare-v1.2.0-release.apk` — signed release APK (sideload / direct install)
+- `ConnectedCare-v1.2.0-release.aab` — signed Android App Bundle (Play Store upload)
 
 ## Feature parity (F1–F6, all live-verified, R8-clean)
 
@@ -24,8 +24,11 @@ Full web/webshell parity across every portal:
 - **F5 Org+Admin** — Org Help; Admin Doctors/Prescriptions/Analytics/Reviews/Feature flags/Help
 - **F6 Backend** — Doctors (cross-org), Plans, Integrations, Blood donors, Feature flags, Backups, Help
 
-**Pending (blocked):** SMS-code sign-in via Firebase PNV needs `app/google-services.json`
-(project `doctor-d2a55`) — real-SIM verify. Password login works for all roles today.
+**v1.2.0:** Firebase Phone Number Verification wired (google-services.json registered for
+`health.connectedcare.nativeapp` in project `doctor-d2a55`, both SHA-1s attached).
+Login → Code tab → "Verify my number & sign in" runs carrier verify → POST /auth/pnv/login;
+falls back to SMS OTP when unavailable. Emulator shows the expected API_UNAVAILABLE fallback —
+final carrier verify needs a real device with a SIM.
 
 ## Rebuild
 
