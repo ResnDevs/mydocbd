@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,7 +50,7 @@ private fun AState(loading: Boolean, error: String?, content: @Composable () -> 
 
 @Composable
 private fun ATitle(text: String) {
-    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CcColor.Primary, modifier = Modifier.padding(vertical = 8.dp))
+    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 // ---------- Dashboard ----------
@@ -149,7 +150,7 @@ fun AssistantPatientsScreen(vm: AssistantPatientsViewModel) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         OutlinedTextField(ui.query, { vm.search(it) }, label = { Text("Search patients") }, modifier = Modifier.fillMaxWidth())
         Button(onClick = { showRegister = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Register walk-in patient") }
-        ui.message?.let { Text(it, color = CcColor.Primary, modifier = Modifier.padding(top = 8.dp)) }
+        ui.message?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
         ui.error?.let { Text(it, color = CcColor.ErrorRed, modifier = Modifier.padding(top = 8.dp)) }
         LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
             if (ui.loading) item { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator() } }

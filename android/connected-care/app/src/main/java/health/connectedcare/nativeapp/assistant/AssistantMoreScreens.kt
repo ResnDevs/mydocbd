@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,7 +68,7 @@ fun AssistantRegisterScreen(vm: RegisterPatientViewModel) {
     var blood by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Register patient", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = CcColor.Primary)
+        Text("Register patient", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = age, onValueChange = { age = it }, label = { Text("Age") }, modifier = Modifier.weight(1f), singleLine = true)
@@ -140,7 +141,7 @@ fun AssistantMessagesScreen(vm: AssistantMessagesViewModel) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Reply") }, singleLine = true)
-                IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = CcColor.Primary) }
+                IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = MaterialTheme.colorScheme.primary) }
             }
         }
         return

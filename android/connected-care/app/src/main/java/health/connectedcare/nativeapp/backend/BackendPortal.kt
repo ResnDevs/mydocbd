@@ -10,7 +10,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
-import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
@@ -45,7 +45,7 @@ fun backendPortalDestinations(container: BackendContainer): List<PortalDestinati
         PortalDestination("backend_payments", "Payments", Icons.Filled.Payments) {
             BackendPaymentsScreen(vm = rememberVm { BackendPaymentsViewModel(repo) })
         },
-        PortalDestination("backend_logins", "Login logs", Icons.Filled.Login) {
+        PortalDestination("backend_logins", "Login logs", Icons.AutoMirrored.Filled.Login) {
             BackendLoginLogsScreen(vm = rememberVm { BackendLoginLogsViewModel(repo) })
         },
         PortalDestination("backend_doctors", "Doctors", Icons.Filled.MedicalServices) {

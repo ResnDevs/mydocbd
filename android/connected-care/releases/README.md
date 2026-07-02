@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| Version | 1.0.0 (versionCode 1) |
+| Version | 1.1.0 (versionCode 2) |
 | Package / applicationId | `health.connectedcare.nativeapp` |
 | minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
 | API backend | `https://drchamber-api.vercel.app/api/v1` |
@@ -11,8 +11,8 @@
 
 ## Files
 
-- `ConnectedCare-v1.0.0-release.apk` — signed release APK (sideload / direct install)
-- `ConnectedCare-v1.0.0-release.aab` — signed Android App Bundle (Play Store upload)
+- `ConnectedCare-v1.1.0-release.apk` — signed release APK (sideload / direct install)
+- `ConnectedCare-v1.1.0-release.aab` — signed Android App Bundle (Play Store upload)
 
 ## Feature parity (F1–F6, all live-verified, R8-clean)
 

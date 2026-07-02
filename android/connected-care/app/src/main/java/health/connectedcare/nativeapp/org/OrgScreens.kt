@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +43,7 @@ private fun OState(loading: Boolean, error: String?, content: @Composable () -> 
 
 @Composable
 private fun OTitle(text: String) {
-    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CcColor.Primary, modifier = Modifier.padding(vertical = 8.dp))
+    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 @Composable
@@ -67,7 +68,7 @@ fun OrgDashboardScreen(vm: OrgDashboardViewModel) {
     OState(ui.loading, ui.error) {
         val o = ui.data ?: return@OState
         LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-            item { Text(o.org.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = CcColor.Primary, modifier = Modifier.padding(bottom = 8.dp)) }
+            item { Text(o.org.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp)) }
             item {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                     CcStatTile(label = "Active doctors", value = o.activeDoctors.toString(), tint = CcColor.Blue, modifier = Modifier.weight(1f))

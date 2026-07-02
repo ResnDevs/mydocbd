@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,7 +57,7 @@ private fun ScreenState(loading: Boolean, error: String?, content: @Composable (
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CcColor.Primary, modifier = Modifier.padding(vertical = 8.dp))
+    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 // ---------- Dashboard ----------
@@ -278,14 +279,14 @@ fun DoctorPrescribeScreen(vm: PrescribeViewModel, patientId: String, onDone: () 
     val ui by vm.state.collectAsState()
     if (ui.issuedShareUrl != null) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Prescription issued", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = CcColor.Primary)
+            Text("Prescription issued", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             ui.issuedShareUrl?.takeIf { it != "issued" }?.let { Text(it, color = CcColor.TextSecondary, modifier = Modifier.padding(top = 8.dp)) }
             Button(onClick = onDone, modifier = Modifier.padding(top = 20.dp)) { Text("Done") }
         }
         return
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("New prescription", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = CcColor.Primary)
+        Text("New prescription", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         OutlinedTextField(ui.dx, { vm.setDx(it) }, label = { Text("Diagnosis") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         OutlinedTextField(ui.drugQuery, { vm.searchDrugs(it) }, label = { Text("Search medicine") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         ui.results.take(6).forEach { drug ->

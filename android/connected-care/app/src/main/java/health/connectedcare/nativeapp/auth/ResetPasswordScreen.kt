@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +34,7 @@ fun ResetPasswordScreen(authRepository: AuthRepository, onResetComplete: () -> U
     val scope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-        Text("Reset password", color = CcColor.Primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Reset password", color = MaterialTheme.colorScheme.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("Reset code") }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
         OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("New password") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         OutlinedTextField(value = confirm, onValueChange = { confirm = it }, label = { Text("Confirm password") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))

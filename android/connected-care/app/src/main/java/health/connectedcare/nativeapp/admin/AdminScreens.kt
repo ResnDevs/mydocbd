@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +44,7 @@ private fun AdState(loading: Boolean, error: String?, content: @Composable () ->
 
 @Composable
 private fun AdTitle(text: String) {
-    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CcColor.Primary, modifier = Modifier.padding(vertical = 8.dp))
+    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 // ---------- Dashboard ----------
@@ -55,7 +56,7 @@ fun AdminDashboardScreen(vm: AdminDashboardViewModel) {
     AdState(ui.loading, ui.error) {
         val d = ui.data ?: return@AdState
         LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-            d.title?.let { item { Text(it, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = CcColor.Primary) } }
+            d.title?.let { item { Text(it, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) } }
             d.subtitle?.let { item { Text(it, color = CcColor.TextSecondary, modifier = Modifier.padding(bottom = 8.dp)) } }
             item {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {

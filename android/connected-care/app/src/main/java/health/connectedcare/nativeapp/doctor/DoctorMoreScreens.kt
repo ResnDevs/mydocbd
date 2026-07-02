@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
@@ -56,7 +57,7 @@ private fun State(loading: Boolean, error: String?, content: @Composable () -> U
 
 @Composable
 private fun Title(text: String) {
-    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CcColor.Primary, modifier = Modifier.padding(vertical = 8.dp))
+    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 // ---------- Drug search ----------
@@ -220,7 +221,7 @@ fun DoctorProfileScreen(vm: DoctorProfileViewModel) {
                 CcAvatar(p.name)
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(p.name, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = CcColor.Primary)
+                    Text(p.name, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                     p.spec?.let { Text(it, color = CcColor.TextSecondary) }
                 }
             }
@@ -272,7 +273,7 @@ fun DoctorSubscriptionScreen(vm: DoctorSubscriptionViewModel) {
                     CcCard(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                             Text(pl.name, fontWeight = FontWeight.Medium)
-                            pl.priceBdt?.let { Text("৳$it", color = CcColor.Primary, fontWeight = FontWeight.SemiBold) }
+                            pl.priceBdt?.let { Text("৳$it", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 }
@@ -310,7 +311,7 @@ fun DoctorAiChatScreen(vm: AiChatViewModel) {
         ui.error?.let { Text(it, color = CcColor.ErrorRed, fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message") }, singleLine = true)
-            IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = CcColor.Primary) }
+            IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = MaterialTheme.colorScheme.primary) }
         }
     }
 }
@@ -341,7 +342,7 @@ fun DoctorMessagesScreen(vm: DoctorMessagesViewModel) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Reply") }, singleLine = true)
-                IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = CcColor.Primary) }
+                IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = MaterialTheme.colorScheme.primary) }
             }
         }
         return

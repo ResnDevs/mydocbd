@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,7 +71,7 @@ fun BackendPlansScreen(vm: BackendPlansViewModel) {
                             Text(p.name, fontWeight = FontWeight.SemiBold)
                             p.doctorCount?.let { Text("$it doctors", color = CcColor.TextSecondary, fontSize = 12.sp) }
                         }
-                        p.priceBdt?.let { Text("৳$it", color = CcColor.Primary, fontWeight = FontWeight.SemiBold) }
+                        p.priceBdt?.let { Text("৳$it", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }

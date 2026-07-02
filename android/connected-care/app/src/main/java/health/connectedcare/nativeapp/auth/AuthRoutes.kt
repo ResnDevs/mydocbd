@@ -6,4 +6,6 @@ object AuthRoutes {
     const val REGISTER = "auth_register"
     const val FORGOT_PASSWORD = "auth_forgot_password"
     const val RESET_PASSWORD = "auth_reset_password"
+    const val BLOOD_SEARCH = "auth_blood_search"
+    const val BLOOD_REQUEST = "auth_blood_request"
 }

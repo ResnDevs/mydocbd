@@ -21,6 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +53,7 @@ private fun PState(loading: Boolean, error: String?, content: @Composable () -> 
 
 @Composable
 private fun PTitle(text: String) {
-    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CcColor.Primary, modifier = Modifier.padding(vertical = 8.dp))
+    Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 // ---------- History ----------
@@ -185,8 +186,8 @@ fun PatientNeedBloodScreen(vm: NeedBloodViewModel) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         CcCard(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${ui.total}", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = CcColor.Primary); Text("Donors", color = CcColor.TextSecondary, fontSize = 12.sp) }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${ui.available}", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = CcColor.Primary); Text("Available", color = CcColor.TextSecondary, fontSize = 12.sp) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${ui.total}", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary); Text("Donors", color = CcColor.TextSecondary, fontSize = 12.sp) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${ui.available}", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary); Text("Available", color = CcColor.TextSecondary, fontSize = 12.sp) }
                 ui.hotline?.let { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(it, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CcColor.ErrorRed); Text("Hotline", color = CcColor.TextSecondary, fontSize = 12.sp) } }
             }
         }
@@ -239,7 +240,7 @@ fun PatientAiScreen(vm: PatientAiViewModel) {
         ui.error?.let { Text(it, color = CcColor.ErrorRed, fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Message") }, singleLine = true)
-            IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = CcColor.Primary) }
+            IconButton(onClick = { vm.send(input); input = "" }) { Icon(Icons.Filled.Send, contentDescription = "Send", tint = MaterialTheme.colorScheme.primary) }
         }
     }
 }

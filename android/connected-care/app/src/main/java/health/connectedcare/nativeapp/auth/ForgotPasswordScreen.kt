@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +33,7 @@ fun ForgotPasswordScreen(authRepository: AuthRepository, onResetLinkGoTo: () -> 
     val scope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-        Text("Forgot password", color = CcColor.Primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Forgot password", color = MaterialTheme.colorScheme.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         if (sent) {
             Text("If an account exists, reset instructions were sent.", modifier = Modifier.padding(top = 16.dp))
             Button(onClick = onResetLinkGoTo, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {

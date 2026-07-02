@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,7 +110,7 @@ fun AdminAnalyticsScreen(vm: AdminAnalyticsViewModel) {
     MState(ui.loading, ui.error, false, "") {
         val weeks = ui.data?.weeklyVolume ?: emptyList()
         Column(Modifier.fillMaxSize().padding(16.dp)) {
-            Text("Weekly volume", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CcColor.Primary, modifier = Modifier.padding(vertical = 8.dp))
+            Text("Weekly volume", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
             AdminBars(weeks)
         }
     }

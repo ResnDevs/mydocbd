@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -121,7 +122,7 @@ fun LoginScreen(authRepository: AuthRepository, onLoggedIn: () -> Unit, onForgot
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("Log in", color = CcColor.Primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Log in", color = MaterialTheme.colorScheme.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = contact,
             onValueChange = { contact = it; otpSent = false },

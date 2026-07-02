@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +48,7 @@ fun BackendOverviewScreen(vm: BackendOverviewViewModel) {
     BeState(ui.loading, ui.error) {
         val d = ui.data ?: return@BeState
         Column(Modifier.fillMaxSize().padding(16.dp)) {
-            Text("Platform overview", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = CcColor.Primary, modifier = Modifier.padding(bottom = 12.dp))
+            Text("Platform overview", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 12.dp))
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                 CcStatTile(label = "Organizations", value = d.organizations.toString(), tint = CcColor.Blue, modifier = Modifier.weight(1f))
                 CcStatTile(label = "Users", value = d.users.toString(), tint = CcColor.Mint, modifier = Modifier.weight(1f))

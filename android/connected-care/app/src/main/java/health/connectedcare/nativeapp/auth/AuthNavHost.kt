@@ -19,7 +19,15 @@ fun AuthNavHost(authRepository: AuthRepository) {
             LandingScreen(
                 onLogin = { navController.navigate(AuthRoutes.LOGIN) },
                 onRegister = { navController.navigate(AuthRoutes.REGISTER) },
+                onNeedBlood = { navController.navigate(AuthRoutes.BLOOD_REQUEST) },
+                onDonorSearch = { navController.navigate(AuthRoutes.BLOOD_SEARCH) },
             )
+        }
+        composable(AuthRoutes.BLOOD_SEARCH) {
+            PublicBloodScreen(onBack = { navController.popBackStack() })
+        }
+        composable(AuthRoutes.BLOOD_REQUEST) {
+            PublicBloodScreen(onBack = { navController.popBackStack() }, startOnRequest = true)
         }
         composable(AuthRoutes.LOGIN) {
             LoginScreen(
