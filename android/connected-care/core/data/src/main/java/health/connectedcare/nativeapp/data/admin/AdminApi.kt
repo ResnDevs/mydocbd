@@ -33,4 +33,20 @@ interface AdminApi {
 
     @GET("audit")
     suspend fun audit(@Query("limit") limit: Int): List<AuditEvent>
+
+    // ---- F5: admin round-out ----
+    @GET("admin/doctors")
+    suspend fun doctors(): List<AdminDoctor>
+
+    @GET("admin/prescriptions")
+    suspend fun prescriptions(): AdminRxPage
+
+    @GET("admin/reviews")
+    suspend fun reviews(): List<AdminReview>
+
+    @GET("dashboard/admin/analytics")
+    suspend fun analytics(): AdminAnalytics
+
+    @GET("admin/feature-flags")
+    suspend fun featureFlags(): FeatureFlags
 }

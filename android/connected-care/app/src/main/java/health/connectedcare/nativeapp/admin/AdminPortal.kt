@@ -2,9 +2,15 @@ package health.connectedcare.nativeapp.admin
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -14,6 +20,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import health.connectedcare.nativeapp.data.admin.AdminRepository
 import health.connectedcare.nativeapp.navigation.PortalDestination
+import health.connectedcare.nativeapp.ui.HelpFaqScreen
 
 @Composable
 private inline fun <reified VM : ViewModel> rememberVm(crossinline create: () -> VM): VM =
@@ -49,8 +56,26 @@ fun adminPortalDestinations(container: AdminContainer): List<PortalDestination> 
         PortalDestination("admin_staff", "Staff", Icons.Filled.Badge) {
             AdminStaffScreen(vm = rememberVm { AdminStaffViewModel(repo) })
         },
+        PortalDestination("admin_doctors", "Doctors", Icons.Filled.MedicalServices) {
+            AdminDoctorsScreen(vm = rememberVm { AdminDoctorsViewModel(repo) })
+        },
+        PortalDestination("admin_prescriptions", "Prescriptions", Icons.Filled.Description) {
+            AdminPrescriptionsScreen(vm = rememberVm { AdminPrescriptionsViewModel(repo) })
+        },
+        PortalDestination("admin_analytics", "Analytics", Icons.Filled.BarChart) {
+            AdminAnalyticsScreen(vm = rememberVm { AdminAnalyticsViewModel(repo) })
+        },
+        PortalDestination("admin_reviews", "Reviews", Icons.Filled.Star) {
+            AdminReviewsScreen(vm = rememberVm { AdminReviewsViewModel(repo) })
+        },
+        PortalDestination("admin_flags", "Feature flags", Icons.Filled.Flag) {
+            AdminFlagsScreen(vm = rememberVm { AdminFlagsViewModel(repo) })
+        },
         PortalDestination("admin_audit", "Audit", Icons.Filled.History) {
             AdminAuditScreen(vm = rememberVm { AdminAuditViewModel(repo) })
+        },
+        PortalDestination("admin_help", "Help & FAQ", Icons.Filled.Help) {
+            HelpFaqScreen()
         },
     )
 }

@@ -20,4 +20,11 @@ class AdminRepository(private val api: AdminApi) {
     suspend fun staff(): ApiResult<List<StaffMember>> = apiCall { api.staff() }
     suspend fun setUserActive(id: String, active: Boolean): ApiResult<StaffMember> = apiCall { api.setUserActive(id, SetActiveBody(active)) }
     suspend fun audit(limit: Int = 50): ApiResult<List<AuditEvent>> = apiCall { api.audit(limit) }
+
+    // ---- F5: admin round-out ----
+    suspend fun doctors(): ApiResult<List<AdminDoctor>> = apiCall { api.doctors() }
+    suspend fun prescriptions(): ApiResult<AdminRxPage> = apiCall { api.prescriptions() }
+    suspend fun reviews(): ApiResult<List<AdminReview>> = apiCall { api.reviews() }
+    suspend fun analytics(): ApiResult<AdminAnalytics> = apiCall { api.analytics() }
+    suspend fun featureFlags(): ApiResult<FeatureFlags> = apiCall { api.featureFlags() }
 }
