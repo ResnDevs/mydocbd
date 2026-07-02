@@ -1,0 +1,16 @@
+package health.connectedcare.nativeapp.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
+
+/**
+ * One top-level drawer destination for a portal: its route, drawer label/icon,
+ * and the composable shown when it's selected. The portal (Doctor, Admin, …)
+ * builds the list; RootNavHost renders the drawer + NavHost from it.
+ */
+data class PortalDestination(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val content: @Composable () -> Unit,
+)
