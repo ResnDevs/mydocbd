@@ -1,8 +1,13 @@
 package health.connectedcare.nativeapp.data.doctor
 
+import okhttp3.MultipartBody
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -57,4 +62,70 @@ interface DoctorApi {
 
     @POST("appointments/requests/{id}/approve")
     suspend fun approveRequest(@Path("id") id: String): Appointment
+
+    // ---- F2: doctor round-out ----
+    @GET("drugs/classes")
+    suspend fun drugClasses(): List<DrugClass>
+
+    @POST("drugs/{id}/favorite")
+    suspend fun addFavorite(@Path("id") id: String): OkResponse
+
+    @DELETE("drugs/{id}/favorite")
+    suspend fun removeFavorite(@Path("id") id: String): OkResponse
+
+    @GET("doctor/follow-ups")
+    suspend fun followUps(): List<FollowUp>
+
+    @POST("doctor/follow-ups/{patientId}/remind")
+    suspend fun remindFollowUp(@Path("patientId") patientId: String): RemindResponse
+
+    @GET("doctor/analytics")
+    suspend fun analytics(): DoctorAnalytics
+
+    @GET("assistants")
+    suspend fun assistants(): List<AssistantLink>
+
+    @POST("assistants/invites")
+    suspend fun inviteAssistant(@Body body: InviteAssistantBody): OkResponse
+
+    @POST("assistants/{id}/revoke")
+    suspend fun revokeAssistant(@Path("id") id: String): OkResponse
+
+    @GET("doctor/profile")
+    suspend fun profile(): DoctorProfile
+
+    @PATCH("doctor/profile")
+    suspend fun updateProfile(@Body body: UpdateProfileBody): DoctorProfile
+
+    @Multipart
+    @POST("doctor/profile/avatar")
+    suspend fun uploadAvatar(@Part file: MultipartBody.Part): OkResponse
+
+    @Multipart
+    @POST("doctor/profile/signature")
+    suspend fun uploadSignature(@Part file: MultipartBody.Part): OkResponse
+
+    @POST("me/doctor/chambers")
+    suspend fun createChamber(@Body body: CreateChamberBody): Chamber
+
+    @DELETE("me/doctor/chambers/{id}")
+    suspend fun deleteChamber(@Path("id") id: String): OkResponse
+
+    @POST("ai/chat")
+    suspend fun aiChat(@Body body: AiChatBody): AiChatResponse
+
+    @GET("billing/subscription")
+    suspend fun subscription(): Subscription
+
+    @GET("billing/plans")
+    suspend fun plans(): List<BillingPlan>
+
+    @GET("messages/inbox")
+    suspend fun inbox(): List<InboxThread>
+
+    @GET("patients/{id}/messages")
+    suspend fun patientMessages(@Path("id") id: String): List<ChatMessage>
+
+    @POST("patients/{id}/messages")
+    suspend fun sendMessage(@Path("id") id: String, @Body body: SendMessageBody): OkResponse
 }

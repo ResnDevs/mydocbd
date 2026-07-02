@@ -30,4 +30,27 @@ class DoctorRepository(private val api: DoctorApi) {
     suspend fun appointments(): ApiResult<AppointmentPage> = apiCall { api.appointments() }
     suspend fun appointmentRequests(): ApiResult<List<AppointmentRequest>> = apiCall { api.appointmentRequests() }
     suspend fun approveRequest(id: String): ApiResult<Appointment> = apiCall { api.approveRequest(id) }
+
+    // ---- F2: doctor round-out ----
+    suspend fun drugClasses(): ApiResult<List<DrugClass>> = apiCall { api.drugClasses() }
+    suspend fun addFavorite(id: String): ApiResult<OkResponse> = apiCall { api.addFavorite(id) }
+    suspend fun removeFavorite(id: String): ApiResult<OkResponse> = apiCall { api.removeFavorite(id) }
+    suspend fun followUps(): ApiResult<List<FollowUp>> = apiCall { api.followUps() }
+    suspend fun remindFollowUp(patientId: String): ApiResult<RemindResponse> = apiCall { api.remindFollowUp(patientId) }
+    suspend fun analytics(): ApiResult<DoctorAnalytics> = apiCall { api.analytics() }
+    suspend fun assistants(): ApiResult<List<AssistantLink>> = apiCall { api.assistants() }
+    suspend fun inviteAssistant(email: String, name: String?): ApiResult<OkResponse> = apiCall { api.inviteAssistant(InviteAssistantBody(email, name)) }
+    suspend fun revokeAssistant(id: String): ApiResult<OkResponse> = apiCall { api.revokeAssistant(id) }
+    suspend fun profile(): ApiResult<DoctorProfile> = apiCall { api.profile() }
+    suspend fun updateProfile(body: UpdateProfileBody): ApiResult<DoctorProfile> = apiCall { api.updateProfile(body) }
+    suspend fun uploadAvatar(part: okhttp3.MultipartBody.Part): ApiResult<OkResponse> = apiCall { api.uploadAvatar(part) }
+    suspend fun uploadSignature(part: okhttp3.MultipartBody.Part): ApiResult<OkResponse> = apiCall { api.uploadSignature(part) }
+    suspend fun createChamber(body: CreateChamberBody): ApiResult<Chamber> = apiCall { api.createChamber(body) }
+    suspend fun deleteChamber(id: String): ApiResult<OkResponse> = apiCall { api.deleteChamber(id) }
+    suspend fun aiChat(message: String, history: List<AiChatTurn>): ApiResult<AiChatResponse> = apiCall { api.aiChat(AiChatBody(message, history)) }
+    suspend fun subscription(): ApiResult<Subscription> = apiCall { api.subscription() }
+    suspend fun plans(): ApiResult<List<BillingPlan>> = apiCall { api.plans() }
+    suspend fun inbox(): ApiResult<List<InboxThread>> = apiCall { api.inbox() }
+    suspend fun patientMessages(id: String): ApiResult<List<ChatMessage>> = apiCall { api.patientMessages(id) }
+    suspend fun sendMessage(id: String, body: String): ApiResult<OkResponse> = apiCall { api.sendMessage(id, SendMessageBody(body)) }
 }
