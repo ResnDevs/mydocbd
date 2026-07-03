@@ -31,7 +31,12 @@ class BackendOverviewViewModel(private val repo: BackendRepository) : ViewModel(
     }
 }
 
-data class OrgsUiState(val loading: Boolean = false, val orgs: List<PlatformOrg> = emptyList(), val error: String? = null)
+data class OrgsUiState(
+    val loading: Boolean = false,
+    val orgs: List<PlatformOrg> = emptyList(),
+    val error: String? = null,
+    val toast: String? = null,
+)
 
 class BackendOrgsViewModel(private val repo: BackendRepository) : ViewModel() {
     private val _state = MutableStateFlow(OrgsUiState())
@@ -40,11 +45,40 @@ class BackendOrgsViewModel(private val repo: BackendRepository) : ViewModel() {
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
             _state.value = when (val r = repo.organizations()) {
-                is ApiResult.Success -> OrgsUiState(orgs = r.data)
-                is ApiResult.Error -> OrgsUiState(error = r.message)
+                is ApiResult.Success -> _state.value.copy(loading = false, orgs = r.data)
+                is ApiResult.Error -> _state.value.copy(loading = false, error = r.message)
             }
         }
     }
+
+    fun create(name: String, phone: String, password: String, email: String) {
+        if (name.length < 2 || phone.length < 6 || password.length < 6) {
+            _state.value = _state.value.copy(toast = "Name, phone and password (6+) required"); return
+        }
+        viewModelScope.launch {
+            val r = repo.createOrg(health.connectedcare.nativeapp.data.backend.CreateOrgBody(name, phone, password, email.ifBlank { null }))
+            _state.value = _state.value.copy(toast = if (r is ApiResult.Success) "Organization created" else (r as ApiResult.Error).message)
+            load()
+        }
+    }
+
+    fun setSubscriptionStatus(id: String, status: String) {
+        viewModelScope.launch {
+            val r = repo.patchOrgSubscription(id, health.connectedcare.nativeapp.data.backend.OrgSubscriptionBody(status = status))
+            _state.value = _state.value.copy(toast = if (r is ApiResult.Success) "Subscription $status" else (r as ApiResult.Error).message)
+            load()
+        }
+    }
+
+    fun delete(id: String) {
+        viewModelScope.launch {
+            val r = repo.deleteOrg(id)
+            _state.value = _state.value.copy(toast = if (r is ApiResult.Success) "Organization deleted" else (r as ApiResult.Error).message)
+            load()
+        }
+    }
+
+    fun clearToast() { _state.value = _state.value.copy(toast = null) }
 }
 
 data class UsersUiState(
@@ -97,10 +131,21 @@ class BackendUsersViewModel(private val repo: BackendRepository) : ViewModel() {
         }
     }
 
+    fun addStaff(name: String, phone: String, password: String, role: String) {
+        if (name.length < 2 || phone.length < 10 || password.length < 6) {
+            _state.value = _state.value.copy(toast = "Name, phone (10+) and password (6+) required"); return
+        }
+        viewModelScope.launch {
+            val r = repo.createStaff(health.connectedcare.nativeapp.data.backend.CreateStaffBody(name, phone, password, null, role))
+            _state.value = _state.value.copy(toast = if (r is ApiResult.Success) "Staff created" else (r as ApiResult.Error).message)
+            load()
+        }
+    }
+
     fun clearToast() { _state.value = _state.value.copy(toast = null) }
 }
 
-data class PaymentsUiState(val loading: Boolean = false, val payments: List<PlatformPayment> = emptyList(), val error: String? = null)
+data class PaymentsUiState(val loading: Boolean = false, val payments: List<PlatformPayment> = emptyList(), val error: String? = null, val toast: String? = null)
 
 class BackendPaymentsViewModel(private val repo: BackendRepository) : ViewModel() {
     private val _state = MutableStateFlow(PaymentsUiState())
@@ -109,11 +154,21 @@ class BackendPaymentsViewModel(private val repo: BackendRepository) : ViewModel(
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
             _state.value = when (val r = repo.payments()) {
-                is ApiResult.Success -> PaymentsUiState(payments = r.data)
-                is ApiResult.Error -> PaymentsUiState(error = r.message)
+                is ApiResult.Success -> _state.value.copy(loading = false, payments = r.data)
+                is ApiResult.Error -> _state.value.copy(loading = false, error = r.message)
             }
         }
     }
+
+    fun refund(id: String) {
+        viewModelScope.launch {
+            val r = repo.refundPayment(id)
+            _state.value = _state.value.copy(toast = if (r is ApiResult.Success) "Refund issued" else (r as ApiResult.Error).message)
+            load()
+        }
+    }
+
+    fun clearToast() { _state.value = _state.value.copy(toast = null) }
 }
 
 data class LoginLogsUiState(val loading: Boolean = false, val logs: List<LoginLog> = emptyList(), val error: String? = null)

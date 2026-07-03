@@ -14,9 +14,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,23 +78,74 @@ fun BackendOverviewScreen(vm: BackendOverviewViewModel) {
 @Composable
 fun BackendOrgsScreen(vm: BackendOrgsViewModel) {
     val ui by vm.state.collectAsState()
+    var showCreate by remember { mutableStateOf(false) }
+    var cName by remember { mutableStateOf("") }
+    var cPhone by remember { mutableStateOf("") }
+    var cPassword by remember { mutableStateOf("") }
+    var cEmail by remember { mutableStateOf("") }
+    var confirmDeleteOrg by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { vm.load() }
-    BeState(ui.loading, ui.error) {
-        LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-            if (ui.orgs.isEmpty()) item { Text("No organizations.", color = CcColor.TextSecondary) }
-            items(ui.orgs) { o ->
-                CcCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CcAvatar(o.name)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(o.name, fontWeight = FontWeight.SemiBold)
-                            o.slug?.let { Text(it, color = CcColor.TextSecondary, fontSize = 12.sp) }
-                            Text("${o.counts.users} users · ${o.counts.patients} patients · ${o.counts.chambers} chambers", color = CcColor.TextSecondary, fontSize = 13.sp)
+
+    confirmDeleteOrg?.let { id ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteOrg = null },
+            title = { Text("Delete organization?") },
+            text = { Text("This permanently removes the organization and its data.") },
+            confirmButton = { TextButton(onClick = { vm.delete(id); confirmDeleteOrg = null }) { Text("Delete", color = CcColor.ErrorRed) } },
+            dismissButton = { TextButton(onClick = { confirmDeleteOrg = null }) { Text("Cancel") } },
+        )
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        OutlinedButton(onClick = { showCreate = !showCreate }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(if (showCreate) "Hide create form" else "Create organization")
+        }
+        if (showCreate) {
+            CcCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = cName, onValueChange = { cName = it }, label = { Text("Organization name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = cPhone, onValueChange = { cPhone = it }, label = { Text("Owner phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = cPassword, onValueChange = { cPassword = it }, label = { Text("Owner password") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = cEmail, onValueChange = { cEmail = it }, label = { Text("Email (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Button(onClick = {
+                        vm.create(cName, cPhone, cPassword, cEmail)
+                        cName = ""; cPhone = ""; cPassword = ""; cEmail = ""; showCreate = false
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Create") }
+                }
+            }
+        }
+        BeState(ui.loading, ui.error) {
+            LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
+                if (ui.orgs.isEmpty()) item { Text("No organizations.", color = CcColor.TextSecondary) }
+                items(ui.orgs) { o ->
+                    CcCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CcAvatar(o.name)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(o.name, fontWeight = FontWeight.SemiBold)
+                                    o.slug?.let { Text(it, color = CcColor.TextSecondary, fontSize = 12.sp) }
+                                    Text("${o.counts.users} users · ${o.counts.patients} patients · ${o.counts.chambers} chambers", color = CcColor.TextSecondary, fontSize = 13.sp)
+                                }
+                                o.subscription?.status?.let { CcStatusPill(text = it, color = if (it.lowercase() == "active" || it.lowercase() == "trialing") CcColor.Mint else CcColor.Pink) }
+                            }
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { vm.setSubscriptionStatus(o.id, "active") }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("Activate", fontSize = 12.sp) }
+                                OutlinedButton(onClick = { vm.setSubscriptionStatus(o.id, "suspended") }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("Suspend", fontSize = 12.sp) }
+                                OutlinedButton(onClick = { confirmDeleteOrg = o.id }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("Delete", fontSize = 12.sp, color = CcColor.ErrorRed) }
+                            }
                         }
-                        o.subscription?.status?.let { CcStatusPill(text = it, color = if (it.lowercase() == "active" || it.lowercase() == "trialing") CcColor.Mint else CcColor.Pink) }
                     }
                 }
+            }
+        }
+    }
+    ui.toast?.let {
+        LaunchedEffect(it) { kotlinx.coroutines.delay(2400); vm.clearToast() }
+        Box(Modifier.fillMaxSize().padding(24.dp), Alignment.BottomCenter) {
+            Surface(color = CcColor.Primary, shape = RoundedCornerShape(8.dp)) {
+                Text(it, color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.padding(12.dp))
             }
         }
     }
@@ -104,6 +157,11 @@ fun BackendOrgsScreen(vm: BackendOrgsViewModel) {
 fun BackendUsersScreen(vm: BackendUsersViewModel) {
     val ui by vm.state.collectAsState()
     var confirmDelete by remember { mutableStateOf<PlatformUser?>(null) }
+    var showAddStaff by remember { mutableStateOf(false) }
+    var sName by remember { mutableStateOf("") }
+    var sPhone by remember { mutableStateOf("") }
+    var sPassword by remember { mutableStateOf("") }
+    var sRole by remember { mutableStateOf("admin") }
     LaunchedEffect(Unit) { vm.load() }
 
     confirmDelete?.let { u ->
@@ -114,6 +172,33 @@ fun BackendUsersScreen(vm: BackendUsersViewModel) {
             confirmButton = { TextButton(onClick = { vm.delete(u.id); confirmDelete = null }) { Text("Delete", color = CcColor.ErrorRed) } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
         )
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { showAddStaff = !showAddStaff }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text(if (showAddStaff) "Hide staff form" else "Add platform staff")
+        }
+        if (showAddStaff) {
+            CcCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = sName, onValueChange = { sName = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = sPhone, onValueChange = { sPhone = it }, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = sPassword, onValueChange = { sPassword = it }, label = { Text("Password (6+)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { sRole = "admin" }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+                            Text(if (sRole == "admin") "● admin" else "admin", fontSize = 12.sp)
+                        }
+                        OutlinedButton(onClick = { sRole = "backend_admin" }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+                            Text(if (sRole == "backend_admin") "● backend_admin" else "backend_admin", fontSize = 12.sp)
+                        }
+                    }
+                    Button(onClick = {
+                        vm.addStaff(sName, sPhone, sPassword, sRole)
+                        sName = ""; sPhone = ""; sPassword = ""; showAddStaff = false
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Create staff") }
+                }
+            }
+        }
     }
 
     BeState(ui.loading, ui.error) {
@@ -174,6 +259,9 @@ fun BackendPaymentsScreen(vm: BackendPaymentsViewModel) {
                             Text(p.organizationName ?: "Payment", fontWeight = FontWeight.Medium)
                             Text(listOfNotNull(p.amountBdt?.let { "৳$it" }, p.gateway, p.tranId).joinToString(" · "), color = CcColor.TextSecondary, fontSize = 13.sp)
                             (p.paidAt ?: p.createdAt)?.let { Text(it, color = CcColor.TextSecondary, fontSize = 12.sp) }
+                            OutlinedButton(onClick = { vm.refund(p.id) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                Text("Refund", fontSize = 12.sp, color = CcColor.ErrorRed)
+                            }
                         }
                         p.status?.let { CcStatusPill(text = it, color = if (it.lowercase() == "success") CcColor.Mint else CcColor.Orange) }
                     }

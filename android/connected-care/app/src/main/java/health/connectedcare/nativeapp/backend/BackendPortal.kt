@@ -4,8 +4,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.History
@@ -65,6 +69,21 @@ fun backendPortalDestinations(container: BackendContainer): List<PortalDestinati
         },
         PortalDestination("backend_backups", "Backups", Icons.Filled.Backup) {
             BackendBackupsScreen(vm = rememberVm { BackendBackupsViewModel(repo) })
+        },
+        PortalDestination("backend_rx", "Prescriptions", Icons.Filled.Description) {
+            BackendPrescriptionsScreen(vm = rememberVm { BackendRxViewModel(repo) })
+        },
+        PortalDestination("backend_patients", "Patients", Icons.Filled.People) {
+            BackendPatientsScreen(vm = rememberVm { BackendPatientsViewModel(repo) })
+        },
+        PortalDestination("backend_broadcast", "Broadcast", Icons.Filled.Campaign) {
+            BackendBroadcastScreen(vm = rememberVm { BackendBroadcastViewModel(repo) })
+        },
+        PortalDestination("backend_templates", "SMS templates", Icons.Filled.Sms) {
+            BackendTemplatesScreen(vm = rememberVm { BackendTemplatesViewModel(repo) })
+        },
+        PortalDestination("backend_notifications", "Notifications", Icons.Filled.Notifications) {
+            BackendNotificationsScreen(vm = rememberVm { BackendNotificationsViewModel(repo) })
         },
         PortalDestination("backend_audit", "Audit", Icons.Filled.History) {
             BackendAuditScreen(vm = rememberVm { BackendAuditViewModel(repo) })

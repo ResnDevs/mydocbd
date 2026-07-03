@@ -73,3 +73,77 @@ data class PlatformBloodDonor(
 
 @Serializable
 data class PlatformFlags(val flags: Map<String, Boolean> = emptyMap())
+
+// ---- G2: backend console action bodies ----
+@Serializable
+data class CreateOrgBody(val name: String, val phone: String, val password: String, val email: String? = null)
+
+@Serializable
+data class PatchOrgBody(val name: String? = null, val slug: String? = null, val supportPhone: String? = null)
+
+@Serializable
+data class OrgSubscriptionBody(val planId: String? = null, val status: String? = null, val note: String? = null)
+
+@Serializable
+data class PlanBody(val name: String? = null, val priceBdt: Int? = null, val active: Boolean? = null)
+
+@Serializable
+data class CreateStaffBody(val name: String, val phone: String, val password: String, val email: String? = null, val role: String = "admin")
+
+@Serializable
+data class BroadcastBody(val role: String = "all", val title: String, val message: String)
+
+@Serializable
+data class SmsTemplate(val key: String = "", val body: String = "", val label: String? = null)
+
+@Serializable
+data class SmsTemplateBody(val body: String)
+
+@Serializable
+data class FlagsBody(val flags: Map<String, Boolean>)
+
+@Serializable
+data class AiIntegrationBody(val model: String)
+
+@Serializable
+data class ResetBody(val confirm: String)
+
+@Serializable
+data class PlatformRx(
+    val id: String = "",
+    val patientName: String? = null,
+    val doctorName: String? = null,
+    val orgName: String? = null,
+    val dx: String? = null,
+    val status: String? = null,
+    val issuedAt: String? = null,
+)
+
+@Serializable
+data class PlatformRxPage(val items: List<PlatformRx> = emptyList())
+
+@Serializable
+data class PlatformPatient(
+    val id: String = "",
+    val name: String = "",
+    val phone: String? = null,
+    val orgName: String? = null,
+    val organizationName: String? = null,
+    @Serializable(with = LenientStringSerializer::class) val age: String? = null,
+)
+
+@Serializable
+data class PlatformPatientPage(val items: List<PlatformPatient> = emptyList())
+
+@Serializable
+data class AppNotification(
+    val id: String = "",
+    val title: String? = null,
+    val message: String? = null,
+    val body: String? = null,
+    val read: Boolean = false,
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class OkMsg(val ok: Boolean = false, val message: String? = null)
