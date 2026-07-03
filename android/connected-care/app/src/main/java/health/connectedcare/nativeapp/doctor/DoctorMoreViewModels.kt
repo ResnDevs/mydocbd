@@ -171,6 +171,8 @@ data class SubscriptionUiState(
     val subscription: Subscription? = null,
     val plans: List<BillingPlan> = emptyList(),
     val error: String? = null,
+    val checkoutUrl: String? = null,
+    val toast: String? = null,
 )
 
 class DoctorSubscriptionViewModel(private val repo: DoctorRepository) : ViewModel() {
@@ -182,13 +184,33 @@ class DoctorSubscriptionViewModel(private val repo: DoctorRepository) : ViewMode
         viewModelScope.launch {
             val sub = repo.subscription()
             val plans = repo.plans()
-            _state.value = SubscriptionUiState(
+            _state.value = _state.value.copy(
+                loading = false,
                 subscription = (sub as? ApiResult.Success)?.data,
                 plans = (plans as? ApiResult.Success)?.data ?: emptyList(),
                 error = (sub as? ApiResult.Error)?.message,
             )
         }
     }
+
+    /** Starts checkout; emits [checkoutUrl] for the screen to open in a browser tab. */
+    fun pay(planId: String) {
+        viewModelScope.launch {
+            when (val r = repo.pay(planId, "bkash")) {
+                is ApiResult.Success -> {
+                    val url = r.data.gatewayUrl
+                    _state.value = _state.value.copy(
+                        checkoutUrl = url,
+                        toast = if (url == null) (if (r.data.demoMode) "Demo payment started" else "No checkout URL") else null,
+                    )
+                }
+                is ApiResult.Error -> _state.value = _state.value.copy(toast = r.message)
+            }
+        }
+    }
+
+    fun consumeCheckout() { _state.value = _state.value.copy(checkoutUrl = null) }
+    fun clearToast() { _state.value = _state.value.copy(toast = null) }
 }
 
 // ---------- AI chat ----------

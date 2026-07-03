@@ -14,12 +14,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -92,7 +96,43 @@ fun OrgDashboardScreen(vm: OrgDashboardViewModel) {
 @Composable
 fun OrgDoctorsScreen(vm: OrgDoctorsViewModel) {
     val ui by vm.state.collectAsState()
+    var showAdd by remember { mutableStateOf(false) }
+    var n by remember { mutableStateOf("") }; var ph by remember { mutableStateOf("") }; var pw by remember { mutableStateOf("") }
+    var spec by remember { mutableStateOf("") }; var bmdc by remember { mutableStateOf("") }
+    var cn by remember { mutableStateOf("") }; var cc by remember { mutableStateOf("") }; var ca by remember { mutableStateOf("") }; var cs by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.load() }
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { showAdd = !showAdd }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text(if (showAdd) "Hide add form" else "Add doctor")
+        }
+        if (showAdd) {
+            CcCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Doctor", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    OutlinedTextField(value = n, onValueChange = { n = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = ph, onValueChange = { ph = it }, label = { Text("Phone") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = pw, onValueChange = { pw = it }, label = { Text("Password") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = spec, onValueChange = { spec = it }, label = { Text("Specialty") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = bmdc, onValueChange = { bmdc = it }, label = { Text("BMDC") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    Text("Chamber", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = cn, onValueChange = { cn = it }, label = { Text("Name") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = cc, onValueChange = { cc = it }, label = { Text("City") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    OutlinedTextField(value = ca, onValueChange = { ca = it }, label = { Text("Address") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = cs, onValueChange = { cs = it }, label = { Text("Schedule") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Button(onClick = {
+                        vm.addDoctor(n, ph, pw, spec, bmdc, cn, cc, ca, cs)
+                        n = ""; ph = ""; pw = ""; spec = ""; bmdc = ""; cn = ""; cc = ""; ca = ""; cs = ""; showAdd = false
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Create doctor") }
+                }
+            }
+        }
+    }
     OState(ui.loading, ui.error) {
         LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
             if (ui.doctors.isEmpty()) item { Text("No doctors yet.", color = CcColor.TextSecondary) }
@@ -114,6 +154,14 @@ fun OrgDoctorsScreen(vm: OrgDoctorsViewModel) {
                         }
                     }
                 }
+            }
+        }
+    }
+    ui.toast?.let {
+        LaunchedEffect(it) { kotlinx.coroutines.delay(2400); vm.clearToast() }
+        Box(Modifier.fillMaxSize().padding(24.dp), Alignment.BottomCenter) {
+            androidx.compose.material3.Surface(color = CcColor.Primary, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                Text(it, color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.padding(12.dp))
             }
         }
     }

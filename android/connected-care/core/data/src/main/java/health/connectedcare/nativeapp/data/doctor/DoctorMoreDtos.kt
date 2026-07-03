@@ -156,3 +156,15 @@ data class CreateChamberBody(
 // ---- Follow-up remind ----
 @Serializable
 data class RemindResponse(val ok: Boolean = false, val sent: Boolean = false)
+
+// ---- Billing pay (gateway checkout) ----
+@Serializable
+data class PayBody(val planId: String, val gateway: String = "bkash")
+
+@Serializable
+data class PayResponse(
+    val paymentId: String? = null,
+    val tranId: String? = null,
+    val gatewayUrl: String? = null,
+    val demoMode: Boolean = false,
+)

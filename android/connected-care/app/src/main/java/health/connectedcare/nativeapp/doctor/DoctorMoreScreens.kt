@@ -254,7 +254,17 @@ private fun Field(label: String, value: String?) {
 @Composable
 fun DoctorSubscriptionScreen(vm: DoctorSubscriptionViewModel) {
     val ui by vm.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { vm.load() }
+    ui.checkoutUrl?.let { url ->
+        LaunchedEffect(url) {
+            runCatching {
+                androidx.browser.customtabs.CustomTabsIntent.Builder().build()
+                    .launchUrl(context, android.net.Uri.parse(url))
+            }
+            vm.consumeCheckout()
+        }
+    }
     State(ui.loading, ui.error) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val s = ui.subscription
@@ -271,12 +281,27 @@ fun DoctorSubscriptionScreen(vm: DoctorSubscriptionViewModel) {
                 Title("Plans")
                 ui.plans.forEach { pl ->
                     CcCard(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                            Text(pl.name, fontWeight = FontWeight.Medium)
-                            pl.priceBdt?.let { Text("৳$it", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(pl.name, fontWeight = FontWeight.Medium)
+                                pl.priceBdt?.let { Text("৳$it / month", color = CcColor.TextSecondary, fontSize = 12.sp) }
+                            }
+                            pl.id?.let { id ->
+                                Button(onClick = { vm.pay(id) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+                                    Text("Pay", fontSize = 13.sp)
+                                }
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+    ui.toast?.let {
+        LaunchedEffect(it) { kotlinx.coroutines.delay(2400); vm.clearToast() }
+        Box(Modifier.fillMaxSize().padding(24.dp), Alignment.BottomCenter) {
+            Surface(color = CcColor.Primary, shape = RoundedCornerShape(8.dp)) {
+                Text(it, color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.padding(12.dp))
             }
         }
     }

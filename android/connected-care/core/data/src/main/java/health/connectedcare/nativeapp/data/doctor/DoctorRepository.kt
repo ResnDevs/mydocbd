@@ -50,6 +50,7 @@ class DoctorRepository(private val api: DoctorApi) {
     suspend fun aiChat(message: String, history: List<AiChatTurn>): ApiResult<AiChatResponse> = apiCall { api.aiChat(AiChatBody(message, history)) }
     suspend fun subscription(): ApiResult<Subscription> = apiCall { api.subscription() }
     suspend fun plans(): ApiResult<List<BillingPlan>> = apiCall { api.plans() }
+    suspend fun pay(planId: String, gateway: String): ApiResult<PayResponse> = apiCall { api.pay(PayBody(planId, gateway)) }
     suspend fun inbox(): ApiResult<List<InboxThread>> = apiCall { api.inbox() }
     suspend fun patientMessages(id: String): ApiResult<List<ChatMessage>> = apiCall { api.patientMessages(id) }
     suspend fun sendMessage(id: String, body: String): ApiResult<OkResponse> = apiCall { api.sendMessage(id, SendMessageBody(body)) }

@@ -120,6 +120,9 @@ interface DoctorApi {
     @GET("billing/plans")
     suspend fun plans(): List<BillingPlan>
 
+    @POST("billing/pay")
+    suspend fun pay(@Body body: PayBody): PayResponse
+
     @GET("messages/inbox")
     suspend fun inbox(): List<InboxThread>
 

@@ -55,6 +55,7 @@ data class OrgDoctorsUiState(
     val loading: Boolean = false,
     val doctors: List<OrgDoctor> = emptyList(),
     val error: String? = null,
+    val toast: String? = null,
 )
 
 class OrgDoctorsViewModel(private val repo: OrgRepository) : ViewModel() {
@@ -65,8 +66,8 @@ class OrgDoctorsViewModel(private val repo: OrgRepository) : ViewModel() {
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
             _state.value = when (val r = repo.doctors()) {
-                is ApiResult.Success -> OrgDoctorsUiState(doctors = r.data)
-                is ApiResult.Error -> OrgDoctorsUiState(error = r.message)
+                is ApiResult.Success -> _state.value.copy(loading = false, doctors = r.data)
+                is ApiResult.Error -> _state.value.copy(loading = false, error = r.message)
             }
         }
     }
@@ -79,4 +80,24 @@ class OrgDoctorsViewModel(private val repo: OrgRepository) : ViewModel() {
             }
         }
     }
+
+    fun addDoctor(name: String, phone: String, password: String, specialty: String, bmdc: String, cName: String, cCity: String, cAddress: String, cSchedule: String) {
+        if (name.length < 2 || phone.length < 6 || password.length < 6 || specialty.length < 2 ||
+            cName.length < 2 || cCity.length < 2 || cAddress.length < 2 || cSchedule.length < 2) {
+            _state.value = _state.value.copy(toast = "Fill doctor + chamber fields (password 6+)"); return
+        }
+        viewModelScope.launch {
+            val r = repo.createDoctor(
+                health.connectedcare.nativeapp.data.org.CreateOrgDoctorBody(
+                    name = name, phone = phone, password = password, specialty = specialty,
+                    bmdc = bmdc.ifBlank { null },
+                    chamber = health.connectedcare.nativeapp.data.org.OrgChamberBody(cName, cCity, cAddress, cSchedule),
+                ),
+            )
+            _state.value = _state.value.copy(toast = if (r is ApiResult.Success) "Doctor added" else (r as ApiResult.Error).message)
+            load()
+        }
+    }
+
+    fun clearToast() { _state.value = _state.value.copy(toast = null) }
 }
