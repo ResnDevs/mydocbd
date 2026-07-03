@@ -69,3 +69,69 @@ data class AdminAnalytics(val weeklyVolume: List<AdminWeek> = emptyList())
 
 @Serializable
 data class FeatureFlags(val flags: Map<String, Boolean> = emptyMap())
+
+// ---- G3: admin action bodies ----
+@Serializable
+data class CreateDoctorBody(
+    val name: String,
+    val phone: String,
+    val password: String,
+    val specialty: String,
+    val bmdc: String,
+    val email: String? = null,
+)
+
+@Serializable
+data class PatchDoctorBody(val name: String? = null, val spec: String? = null, val bmdc: String? = null, val active: Boolean? = null)
+
+@Serializable
+data class AdminChamber(
+    val id: String = "",
+    val name: String = "",
+    val city: String? = null,
+    val address: String? = null,
+    val schedule: String? = null,
+    val doctorName: String? = null,
+)
+
+@Serializable
+data class ChamberBody(
+    val name: String? = null,
+    val city: String? = null,
+    val address: String? = null,
+    val schedule: String? = null,
+)
+
+@Serializable
+data class AdminDrug(
+    val id: String = "",
+    val name: String = "",
+    val generic: String? = null,
+    val strength: String? = null,
+    val form: String? = null,
+    val manufacturer: String? = null,
+)
+
+@Serializable
+data class DrugBody(
+    val name: String,
+    val generic: String,
+    val strength: String,
+    val form: String,
+    val manufacturer: String,
+)
+
+@Serializable
+data class AdminOrg(
+    val id: String = "",
+    val name: String = "",
+    val slug: String? = null,
+    val supportPhone: String? = null,
+    val timezone: String? = null,
+)
+
+@Serializable
+data class PatchAdminOrgBody(val name: String? = null, val supportPhone: String? = null, val timezone: String? = null)
+
+@Serializable
+data class AdminFlagsBody(val flags: Map<String, Boolean>)

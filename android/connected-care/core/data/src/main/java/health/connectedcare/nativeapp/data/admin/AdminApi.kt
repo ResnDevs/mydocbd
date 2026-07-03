@@ -49,4 +49,44 @@ interface AdminApi {
 
     @GET("admin/feature-flags")
     suspend fun featureFlags(): FeatureFlags
+
+    // ---- G3: admin actions ----
+    @retrofit2.http.POST("admin/doctors")
+    suspend fun createDoctor(@Body body: CreateDoctorBody): kotlinx.serialization.json.JsonObject
+
+    @retrofit2.http.PATCH("admin/doctors/{id}")
+    suspend fun patchDoctor(@Path("id") id: String, @Body body: PatchDoctorBody): kotlinx.serialization.json.JsonObject
+
+    @retrofit2.http.DELETE("admin/doctors/{id}")
+    suspend fun deleteDoctor(@Path("id") id: String): kotlinx.serialization.json.JsonObject
+
+    @GET("admin/chambers")
+    suspend fun chambers(): List<AdminChamber>
+
+    @retrofit2.http.POST("admin/chambers")
+    suspend fun createChamber(@Body body: ChamberBody): kotlinx.serialization.json.JsonObject
+
+    @retrofit2.http.PATCH("admin/chambers/{id}")
+    suspend fun patchChamber(@Path("id") id: String, @Body body: ChamberBody): kotlinx.serialization.json.JsonObject
+
+    @retrofit2.http.DELETE("admin/chambers/{id}")
+    suspend fun deleteChamber(@Path("id") id: String): kotlinx.serialization.json.JsonObject
+
+    @GET("drugs")
+    suspend fun drugs(@Query("q") q: String, @Query("limit") limit: Int): List<AdminDrug>
+
+    @retrofit2.http.POST("admin/drugs")
+    suspend fun createDrug(@Body body: DrugBody): kotlinx.serialization.json.JsonObject
+
+    @retrofit2.http.DELETE("admin/drugs/{id}")
+    suspend fun deleteDrug(@Path("id") id: String): kotlinx.serialization.json.JsonObject
+
+    @GET("admin/organization")
+    suspend fun organization(): AdminOrg
+
+    @retrofit2.http.PATCH("admin/organization")
+    suspend fun patchOrganization(@Body body: PatchAdminOrgBody): AdminOrg
+
+    @retrofit2.http.PUT("admin/feature-flags")
+    suspend fun putFlags(@Body body: AdminFlagsBody): kotlinx.serialization.json.JsonObject
 }

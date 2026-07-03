@@ -12,15 +12,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -45,20 +54,66 @@ private fun MState(loading: Boolean, error: String?, empty: Boolean, emptyText: 
 @Composable
 fun AdminDoctorsScreen(vm: AdminDoctorsViewModel) {
     val ui by vm.state.collectAsState(); LaunchedEffect(Unit) { vm.load() }
-    MState(ui.loading, ui.error, ui.items.isEmpty(), "No doctors.") {
-        LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ui.items) { d ->
-                CcCard(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CcAvatar(d.displayName); Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(d.displayName, fontWeight = FontWeight.SemiBold)
-                            listOfNotNull(d.spec, d.bmdc).joinToString(" · ").takeIf { it.isNotBlank() }?.let { Text(it, color = CcColor.TextSecondary, fontSize = 12.sp) }
+    var showAdd by remember { mutableStateOf(false) }
+    var aName by remember { mutableStateOf("") }
+    var aPhone by remember { mutableStateOf("") }
+    var aPassword by remember { mutableStateOf("") }
+    var aSpec by remember { mutableStateOf("") }
+    var aBmdc by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        OutlinedButton(onClick = { showAdd = !showAdd }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text(if (showAdd) "Hide add form" else "Add doctor")
+        }
+        if (showAdd) {
+            CcCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = aName, onValueChange = { aName = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = aPhone, onValueChange = { aPhone = it }, label = { Text("Phone") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = aPassword, onValueChange = { aPassword = it }, label = { Text("Password") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = aSpec, onValueChange = { aSpec = it }, label = { Text("Specialty") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = aBmdc, onValueChange = { aBmdc = it }, label = { Text("BMDC") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    Button(onClick = {
+                        vm.create(aName, aPhone, aPassword, aSpec, aBmdc)
+                        aName = ""; aPhone = ""; aPassword = ""; aSpec = ""; aBmdc = ""; showAdd = false
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Add doctor") }
+                }
+            }
+        }
+        MState(ui.loading, ui.error, ui.items.isEmpty(), "No doctors.") {
+            LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ui.items) { d ->
+                    CcCard(Modifier.fillMaxWidth()) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CcAvatar(d.displayName); Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(d.displayName, fontWeight = FontWeight.SemiBold)
+                                    listOfNotNull(d.spec, d.bmdc).joinToString(" · ").takeIf { it.isNotBlank() }?.let { Text(it, color = CcColor.TextSecondary, fontSize = 12.sp) }
+                                }
+                                CcStatusPill(text = if (d.isActive) "active" else "suspended", color = if (d.isActive) CcColor.Mint else CcColor.ErrorRed)
+                            }
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { vm.setActive(d.id, !d.isActive) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+                                    Text(if (d.isActive) "Suspend" else "Activate", fontSize = 12.sp)
+                                }
+                                OutlinedButton(onClick = { vm.delete(d.id) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+                                    Text("Delete", fontSize = 12.sp, color = CcColor.ErrorRed)
+                                }
+                            }
                         }
-                        CcStatusPill(text = if (d.isActive) "active" else "suspended", color = if (d.isActive) CcColor.Mint else CcColor.ErrorRed)
                     }
                 }
             }
+        }
+    }
+    ui.toast?.let {
+        LaunchedEffect(it) { kotlinx.coroutines.delay(2400); vm.clearToast() }
+        Box(Modifier.fillMaxSize().padding(24.dp), Alignment.BottomCenter) {
+            Surface(color = CcColor.Primary, shape = RoundedCornerShape(8.dp)) { Text(it, color = Color.White, modifier = Modifier.padding(12.dp)) }
         }
     }
 }
@@ -137,16 +192,27 @@ private fun AdminBars(weeks: List<AdminWeek>) {
 @Composable
 fun AdminFlagsScreen(vm: AdminFlagsViewModel) {
     val ui by vm.state.collectAsState(); LaunchedEffect(Unit) { vm.load() }
-    MState(ui.loading, ui.error, ui.flags.isEmpty(), "No feature flags set.") {
-        LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ui.flags.entries.toList()) { (k, v) ->
-                CcCard(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text(k, fontWeight = FontWeight.Medium)
-                        CcStatusPill(text = if (v) "on" else "off", color = if (v) CcColor.Mint else CcColor.TextSecondary)
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        if (ui.dirty) {
+            Button(onClick = { vm.save() }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text("Save changes") }
+        }
+        MState(ui.loading, ui.error, ui.flags.isEmpty(), "No feature flags set.") {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ui.flags.entries.toList()) { (k, v) ->
+                    CcCard(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Text(k, fontWeight = FontWeight.Medium)
+                            Switch(checked = v, onCheckedChange = { vm.toggle(k) })
+                        }
                     }
                 }
             }
+        }
+    }
+    ui.toast?.let {
+        LaunchedEffect(it) { kotlinx.coroutines.delay(2400); vm.clearToast() }
+        Box(Modifier.fillMaxSize().padding(24.dp), Alignment.BottomCenter) {
+            Surface(color = CcColor.Primary, shape = RoundedCornerShape(8.dp)) { Text(it, color = Color.White, modifier = Modifier.padding(12.dp)) }
         }
     }
 }

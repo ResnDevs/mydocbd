@@ -3,7 +3,10 @@ package health.connectedcare.nativeapp.admin
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.automirrored.filled.Help
@@ -70,6 +73,15 @@ fun adminPortalDestinations(container: AdminContainer): List<PortalDestination> 
         },
         PortalDestination("admin_flags", "Feature flags", Icons.Filled.Flag) {
             AdminFlagsScreen(vm = rememberVm { AdminFlagsViewModel(repo) })
+        },
+        PortalDestination("admin_chambers", "Chambers", Icons.Filled.Business) {
+            AdminChambersScreen(vm = rememberVm { AdminChambersViewModel(repo) })
+        },
+        PortalDestination("admin_drugs", "Medicine catalog", Icons.Filled.Medication) {
+            AdminDrugsScreen(vm = rememberVm { AdminDrugsViewModel(repo) })
+        },
+        PortalDestination("admin_org", "Organization", Icons.Filled.Settings) {
+            AdminOrgSettingsScreen(vm = rememberVm { AdminOrgSettingsViewModel(repo) })
         },
         PortalDestination("admin_audit", "Audit", Icons.Filled.History) {
             AdminAuditScreen(vm = rememberVm { AdminAuditViewModel(repo) })
