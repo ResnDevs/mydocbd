@@ -8,52 +8,42 @@
 | API backend | `https://drchamber-api.vercel.app/api/v1` |
 | Signing | V1+V2, release keystore (CN=Connected Care, O=Connected Care Health, C=BD) |
 | Build type | R8 minify + resource shrink + proguard keep rules |
+| Firebase | project `doctor-d2a55`, Android app `health.connectedcare.nativeapp` (PNV wired) |
 
 ## Files
-
 - `ConnectedCare-v1.3.0-release.apk` — signed release APK (sideload / direct install)
 - `ConnectedCare-v1.3.0-release.aab` — signed Android App Bundle (Play Store upload)
 
-## Feature parity (F1–F6, all live-verified, R8-clean)
-
-Full web/webshell parity across every portal:
-- **F1** — Light/Dark/System theme toggle (default Light) + shared Settings/Help on all portals
-- **F2 Doctor** — Messages, Drug Search, Follow-ups, Analytics, My Assistants, My Chambers, AI Chat, Profile, Subscription, Help
-- **F3 Patient** — History, Health tools (vitals/reminders/refills), Family, Ask AI, Need blood?, Help
-- **F4 Assistant** — Register Patient, Appointments, Messages, Upload Reports (file-picker multipart), Help
-- **F5 Org+Admin** — Org Help; Admin Doctors/Prescriptions/Analytics/Reviews/Feature flags/Help
-- **F6 Backend** — Doctors (cross-org), Plans, Integrations, Blood donors, Feature flags, Backups, Help
-
-**v1.2.0:** Firebase Phone Number Verification wired (google-services.json registered for
-`health.connectedcare.nativeapp` in project `doctor-d2a55`, both SHA-1s attached).
-Login → Code tab → "Verify my number & sign in" runs carrier verify → POST /auth/pnv/login;
-falls back to SMS OTP when unavailable. Emulator shows the expected API_UNAVAILABLE fallback —
-final carrier verify needs a real device with a SIM.
+## What's new in 1.3.0 — full feature parity + fixes
+- **Theme fix:** `forceDarkAllowed=false` (values + values-v29) — OEM/system dark
+  mode no longer inverts the light app. In-app Light/Dark/System toggle owns theming.
+- **JSON hardening:** `ApiJson` now `coerceInputValues`/`isLenient`/`explicitNulls=false`;
+  serialization errors surface a friendly message instead of "can't connect".
+- **Auth-screen parity:** register has confirm-password + show/hide, district, area,
+  blood-donor, terms; login has show/hide password.
+- **Firebase PNV:** carrier-verified SMS-code sign-in wired (`firebase-pnv` 16.1.1,
+  conditional google-services plugin). Real-SIM verify.
+- **Feature actions (were view-only):** driven by a mechanized web-vs-native endpoint
+  audit (`docs/superpowers/plans/2026-07-03-native-feature-gap-audit.md`). Now wired:
+  - Backend: org create/subscription/delete, plans create/edit, add staff, payment
+    refund, backups run, doctor subscription, feature-flag toggles, integration tests,
+    AI model, broadcast, SMS templates, cross-org Rx void/resend, patient delete/purge,
+    notifications read, user suspend/reset-pw/delete (verified live).
+  - Admin: add/suspend/delete doctor, chambers CRUD, medicine catalog add/delete,
+    org settings edit, feature flags.
+  - Shared: change password (every portal Settings).
+  - Org: add doctor + chamber. Doctor: subscription pay (gateway Custom Tab).
 
 ## Rebuild
-
 ```bash
 cd android/connected-care
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :app:assembleRelease :app:bundleRelease
 ```
+Signing reads gitignored `keystore.properties`; `app/google-services.json` enables
+Firebase. Neither is committed.
 
-Signing reads `android/connected-care/keystore.properties` (gitignored). Without it the
-release still assembles unsigned. The keystore and its passwords are **never** committed.
-
-## QC — verified on emulator (API 35 arm64), signed R8 release build
-
-All 6 roles authenticate against live production and load real data — proving R8
-minification preserved kotlinx-serialization serializers and Retrofit interfaces:
-
-| Role | Login | Live data verified |
-|------|-------|--------------------|
-| Doctor | 01711042309 | Dashboard KPIs (Waiting/Patients/Pending) |
-| Patient | 01710000005 | Home (appointments + medicines, profile-404 degrades to "?") |
-| Assistant | 01816552091 | Dashboard (In queue / Arrived / schedule) |
-| Org owner | 01710000001 | Overview (doctors/patients/seats, ৳ billing, subscription) |
-| Admin | 01710000002 | Platform overview (patients/prescriptions/doctors, top doctors, activity) |
-| Backend admin | 01701077793 | Overview (orgs/users/payments/logins) + Users with plaintext `pw:` field |
-
-Backend production-readiness gate (`npm run check:production-ready`): **productionReady=true**
-(JWT strong, demo-OTP disabled, CORS + HTTPS + platform org configured).
+## QC (signed R8 release, emulator API 35, system-dark ON)
+Theme stayed light (force-dark blocked). Backend Users loaded live with plaintext
+`pw:` + per-user Suspend/Reset-pw/Delete; a live Suspend→Activate round-trip against
+production succeeded (`PATCH /platform/users/:id`). Password login works all 6 roles.
