@@ -7,23 +7,33 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import health.connectedcare.nativeapp.designsystem.CcCard
 import health.connectedcare.nativeapp.designsystem.ThemeToggle
+import health.connectedcare.nativeapp.network.AuthRepository
+import health.connectedcare.nativeapp.network.AuthResult
+import kotlinx.coroutines.launch
 
 /**
- * Shared Settings screen used by every portal. Currently: appearance (theme
- * toggle) + app info. Later phases add per-role settings (notification prefs,
- * clinic defaults, etc.) below the appearance card.
+ * Shared Settings screen used by every portal: appearance (theme toggle),
+ * change password (all roles), app info, logout.
  */
 @Composable
-fun SettingsScreen(onLogout: (() -> Unit)? = null) {
+fun SettingsScreen(onLogout: (() -> Unit)? = null, authRepository: AuthRepository? = null) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -50,6 +60,15 @@ fun SettingsScreen(onLogout: (() -> Unit)? = null) {
                 )
                 ThemeToggle()
             }
+        }
+
+        if (authRepository != null) {
+            Text(
+                text = "Security",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            ChangePasswordCard(authRepository)
         }
 
         Text(
@@ -79,6 +98,45 @@ fun SettingsScreen(onLogout: (() -> Unit)? = null) {
             ) {
                 Text("Log out", textAlign = TextAlign.Center)
             }
+        }
+    }
+}
+
+@Composable
+private fun ChangePasswordCard(authRepository: AuthRepository) {
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    CcCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Change password", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            OutlinedTextField(
+                value = current, onValueChange = { current = it }, label = { Text("Current password") },
+                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true,
+            )
+            OutlinedTextField(
+                value = next, onValueChange = { next = it }, label = { Text("New password (6+)") },
+                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true,
+            )
+            Button(
+                onClick = {
+                    if (current.isBlank() || next.length < 6) { msg = "Enter current + 6-char new password"; isError = true; return@Button }
+                    busy = true; msg = null
+                    scope.launch {
+                        when (val r = authRepository.changePassword(current, next)) {
+                            is AuthResult.Success -> { msg = "Password changed"; isError = false; current = ""; next = "" }
+                            is AuthResult.Error -> { msg = r.message; isError = true }
+                            else -> { msg = "Unexpected error"; isError = true }
+                        }
+                        busy = false
+                    }
+                },
+                enabled = !busy, modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (busy) "Saving…" else "Update password") }
+            msg?.let { Text(it, color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

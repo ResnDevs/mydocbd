@@ -52,6 +52,17 @@ class AuthRepository(
     suspend fun pnvLogin(token: String, userId: String? = null, role: String? = null): AuthResult<SessionUser> =
         handleAuthResponse { api.pnvLogin(PnvLoginRequest(token, role, userId)) }
 
+    // ---- shared account ----
+    suspend fun changePassword(current: String, new: String): AuthResult<Unit> =
+        safeCall { api.changePassword(ChangePasswordRequest(current, new)) }.let {
+            when (it) { is AuthResult.Success -> AuthResult.Success(Unit); is AuthResult.Error -> it; else -> AuthResult.Error("Unexpected") }
+        }
+    suspend fun notifications(): AuthResult<List<NotificationItem>> = safeCall { api.notifications() }
+    suspend fun readAllNotifications(): AuthResult<Unit> =
+        safeCall { api.readAllNotifications() }.let {
+            when (it) { is AuthResult.Success -> AuthResult.Success(Unit); is AuthResult.Error -> it; else -> AuthResult.Error("Unexpected") }
+        }
+
     suspend fun registerSendOtp(contact: String): AuthResult<OtpSendResponse> =
         safeCall { api.registerSendOtp(RegisterSendOtpRequest(normalizeContact(contact))) }
 

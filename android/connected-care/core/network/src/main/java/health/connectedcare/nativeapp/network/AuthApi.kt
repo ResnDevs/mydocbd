@@ -61,7 +61,30 @@ interface AuthApi {
 
     @POST("auth/pnv/login")
     suspend fun pnvLogin(@Body body: PnvLoginRequest): AuthResponse
+
+    // ---- shared account (all roles) ----
+    @POST("auth/change-password")
+    suspend fun changePassword(@Body body: ChangePasswordRequest): SimpleOkResponse
+
+    @GET("notifications")
+    suspend fun notifications(): List<NotificationItem>
+
+    @POST("notifications/read-all")
+    suspend fun readAllNotifications(): SimpleOkResponse
 }
+
+@kotlinx.serialization.Serializable
+data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
+
+@kotlinx.serialization.Serializable
+data class NotificationItem(
+    val id: String = "",
+    val title: String? = null,
+    val message: String? = null,
+    val body: String? = null,
+    val read: Boolean = false,
+    val createdAt: String? = null,
+)
 
 @kotlinx.serialization.Serializable
 data class MeResponse(val user: SessionUser)
