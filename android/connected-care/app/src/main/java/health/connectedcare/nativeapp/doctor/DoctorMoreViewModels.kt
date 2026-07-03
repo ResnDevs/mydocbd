@@ -128,10 +128,12 @@ class DoctorAssistantsViewModel(private val repo: DoctorRepository) : ViewModel(
         }
     }
 
-    fun invite(email: String) {
-        if (email.isBlank()) return
+    fun invite(name: String, phone: String, email: String) {
+        if (name.isBlank() || (phone.isBlank() && email.isBlank())) {
+            _state.value = _state.value.copy(toast = "Name + phone or email required"); return
+        }
         viewModelScope.launch {
-            val msg = when (val r = repo.inviteAssistant(email, null)) {
+            val msg = when (val r = repo.inviteAssistant(name.trim(), phone.ifBlank { null }, email.ifBlank { null })) {
                 is ApiResult.Success -> "Invite sent"
                 is ApiResult.Error -> r.message
             }
@@ -296,6 +298,7 @@ data class ChambersUiState(
     val loading: Boolean = false,
     val items: List<Chamber> = emptyList(),
     val error: String? = null,
+    val toast: String? = null,
 )
 
 class DoctorChambersViewModel(private val repo: DoctorRepository) : ViewModel() {
@@ -312,13 +315,17 @@ class DoctorChambersViewModel(private val repo: DoctorRepository) : ViewModel() 
         }
     }
 
-    fun add(name: String, city: String) {
-        if (name.isBlank()) return
+    fun add(name: String, city: String, address: String, schedule: String) {
+        if (name.length < 2 || city.isBlank() || address.isBlank()) {
+            _state.value = _state.value.copy(error = "Name, city and address are required"); return
+        }
         viewModelScope.launch {
-            when (repo.createChamber(CreateChamberBody(name, city.ifBlank { null }))) {
-                is ApiResult.Success -> load()
-                is ApiResult.Error -> {}
+            when (val r = repo.createChamber(CreateChamberBody(name.trim(), city.trim(), address.trim(), schedule.trim()))) {
+                is ApiResult.Success -> _state.value = _state.value.copy(toast = "Chamber added").also { load() }
+                is ApiResult.Error -> _state.value = _state.value.copy(error = r.message)
             }
         }
     }
+
+    fun clearToast() { _state.value = _state.value.copy(toast = null) }
 }

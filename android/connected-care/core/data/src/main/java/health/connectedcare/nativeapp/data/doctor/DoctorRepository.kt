@@ -39,7 +39,8 @@ class DoctorRepository(private val api: DoctorApi) {
     suspend fun remindFollowUp(patientId: String): ApiResult<RemindResponse> = apiCall { api.remindFollowUp(patientId) }
     suspend fun analytics(): ApiResult<DoctorAnalytics> = apiCall { api.analytics() }
     suspend fun assistants(): ApiResult<List<AssistantLink>> = apiCall { api.assistants() }
-    suspend fun inviteAssistant(email: String, name: String?): ApiResult<OkResponse> = apiCall { api.inviteAssistant(InviteAssistantBody(email, name)) }
+    suspend fun inviteAssistant(name: String, phone: String?, email: String?): ApiResult<OkResponse> =
+        apiCall { api.inviteAssistant(InviteAssistantBody(name = name, phone = phone, email = email)) }
     suspend fun revokeAssistant(id: String): ApiResult<OkResponse> = apiCall { api.revokeAssistant(id) }
     suspend fun profile(): ApiResult<DoctorProfile> = apiCall { api.profile() }
     suspend fun updateProfile(body: UpdateProfileBody): ApiResult<DoctorProfile> = apiCall { api.updateProfile(body) }

@@ -48,8 +48,15 @@ data class AssistantLink(
     val perms: List<String> = emptyList(),
 )
 
+// Backend inviteAssistantBaseSchema: phone? + email? (at least one), name, chamberIds[], perms[]
 @Serializable
-data class InviteAssistantBody(val email: String, val name: String? = null)
+data class InviteAssistantBody(
+    val name: String,
+    val phone: String? = null,
+    val email: String? = null,
+    val chamberIds: List<String> = emptyList(),
+    val perms: List<String> = emptyList(),
+)
 
 // ---- Doctor profile ----
 @Serializable
@@ -145,12 +152,13 @@ data class ChatMessage(
 @Serializable
 data class SendMessageBody(val body: String)
 
-// ---- Chamber create ----
+// ---- Chamber create (backend chamberInput: name/city/address required, schedule optional) ----
 @Serializable
 data class CreateChamberBody(
     val name: String,
-    val city: String? = null,
-    val address: String? = null,
+    val city: String,
+    val address: String,
+    val schedule: String = "",
 )
 
 // ---- Follow-up remind ----

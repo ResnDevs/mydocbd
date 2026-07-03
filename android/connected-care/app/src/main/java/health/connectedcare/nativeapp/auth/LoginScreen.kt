@@ -251,6 +251,13 @@ fun LoginScreen(authRepository: AuthRepository, onLoggedIn: () -> Unit, onForgot
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 ) { Text("Verify") }
             }
+            Text(
+                "Phone sign-in uses carrier verification. If it can't verify on this " +
+                    "device or no SMS arrives, use your password above.",
+                color = CcColor.TextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
 
         if (loading) {

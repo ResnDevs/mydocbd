@@ -180,12 +180,22 @@ private fun WeeklyBars(weeks: List<WeeklyVolume>) {
 @Composable
 fun DoctorAssistantsScreen(vm: DoctorAssistantsViewModel) {
     val ui by vm.state.collectAsState()
-    var email by remember { mutableStateOf("") }
+    var iName by remember { mutableStateOf("") }
+    var iPhone by remember { mutableStateOf("") }
+    var iEmail by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.load() }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Invite by email") }, modifier = Modifier.weight(1f), singleLine = true)
-            Button(onClick = { vm.invite(email); email = "" }) { Text("Invite") }
+        CcCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Invite assistant", fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(value = iName, onValueChange = { iName = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = iPhone, onValueChange = { iPhone = it }, label = { Text("Phone") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = iEmail, onValueChange = { iEmail = it }, label = { Text("Email") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                Text("Provide phone or email (or both).", color = CcColor.TextSecondary, fontSize = 12.sp)
+                Button(onClick = { vm.invite(iName, iPhone, iEmail); iName = ""; iPhone = ""; iEmail = "" }, modifier = Modifier.fillMaxWidth()) { Text("Send invite") }
+            }
         }
         Spacer(Modifier.height(12.dp))
         State(ui.loading, ui.error) {
@@ -400,19 +410,29 @@ fun DoctorChambersScreen(vm: DoctorChambersViewModel) {
     val ui by vm.state.collectAsState()
     var name by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var schedule by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.load() }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         CcCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Add chamber", fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                Button(onClick = { vm.add(name, city); name = ""; city = "" }, modifier = Modifier.fillMaxWidth()) { Text("Add") }
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Chamber name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = schedule, onValueChange = { schedule = it }, label = { Text("Schedule") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Address") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Button(onClick = { vm.add(name, city, address, schedule); name = ""; city = ""; address = ""; schedule = "" }, modifier = Modifier.fillMaxWidth()) { Text("Add chamber") }
+                ui.error?.let { Text(it, color = CcColor.ErrorRed, fontSize = 12.sp) }
             }
         }
         Spacer(Modifier.height(12.dp))
-        State(ui.loading, ui.error) {
+        if (ui.loading) {
+            Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
+        } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (ui.items.isEmpty()) item { Text("No chambers yet.", color = CcColor.TextSecondary) }
                 items(ui.items) { c ->
                     CcCard(Modifier.fillMaxWidth()) {
                         Column {
@@ -424,6 +444,12 @@ fun DoctorChambersScreen(vm: DoctorChambersViewModel) {
                     }
                 }
             }
+        }
+    }
+    ui.toast?.let {
+        LaunchedEffect(it) { kotlinx.coroutines.delay(2000); vm.clearToast() }
+        Box(Modifier.fillMaxSize().padding(24.dp), Alignment.BottomCenter) {
+            Surface(color = CcColor.Primary, shape = RoundedCornerShape(8.dp)) { Text(it, color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.padding(12.dp)) }
         }
     }
 }

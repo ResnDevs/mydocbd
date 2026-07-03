@@ -23,7 +23,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import health.connectedcare.nativeapp.designsystem.CcCard
-import health.connectedcare.nativeapp.designsystem.ThemeToggle
 import health.connectedcare.nativeapp.network.AuthRepository
 import health.connectedcare.nativeapp.network.AuthResult
 import kotlinx.coroutines.launch
@@ -47,18 +46,17 @@ fun SettingsScreen(onLogout: (() -> Unit)? = null, authRepository: AuthRepositor
             color = MaterialTheme.colorScheme.primary,
         )
         CcCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "Theme",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Light is the default. Pick Dark or follow the System setting.",
+                    text = "Always Light. The app ignores the system dark mode.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 )
-                ThemeToggle()
             }
         }
 
@@ -84,7 +82,7 @@ fun SettingsScreen(onLogout: (() -> Unit)? = null, authRepository: AuthRepositor
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Version 1.0.0",
+                    text = "Version 1.3.0",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 )
