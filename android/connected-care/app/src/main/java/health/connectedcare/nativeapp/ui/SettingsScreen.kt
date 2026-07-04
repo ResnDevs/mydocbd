@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,11 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun SettingsScreen(onLogout: (() -> Unit)? = null, authRepository: AuthRepository? = null) {
+    val context = LocalContext.current
+    val versionName = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            .getOrNull() ?: "unknown"
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -82,7 +88,7 @@ fun SettingsScreen(onLogout: (() -> Unit)? = null, authRepository: AuthRepositor
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Version 1.3.0",
+                    text = "Version $versionName",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 )
