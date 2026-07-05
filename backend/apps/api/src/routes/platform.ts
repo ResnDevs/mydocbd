@@ -1191,11 +1191,16 @@ export async function platformRoutes(app: FastifyInstance) {
     return reply.header('Content-Type', 'text/html; charset=utf-8').send(html);
   });
 
-  app.get('/platform/payments', { preHandler: platformGuard }, async () => {
+  // Shared with the web Backend Admin console as a bare array (apiFetch<PaymentRow[]>) --
+  // do NOT wrap this in a paginated object, that breaks the web page. `page`/`limit`
+  // are optional and backward-compatible: omitted, behavior is identical to before.
+  app.get('/platform/payments', { preHandler: platformGuard }, async (request) => {
+    const { limit, offset } = parsePagination(request.query as { page?: string; limit?: string; offset?: string }, 100);
     const payments = await prisma.payment.findMany({
       include: { organization: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: limit,
+      skip: offset,
     });
     return payments.map((p) => ({
       id: p.id,
@@ -1276,13 +1281,13 @@ export async function platformRoutes(app: FastifyInstance) {
     return rows.join('\n');
   });
 
+  // Shared with the web Backend Admin console as a bare array -- do NOT wrap
+  // this in a paginated object. page/offset are optional and backward-compatible.
   app.get('/platform/login-logs', { preHandler: platformGuard }, async (request) => {
-    const { phone, limit = '200' } = request.query as { phone?: string; limit?: string };
-    const logs = await prisma.loginLog.findMany({
-      where: phone ? { phone: { contains: phone.replace(/\D/g, '') } } : undefined,
-      orderBy: { createdAt: 'desc' },
-      take: Math.min(Number(limit) || 200, 500),
-    });
+    const { phone } = request.query as { phone?: string };
+    const { limit, offset } = parsePagination(request.query as { page?: string; limit?: string; offset?: string }, 200);
+    const where = phone ? { phone: { contains: phone.replace(/\D/g, '') } } : undefined;
+    const logs = await prisma.loginLog.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, skip: offset });
     return logs.map((l) => ({
       id: l.id,
       phone: l.phone,
@@ -1338,11 +1343,11 @@ export async function platformRoutes(app: FastifyInstance) {
     return plan;
   });
 
-  app.get('/platform/backups', { preHandler: platformGuard }, async () => {
-    const runs = await prisma.backupRun.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 30,
-    });
+  // Shared with the web Backend Admin console as a bare array -- do NOT wrap
+  // this in a paginated object. page/offset are optional and backward-compatible.
+  app.get('/platform/backups', { preHandler: platformGuard }, async (request) => {
+    const { limit, offset } = parsePagination(request.query as { page?: string; limit?: string; offset?: string }, 30);
+    const runs = await prisma.backupRun.findMany({ orderBy: { createdAt: 'desc' }, take: limit, skip: offset });
     return runs.map((r) => ({
       id: r.id,
       status: r.status,

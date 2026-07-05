@@ -1,5 +1,9 @@
-export function parsePagination(query: { page?: string; limit?: string; offset?: string }) {
-  const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 500);
+export function parsePagination(
+  query: { page?: string; limit?: string; offset?: string },
+  defaultLimit = 50,
+  maxLimit = 500,
+) {
+  const limit = Math.min(Math.max(Number(query.limit) || defaultLimit, 1), maxLimit);
   const page = Math.max(Number(query.page) || 1, 1);
   const offset =
     query.offset !== undefined ? Math.max(Number(query.offset) || 0, 0) : (page - 1) * limit;

@@ -4,6 +4,7 @@ import { prisma, Prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
 import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
+import { parsePagination } from '../lib/pagination.js';
 
 export async function assistantRoutes(app: FastifyInstance) {
   app.get('/chambers', { preHandler: requireAuth }, async (request) => {
@@ -280,29 +281,24 @@ export async function assistantRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
+  // Shared with the web Backend Admin console as a bare array -- do NOT wrap
+  // this in a paginated object. page/offset are optional and backward-compatible.
   app.get('/audit', { preHandler: requireRole('admin', 'doctor') }, async (request) => {
-    const { limit = '100', action, from, to } = request.query as {
-      limit?: string;
-      action?: string;
-      from?: string;
-      to?: string;
+    const { action, from, to } = request.query as { action?: string; from?: string; to?: string };
+    const { limit, offset } = parsePagination(request.query as { page?: string; limit?: string; offset?: string }, 100);
+    const where = {
+      organizationId: request.user.orgId,
+      ...(action ? { action: { contains: action } } : {}),
+      ...(from || to
+        ? {
+            createdAt: {
+              ...(from ? { gte: new Date(from) } : {}),
+              ...(to ? { lte: new Date(to) } : {}),
+            },
+          }
+        : {}),
     };
-    const logs = await prisma.auditLog.findMany({
-      where: {
-        organizationId: request.user.orgId,
-        ...(action ? { action: { contains: action } } : {}),
-        ...(from || to
-          ? {
-              createdAt: {
-                ...(from ? { gte: new Date(from) } : {}),
-                ...(to ? { lte: new Date(to) } : {}),
-              },
-            }
-          : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-      take: Math.min(Number(limit) || 100, 500),
-    });
+    const logs = await prisma.auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, skip: offset });
     return logs.map((l) => ({
       id: l.id,
       at: l.createdAt.toISOString(),

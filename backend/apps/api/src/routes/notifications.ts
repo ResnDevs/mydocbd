@@ -3,11 +3,16 @@ import { prisma } from '@connected-care/db';
 import { requireAuth } from '../plugins/auth-guard.js';
 
 export async function notificationRoutes(app: FastifyInstance) {
+  // Shared across every portal (web + native) as a bare array -- do NOT change
+  // the response shape to a paginated object here, that would break every
+  // existing caller. `limit` is optional and backward-compatible: omitted,
+  // behavior is identical to before (50 items).
   app.get('/notifications', { preHandler: requireAuth }, async (request) => {
+    const { limit } = request.query as { limit?: string };
     const items = await prisma.notification.findMany({
       where: { userId: request.user.sub },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: Math.min(Number(limit) || 50, 200),
     });
     return items.map((n) => ({
       id: n.id,
