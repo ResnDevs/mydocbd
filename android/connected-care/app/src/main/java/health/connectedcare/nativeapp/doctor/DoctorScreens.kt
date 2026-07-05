@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import health.connectedcare.nativeapp.data.doctor.RecordVitalsBody
@@ -334,44 +335,184 @@ private fun RegisterPatientDialog(
 @Composable
 fun DoctorPrescribeScreen(vm: PrescribeViewModel, patientId: String, onDone: () -> Unit) {
     val ui by vm.state.collectAsState()
-    if (ui.issuedShareUrl != null) {
+    LaunchedEffect(patientId) { vm.load(patientId) }
+
+    ui.pendingAllergyMed?.let { (brand, _, _) ->
+        AlertDialog(
+            onDismissRequest = { vm.cancelAddDespiteAllergy() },
+            title = { Text("Allergy warning") },
+            text = { Text("Patient is allergic to a match for \"$brand\". Add anyway?") },
+            confirmButton = { Button(onClick = { vm.confirmAddDespiteAllergy() }) { Text("Add anyway") } },
+            dismissButton = { TextButton(onClick = { vm.cancelAddDespiteAllergy() }) { Text("Cancel") } },
+        )
+    }
+
+    if (ui.showIssueConfirm) {
+        AlertDialog(
+            onDismissRequest = { vm.cancelIssue() },
+            title = { Text("Issue prescription?") },
+            text = { Text("This sends an SMS to the patient with the prescription link and cannot be undone.") },
+            confirmButton = { Button(onClick = { vm.confirmIssue(patientId) }) { Text("Issue") } },
+            dismissButton = { TextButton(onClick = { vm.cancelIssue() }) { Text("Cancel") } },
+        )
+    }
+
+    if (ui.issuedShareUrl != null || ui.issuedPhone != null) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Prescription issued", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            ui.issuedShareUrl?.takeIf { it != "issued" }?.let { Text(it, color = CcColor.TextSecondary, modifier = Modifier.padding(top = 8.dp)) }
+            val phone = ui.issuedPhone
+            val note = if (ui.issuedPortalRegistered) "Available in patient portal." else "Patient will use the SMS link."
+            Text(
+                if (phone != null) "SMS sent to +88 $phone. $note" else note,
+                color = CcColor.TextSecondary,
+                modifier = Modifier.padding(top = 8.dp),
+                textAlign = TextAlign.Center,
+            )
             Button(onClick = onDone, modifier = Modifier.padding(top = 20.dp)) { Text("Done") }
         }
         return
     }
+
+    if (ui.loading) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("New prescription", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        OutlinedTextField(ui.dx, { vm.setDx(it) }, label = { Text("Diagnosis") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-        OutlinedTextField(ui.drugQuery, { vm.searchDrugs(it) }, label = { Text("Search medicine") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-        ui.results.take(6).forEach { drug ->
-            CcCard(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { vm.addLine(drug) }) {
+        // 1. Diagnosis
+        Text("1 · Diagnosis", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+        OutlinedTextField(
+            ui.dx, { vm.setDx(it) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            placeholder = { Text("Enter diagnosis…") },
+            minLines = 2,
+        )
+        if (ui.intakeDiagnosis != null) {
+            Text(
+                "Pre-filled from assistant intake — edit, add, or clear before issuing.",
+                color = CcColor.TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+
+        // 2. Medicines
+        Text("2 · Medicines (${ui.lines.size})", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 20.dp))
+        if (ui.interactionWarnings.isNotEmpty()) {
+            CcCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Column {
-                    Text(drug.name, fontWeight = FontWeight.Medium)
-                    Text(listOfNotNull(drug.generic, drug.strength, drug.form).joinToString(" · "), color = CcColor.TextSecondary, fontSize = 13.sp)
+                    Text("Interaction warnings", fontWeight = FontWeight.SemiBold, color = CcColor.ErrorRed)
+                    ui.interactionWarnings.forEach { Text("• $it", fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
                 }
             }
         }
-        SectionTitle("Selected medicines (${ui.lines.size})")
-        ui.lines.forEachIndexed { i, line ->
-            CcCard(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(line.name, fontWeight = FontWeight.Medium)
-                        Text(listOfNotNull(line.dose, line.duration).joinToString(" · "), color = CcColor.TextSecondary, fontSize = 13.sp)
+        OutlinedTextField(
+            ui.drugQuery, { vm.searchDrugs(it) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            label = { Text("Search drug by brand or generic") },
+            singleLine = true,
+        )
+        if (ui.drugQuery.trim().length >= 2) {
+            if (ui.results.isEmpty()) {
+                CcCard(Modifier.fillMaxWidth().padding(top = 4.dp).clickable { vm.setCustomOpen(true) }) {
+                    Column {
+                        Text("+ Add \"${ui.drugQuery.trim()}\" as custom medicine", fontWeight = FontWeight.Medium)
+                        Text("Not in database — you can still prescribe it", color = CcColor.TextSecondary, fontSize = 12.sp)
                     }
-                    TextButton(onClick = { vm.removeLine(i) }) { Text("Remove") }
+                }
+            } else {
+                ui.results.take(8).forEach { drug ->
+                    CcCard(
+                        Modifier.fillMaxWidth().padding(top = 4.dp)
+                            .clickable { vm.addMedicine(drug.name, listOfNotNull(drug.generic, drug.strength).joinToString(" ").trim(), false, null) },
+                    ) {
+                        Column {
+                            Text("${drug.name} ${drug.strength.orEmpty()}".trim(), fontWeight = FontWeight.Medium)
+                            Text(
+                                listOfNotNull(drug.generic, drug.manufacturer).joinToString(" · "),
+                                color = CcColor.TextSecondary, fontSize = 12.sp,
+                            )
+                        }
+                    }
                 }
             }
         }
-        ui.error?.let { Text(it, color = CcColor.ErrorRed, modifier = Modifier.padding(top = 8.dp)) }
-        Button(
-            onClick = { vm.issue(patientId) },
-            enabled = !ui.issuing && ui.lines.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-        ) { Text(if (ui.issuing) "Issuing…" else "Issue prescription") }
+        OutlinedButton(onClick = { vm.setCustomOpen(!ui.customOpen) }, modifier = Modifier.padding(top = 8.dp)) {
+            Text("+ Custom medicine (not in database)")
+        }
+        if (ui.customOpen) {
+            var customName by remember { mutableStateOf("") }
+            var customGeneric by remember { mutableStateOf("") }
+            CcCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(customName, { customName = it }, label = { Text("Brand / medicine name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(customGeneric, { customGeneric = it }, label = { Text("Generic / notes (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Button(onClick = {
+                        val name = customName.trim().ifBlank { ui.drugQuery.trim() }
+                        if (name.isNotBlank()) vm.addMedicine(name, customGeneric.trim().ifBlank { "Custom / not in formulary" }, true, null)
+                    }) { Text("Add to prescription") }
+                }
+            }
+        }
+        ui.lines.forEach { line ->
+            CcCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Column {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                        Column {
+                            Text(line.name + if (line.custom) " (custom)" else "", fontWeight = FontWeight.SemiBold)
+                            Text(line.generic, color = CcColor.TextSecondary, fontSize = 12.sp)
+                        }
+                        TextButton(onClick = { vm.removeLine(line.id) }) { Text("Remove") }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(line.dose, { vm.updateMedField(line.id, "dose", it) }, label = { Text("Dose") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(line.timing, { vm.updateMedField(line.id, "timing", it) }, label = { Text("Timing") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(line.duration, { vm.updateMedField(line.id, "duration", it) }, label = { Text("Duration") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                }
+            }
+        }
+
+        // 3. Advice
+        Text("3 · Advice", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 20.dp))
+        if (ui.advice.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
+                ui.advice.forEachIndexed { i, a ->
+                    CcStatusPill(text = "$a  ×", color = CcColor.Blue, modifier = Modifier.clickable { vm.removeAdvice(i) })
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
+            COMMON_ADVICE.filterNot { ui.advice.contains(it) }.take(3).forEach { text ->
+                OutlinedButton(onClick = { vm.addAdviceLine(text) }) { Text(text, fontSize = 11.sp) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(ui.adviceDraft, { vm.setAdviceDraft(it) }, label = { Text("Add advice line") }, modifier = Modifier.weight(1f), singleLine = true)
+            TextButton(onClick = { vm.addAdviceLine() }) { Text("Add") }
+        }
+
+        // 4. Clinical note
+        Text("4 · Clinical note", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 20.dp))
+        OutlinedTextField(
+            ui.clinicalNote, { vm.setClinicalNote(it) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            placeholder = { Text("Assessment, plan, follow-up instructions…") },
+            minLines = 2,
+        )
+
+        ui.error?.let { Text(it, color = CcColor.ErrorRed, modifier = Modifier.padding(top = 12.dp)) }
+
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { vm.saveDraftNow(patientId) }, enabled = !ui.saving, modifier = Modifier.weight(1f)) {
+                Text(if (ui.saving) "Saving…" else "Save draft")
+            }
+            Button(onClick = { vm.requestIssue() }, enabled = !ui.issuing, modifier = Modifier.weight(1f)) {
+                Text(if (ui.issuing) "Issuing…" else "Issue prescription")
+            }
+        }
+        Text(
+            ui.lastSavedAt?.let { "Saved $it" } ?: "Draft auto-saves",
+            color = CcColor.TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp),
+        )
         Spacer(Modifier.height(24.dp))
     }
 }

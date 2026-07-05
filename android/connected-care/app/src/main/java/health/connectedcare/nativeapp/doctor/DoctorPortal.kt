@@ -81,8 +81,9 @@ fun doctorPortalDestinations(container: DoctorContainer): List<PortalDestination
                 }
                 composable(DoctorRoutes.PRESCRIBE) { entry ->
                     val id = entry.arguments?.getString("id").orEmpty()
+                    val context = androidx.compose.ui.platform.LocalContext.current
                     DoctorPrescribeScreen(
-                        vm = rememberVm { PrescribeViewModel(repo) },
+                        vm = rememberVm { PrescribeViewModel(repo, MedicineDefaultsStore(context)) },
                         patientId = id,
                         onDone = { nav.popBackStack(DoctorRoutes.PATIENTS_LIST, inclusive = false) },
                     )
