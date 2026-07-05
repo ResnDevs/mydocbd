@@ -9,6 +9,7 @@ import health.connectedcare.nativeapp.data.doctor.DoctorDashboard
 import health.connectedcare.nativeapp.data.doctor.DoctorRepository
 import health.connectedcare.nativeapp.data.doctor.Drug
 import health.connectedcare.nativeapp.data.doctor.HistoryEvent
+import health.connectedcare.nativeapp.data.assistant.NewPatientBody
 import health.connectedcare.nativeapp.data.doctor.IssuePrescriptionBody
 import health.connectedcare.nativeapp.data.doctor.Patient
 import health.connectedcare.nativeapp.data.doctor.PrescriptionLine
@@ -130,6 +131,10 @@ data class PatientsUiState(
     val page: Int = 1,
     val hasMore: Boolean = false,
     val error: String? = null,
+    // Inline "register new patient" (for doctors without an assistant).
+    val showRegisterDialog: Boolean = false,
+    val registering: Boolean = false,
+    val registerError: String? = null,
 )
 
 class PatientsViewModel(private val repo: DoctorRepository) : ViewModel() {
@@ -176,6 +181,32 @@ class PatientsViewModel(private val repo: DoctorRepository) : ViewModel() {
             when (val r = repo.searchPatients(q)) {
                 is ApiResult.Success -> _state.value = _state.value.copy(loading = false, patients = r.data.items, hasMore = false)
                 is ApiResult.Error -> _state.value = _state.value.copy(loading = false, error = r.message)
+            }
+        }
+    }
+
+    fun openRegisterDialog() {
+        _state.value = _state.value.copy(showRegisterDialog = true, registerError = null)
+    }
+
+    fun closeRegisterDialog() {
+        _state.value = _state.value.copy(showRegisterDialog = false, registerError = null)
+    }
+
+    /** Doctor without an assistant registers the patient themselves, then jumps straight to prescribing. */
+    fun registerPatient(name: String, age: String, sex: String, blood: String, phone: String, onCreated: (String) -> Unit) {
+        if (name.isBlank() || age.toIntOrNull() == null || sex.isBlank() || blood.isBlank() || phone.isBlank()) {
+            _state.value = _state.value.copy(registerError = "Fill in name, age, sex, blood group and phone")
+            return
+        }
+        _state.value = _state.value.copy(registering = true, registerError = null)
+        viewModelScope.launch {
+            when (val r = repo.createPatient(NewPatientBody(name = name, age = age.toInt(), sex = sex, blood = blood, phone = phone))) {
+                is ApiResult.Success -> {
+                    _state.value = _state.value.copy(registering = false, showRegisterDialog = false, patients = listOf(r.data) + _state.value.patients)
+                    onCreated(r.data.id)
+                }
+                is ApiResult.Error -> _state.value = _state.value.copy(registering = false, registerError = r.message)
             }
         }
     }

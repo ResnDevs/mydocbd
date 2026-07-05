@@ -1,5 +1,7 @@
 package health.connectedcare.nativeapp.assistant
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,13 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +46,7 @@ import health.connectedcare.nativeapp.designsystem.CcCard
 import health.connectedcare.nativeapp.designsystem.CcColor
 import health.connectedcare.nativeapp.designsystem.CcStatTile
 import health.connectedcare.nativeapp.designsystem.CcStatusPill
+import health.connectedcare.nativeapp.ui.uriToPart
 
 @Composable
 private fun AState(loading: Boolean, error: String?, content: @Composable () -> Unit) {
@@ -56,31 +65,95 @@ private fun ATitle(text: String) {
 // ---------- Dashboard ----------
 
 @Composable
-fun AssistantDashboardScreen(vm: AssistantDashboardViewModel) {
+fun AssistantDashboardScreen(vm: AssistantDashboardViewModel, quickAddVm: AssistantPatientsViewModel) {
     val ui by vm.state.collectAsState()
+    var showQuickAdd by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.load() }
-    AState(ui.loading, ui.error) {
-        val d = ui.data ?: return@AState
-        LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
-            item {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                    d.kpis.take(3).forEach { k -> CcStatTile(label = k.label, value = k.value, tint = CcColor.Blue, modifier = Modifier.weight(1f)) }
-                }
-            }
-            item { ATitle("Today's schedule") }
-            if (d.schedule.isEmpty()) item { Text("Nothing scheduled.", color = CcColor.TextSecondary) }
-            items(d.schedule) { s ->
-                CcCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(s.name, fontWeight = FontWeight.Medium)
-                            Text(listOfNotNull(s.time, s.meta).joinToString(" · "), color = CcColor.TextSecondary, fontSize = 13.sp)
-                        }
-                        s.status?.let { CcStatusPill(text = it, color = CcColor.Mint) }
+
+    if (showQuickAdd) {
+        QuickAddPatientDialog(
+            vm = quickAddVm,
+            onDismiss = {
+                showQuickAdd = false
+                quickAddVm.resetQuickAdd()
+            },
+        )
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        AState(ui.loading, ui.error) {
+            val d = ui.data ?: return@AState
+            LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
+                item {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                        d.kpis.take(3).forEach { k -> CcStatTile(label = k.label, value = k.value, tint = CcColor.Blue, modifier = Modifier.weight(1f)) }
                     }
                 }
+                item { ATitle("Today's schedule") }
+                if (d.schedule.isEmpty()) item { Text("Nothing scheduled.", color = CcColor.TextSecondary) }
+                items(d.schedule) { s ->
+                    CcCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(s.name, fontWeight = FontWeight.Medium)
+                                Text(listOfNotNull(s.time, s.meta).joinToString(" · "), color = CcColor.TextSecondary, fontSize = 13.sp)
+                            }
+                            s.status?.let { CcStatusPill(text = it, color = CcColor.Mint) }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(72.dp)) } // keep last row clear of the FAB
             }
         }
+        FloatingActionButton(
+            onClick = { showQuickAdd = true },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
+        ) { Icon(Icons.Filled.Add, contentDescription = "Register or queue a patient") }
+    }
+}
+
+/**
+ * Dashboard "+" flow: register (and auto-queue, if a chamber is set) a
+ * patient, then — without leaving the dialog — optionally upload a report
+ * for that same patient right away.
+ */
+@Composable
+private fun QuickAddPatientDialog(vm: AssistantPatientsViewModel, onDismiss: () -> Unit) {
+    val ui by vm.state.collectAsState()
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) uriToPart(context, uri)?.let { vm.uploadReportForCreated(it) }
+    }
+
+    if (ui.createdPatientId == null) {
+        RegisterPatientDialog(
+            registering = ui.registering,
+            onDismiss = onDismiss,
+            onRegister = { n, a, s, b, p -> vm.register(n, a, s, b, p) {} },
+        )
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Patient added") },
+            text = {
+                Column {
+                    ui.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    Text(
+                        "Upload a report for ${ui.createdPatientName} now, or skip and do it later from Upload Reports.",
+                        color = CcColor.TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    ui.reportMessage?.let { Text(it, color = CcColor.Mint, modifier = Modifier.padding(top = 8.dp)) }
+                }
+            },
+            confirmButton = {
+                Button(enabled = !ui.uploadingReport, onClick = { picker.launch("*/*") }) {
+                    Text(if (ui.uploadingReport) "Uploading…" else "Upload report")
+                }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        )
     }
 }
 

@@ -150,15 +150,34 @@ fun DoctorQueueScreen(vm: QueueViewModel, onOpenPatient: (String) -> Unit) {
 // ---------- Patients ----------
 
 @Composable
-fun DoctorPatientsScreen(vm: PatientsViewModel, onOpenPatient: (String) -> Unit) {
+fun DoctorPatientsScreen(vm: PatientsViewModel, onOpenPatient: (String) -> Unit, onPatientRegistered: (String) -> Unit) {
     val ui by vm.state.collectAsState()
     LaunchedEffect(Unit) { vm.loadFirst() }
+
+    if (ui.showRegisterDialog) {
+        RegisterPatientDialog(
+            registering = ui.registering,
+            error = ui.registerError,
+            onDismiss = { vm.closeRegisterDialog() },
+            onSave = { name, age, sex, blood, phone -> vm.registerPatient(name, age, sex, blood, phone, onPatientRegistered) },
+        )
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        OutlinedTextField(
-            value = ui.query,
-            onValueChange = { vm.search(it) },
-            label = { Text("Search patients") },
-            modifier = Modifier.fillMaxWidth(),
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = ui.query,
+                onValueChange = { vm.search(it) },
+                label = { Text("Search patients") },
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = { vm.openRegisterDialog() }) { Text("+ New") }
+        }
+        Text(
+            "No assistant to register patients for you? Tap \"+ New\" to register one yourself, then prescribe right away.",
+            color = CcColor.TextSecondary,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp),
         )
         ui.error?.let { Text(it, color = CcColor.ErrorRed, modifier = Modifier.padding(top = 8.dp)) }
         LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
@@ -267,6 +286,44 @@ private fun RecordVitalsDialog(recording: Boolean, onDismiss: () -> Unit, onSave
                 enabled = !recording,
                 onClick = { onSave(RecordVitalsBody(bp = bp.ifBlank { null }, pulse = pulse.ifBlank { null }, weight = weight.ifBlank { null }, glucose = glucose.ifBlank { null }, temp = temp.ifBlank { null })) },
             ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun RegisterPatientDialog(
+    registering: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (name: String, age: String, sex: String, blood: String, phone: String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var age by remember { mutableStateOf("") }
+    var sex by remember { mutableStateOf("") }
+    var blood by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Register new patient") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(name, { name = it }, label = { Text("Full name") }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), singleLine = true)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(age, { age = it }, label = { Text("Age") }, modifier = Modifier.weight(1f).padding(vertical = 4.dp), singleLine = true)
+                    OutlinedTextField(sex, { sex = it }, label = { Text("Sex (M/F)") }, modifier = Modifier.weight(1f).padding(vertical = 4.dp), singleLine = true)
+                }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(blood, { blood = it }, label = { Text("Blood") }, modifier = Modifier.weight(1f).padding(vertical = 4.dp), singleLine = true)
+                    OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, modifier = Modifier.weight(1f).padding(vertical = 4.dp), singleLine = true)
+                }
+                error?.let { Text(it, color = CcColor.ErrorRed, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+            }
+        },
+        confirmButton = {
+            Button(enabled = !registering, onClick = { onSave(name, age, sex, blood, phone) }) {
+                Text(if (registering) "Registering…" else "Register & prescribe")
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

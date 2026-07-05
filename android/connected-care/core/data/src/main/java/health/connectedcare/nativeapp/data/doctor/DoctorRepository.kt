@@ -1,6 +1,7 @@
 package health.connectedcare.nativeapp.data.doctor
 
 import health.connectedcare.nativeapp.auth.TokenStore
+import health.connectedcare.nativeapp.data.assistant.NewPatientBody
 import health.connectedcare.nativeapp.network.ApiClient
 import health.connectedcare.nativeapp.network.ApiResult
 import health.connectedcare.nativeapp.network.apiCall
@@ -20,6 +21,7 @@ class DoctorRepository(private val api: DoctorApi) {
     suspend fun complete(chamberId: String): ApiResult<OkResponse> = apiCall { api.complete(ChamberIdBody(chamberId)) }
     suspend fun skip(chamberId: String): ApiResult<OkResponse> = apiCall { api.skip(ChamberIdBody(chamberId)) }
     suspend fun patients(page: Int, limit: Int = 50): ApiResult<PatientPage> = apiCall { api.patients(page, limit) }
+    suspend fun createPatient(body: NewPatientBody): ApiResult<Patient> = apiCall { api.createPatient(body) }
     suspend fun searchPatients(q: String, limit: Int = 50): ApiResult<PatientSearchResult> = apiCall { api.searchPatients(q, limit) }
     suspend fun patient(id: String): ApiResult<Patient> = apiCall { api.patient(id) }
     suspend fun vitalsHistory(id: String): ApiResult<VitalsHistory> = apiCall { api.vitalsHistory(id) }

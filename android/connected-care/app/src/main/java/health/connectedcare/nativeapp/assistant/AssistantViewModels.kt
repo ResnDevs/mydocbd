@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.MultipartBody
 
 // ---------- Dashboard ----------
 
@@ -107,6 +108,12 @@ data class AsstPatientsUiState(
     val registering: Boolean = false,
     val message: String? = null,
     val error: String? = null,
+    // Dashboard "+" quick-add flow: register/queue, then optionally upload a
+    // report for the patient just created, without leaving the dialog.
+    val createdPatientId: String? = null,
+    val createdPatientName: String? = null,
+    val uploadingReport: Boolean = false,
+    val reportMessage: String? = null,
 )
 
 class AssistantPatientsViewModel(private val repo: AssistantRepository) : ViewModel() {
@@ -143,9 +150,19 @@ class AssistantPatientsViewModel(private val repo: AssistantRepository) : ViewMo
                     if (!chamberId.isNullOrBlank()) {
                         val checkIn = repo.checkIn(chamberId, r.data.id, null)
                         val token = (checkIn as? ApiResult.Success)?.data?.token
-                        _state.value = _state.value.copy(registering = false, message = "Registered ${r.data.name}" + (token?.let { " · queue token $it" } ?: ""))
+                        _state.value = _state.value.copy(
+                            registering = false,
+                            message = "Registered ${r.data.name}" + (token?.let { " · queue token $it" } ?: ""),
+                            createdPatientId = r.data.id,
+                            createdPatientName = r.data.name,
+                        )
                     } else {
-                        _state.value = _state.value.copy(registering = false, message = "Registered ${r.data.name}")
+                        _state.value = _state.value.copy(
+                            registering = false,
+                            message = "Registered ${r.data.name}",
+                            createdPatientId = r.data.id,
+                            createdPatientName = r.data.name,
+                        )
                     }
                     onDone()
                 }
@@ -162,5 +179,26 @@ class AssistantPatientsViewModel(private val repo: AssistantRepository) : ViewMo
                 is ApiResult.Error -> _state.value = _state.value.copy(error = r.message)
             }
         }
+    }
+
+    /** Upload a report for the patient just created by [register], without leaving the quick-add flow. */
+    fun uploadReportForCreated(part: MultipartBody.Part) {
+        val id = _state.value.createdPatientId ?: return
+        _state.value = _state.value.copy(uploadingReport = true)
+        viewModelScope.launch {
+            val msg = when (repo.uploadReport(id, part)) {
+                is ApiResult.Success -> "Report uploaded"
+                is ApiResult.Error -> "Report upload failed"
+            }
+            _state.value = _state.value.copy(uploadingReport = false, reportMessage = msg)
+        }
+    }
+
+    /** Reset the quick-add flow (called when the dashboard "+" dialog is dismissed). */
+    fun resetQuickAdd() {
+        _state.value = _state.value.copy(
+            createdPatientId = null, createdPatientName = null,
+            uploadingReport = false, reportMessage = null, message = null, error = null,
+        )
     }
 }

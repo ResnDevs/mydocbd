@@ -1,5 +1,6 @@
 package health.connectedcare.nativeapp.data.doctor
 
+import health.connectedcare.nativeapp.data.assistant.NewPatientBody
 import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -35,6 +36,9 @@ interface DoctorApi {
 
     @GET("patients/search")
     suspend fun searchPatients(@Query("q") q: String, @Query("limit") limit: Int): PatientSearchResult
+
+    @POST("patients")
+    suspend fun createPatient(@Body body: NewPatientBody): Patient
 
     @GET("patients/{id}")
     suspend fun patient(@Path("id") id: String): Patient

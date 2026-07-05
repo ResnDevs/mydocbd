@@ -29,7 +29,10 @@ fun assistantPortalDestinations(container: AssistantContainer): List<PortalDesti
     val repo: AssistantRepository = container.repository
     return listOf(
         PortalDestination("assistant_dashboard", "Dashboard", Icons.Filled.Dashboard) {
-            AssistantDashboardScreen(vm = rememberVm { AssistantDashboardViewModel(repo) })
+            AssistantDashboardScreen(
+                vm = rememberVm { AssistantDashboardViewModel(repo) },
+                quickAddVm = rememberVm { AssistantPatientsViewModel(repo) },
+            )
         },
         PortalDestination("assistant_queue", "Queue", Icons.Filled.Groups) {
             AssistantQueueScreen(vm = rememberVm { AssistantQueueViewModel(repo) })

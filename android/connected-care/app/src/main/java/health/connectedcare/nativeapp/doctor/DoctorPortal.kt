@@ -68,6 +68,7 @@ fun doctorPortalDestinations(container: DoctorContainer): List<PortalDestination
                     DoctorPatientsScreen(
                         vm = rememberVm { PatientsViewModel(repo) },
                         onOpenPatient = { id -> nav.navigate(DoctorRoutes.patientDetail(id)) },
+                        onPatientRegistered = { id -> nav.navigate(DoctorRoutes.prescribe(id)) },
                     )
                 }
                 composable(DoctorRoutes.PATIENT_DETAIL) { entry ->
