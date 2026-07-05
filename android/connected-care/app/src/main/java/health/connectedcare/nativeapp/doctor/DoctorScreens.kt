@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -352,7 +353,7 @@ fun DoctorPrescribeScreen(vm: PrescribeViewModel, patientId: String, onDone: () 
             onDismissRequest = { vm.cancelIssue() },
             title = { Text("Issue prescription?") },
             text = { Text("This sends an SMS to the patient with the prescription link and cannot be undone.") },
-            confirmButton = { Button(onClick = { vm.confirmIssue(patientId) }) { Text("Issue") } },
+            confirmButton = { Button(onClick = { vm.confirmIssue() }) { Text("Issue") } },
             dismissButton = { TextButton(onClick = { vm.cancelIssue() }) { Text("Cancel") } },
         )
     }
@@ -474,14 +475,14 @@ fun DoctorPrescribeScreen(vm: PrescribeViewModel, patientId: String, onDone: () 
         // 3. Advice
         Text("3 · Advice", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 20.dp))
         if (ui.advice.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
                 ui.advice.forEachIndexed { i, a ->
                     CcStatusPill(text = "$a  ×", color = CcColor.Blue, modifier = Modifier.clickable { vm.removeAdvice(i) })
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
-            COMMON_ADVICE.filterNot { ui.advice.contains(it) }.take(3).forEach { text ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+            COMMON_ADVICE.filterNot { ui.advice.contains(it) }.forEach { text ->
                 OutlinedButton(onClick = { vm.addAdviceLine(text) }) { Text(text, fontSize = 11.sp) }
             }
         }
@@ -502,7 +503,7 @@ fun DoctorPrescribeScreen(vm: PrescribeViewModel, patientId: String, onDone: () 
         ui.error?.let { Text(it, color = CcColor.ErrorRed, modifier = Modifier.padding(top = 12.dp)) }
 
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { vm.saveDraftNow(patientId) }, enabled = !ui.saving, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { vm.saveDraftNow() }, enabled = !ui.saving, modifier = Modifier.weight(1f)) {
                 Text(if (ui.saving) "Saving…" else "Save draft")
             }
             Button(onClick = { vm.requestIssue() }, enabled = !ui.issuing, modifier = Modifier.weight(1f)) {

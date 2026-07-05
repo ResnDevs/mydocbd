@@ -301,8 +301,10 @@ class PrescribeViewModel(
     val state: StateFlow<PrescribeUiState> = _state.asStateFlow()
     private var searchJob: Job? = null
     private var autosaveJob: Job? = null
+    private var currentPatientId: String = ""
 
     fun load(patientId: String) {
+        currentPatientId = patientId
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
             (repo.patient(patientId) as? ApiResult.Success)?.let {
@@ -457,27 +459,27 @@ class PrescribeViewModel(
         autosaveJob?.cancel()
         autosaveJob = viewModelScope.launch {
             delay(2500)
-            persistDraft(patientId = null)
+            persistDraft()
         }
     }
 
-    private fun toSaveDraftBody(patientId: String?): SaveDraftBody = SaveDraftBody(
-        patientId = patientId,
+    private fun toSaveDraftBody(): SaveDraftBody = SaveDraftBody(
+        patientId = currentPatientId,
         dx = _state.value.dx,
         advice = _state.value.advice,
         clinicalNote = _state.value.clinicalNote.ifBlank { null },
         lines = _state.value.lines.map { PrescriptionLine(it.name, it.generic, it.dose, it.timing, it.duration) },
     )
 
-    /** [patientId] is required only the first time (draft creation); pass null for
-     * routine autosave once a draftId exists. */
-    private suspend fun persistDraft(patientId: String?): String? {
+    /** Always uses [currentPatientId] (captured by [load]) so the very first
+     * autosave -- which creates the draft -- never sends a missing patientId. */
+    private suspend fun persistDraft(): String? {
         val id = _state.value.draftId
         _state.value = _state.value.copy(saving = true)
         val result = if (id == null) {
-            repo.createPrescriptionDraft(toSaveDraftBody(patientId))
+            repo.createPrescriptionDraft(toSaveDraftBody())
         } else {
-            repo.updatePrescriptionDraft(id, toSaveDraftBody(null))
+            repo.updatePrescriptionDraft(id, toSaveDraftBody())
         }
         return when (result) {
             is ApiResult.Success -> {
@@ -491,8 +493,8 @@ class PrescribeViewModel(
         }
     }
 
-    fun saveDraftNow(patientId: String) {
-        viewModelScope.launch { persistDraft(patientId) }
+    fun saveDraftNow() {
+        viewModelScope.launch { persistDraft() }
     }
 
     fun requestIssue() {
@@ -505,10 +507,10 @@ class PrescribeViewModel(
 
     fun cancelIssue() { _state.value = _state.value.copy(showIssueConfirm = false) }
 
-    fun confirmIssue(patientId: String) {
+    fun confirmIssue() {
         _state.value = _state.value.copy(issuing = true, showIssueConfirm = false, error = null)
         viewModelScope.launch {
-            val id = persistDraft(patientId) ?: _state.value.draftId
+            val id = persistDraft() ?: _state.value.draftId
             if (id == null) {
                 _state.value = _state.value.copy(issuing = false, error = "Could not save prescription draft")
                 return@launch
