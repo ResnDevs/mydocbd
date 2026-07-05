@@ -8,6 +8,7 @@ import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -55,8 +56,17 @@ interface DoctorApi {
     @GET("drugs")
     suspend fun drugs(@Query("q") q: String, @Query("limit") limit: Int): List<Drug>
 
+    @GET("patients/{patientId}/prescriptions/draft")
+    suspend fun fetchDraft(@Path("patientId") patientId: String): PrescriptionDraftLoad
+
     @POST("prescriptions")
-    suspend fun issuePrescription(@Body body: IssuePrescriptionBody): IssuedPrescription
+    suspend fun createDraft(@Body body: SaveDraftBody): PrescriptionDraft
+
+    @PUT("prescriptions/{id}")
+    suspend fun updateDraft(@Path("id") id: String, @Body body: SaveDraftBody): PrescriptionDraft
+
+    @POST("prescriptions/{id}/issue")
+    suspend fun issueDraft(@Path("id") id: String, @Body body: IssueBody): IssueResult
 
     @GET("appointments")
     suspend fun appointments(): AppointmentPage

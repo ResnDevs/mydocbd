@@ -28,7 +28,10 @@ class DoctorRepository(private val api: DoctorApi) {
     suspend fun patientHistory(id: String): ApiResult<List<HistoryEvent>> = apiCall { api.patientHistory(id) }
     suspend fun recordVitals(id: String, body: RecordVitalsBody): ApiResult<OkResponse> = apiCall { api.recordVitals(id, body) }
     suspend fun drugs(q: String, limit: Int = 20): ApiResult<List<Drug>> = apiCall { api.drugs(q, limit) }
-    suspend fun issuePrescription(body: IssuePrescriptionBody): ApiResult<IssuedPrescription> = apiCall { api.issuePrescription(body) }
+    suspend fun fetchPrescriptionDraft(patientId: String): ApiResult<PrescriptionDraftLoad> = apiCall { api.fetchDraft(patientId) }
+    suspend fun createPrescriptionDraft(body: SaveDraftBody): ApiResult<PrescriptionDraft> = apiCall { api.createDraft(body) }
+    suspend fun updatePrescriptionDraft(id: String, body: SaveDraftBody): ApiResult<PrescriptionDraft> = apiCall { api.updateDraft(id, body) }
+    suspend fun issuePrescription(id: String, body: IssueBody): ApiResult<IssueResult> = apiCall { api.issueDraft(id, body) }
     suspend fun appointments(): ApiResult<AppointmentPage> = apiCall { api.appointments() }
     suspend fun appointmentRequests(): ApiResult<List<AppointmentRequest>> = apiCall { api.appointmentRequests() }
     suspend fun approveRequest(id: String): ApiResult<Appointment> = apiCall { api.approveRequest(id) }

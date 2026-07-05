@@ -126,24 +126,56 @@ data class PrescriptionLine(
     val name: String,
     val generic: String? = null,
     val dose: String? = null,
+    val timing: String? = null,
     val duration: String? = null,
 )
 
 @Serializable
-data class IssuePrescriptionBody(
-    val patientId: String,
+data class PrescriptionDraft(
+    val id: String,
+    val patientId: String? = null,
+    val dx: String? = null,
+    val advice: List<String> = emptyList(),
+    val clinicalNote: String? = null,
+    val status: String = "draft",
+    val shareUrl: String? = null,
+    val lines: List<PrescriptionLine> = emptyList(),
+)
+
+@Serializable
+data class PrescriptionDraftLoad(
+    val draft: PrescriptionDraft? = null,
+    val queueInitialDiagnosis: String? = null,
+)
+
+@Serializable
+data class SaveDraftBody(
+    val patientId: String? = null,
     val dx: String? = null,
     val advice: List<String> = emptyList(),
     val clinicalNote: String? = null,
     val lines: List<PrescriptionLine> = emptyList(),
-    val chamberId: String? = null,
 )
 
 @Serializable
-data class IssuedPrescription(
+data class IssueBody(
+    val clinicalNote: String? = null,
+    val advice: List<String>? = null,
+    val dx: String? = null,
+)
+
+@Serializable
+data class SmsInfo(val sent: Boolean = false, val phone: String? = null)
+
+@Serializable
+data class PortalInfo(val registered: Boolean = false)
+
+@Serializable
+data class IssueResult(
     val id: String,
     val shareUrl: String? = null,
-    val issuedAt: String? = null,
+    val sms: SmsInfo = SmsInfo(),
+    val portal: PortalInfo = PortalInfo(),
 )
 
 @Serializable
