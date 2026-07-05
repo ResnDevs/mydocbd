@@ -37,16 +37,16 @@ private inline fun <reified VM : ViewModel> rememberVm(crossinline create: () ->
 fun backendPortalDestinations(container: BackendContainer): List<PortalDestination> {
     val repo: BackendRepository = container.repository
     return listOf(
-        PortalDestination("backend_overview", "Overview", Icons.Filled.Dashboard) {
+        PortalDestination("backend_overview", "Overview", Icons.Filled.Dashboard, showInBottomNav = true) {
             BackendOverviewScreen(vm = rememberVm { BackendOverviewViewModel(repo) })
         },
-        PortalDestination("backend_orgs", "Organizations", Icons.Filled.Business) {
+        PortalDestination("backend_orgs", "Organizations", Icons.Filled.Business, showInBottomNav = true) {
             BackendOrgsScreen(vm = rememberVm { BackendOrgsViewModel(repo) })
         },
-        PortalDestination("backend_users", "Users", Icons.Filled.People) {
+        PortalDestination("backend_users", "Users", Icons.Filled.People, showInBottomNav = true) {
             BackendUsersScreen(vm = rememberVm { BackendUsersViewModel(repo) })
         },
-        PortalDestination("backend_payments", "Payments", Icons.Filled.Payments) {
+        PortalDestination("backend_payments", "Payments", Icons.Filled.Payments, showInBottomNav = true) {
             BackendPaymentsScreen(vm = rememberVm { BackendPaymentsViewModel(repo) })
         },
         PortalDestination("backend_logins", "Login logs", Icons.AutoMirrored.Filled.Login) {

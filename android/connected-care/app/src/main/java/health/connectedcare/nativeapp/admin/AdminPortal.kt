@@ -36,10 +36,10 @@ private inline fun <reified VM : ViewModel> rememberVm(crossinline create: () ->
 fun adminPortalDestinations(container: AdminContainer): List<PortalDestination> {
     val repo: AdminRepository = container.repository
     return listOf(
-        PortalDestination("admin_dashboard", "Dashboard", Icons.Filled.Dashboard) {
+        PortalDestination("admin_dashboard", "Dashboard", Icons.Filled.Dashboard, showInBottomNav = true) {
             AdminDashboardScreen(vm = rememberVm { AdminDashboardViewModel(repo) })
         },
-        PortalDestination("admin_patients", "Patients", Icons.Filled.People) {
+        PortalDestination("admin_patients", "Patients", Icons.Filled.People, showInBottomNav = true) {
             val nav = rememberNavController()
             NavHost(navController = nav, startDestination = "patients_list") {
                 composable("patients_list") {
@@ -56,10 +56,10 @@ fun adminPortalDestinations(container: AdminContainer): List<PortalDestination> 
                 }
             }
         },
-        PortalDestination("admin_staff", "Staff", Icons.Filled.Badge) {
+        PortalDestination("admin_staff", "Staff", Icons.Filled.Badge, showInBottomNav = true) {
             AdminStaffScreen(vm = rememberVm { AdminStaffViewModel(repo) })
         },
-        PortalDestination("admin_doctors", "Doctors", Icons.Filled.MedicalServices) {
+        PortalDestination("admin_doctors", "Doctors", Icons.Filled.MedicalServices, showInBottomNav = true) {
             AdminDoctorsScreen(vm = rememberVm { AdminDoctorsViewModel(repo) })
         },
         PortalDestination("admin_prescriptions", "Prescriptions", Icons.Filled.Description) {

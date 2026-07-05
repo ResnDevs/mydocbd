@@ -39,16 +39,16 @@ object PatientRoutes {
 fun patientPortalDestinations(container: PatientContainer): List<PortalDestination> {
     val repo: PatientRepository = container.repository
     return listOf(
-        PortalDestination(PatientRoutes.HOME, "Home", Icons.Filled.Home) {
+        PortalDestination(PatientRoutes.HOME, "Home", Icons.Filled.Home, showInBottomNav = true) {
             PatientHomeScreen(vm = rememberVm { HomeViewModel(repo) })
         },
-        PortalDestination(PatientRoutes.MEDICINES, "Medicines", Icons.Filled.Medication) {
+        PortalDestination(PatientRoutes.MEDICINES, "Medicines", Icons.Filled.Medication, showInBottomNav = true) {
             PatientMedicinesScreen(vm = rememberVm { MedicinesViewModel(repo) })
         },
-        PortalDestination(PatientRoutes.PRESCRIPTIONS, "Prescriptions", Icons.Filled.Description) {
+        PortalDestination(PatientRoutes.PRESCRIPTIONS, "Prescriptions", Icons.Filled.Description, showInBottomNav = true) {
             PatientPrescriptionsScreen(vm = rememberVm { PatientPrescriptionsViewModel(repo) })
         },
-        PortalDestination(PatientRoutes.APPOINTMENTS, "Appointments", Icons.Filled.CalendarMonth) {
+        PortalDestination(PatientRoutes.APPOINTMENTS, "Appointments", Icons.Filled.CalendarMonth, showInBottomNav = true) {
             PatientAppointmentsScreen(vm = rememberVm { PatientAppointmentsViewModel(repo) })
         },
         PortalDestination("patient_history", "History", Icons.Filled.History) {

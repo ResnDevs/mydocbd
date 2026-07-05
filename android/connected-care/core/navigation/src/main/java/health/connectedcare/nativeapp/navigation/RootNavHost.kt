@@ -2,8 +2,12 @@ package health.connectedcare.nativeapp.navigation
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,9 +21,12 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 
 /**
- * Portal shell: a hamburger [ModalNavigationDrawer] whose items and screens come
- * from [destinations], so each role (Doctor, Admin, …) supplies its own set.
- * The first destination is the start route.
+ * Portal shell: a hamburger [ModalNavigationDrawer] (top bar) plus a bottom
+ * [NavigationBar] shortcut for the handful of destinations flagged
+ * [PortalDestination.showInBottomNav]. Both read from the same [destinations]
+ * list supplied per role (Doctor, Admin, …); the drawer still lists every
+ * destination regardless of bottom-nav promotion. The first destination is
+ * the start route.
  */
 @Composable
 fun RootNavHost(
@@ -33,6 +40,18 @@ fun RootNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val startRoute = destinations.first().route
+    val bottomItems = destinations.filter { it.showInBottomNav }
+
+    fun navigateTo(route: String) {
+        scope.launch { drawerState.close() }
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -42,16 +61,7 @@ fun RootNavHost(
                 currentRoute = currentRoute,
                 headerTitle = headerTitle,
                 onLogout = onLogout,
-                onItemClick = { item ->
-                    scope.launch { drawerState.close() }
-                    navController.navigate(item.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onItemClick = { item -> navigateTo(item.route) },
             )
         },
     ) {
@@ -61,6 +71,20 @@ fun RootNavHost(
                     title = destinations.find { it.route == currentRoute }?.label ?: headerTitle,
                     onMenuClick = { scope.launch { drawerState.open() } },
                 )
+            },
+            bottomBar = {
+                if (bottomItems.isNotEmpty()) {
+                    NavigationBar {
+                        bottomItems.forEach { dest ->
+                            NavigationBarItem(
+                                selected = dest.route == currentRoute,
+                                onClick = { navigateTo(dest.route) },
+                                icon = { Icon(dest.icon, contentDescription = dest.label) },
+                                label = { Text(dest.label) },
+                            )
+                        }
+                    }
+                }
             },
         ) { padding ->
             NavHost(

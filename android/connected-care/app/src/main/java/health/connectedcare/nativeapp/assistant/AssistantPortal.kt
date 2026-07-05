@@ -28,22 +28,22 @@ private inline fun <reified VM : ViewModel> rememberVm(crossinline create: () ->
 fun assistantPortalDestinations(container: AssistantContainer): List<PortalDestination> {
     val repo: AssistantRepository = container.repository
     return listOf(
-        PortalDestination("assistant_dashboard", "Dashboard", Icons.Filled.Dashboard) {
+        PortalDestination("assistant_dashboard", "Dashboard", Icons.Filled.Dashboard, showInBottomNav = true) {
             AssistantDashboardScreen(
                 vm = rememberVm { AssistantDashboardViewModel(repo) },
                 quickAddVm = rememberVm { AssistantPatientsViewModel(repo) },
             )
         },
-        PortalDestination("assistant_queue", "Queue", Icons.Filled.Groups) {
+        PortalDestination("assistant_queue", "Queue", Icons.Filled.Groups, showInBottomNav = true) {
             AssistantQueueScreen(vm = rememberVm { AssistantQueueViewModel(repo) })
         },
-        PortalDestination("assistant_patients", "Patients", Icons.Filled.People) {
+        PortalDestination("assistant_patients", "Patients", Icons.Filled.People, showInBottomNav = true) {
             AssistantPatientsScreen(vm = rememberVm { AssistantPatientsViewModel(repo) })
         },
         PortalDestination("assistant_register", "Register Patient", Icons.Filled.PersonAdd) {
             AssistantRegisterScreen(vm = rememberVm { RegisterPatientViewModel(repo) })
         },
-        PortalDestination("assistant_appointments", "Appointments", Icons.Filled.CalendarMonth) {
+        PortalDestination("assistant_appointments", "Appointments", Icons.Filled.CalendarMonth, showInBottomNav = true) {
             AssistantAppointmentsScreen(vm = rememberVm { AssistantAppointmentsViewModel(repo) })
         },
         PortalDestination("assistant_messages", "Messages", Icons.AutoMirrored.Filled.Chat) {

@@ -52,15 +52,15 @@ object DoctorRoutes {
 fun doctorPortalDestinations(container: DoctorContainer): List<PortalDestination> {
     val repo: DoctorRepository = container.repository
     return listOf(
-        PortalDestination(DoctorRoutes.DASHBOARD, "Dashboard", Icons.Filled.Dashboard) {
+        PortalDestination(DoctorRoutes.DASHBOARD, "Dashboard", Icons.Filled.Dashboard, showInBottomNav = true) {
             // We can't navigate the outer drawer NavHost to Queue directly from here,
             // so "Open queue" is a no-op hint; the drawer is the primary switch.
             DoctorDashboardScreen(vm = rememberVm { DashboardViewModel(repo) }, onOpenQueue = {})
         },
-        PortalDestination(DoctorRoutes.QUEUE, "Queue", Icons.Filled.Groups) {
+        PortalDestination(DoctorRoutes.QUEUE, "Queue", Icons.Filled.Groups, showInBottomNav = true) {
             DoctorQueueScreen(vm = rememberVm { QueueViewModel(repo) }, onOpenPatient = {})
         },
-        PortalDestination(DoctorRoutes.PATIENTS, "Patients", Icons.Filled.People) {
+        PortalDestination(DoctorRoutes.PATIENTS, "Patients", Icons.Filled.People, showInBottomNav = true) {
             // Inner NavHost for list -> detail -> prescribe drill-in (real back stack).
             val nav = rememberNavController()
             NavHost(navController = nav, startDestination = DoctorRoutes.PATIENTS_LIST) {
@@ -89,7 +89,7 @@ fun doctorPortalDestinations(container: DoctorContainer): List<PortalDestination
                 }
             }
         },
-        PortalDestination(DoctorRoutes.APPOINTMENTS, "Appointments", Icons.Filled.CalendarMonth) {
+        PortalDestination(DoctorRoutes.APPOINTMENTS, "Appointments", Icons.Filled.CalendarMonth, showInBottomNav = true) {
             DoctorAppointmentsScreen(vm = rememberVm { AppointmentsViewModel(repo) })
         },
         PortalDestination("doctor_messages", "Messages", Icons.AutoMirrored.Filled.Chat) {

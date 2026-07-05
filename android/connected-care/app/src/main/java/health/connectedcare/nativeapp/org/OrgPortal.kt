@@ -24,16 +24,16 @@ private inline fun <reified VM : ViewModel> rememberVm(crossinline create: () ->
 fun orgPortalDestinations(container: OrgContainer): List<PortalDestination> {
     val repo: OrgRepository = container.repository
     return listOf(
-        PortalDestination("org_dashboard", "Dashboard", Icons.Filled.Dashboard) {
+        PortalDestination("org_dashboard", "Dashboard", Icons.Filled.Dashboard, showInBottomNav = true) {
             OrgDashboardScreen(vm = rememberVm { OrgDashboardViewModel(repo) })
         },
-        PortalDestination("org_doctors", "Doctors", Icons.Filled.People) {
+        PortalDestination("org_doctors", "Doctors", Icons.Filled.People, showInBottomNav = true) {
             OrgDoctorsScreen(vm = rememberVm { OrgDoctorsViewModel(repo) })
         },
-        PortalDestination("org_billing", "Billing", Icons.Filled.Payments) {
+        PortalDestination("org_billing", "Billing", Icons.Filled.Payments, showInBottomNav = true) {
             OrgBillingScreen(vm = rememberVm { OrgBillingViewModel(repo) })
         },
-        PortalDestination("org_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) {
+        PortalDestination("org_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help, showInBottomNav = true) {
             HelpFaqScreen()
         },
     )
