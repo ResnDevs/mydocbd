@@ -14,13 +14,13 @@ interface BackendApi {
     suspend fun users(): List<PlatformUser>
 
     @GET("platform/payments")
-    suspend fun payments(): List<PlatformPayment>
+    suspend fun payments(@Query("page") page: Int, @Query("limit") limit: Int): List<PlatformPayment>
 
     @GET("platform/login-logs")
-    suspend fun loginLogs(@Query("limit") limit: Int): List<LoginLog>
+    suspend fun loginLogs(@Query("page") page: Int, @Query("limit") limit: Int): List<LoginLog>
 
     @GET("audit")
-    suspend fun audit(@Query("limit") limit: Int): List<BackendAudit>
+    suspend fun audit(@Query("page") page: Int, @Query("limit") limit: Int): List<BackendAudit>
 
     // ---- F6: backend all-access ----
     @GET("platform/doctors")
@@ -30,13 +30,13 @@ interface BackendApi {
     suspend fun plans(): List<PlatformPlan>
 
     @GET("platform/backups")
-    suspend fun backups(): List<Backup>
+    suspend fun backups(@Query("page") page: Int, @Query("limit") limit: Int): List<Backup>
 
     @GET("integrations")
     suspend fun integrations(): IntegrationsDto
 
     @GET("admin/blood/donors")
-    suspend fun bloodDonors(): List<PlatformBloodDonor>
+    suspend fun bloodDonors(@Query("page") page: Int, @Query("limit") limit: Int): PlatformBloodDonorPage
 
     @GET("admin/feature-flags")
     suspend fun featureFlags(): PlatformFlags
@@ -105,7 +105,7 @@ interface BackendApi {
 
     // ---- G2: cross-org clinical lists + actions ----
     @GET("platform/prescriptions")
-    suspend fun prescriptions(): PlatformRxPage
+    suspend fun prescriptions(@Query("page") page: Int, @Query("limit") limit: Int): PlatformRxPage
 
     @retrofit2.http.POST("prescriptions/{id}/void")
     suspend fun voidPrescription(@retrofit2.http.Path("id") id: String): kotlinx.serialization.json.JsonObject
@@ -114,7 +114,7 @@ interface BackendApi {
     suspend fun resendPrescriptionSms(@retrofit2.http.Path("id") id: String): kotlinx.serialization.json.JsonObject
 
     @GET("platform/patients")
-    suspend fun patients(): PlatformPatientPage
+    suspend fun patients(@Query("page") page: Int, @Query("limit") limit: Int): PlatformPatientPage
 
     @retrofit2.http.DELETE("patients/{id}")
     suspend fun deletePatient(@retrofit2.http.Path("id") id: String): kotlinx.serialization.json.JsonObject
@@ -124,7 +124,7 @@ interface BackendApi {
 
     // ---- G2: notifications ----
     @GET("notifications")
-    suspend fun notifications(): List<AppNotification>
+    suspend fun notifications(@Query("limit") limit: Int): List<AppNotification>
 
     @retrofit2.http.PATCH("notifications/{id}/read")
     suspend fun markNotificationRead(@retrofit2.http.Path("id") id: String): kotlinx.serialization.json.JsonObject

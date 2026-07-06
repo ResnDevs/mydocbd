@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { ZodError } from 'zod';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import multipart from '@fastify/multipart';
@@ -109,6 +110,26 @@ app.addHook('onSend', async (_request, reply, payload) => {
     );
   }
   return payload;
+});
+
+app.setErrorHandler((err, request, reply) => {
+  if (err instanceof ZodError) {
+    return reply.status(400).send({
+      error: 'Invalid input',
+      message: err.issues.map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`).join('; '),
+    });
+  }
+  // Errors carrying an explicit statusCode were thrown deliberately -- either by a
+  // trusted plugin (rate-limit 429, jwt 401) or by our own code (e.g. a storage
+  // misconfiguration) -- and their message is meant to reach the client, unlike an
+  // unexpected TypeError/Prisma/fs error which never sets this property.
+  if (typeof err.statusCode === 'number') {
+    return reply.status(err.statusCode).send({ error: err.name ?? 'Error', message: err.message });
+  }
+  // Anything else is an unexpected server-side failure (Prisma, fs, etc.) -- log the
+  // full detail server-side but never hand the client a raw stack/path/exception string.
+  request.log.error(err);
+  return reply.status(500).send({ error: 'Internal Server Error', message: 'Something went wrong. Please try again.' });
 });
 
 app.get('/', async () => ({

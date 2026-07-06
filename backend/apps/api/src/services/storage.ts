@@ -63,6 +63,15 @@ export async function saveUpload(buffer: Buffer, originalName: string): Promise<
   const s3Key = await saveToS3(buffer, key, config);
   if (s3Key) return `s3:${s3Key}`;
 
+  // On Vercel the filesystem is read-only outside /tmp, and /tmp doesn't survive
+  // between invocations -- a "successful" local write there would silently lose
+  // the file. Fail loudly and specifically instead of an opaque ENOENT/EROFS.
+  if (process.env.VERCEL && config.provider === 'local') {
+    const err = new Error('File storage is not configured for production. Set up S3/R2 in Backend Console -> Storage.') as Error & { statusCode: number };
+    err.statusCode = 503;
+    throw err;
+  }
+
   const dir = uploadDir();
   await mkdir(dir, { recursive: true });
   await writeFile(path.join(dir, key), buffer);

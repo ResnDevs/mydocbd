@@ -71,6 +71,16 @@ data class PlatformBloodDonor(
     val phone: String? = null,
 )
 
+/**
+ * `admin/blood/donors` already returns `{items,total,limit,offset,page,
+ * totalPages,hasMore}` server-side (`paginatedResponse` in blood-support.ts) --
+ * the previous `bloodDonors(): List<PlatformBloodDonor>` API declaration was a
+ * genuine deserialization mismatch (object parsed as a bare array always
+ * throws), meaning this call never actually worked.
+ */
+@Serializable
+data class PlatformBloodDonorPage(val items: List<PlatformBloodDonor> = emptyList(), val page: Int = 1, val hasMore: Boolean = false)
+
 @Serializable
 data class PlatformFlags(val flags: Map<String, Boolean> = emptyMap())
 
@@ -120,7 +130,7 @@ data class PlatformRx(
 )
 
 @Serializable
-data class PlatformRxPage(val items: List<PlatformRx> = emptyList())
+data class PlatformRxPage(val items: List<PlatformRx> = emptyList(), val page: Int = 1, val hasMore: Boolean = false)
 
 @Serializable
 data class PlatformPatient(
@@ -133,7 +143,7 @@ data class PlatformPatient(
 )
 
 @Serializable
-data class PlatformPatientPage(val items: List<PlatformPatient> = emptyList())
+data class PlatformPatientPage(val items: List<PlatformPatient> = emptyList(), val page: Int = 1, val hasMore: Boolean = false)
 
 @Serializable
 data class AppNotification(
