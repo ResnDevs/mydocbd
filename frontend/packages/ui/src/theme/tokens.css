@@ -235,7 +235,6 @@ button { font-family: inherit; cursor: pointer; }
   height: var(--topbar-h); background: var(--color-bg); border-bottom: 1px solid var(--color-border);
   display: flex; align-items: center; gap: 18px; padding: 0 40px; position: sticky; top: 0; z-index: 30;
   min-width: 0; width: 100%; box-sizing: border-box;
-  overflow-x: hidden; /* prevent horizontal overflow when names/buttons don't fit */
 }
 .crumb { display: flex; align-items: center; gap: 8px; color: var(--color-muted); font-size: 13px; font-weight: 500; flex-shrink: 1; min-width: 0; max-width: 240px; overflow: hidden; }
 .crumb b { color: var(--color-heading); font-weight: 600; }
