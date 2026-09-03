@@ -147,6 +147,7 @@ interface PatientContextValue {
     reason?: string;
     initialDiagnosis?: string;
     preferredSlot?: string;
+    source?: string;
   }) => Promise<void>;
   bookSlot: (body: { slotId: string; reason?: string; initialDiagnosis?: string }) => Promise<void>;
   bookTime: (body: { doctorId: string; chamberId: string; startsAt: string; reason?: string; initialDiagnosis?: string }) => Promise<void>;
@@ -232,6 +233,7 @@ export function PatientProvider({ children }: { children: ReactNode }) {
     reason?: string;
     initialDiagnosis?: string;
     preferredSlot?: string;
+    source?: string;
   }) => {
     await patientFetch('/me/appointments/request', {
       method: 'POST',

@@ -8,6 +8,7 @@ const BURST_BLOCK_SECS = 300; // 5 min
 export async function trackRequest(ip: string): Promise<boolean> {
   try {
     const redis = getRedis();
+    if (!redis) return false;
     const key = `ddos:${ip}`;
     const count = await redis.incr(key);
     if (count === 1) await redis.expire(key, BURST_WINDOW_SECS);

@@ -66,6 +66,87 @@ export async function orgRoutes(app: FastifyInstance) {
     };
   });
 
+  app.get('/org/activity', { preHandler: requireRole('org_owner') }, async (request) => {
+    const orgId = request.user.orgId;
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
+    const monthStart = new Date(startOfDay.getFullYear(), startOfDay.getMonth(), 1);
+
+    const todayAppts = await prisma.appointment.count({
+      where: { patient: { organizationId: orgId }, slotAt: { gte: startOfDay, lte: endOfDay } },
+    });
+    const pendingRequests = await prisma.appointmentRequest.count({
+      where: { patient: { organizationId: orgId }, status: 'pending' },
+    });
+    const waitlist = await prisma.appointmentRequest.count({
+      where: { patient: { organizationId: orgId }, status: 'pending', source: 'waitlist' },
+    });
+    const rxThisMonth = await prisma.prescription.count({
+      where: {
+        patient: { organizationId: orgId },
+        status: 'issued',
+        issuedAt: { gte: monthStart },
+      },
+    });
+    const completedToday = await prisma.appointment.count({
+      where: {
+        patient: { organizationId: orgId },
+        status: 'completed',
+        slotAt: { gte: startOfDay, lte: endOfDay },
+      },
+    });
+    const cancelledToday = await prisma.appointment.count({
+      where: {
+        patient: { organizationId: orgId },
+        status: 'cancelled',
+        slotAt: { gte: startOfDay, lte: endOfDay },
+      },
+    });
+
+    const doctorRows = await prisma.chamber.findMany({
+      where: { organizationId: orgId, doctorId: { not: null } },
+      select: {
+        doctorId: true,
+        name: true,
+        doctor: { select: { id: true, spec: true, user: { select: { name: true, active: true } } } },
+      },
+      distinct: ['doctorId'],
+      take: 40,
+    });
+
+    const doctors = [];
+    for (const row of doctorRows) {
+      if (!row.doctorId || !row.doctor) continue;
+      const patients = await prisma.appointment.count({
+        where: { doctorId: row.doctorId, patient: { organizationId: orgId } },
+      });
+      const rx = await prisma.prescription.count({
+        where: { doctorId: row.doctorId, status: 'issued', issuedAt: { gte: monthStart } },
+      });
+      doctors.push({
+        id: row.doctorId,
+        name: row.doctor.user.name,
+        spec: row.doctor.spec,
+        active: row.doctor.user.active,
+        chamber: row.name,
+        visits: patients,
+        prescriptionsThisMonth: rx,
+      });
+    }
+
+    return {
+      todayAppts,
+      pendingRequests,
+      waitlist,
+      rxThisMonth,
+      completedToday,
+      cancelledToday,
+      doctors,
+    };
+  });
+
   // Organization logo — shown on prescriptions issued by its doctors.
   app.post('/org/logo', { preHandler: requireRole('org_owner') }, async (request, reply) => {
     const data = await request.file();

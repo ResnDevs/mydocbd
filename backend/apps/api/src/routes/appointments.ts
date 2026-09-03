@@ -194,7 +194,42 @@ export async function appointmentRoutes(app: FastifyInstance) {
       });
       await notifyUser(patientProfile.userId, 'appt', 'Appointment cancelled', `${appt.chamber.name} · ${slotLabel}`);
     }
+
+    // Notify the oldest waitlisted patient that a slot may open.
+    const waiting = await prisma.appointmentRequest.findFirst({
+      where: {
+        doctorId: appt.doctorId,
+        status: 'pending',
+        source: 'waitlist',
+        ...(appt.chamberId ? { OR: [{ chamberId: appt.chamberId }, { chamberId: null }] } : {}),
+      },
+      orderBy: { createdAt: 'asc' },
+      include: { patient: { include: { patientProfile: true } } },
+    });
+    const waitUserId = waiting?.patient.patientProfile?.userId;
+    if (waitUserId) {
+      await prisma.notification.create({
+        data: {
+          userId: waitUserId,
+          cat: 'appt',
+          text: 'A slot may have opened — book now',
+          meta: `${appt.chamber.name} · check availability`,
+          unread: true,
+        },
+      });
+      await notifyUser(waitUserId, 'appt', 'Waitlist update', `${appt.chamber.name} may have an opening — open the app to book.`).catch(() => undefined);
+    }
     return { ok: true };
+  });
+
+  app.post('/appointments/:id/complete', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const appt = await prisma.appointment.findFirst({
+      where: { id, patient: { organizationId: request.user.orgId }, status: { in: ['confirmed', 'pending'] } },
+    });
+    if (!appt) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Appointment not found' } });
+    await prisma.appointment.update({ where: { id }, data: { status: 'completed' } });
+    return { ok: true, status: 'completed' };
   });
 
   app.post('/appointments/:id/reschedule', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
@@ -436,10 +471,10 @@ export async function appointmentRoutes(app: FastifyInstance) {
         initialDiagnosis: body.initialDiagnosis,
         preferredSlot: body.preferredSlot ? new Date(body.preferredSlot) : undefined,
         status: 'pending',
-        source: 'app',
+        source: body.source?.trim() || 'app',
       },
     });
-    return { id: req.id, status: 'pending' };
+    return { id: req.id, status: 'pending', source: body.source?.trim() || 'app' };
   });
 
   /** Patient books a specific published slot → instantly confirmed (no staff approval).

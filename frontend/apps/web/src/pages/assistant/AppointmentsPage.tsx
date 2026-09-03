@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { PageState } from '../../components/PageState';
+import { WeekSchedule } from '../../components/WeekSchedule';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { InitialDiagnosisField, resolveInitialDiagnosis } from '../../components/InitialDiagnosisField';
 import { useAssistantSession } from '../../context/AssistantSessionContext';
@@ -140,13 +141,18 @@ export default function AppointmentsPage() {
         <Card>
           <div className="card-h">
             <h3>{t('appointments.schedule', 'Schedule')}</h3>
+            <Badge>{appointments.length}</Badge>
           </div>
           {appointments.length === 0 ? (
             <p className="muted" style={{ padding: 20 }}>
               {t('appointments.noAppointments', 'No appointments scheduled')}
             </p>
           ) : (
-            appointments.map((a) => (
+            <>
+              <div style={{ padding: '8px 16px 12px' }}>
+                <WeekSchedule items={appointments} />
+              </div>
+              {appointments.map((a) => (
               <div key={a.id} className="appt" style={{ display: 'flex', alignItems: 'center', gap: 13, padding: '12px 20px', borderBottom: '1px solid var(--color-border)' }}>
                 <div className="time" style={{ fontWeight: 700, width: 62 }}>
                   {formatTime(a.time)}
@@ -158,7 +164,8 @@ export default function AppointmentsPage() {
                 <Badge variant={a.status === 'confirmed' ? 'success' : a.status === 'pending' ? 'yellow' : 'danger'}>{a.status}</Badge>
                 {a.type === 'video' && <Badge variant="blue">{t('common.video', 'Video')}</Badge>}
               </div>
-            ))
+            ))}
+            </>
           )}
         </Card>
       </PageState>

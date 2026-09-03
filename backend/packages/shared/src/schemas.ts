@@ -177,6 +177,7 @@ export const appointmentRequestSchema = z.object({
   preferredSlot: z.string().datetime().optional(),
   reason: z.string().optional(),
   initialDiagnosis: z.string().min(1).optional(),
+  source: z.string().max(40).optional(),
 });
 
 export const staffAppointmentRequestSchema = appointmentRequestSchema.extend({

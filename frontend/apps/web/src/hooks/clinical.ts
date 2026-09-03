@@ -647,6 +647,24 @@ export function useAppointmentActions() {
   return { approve, decline };
 }
 
+export function useAppointmentManage() {
+  const qc = useQueryClient();
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ['appointments'] });
+    void qc.invalidateQueries({ queryKey: ['appointment-requests'] });
+    void qc.invalidateQueries({ queryKey: ['doctor-dashboard'] });
+  };
+  const cancel = useMutation({
+    mutationFn: (id: string) => apiFetch(`/appointments/${id}/cancel`, { method: 'POST' }),
+    onSuccess: invalidate,
+  });
+  const complete = useMutation({
+    mutationFn: (id: string) => apiFetch(`/appointments/${id}/complete`, { method: 'POST' }),
+    onSuccess: invalidate,
+  });
+  return { cancel, complete };
+}
+
 export function useRefillRequests() {
   return useQuery({
     queryKey: ['refill-requests'],

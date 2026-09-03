@@ -81,6 +81,7 @@ import AssistantMessages from './pages/assistant/MessagesPage';
 import OrgDashboard from './pages/org/DashboardPage';
 import OrgDoctors from './pages/org/DoctorsPage';
 import OrgBilling from './pages/org/BillingPage';
+import OrgActivity from './pages/org/ActivityPage';
 import AdminDashboard from './pages/admin/DashboardPage';
 import AdminAnalytics from './pages/admin/AnalyticsPage';
 import AdminBilling from './pages/admin/BillingPage';
@@ -229,6 +230,7 @@ export default function App() {
 
       <Route element={<PortalAuthLayout role="org" />}>
         <Route path="/org" element={<OrgDashboard />} />
+        <Route path="/org/activity" element={<OrgActivity />} />
         <Route path="/org/doctors" element={<OrgDoctors />} />
         <Route path="/org/billing" element={<OrgBilling />} />
         <Route path="/org/*" element={<Navigate to="/org" replace />} />

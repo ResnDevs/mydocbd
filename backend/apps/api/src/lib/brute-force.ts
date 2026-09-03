@@ -8,6 +8,7 @@ const BLOCK_SECS = 1800; // 30 min
 export async function recordFailedLogin(ip: string): Promise<void> {
   try {
     const redis = getRedis();
+    if (!redis) return;
     const key = `brute:${ip}`;
     const current = await redis.incr(key);
     if (current === 1) await redis.expire(key, WINDOW_SECS);
@@ -22,6 +23,7 @@ export async function recordFailedLogin(ip: string): Promise<void> {
 export async function clearFailedLogins(ip: string): Promise<void> {
   try {
     const redis = getRedis();
+    if (!redis) return;
     await redis.del(`brute:${ip}`);
   } catch {
     /* Redis optional */
@@ -31,6 +33,7 @@ export async function clearFailedLogins(ip: string): Promise<void> {
 export async function isBlocked(ip: string): Promise<boolean> {
   try {
     const redis = getRedis();
+    if (!redis) return false;
     return !!(await redis.get(`block:${ip}`));
   } catch {
     return false; // Redis optional — don't block if unavailable

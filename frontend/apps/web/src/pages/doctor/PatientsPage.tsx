@@ -6,6 +6,7 @@ import { PageState } from '../../components/PageState';
 import { TablePagination } from '../../components/TablePagination';
 import { ImportSharedRecordModal } from '../../components/ImportSharedRecordModal';
 import { usePortalT } from '../../context/PortalI18nContext';
+import { downloadCsv } from '../../lib/csv';
 import { usePatients } from '../../hooks/clinical';
 
 export default function PatientsPage() {
@@ -38,6 +39,20 @@ export default function PatientsPage() {
             </Link>
             <button type="button" className="btn btn-soft btn-sm" onClick={() => setImportOpen(true)}>
               {t('patients.importShared', 'Import from another clinic')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              disabled={patients.length === 0}
+              onClick={() =>
+                downloadCsv(
+                  `patients-${new Date().toISOString().slice(0, 10)}.csv`,
+                  ['ID', 'Name', 'Age', 'Sex', 'Blood', 'Phone'],
+                  patients.map((p) => [p.id, p.name, p.age, p.sex, p.blood, p.phone]),
+                )
+              }
+            >
+              Export CSV
             </button>
           </>
         }

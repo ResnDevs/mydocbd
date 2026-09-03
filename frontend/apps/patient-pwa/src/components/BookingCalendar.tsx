@@ -108,7 +108,14 @@ export function BookingCalendar({
           ))}
         </div>
       ) : activeDay ? (
-        <p className="muted" style={{ fontSize: 13 }}>{STATUS_LABEL[activeDay.status] ?? 'No slots'} on this day.</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>{STATUS_LABEL[activeDay.status] ?? 'No slots'} on this day.</p>
+          {(activeDay.status === 'fully_booked' || activeDay.freeCount === 0) && (
+            <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
+              Fully booked — you can join the waitlist from the confirm button below.
+            </p>
+          )}
+        </div>
       ) : null}
     </div>
   );

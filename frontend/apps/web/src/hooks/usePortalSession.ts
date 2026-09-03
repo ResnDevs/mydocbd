@@ -9,7 +9,8 @@ export function usePortalSession() {
     // Clear session immediately — fire-and-forget the server-side invalidation
     clearSession();
     try {
-      void fetch('/api/v1/auth/logout', { method: 'POST' });
+      const base = import.meta.env.VITE_API_URL ?? '/api/v1';
+      void fetch(`${base.replace(/\/$/, '')}/auth/logout`, { method: 'POST' });
     } catch {
       /* non-critical */
     }

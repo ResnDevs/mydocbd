@@ -1,8 +1,9 @@
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Printer } from 'lucide-react';
+import { Printer, ShieldCheck } from 'lucide-react';
 import { fetchPublicPrescription } from '../../lib/prescriptions';
 import { PrescriptionPrintDoc, printPrescription } from '../../components/PrescriptionPrintDoc';
+import { VerifyQr, rxVerifyUrl } from '../../components/VerifyQr';
 
 export default function PublicPrescriptionPage() {
   const { token = '' } = useParams();
@@ -21,7 +22,7 @@ export default function PublicPrescriptionPage() {
       <div className="rx-public-page">
         <div className="rx-public-inner" style={{ textAlign: 'center', padding: 48 }}>
           <h1>Prescription not found</h1>
-          <p className="text-muted">This link may have expired or is invalid.</p>
+          <p className="text-muted">This link may have expired, been voided, or is invalid.</p>
           <Link to="/" className="btn btn-primary" style={{ marginTop: 16 }}>Go home</Link>
         </div>
       </div>
@@ -30,10 +31,30 @@ export default function PublicPrescriptionPage() {
 
   const allergies = (data.patient.allergies as string[]) ?? [];
   const date = data.issuedAt ? new Date(data.issuedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const verifyUrl = rxVerifyUrl(token);
 
   return (
     <div className="rx-public-page">
       <div className="rx-public-inner">
+        <div
+          style={{
+            display: 'flex',
+            gap: 14,
+            alignItems: 'center',
+            padding: '14px 16px',
+            marginBottom: 16,
+            border: '1px solid rgba(166,204,193,.45)',
+            background: 'rgba(166,204,193,.12)',
+            borderRadius: 12,
+          }}
+        >
+          <ShieldCheck size={22} color="#2e7d52" />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>Verified MyDocBD prescription</div>
+            <div className="muted" style={{ fontSize: 12.5 }}>Issued digitally · QR-authenticated · status: {data.status}</div>
+          </div>
+          {verifyUrl && <VerifyQr url={verifyUrl} size={64} label="Share" />}
+        </div>
         <div className="rx-public-actions">
           <button type="button" className="btn btn-primary" onClick={printPrescription}>
             <Printer size={16} /> Print / Save PDF
@@ -114,6 +135,7 @@ export default function PublicPrescriptionPage() {
         advice={(data.advice as string[]) ?? []}
         clinicalNote={data.clinicalNote ?? undefined}
         allergies={allergies}
+        verifyUrl={verifyUrl}
       />
     </div>
   );

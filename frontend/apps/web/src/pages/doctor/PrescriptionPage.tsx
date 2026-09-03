@@ -5,6 +5,7 @@ import { Card, useToast } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { PrescriptionPrintDoc, printPrescription } from '../../components/PrescriptionPrintDoc';
 import { PrescriptionMedFields } from '../../components/PrescriptionMedFields';
+import { VerifyQr, rxVerifyUrl } from '../../components/VerifyQr';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { fetchPatientPrescriptionDraft, issuePrescription, savePrescriptionDraft } from '../../lib/prescriptions';
 import { getDrugInteractionWarnings } from '../../lib/drug-interactions';
@@ -15,7 +16,7 @@ import { useAuthedImage } from '../../hooks/useAuthedImage';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { PageState } from '../../components/PageState';
 import { getSession } from '../../lib/session';
-import { getApiToken } from '../../lib/api';
+import { apiFetch, getApiToken } from '../../lib/api';
 import { BLOOD_GROUPS } from '../../lib/constants';
 import type { Patient } from '@connected-care/types';
 
@@ -60,6 +61,7 @@ export default function PrescriptionPage() {
   const [saving, setSaving] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [issued, setIssued] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [intakeDiagnosis, setIntakeDiagnosis] = useState<string | null>(null);
 
   const doctorUserId = getSession()?.user?.id ?? '';
@@ -79,6 +81,7 @@ export default function PrescriptionPage() {
       setAdviceDraft('');
       setClinicalNote('');
       setIssued(false);
+      setShareUrl(null);
       setLastSaved(null);
       setIntakeDiagnosis(null);
 
@@ -264,6 +267,7 @@ export default function PrescriptionPage() {
         dx,
       });
       setIssued(true);
+      setShareUrl(result.shareUrl ?? result.sms?.shareUrl ?? null);
       const portalNote = result.portal.registered
         ? ' Available in patient portal.'
         : ' Patient will use the SMS link.';
@@ -273,6 +277,19 @@ export default function PrescriptionPage() {
       showToast(e instanceof Error ? e.message : 'Could not issue prescription');
     } finally {
       setIssuing(false);
+    }
+  };
+
+  const handleVoid = async () => {
+    if (!draftId || !window.confirm('Void this prescription? The patient verify link will stop working.')) return;
+    try {
+      await apiFetch(`/prescriptions/${draftId}/void`, { method: 'POST' });
+      setIssued(false);
+      setShareUrl(null);
+      setDraftId(undefined);
+      showToast('Prescription voided');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not void');
     }
   };
 
@@ -624,11 +641,29 @@ export default function PrescriptionPage() {
                       </button>
                     </>
                   ) : (
-                    <button type="button" className="btn btn-primary" onClick={printPrescription}>
-                      <Printer size={16} /> {t('prescription.printAgain', 'Print again')}
-                    </button>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-primary" onClick={printPrescription}>
+                        <Printer size={16} /> {t('prescription.printAgain', 'Print again')}
+                      </button>
+                      <button type="button" className="btn btn-ghost" onClick={() => void handleVoid()}>
+                        Void Rx
+                      </button>
+                      {shareUrl && (
+                        <a className="btn btn-soft" href={shareUrl} target="_blank" rel="noreferrer">
+                          Open verify link
+                        </a>
+                      )}
+                    </div>
                   )}
                 </div>
+                {issued && shareUrl && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, padding: '10px 0' }}>
+                    <VerifyQr url={shareUrl} size={72} label="Patient verify QR" />
+                    <p className="muted" style={{ fontSize: 12.5, margin: 0, lineHeight: 1.45 }}>
+                      Pharmacies and patients can scan this QR to open the authentic digital prescription.
+                    </p>
+                  </div>
+                )}
                 <div className="autosave">
                   <span className="pulse" />
                   {issued ? t('prescription.issuedSent', 'Issued · sent to patient') : saving ? t('common.saving', 'Saving…') : lastSaved ? `Saved ${lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : t('prescription.autoSave', 'Changes auto-save')}
@@ -656,6 +691,7 @@ export default function PrescriptionPage() {
               advice={advice}
               clinicalNote={clinicalNote}
               allergies={allergies}
+              verifyUrl={rxVerifyUrl(shareUrl)}
             />
           </>
         )}

@@ -329,7 +329,7 @@ export function PhoneShell({ tab, onTabChange, children, darkStatus = false, emb
                       setCalSlot(null);
                       showToast(t('book.confirmed', { defaultValue: 'Appointment confirmed' }));
                     } else {
-                      // No schedule / no slot chosen → request the clinic approves.
+                      // No schedule / no slot chosen → request or waitlist.
                       const slot = new Date();
                       slot.setDate(slot.getDate() + 1);
                       slot.setHours(10, 0, 0, 0);
@@ -339,13 +339,14 @@ export function PhoneShell({ tab, onTabChange, children, darkStatus = false, emb
                         reason: bookReason || undefined,
                         initialDiagnosis: resolvedDiagnosis,
                         preferredSlot: slot.toISOString(),
+                        source: 'waitlist',
                       });
                       closeSheet();
                       setBookDiagnosis('');
                       setBookDiagnosisOther('');
                       setBookReason('');
                       setCalSlot(null);
-                      showToast(t('appointments.requestSent'));
+                      showToast(t('appointments.waitlistJoined', { defaultValue: 'Joined waitlist — we will notify you if a slot opens' }));
                     }
                   } catch (e) {
                     showToast(
@@ -358,7 +359,9 @@ export function PhoneShell({ tab, onTabChange, children, darkStatus = false, emb
                   }
                 }}
               >
-                {t('book.request')}
+                {calSlot
+                  ? t('book.confirm', { defaultValue: 'Confirm booking' })
+                  : t('book.waitlist', { defaultValue: 'Join waitlist' })}
               </button>
             </div>
           </Sheet>

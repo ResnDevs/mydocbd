@@ -29,6 +29,8 @@ export interface PrescriptionPrintProps {
   allergies?: string[];
   /** Doctor's uploaded signature image (authed URL or data URI). Rendered above the line. */
   signatureUrl?: string | null;
+  /** Public verify URL — rendered as QR on the printed letterhead. */
+  verifyUrl?: string | null;
 }
 
 export function PrescriptionPrintDoc({
@@ -50,6 +52,7 @@ export function PrescriptionPrintDoc({
   clinicalNote,
   allergies = [],
   signatureUrl,
+  verifyUrl,
 }: PrescriptionPrintProps) {
   return (
     <div className="rxdoc" id="rx-print-document" aria-hidden="true">
@@ -71,6 +74,17 @@ export function PrescriptionPrintDoc({
               <div className="cn">{clinicName}</div>
               <div>{clinicAddress || 'Bangladesh'}</div>
             </div>
+            {verifyUrl && (
+              <div className="rxdoc-qr">
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=72x72&margin=1&ecc=M&data=${encodeURIComponent(verifyUrl)}`}
+                  alt="Verify prescription"
+                  width={72}
+                  height={72}
+                />
+                <div className="rxdoc-qr-cap">Verify</div>
+              </div>
+            )}
           </div>
         </div>
         <div className="rxdoc-pt">
@@ -130,7 +144,14 @@ export function PrescriptionPrintDoc({
           </div>
         </div>
         <div className="rxdoc-foot">
-          <div className="fl">MyDocBD · BMDC-aligned prescription</div>
+          <div className="fl">
+            MyDocBD · BMDC-aligned prescription
+            {verifyUrl && (
+              <div style={{ marginTop: 4, fontSize: 10, wordBreak: 'break-all', maxWidth: 280 }}>
+                Verify: {verifyUrl}
+              </div>
+            )}
+          </div>
           <div className="rxdoc-sig">
             {signatureUrl && (
               <img

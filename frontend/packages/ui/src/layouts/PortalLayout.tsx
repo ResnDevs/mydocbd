@@ -10,7 +10,7 @@ import {
   Menu,
   X,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { NavItem, Notification, PortalRole } from '@connected-care/types';
 import { adminNav, assistantNav, backendNav, doctorNav, orgNav, patientNav, portalConfigs, portalHelpHref, mobileBottomNav } from '../nav-config';
 import { getNavIcon } from '../icons';
@@ -567,12 +567,18 @@ export function Card({
   children,
   className = '',
   hover,
+  style,
 }: {
   children: ReactNode;
   className?: string;
   hover?: boolean;
+  style?: CSSProperties;
 }) {
-  return <div className={`card${hover ? ' card-hover' : ''} ${className}`.trim()}>{children}</div>;
+  return (
+    <div className={`card${hover ? ' card-hover' : ''} ${className}`.trim()} style={style}>
+      {children}
+    </div>
+  );
 }
 
 export function KpiTile({

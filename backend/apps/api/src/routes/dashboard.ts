@@ -371,13 +371,20 @@ export async function dashboardRoutes(app: FastifyInstance) {
       prisma.notification.count({ where: { userId, unread: true } }),
     ]);
 
-    let subscription = {
+    let subscription: {
+      active: boolean;
+      status: string;
+      planName: string | null;
+      renewsAt: string | null;
+      note: string | null;
+      source: 'doctor' | 'clinic';
+    } = {
       active: true,
       status: 'trialing',
-      planName: null as string | null,
-      renewsAt: null as string | null,
-      note: null as string | null,
-      source: 'doctor' as const,
+      planName: null,
+      renewsAt: null,
+      note: null,
+      source: 'doctor',
     };
     try {
       const { getDoctorEffectiveState } = await import('../lib/subscription.js');

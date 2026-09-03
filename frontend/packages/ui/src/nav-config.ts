@@ -100,6 +100,7 @@ export const backendNav: NavItem[] = [
 export const orgNav: NavItem[] = [
   { sec: 'Organization' },
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', href: '/org' },
+  { id: 'activity', label: 'Activity', icon: 'analytics', href: '/org/activity' },
   { id: 'doctors', label: 'Doctors', icon: 'doctors', href: '/org/doctors' },
   { id: 'billing', label: 'Billing', icon: 'rx', href: '/org/billing' },
 ];

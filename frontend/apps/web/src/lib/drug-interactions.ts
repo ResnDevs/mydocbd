@@ -43,5 +43,23 @@ export function getDrugInteractionWarnings(meds: MedForInteraction[]): string[] 
     warnings.push('ACE inhibitor with potassium-affecting drug — monitor serum potassium');
   }
 
+  const metformin = meds.filter((m) => /metformin/i.test(classText(m)));
+  const contrastRisk = meds.some((m) => /iodinated|contrast/i.test(classText(m)));
+  if (metformin.length > 0 && contrastRisk) {
+    warnings.push('Metformin with contrast media — hold metformin peri-procedure');
+  }
+
+  const ssri = meds.filter((m) => /ssri|sertraline|fluoxetine|escitalopram|paroxetine|citalopram/i.test(classText(m)));
+  const tramadol = meds.some((m) => /tramadol/i.test(classText(m)));
+  if (ssri.length > 0 && tramadol) {
+    warnings.push('SSRI with tramadol — serotonin syndrome risk');
+  }
+
+  const statin = meds.filter((m) => /statin|atorvastatin|rosuvastatin|simvastatin/i.test(classText(m)));
+  const macrolide = meds.some((m) => /clarithromycin|erythromycin/i.test(classText(m)));
+  if (statin.length > 0 && macrolide) {
+    warnings.push('Statin with macrolide — myopathy / rhabdomyolysis risk');
+  }
+
   return [...new Set(warnings)];
 }

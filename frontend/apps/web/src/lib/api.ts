@@ -150,18 +150,18 @@ export async function apiVerifyOtp(
   );
 }
 
-export async function apiPnvLogin(token: string, role?: string, orgSlug?: string, userId?: string) {
-  return persistAuth(
-    await apiFetch<AuthResponse>('/auth/pnv/login', {
-      method: 'POST',
-      body: JSON.stringify({
-        token,
-        ...(role ? { role } : {}),
-        ...(orgSlug ? { orgSlug } : {}),
-        ...(userId ? { userId } : {}),
-      }),
+export async function apiPnvLogin(token: string, role?: string, orgSlug?: string, userId?: string): Promise<LoginResult> {
+  const res = await apiFetch<LoginResult>('/auth/pnv/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      token,
+      ...(role ? { role } : {}),
+      ...(orgSlug ? { orgSlug } : {}),
+      ...(userId ? { userId } : {}),
     }),
-  );
+  });
+  if ('requires2fa' in res && res.requires2fa) return res;
+  return persistAuth(res as AuthResponse);
 }
 
 export async function apiRegisterSendOtp(contact: string) {

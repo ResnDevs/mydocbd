@@ -237,9 +237,10 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
           chamberId: bookDoc.chamberId,
           preferredSlot: slot.toISOString(),
           initialDiagnosis: bookDx || undefined,
-          reason: 'Desktop booking',
+          reason: 'Desktop waitlist',
+          source: 'waitlist',
         });
-        showToast(t('appointments.requestSent'));
+        showToast(t('appointments.waitlistJoined', { defaultValue: 'Joined waitlist — we will notify you if a slot opens' }));
       }
       setBookDoc(null);
       setBookDx('');
@@ -898,9 +899,9 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
           >
             {bookSubmitting
               ? t('common.saving', { defaultValue: 'Saving…' })
-              : calSlot
+                : calSlot
                 ? t('book.confirm', { defaultValue: 'Confirm booking' })
-                : t('book.request', { defaultValue: 'Send request' })}
+                : t('book.waitlist', { defaultValue: 'Join waitlist' })}
           </button>
         </div>
       </Sheet>
