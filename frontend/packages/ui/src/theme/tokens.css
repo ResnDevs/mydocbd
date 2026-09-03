@@ -192,7 +192,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 /* topbar profile dropdown */
-.tb-profile { position: relative; }
+.tb-profile { position: relative; flex: 0 1 auto; min-width: 0; }
 .tb-prof-btn { display: flex; align-items: center; gap: 9px; padding: 5px 10px 5px 6px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-bg); cursor: pointer; transition: background .14s, border-color .14s; font-family: inherit; max-width: min(180px, 28vw); }
 .tb-prof-btn:hover { background: var(--color-bg-soft); border-color: #c7d0db; }
 .tb-prof-btn .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #fff; flex-shrink: 0; }
@@ -235,6 +235,7 @@ button { font-family: inherit; cursor: pointer; }
   height: var(--topbar-h); background: var(--color-bg); border-bottom: 1px solid var(--color-border);
   display: flex; align-items: center; gap: 18px; padding: 0 40px; position: sticky; top: 0; z-index: 30;
   min-width: 0; width: 100%; box-sizing: border-box;
+  overflow-x: hidden; /* prevent horizontal overflow when names/buttons don't fit */
 }
 .crumb { display: flex; align-items: center; gap: 8px; color: var(--color-muted); font-size: 13px; font-weight: 500; flex-shrink: 1; min-width: 0; max-width: 240px; overflow: hidden; }
 .crumb b { color: var(--color-heading); font-weight: 600; }
@@ -248,7 +249,7 @@ button { font-family: inherit; cursor: pointer; }
 .searchbar input { border: none; background: none; outline: none; flex: 1; min-width: 0; font-size: 13.5px; color: var(--color-text); font-family: inherit; }
 .searchbar kbd { font-family: var(--font); font-size: 11px; color: var(--color-muted); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 5px; padding: 1px 6px; flex-shrink: 0; }
 .searchbar-hidden { display: none !important; }
-.top-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 1; min-width: 0; }
 .icon-btn {
   width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--color-border); background: var(--color-bg);
   display: grid; place-items: center; color: var(--color-text); position: relative; transition: background .14s, border-color .14s;
