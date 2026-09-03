@@ -7,27 +7,38 @@ import { usePortalT } from '../../context/PortalI18nContext';
 import { downloadCsv } from '../../lib/csv';
 import { useAppointments, useChamberId, useDoctorAnalytics, useDoctorDashboard } from '../../hooks/clinical';
 
-function MiniBarChart({ data, field, color }: { data: Array<{ label: string; patients: number; prescriptions: number }>; field: 'patients' | 'prescriptions'; color: string }) {
-  const max = Math.max(...data.map((d) => d[field]), 1);
+function MiniBarChart({
+  data,
+  field,
+  color,
+}: {
+  data: Array<{ label: string; patients: number; prescriptions: number; revenueBdt?: number }>;
+  field: 'patients' | 'prescriptions' | 'revenueBdt';
+  color: string;
+}) {
+  const max = Math.max(...data.map((d) => (d[field] as number) ?? 0), 1);
   return (
     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 140, padding: '8px 0' }}>
-      {data.map((d) => (
-        <div key={d.label} style={{ flex: 1, textAlign: 'center' }}>
-          <div
-            style={{
-              height: `${Math.round((d[field] / max) * 100)}%`,
-              minHeight: d[field] ? 4 : 0,
-              background: color,
-              borderRadius: 4,
-              margin: '0 auto 6px',
-              width: '80%',
-              maxWidth: 40,
-            }}
-          />
-          <div className="muted" style={{ fontSize: 10 }}>{d.label}</div>
-          <div style={{ fontSize: 11, fontWeight: 600 }}>{d[field]}</div>
-        </div>
-      ))}
+      {data.map((d) => {
+        const val = (d[field] as number) ?? 0;
+        return (
+          <div key={d.label} style={{ flex: 1, textAlign: 'center' }}>
+            <div
+              style={{
+                height: `${Math.round((val / max) * 100)}%`,
+                minHeight: val ? 4 : 0,
+                background: color,
+                borderRadius: 4,
+                margin: '0 auto 6px',
+                width: '80%',
+                maxWidth: 40,
+              }}
+            />
+            <div className="muted" style={{ fontSize: 10 }}>{d.label}</div>
+            <div style={{ fontSize: 11, fontWeight: 600 }}>{field === 'revenueBdt' ? `৳${val}` : val}</div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -43,13 +54,16 @@ export default function AnalyticsPage() {
     const total = appointments.length || 1;
     const completed = appointments.filter((a) => a.status === 'completed').length;
     const cancelled = appointments.filter((a) => a.status === 'cancelled').length;
+    const noShows = appointments.filter((a) => a.status === 'no_show').length;
     const confirmed = appointments.filter((a) => a.status === 'confirmed' || a.status === 'pending').length;
     return {
       completed,
       cancelled,
+      noShows,
       confirmed,
       completionRate: Math.round((completed / total) * 100),
       cancelRate: Math.round((cancelled / total) * 100),
+      noShowRate: Math.round((noShows / total) * 100),
     };
   }, [appointments]);
 
@@ -105,17 +119,26 @@ export default function AnalyticsPage() {
                 </div>
               </Card>
               <Card>
-                <div className="card-h"><h3>Cancel rate</h3></div>
+                <div className="card-h"><h3>No-show rate</h3></div>
                 <div style={{ padding: 20 }}>
-                  <div style={{ fontSize: 32, fontWeight: 700 }}>{outcomes.cancelRate}%</div>
-                  <div className="muted" style={{ fontSize: 13 }}>{outcomes.cancelled} cancelled</div>
+                  <div style={{ fontSize: 32, fontWeight: 700 }}>{analytics.data?.outcomes?.noShowRate ?? outcomes.noShowRate}%</div>
+                  <div className="muted" style={{ fontSize: 13 }}>{analytics.data?.outcomes?.noShows ?? outcomes.noShows} no-shows (6w)</div>
                 </div>
               </Card>
               <Card>
-                <div className="card-h"><h3>Upcoming</h3></div>
+                <div className="card-h"><h3>Revenue (6 weeks)</h3></div>
                 <div style={{ padding: 20 }}>
-                  <div style={{ fontSize: 32, fontWeight: 700 }}>{outcomes.confirmed}</div>
-                  <div className="muted" style={{ fontSize: 13 }}>Confirmed / pending</div>
+                  <div style={{ fontSize: 28, fontWeight: 700 }}>৳ {(analytics.data?.outcomes?.revenue6wBdt ?? 0).toLocaleString('en-BD')}</div>
+                  <div className="muted" style={{ fontSize: 13 }}>Paid desk invoices</div>
+                </div>
+              </Card>
+              <Card>
+                <div className="card-h"><h3>New vs returning</h3></div>
+                <div style={{ padding: 20 }}>
+                  <div style={{ fontSize: 22, fontWeight: 700 }}>
+                    {analytics.data?.outcomes?.newVisits ?? 0} / {analytics.data?.outcomes?.returningVisits ?? 0}
+                  </div>
+                  <div className="muted" style={{ fontSize: 13 }}>New · returning visits</div>
                 </div>
               </Card>
             </div>
@@ -128,9 +151,37 @@ export default function AnalyticsPage() {
                   </div>
                 </Card>
                 <Card>
+                  <div className="card-h"><h3>Collected revenue</h3></div>
+                  <div style={{ padding: 20 }}>
+                    <MiniBarChart data={analytics.data.weeklyVolume} field="revenueBdt" color="#C9A227" />
+                  </div>
+                </Card>
+                <Card>
                   <div className="card-h"><h3>Prescriptions issued</h3></div>
                   <div style={{ padding: 20 }}>
                     <MiniBarChart data={analytics.data.weeklyVolume} field="prescriptions" color="#A6CCC1" />
+                  </div>
+                </Card>
+                <Card>
+                  <div className="card-h"><h3>Peak hours (6 weeks)</h3></div>
+                  <div style={{ padding: 20, display: 'flex', alignItems: 'flex-end', gap: 4, height: 140 }}>
+                    {(analytics.data.peakHours ?? []).map((h) => {
+                      const max = Math.max(...(analytics.data?.peakHours ?? []).map((x) => x.count), 1);
+                      return (
+                        <div key={h.hour} style={{ flex: 1, textAlign: 'center' }}>
+                          <div
+                            style={{
+                              height: `${Math.round((h.count / max) * 100)}%`,
+                              minHeight: h.count ? 3 : 0,
+                              background: '#7C9CBF',
+                              borderRadius: 3,
+                              margin: '0 auto 4px',
+                            }}
+                          />
+                          <div className="muted" style={{ fontSize: 9 }}>{h.hour}</div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </Card>
                 <Card>

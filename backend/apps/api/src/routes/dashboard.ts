@@ -274,7 +274,18 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const doctor = await prisma.doctorProfile.findUnique({ where: { userId: request.user.sub } });
     if (!doctor) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Doctor profile not found' } });
 
-    const weeks: Array<{ label: string; patients: number; prescriptions: number }> = [];
+    const weeks: Array<{
+      label: string;
+      patients: number;
+      prescriptions: number;
+      revenueBdt: number;
+      noShows: number;
+      visits: number;
+    }> = [];
+    const chamberIds = (
+      await prisma.chamber.findMany({ where: { doctorId: doctor.id }, select: { id: true } })
+    ).map((c) => c.id);
+
     for (let i = 5; i >= 0; i--) {
       const start = new Date();
       start.setDate(start.getDate() - i * 7);
@@ -282,7 +293,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const end = new Date(start);
       end.setDate(end.getDate() + 7);
 
-      const [rxCount, patientIds] = await Promise.all([
+      const [rxCount, patientIds, weekAppts] = await Promise.all([
         prisma.prescription.count({
           where: { doctorId: doctor.id, issuedAt: { gte: start, lt: end }, status: 'issued' },
         }),
@@ -291,11 +302,34 @@ export async function dashboardRoutes(app: FastifyInstance) {
           select: { patientId: true },
           distinct: ['patientId'],
         }),
+        chamberIds.length
+          ? prisma.appointment.findMany({
+              where: { chamberId: { in: chamberIds }, slotAt: { gte: start, lt: end } },
+              select: { status: true, meta: true, patientId: true },
+            })
+          : Promise.resolve([] as Array<{ status: string; meta: string | null; patientId: string }>),
       ]);
+
+      let revenueBdt = 0;
+      let noShows = 0;
+      for (const a of weekAppts) {
+        if (a.status === 'no_show') noShows += 1;
+        if (!a.meta) continue;
+        try {
+          const inv = JSON.parse(a.meta) as { amountBdt?: number; paid?: boolean };
+          if (inv.paid && typeof inv.amountBdt === 'number') revenueBdt += inv.amountBdt;
+        } catch {
+          /* chamber name string — ignore */
+        }
+      }
+
       weeks.push({
         label: start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
         patients: patientIds.length,
         prescriptions: rxCount,
+        revenueBdt,
+        noShows,
+        visits: weekAppts.length,
       });
     }
 
@@ -307,12 +341,49 @@ export async function dashboardRoutes(app: FastifyInstance) {
       take: 5,
     });
 
+    const since = new Date();
+    since.setDate(since.getDate() - 42);
+    const recentAppts = chamberIds.length
+      ? await prisma.appointment.findMany({
+          where: { chamberId: { in: chamberIds }, slotAt: { gte: since } },
+          select: { slotAt: true, patientId: true, status: true },
+        })
+      : [];
+
+    const hourBuckets = Array.from({ length: 24 }, (_, h) => ({ hour: h, count: 0 }));
+    const firstSeen = new Map<string, number>();
+    for (const a of recentAppts) {
+      hourBuckets[a.slotAt.getHours()].count += 1;
+      const t = a.slotAt.getTime();
+      const prev = firstSeen.get(a.patientId);
+      if (prev === undefined || t < prev) firstSeen.set(a.patientId, t);
+    }
+    let returning = 0;
+    let neu = 0;
+    const cutoff = since.getTime();
+    for (const a of recentAppts) {
+      const first = firstSeen.get(a.patientId) ?? a.slotAt.getTime();
+      if (first < cutoff) returning += 1;
+      else if (first === a.slotAt.getTime()) neu += 1;
+    }
+
+    const totalVisits = recentAppts.length || 1;
+    const noShowCount = recentAppts.filter((a) => a.status === 'no_show').length;
+
     return {
       weeklyVolume: weeks,
       topDiagnoses: diagnoses.map((d) => ({
         label: d.dx ?? 'Unknown',
         count: d._count.id,
       })),
+      peakHours: hourBuckets.filter((h) => h.hour >= 8 && h.hour <= 21),
+      outcomes: {
+        noShowRate: Math.round((noShowCount / totalVisits) * 100),
+        noShows: noShowCount,
+        newVisits: neu,
+        returningVisits: returning,
+        revenue6wBdt: weeks.reduce((s, w) => s + w.revenueBdt, 0),
+      },
     };
   });
 

@@ -162,6 +162,8 @@ export async function availabilityRoutes(app: FastifyInstance) {
         startsAt: z.string().datetime(),
         reason: z.string().trim().max(500).optional(),
         initialDiagnosis: z.string().trim().max(500).optional(),
+        forFamilyName: z.string().trim().max(80).optional(),
+        forFamilyRelation: z.string().trim().max(40).optional(),
       })
       .parse(request.body);
     const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
@@ -202,6 +204,8 @@ export async function availabilityRoutes(app: FastifyInstance) {
           status: 'confirmed',
           meta: chamber.name,
           initialDiagnosis: body.initialDiagnosis,
+          forFamilyName: body.forFamilyName,
+          forFamilyRelation: body.forFamilyRelation,
         },
       }),
     ]);
@@ -217,7 +221,8 @@ export async function availabilityRoutes(app: FastifyInstance) {
     });
     const doc = await prisma.doctorProfile.findUnique({ where: { id: body.doctorId }, select: { userId: true } });
     if (doc?.userId) {
-      await notifyUser(doc.userId, 'appt', 'New appointment booked', `${chamber.name} · ${startsAt.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`).catch(() => undefined);
+      const title = body.forFamilyName ? `Booked for ${body.forFamilyName}` : 'New appointment booked';
+      await notifyUser(doc.userId, 'appt', title, `${chamber.name} · ${startsAt.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`).catch(() => undefined);
     }
     void dispatchWebhook(request.user.orgId, 'appointment.confirmed', {
       patientId: profile.patientId,

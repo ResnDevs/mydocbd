@@ -91,6 +91,8 @@ export interface PatientAppointment {
   type?: 'video' | 'in-person';
   joinUrl?: string | null;
   teleconsultProvider?: 'daily' | 'jitsi' | null;
+  forFamilyName?: string | null;
+  forFamilyRelation?: string | null;
 }
 
 export interface FamilyMember {
@@ -148,9 +150,25 @@ interface PatientContextValue {
     initialDiagnosis?: string;
     preferredSlot?: string;
     source?: string;
+    forFamilyName?: string;
+    forFamilyRelation?: string;
   }) => Promise<void>;
-  bookSlot: (body: { slotId: string; reason?: string; initialDiagnosis?: string }) => Promise<void>;
-  bookTime: (body: { doctorId: string; chamberId: string; startsAt: string; reason?: string; initialDiagnosis?: string }) => Promise<void>;
+  bookSlot: (body: {
+    slotId: string;
+    reason?: string;
+    initialDiagnosis?: string;
+    forFamilyName?: string;
+    forFamilyRelation?: string;
+  }) => Promise<void>;
+  bookTime: (body: {
+    doctorId: string;
+    chamberId: string;
+    startsAt: string;
+    reason?: string;
+    initialDiagnosis?: string;
+    forFamilyName?: string;
+    forFamilyRelation?: string;
+  }) => Promise<void>;
   updateNotificationPrefs: (prefs: Partial<PatientNotificationPrefs>) => Promise<void>;
   cancelAppointment: (id: string) => Promise<void>;
   rescheduleAppointment: (id: string, preferredSlot?: string, reason?: string) => Promise<void>;
@@ -234,6 +252,8 @@ export function PatientProvider({ children }: { children: ReactNode }) {
     initialDiagnosis?: string;
     preferredSlot?: string;
     source?: string;
+    forFamilyName?: string;
+    forFamilyRelation?: string;
   }) => {
     await patientFetch('/me/appointments/request', {
       method: 'POST',
@@ -243,7 +263,13 @@ export function PatientProvider({ children }: { children: ReactNode }) {
   };
 
   /** Instantly book a published slot (no staff approval). */
-  const bookSlot = async (body: { slotId: string; reason?: string; initialDiagnosis?: string }) => {
+  const bookSlot = async (body: {
+    slotId: string;
+    reason?: string;
+    initialDiagnosis?: string;
+    forFamilyName?: string;
+    forFamilyRelation?: string;
+  }) => {
     await patientFetch('/me/appointments/book-slot', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -252,7 +278,15 @@ export function PatientProvider({ children }: { children: ReactNode }) {
   };
 
   /** Book a computed availability time (from a doctor's calendar). */
-  const bookTime = async (body: { doctorId: string; chamberId: string; startsAt: string; reason?: string; initialDiagnosis?: string }) => {
+  const bookTime = async (body: {
+    doctorId: string;
+    chamberId: string;
+    startsAt: string;
+    reason?: string;
+    initialDiagnosis?: string;
+    forFamilyName?: string;
+    forFamilyRelation?: string;
+  }) => {
     await patientFetch('/me/appointments/book-time', {
       method: 'POST',
       body: JSON.stringify(body),

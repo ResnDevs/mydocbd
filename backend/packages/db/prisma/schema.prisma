@@ -116,6 +116,7 @@ model Organization {
   inventoryItems     InventoryItem[]
   medicalCertificates MedicalCertificate[]
   pharmacyOrders     PharmacyOrder[]
+  vaccinationRecords VaccinationRecord[]
 }
 
 model User {
@@ -254,6 +255,7 @@ model Patient {
   labOrders      LabOrder[]
   medicalCertificates MedicalCertificate[]
   pharmacyOrders PharmacyOrder[]
+  vaccinationRecords VaccinationRecord[]
 
   @@index([organizationId])
   @@index([organizationId, phone])
@@ -412,6 +414,8 @@ model Appointment {
   status           AppointmentStatus @default(confirmed)
   meta             String?
   initialDiagnosis String?
+  forFamilyName    String?
+  forFamilyRelation String?
   createdAt        DateTime          @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -428,6 +432,8 @@ model AppointmentRequest {
   preferredSlot    DateTime?
   status           AppointmentStatus @default(pending)
   source           String            @default("app")
+  forFamilyName    String?
+  forFamilyRelation String?
   createdAt        DateTime          @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -1054,4 +1060,26 @@ model PharmacyOrder {
 
   @@index([organizationId, status])
   @@index([patientId, createdAt])
+}
+
+/// Bangladesh EPI childhood vaccination schedule rows.
+model VaccinationRecord {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  childName      String
+  childDob       DateTime?
+  vaccine        String
+  dueAt          DateTime
+  givenAt        DateTime?
+  givenById      String?
+  note           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, dueAt])
+  @@index([organizationId, dueAt])
 }

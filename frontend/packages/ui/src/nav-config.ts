@@ -35,6 +35,7 @@ export const assistantNav: NavItem[] = [
   { id: 'upload', label: 'Upload Reports', icon: 'upload', href: '/desk/upload' },
   { id: 'labs', label: 'Lab orders', icon: 'upload', href: '/desk/labs' },
   { id: 'pharmacy', label: 'Pharmacy', icon: 'drug', href: '/desk/pharmacy' },
+  { id: 'vaccines', label: 'Vaccines', icon: 'followup', href: '/desk/vaccines' },
   { id: 'patients', label: 'Patient Directory', icon: 'patients', href: '/desk/patients' },
   { id: 'billing', label: 'Billing', icon: 'billing', href: '/desk/billing' },
   { sec: 'Account' },

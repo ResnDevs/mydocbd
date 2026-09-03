@@ -65,6 +65,7 @@ import LabOrdersPage from './pages/doctor/LabOrdersPage';
 import InventoryPage from './pages/doctor/InventoryPage';
 import AssistantLabOrders from './pages/assistant/LabOrdersPage';
 import AssistantPharmacy from './pages/assistant/PharmacyOrdersPage';
+import AssistantVaccines from './pages/assistant/VaccinationsPage';
 import ProfilePage from './pages/doctor/ProfilePage';
 import ChambersPage from './pages/doctor/ChambersPage';
 import SettingsPage from './pages/doctor/SettingsPage';
@@ -197,6 +198,7 @@ export default function App() {
           <Route path="/desk/upload" element={<AssistantUpload />} />
           <Route path="/desk/labs" element={<AssistantLabOrders />} />
           <Route path="/desk/pharmacy" element={<AssistantPharmacy />} />
+          <Route path="/desk/vaccines" element={<AssistantVaccines />} />
           <Route path="/desk/patients" element={<AssistantPatients />} />
           <Route path="/desk/patients/:id" element={<AssistantPatientDetail />} />
           <Route path="/desk/billing" element={<AssistantBilling />} />

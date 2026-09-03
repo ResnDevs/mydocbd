@@ -9,7 +9,12 @@ type RxItem = { id: string; dx?: string | null; issuedAt: string | null; doctor?
 type MedItem = { id: string; name: string; strength?: string | null };
 type Report = { id: string; type: string; labSource: string | null; createdAt: string; url: string };
 
-type Tab = 'vitals' | 'reminders' | 'refill' | 'reports';
+type LabOrder = { id: string; tests: string[]; status: string; homeCollection: boolean; createdAt: string };
+type VaxItem = { id: string; childName: string; vaccine: string; dueAt: string; givenAt: string | null; status: string };
+
+type Tab = 'vitals' | 'reminders' | 'refill' | 'reports' | 'labs' | 'vaccines';
+
+const LAB_CHIPS = ['CBC', 'RBS / FBS', 'HbA1c', 'Lipid profile', 'LFT', 'RFT / Creatinine', 'Urine R/E', 'TSH', 'ECG', 'Chest X-Ray'];
 
 /** Adult reference ranges → returns 'high' | 'low' | null for a value. */
 function rangeFlag(metric: 'sys' | 'dia' | 'pulse' | 'glucose', v: number): 'high' | 'low' | null {
@@ -65,6 +70,13 @@ export function HealthSheet({ open, onClose, viewport = false }: { open: boolean
   const [selectedRx, setSelectedRx] = useState('');
   const [meds, setMeds] = useState<MedItem[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
+  const [labOrders, setLabOrders] = useState<LabOrder[]>([]);
+  const [labSelected, setLabSelected] = useState<string[]>([]);
+  const [labHome, setLabHome] = useState(false);
+  const [labNote, setLabNote] = useState('');
+  const [vaxItems, setVaxItems] = useState<VaxItem[]>([]);
+  const [childName, setChildName] = useState('');
+  const [childDob, setChildDob] = useState('');
   const [critWarn, setCritWarn] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -80,6 +92,12 @@ export function HealthSheet({ open, onClose, viewport = false }: { open: boolean
     void patientFetch<RxItem[]>('/me/prescriptions').then(setRxList).catch(() => setRxList([]));
     void patientFetch<MedItem[]>('/me/medicines').then(setMeds).catch(() => setMeds([]));
     void patientFetch<Report[]>('/me/reports').then(setReports).catch(() => setReports([]));
+    void patientFetch<{ items: LabOrder[] }>('/me/lab-orders')
+      .then((res) => setLabOrders(res.items ?? []))
+      .catch(() => setLabOrders([]));
+    void patientFetch<{ items: VaxItem[] }>('/me/vaccinations')
+      .then((res) => setVaxItems(res.items ?? []))
+      .catch(() => setVaxItems([]));
   };
   useEffect(() => {
     if (open) load();
@@ -166,11 +184,63 @@ export function HealthSheet({ open, onClose, viewport = false }: { open: boolean
     }
   };
 
+  const requestLab = async () => {
+    if (labSelected.length === 0) return flash('Select at least one test');
+    setBusy(true);
+    try {
+      await patientFetch('/me/lab-orders', {
+        method: 'POST',
+        body: JSON.stringify({ tests: labSelected, homeCollection: labHome, note: labNote.trim() || undefined }),
+      });
+      setLabSelected([]);
+      setLabNote('');
+      setLabHome(false);
+      load();
+      flash('Lab order requested');
+    } catch (e) {
+      flash(e instanceof Error ? e.message : 'Failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createVaxSchedule = async () => {
+    if (!childName.trim() || !childDob) return flash('Child name and DOB required');
+    setBusy(true);
+    try {
+      await patientFetch('/me/vaccinations/schedule', {
+        method: 'POST',
+        body: JSON.stringify({ childName: childName.trim(), childDob }),
+      });
+      setChildName('');
+      setChildDob('');
+      load();
+      flash('EPI schedule created');
+    } catch (e) {
+      flash(e instanceof Error ? e.message : 'Failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const markVax = async (id: string) => {
+    setBusy(true);
+    try {
+      await patientFetch(`/vaccinations/${id}`, { method: 'PATCH', body: JSON.stringify({ given: true }) });
+      load();
+      flash('Marked given');
+    } catch (e) {
+      flash(e instanceof Error ? e.message : 'Failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Sheet open={open} onClose={onClose} title="Health tools" viewport={viewport}>
       <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {(['vitals', 'reminders', 'refill', 'reports'] as Tab[]).map((tb) => (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {(['vitals', 'reminders', 'refill', 'reports', 'labs', 'vaccines'] as Tab[]).map((tb) => (
             <button key={tb} type="button" className={`chip${tab === tb ? ' active' : ''}`} onClick={() => setTab(tb)} style={{ textTransform: 'capitalize' }}>
               {tb}
             </button>
@@ -330,6 +400,81 @@ export function HealthSheet({ open, onClose, viewport = false }: { open: boolean
                       </div>
                     </div>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => void openAuthenticatedFile(rp.url)}>View</button>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === 'labs' && (
+          <>
+            <p className="muted" style={{ fontSize: 13 }}>Request diagnostic tests — clinic will schedule or arrange home collection.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {LAB_CHIPS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={`chip${labSelected.includes(t) ? ' active' : ''}`}
+                  onClick={() =>
+                    setLabSelected((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]))
+                  }
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+              <input type="checkbox" checked={labHome} onChange={(e) => setLabHome(e.target.checked)} />
+              Home sample collection
+            </label>
+            <textarea className="input" rows={2} placeholder="Note (optional)" value={labNote} onChange={(e) => setLabNote(e.target.value)} />
+            <button type="button" className="btn btn-primary" disabled={busy || labSelected.length === 0} onClick={() => void requestLab()}>
+              Request lab order
+            </button>
+            <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {labOrders.length === 0 ? (
+                <p className="muted" style={{ fontSize: 13 }}>No lab orders yet.</p>
+              ) : (
+                labOrders.map((o) => (
+                  <div key={o.id} style={{ fontSize: 13, borderBottom: '1px solid var(--color-border)', padding: '6px 0' }}>
+                    <div style={{ fontWeight: 600 }}>{o.tests.join(' · ')}</div>
+                    <div className="muted">
+                      {o.status.replace(/_/g, ' ')}
+                      {o.homeCollection ? ' · home' : ''} · {new Date(o.createdAt).toLocaleDateString()}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === 'vaccines' && (
+          <>
+            <p className="muted" style={{ fontSize: 13 }}>BD EPI childhood schedule — generate from date of birth.</p>
+            <input className="input" placeholder="Child name" value={childName} onChange={(e) => setChildName(e.target.value)} />
+            <input className="input" type="date" value={childDob} onChange={(e) => setChildDob(e.target.value)} />
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void createVaxSchedule()}>
+              Create EPI schedule
+            </button>
+            <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {vaxItems.length === 0 ? (
+                <p className="muted" style={{ fontSize: 13 }}>No vaccination schedule yet.</p>
+              ) : (
+                vaxItems.map((vax) => (
+                  <div key={vax.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, borderBottom: '1px solid var(--color-border)', padding: '6px 0' }}>
+                    <div style={{ flex: 1 }}>
+                      <strong>{vax.vaccine}</strong> · {vax.childName}
+                      <div className="muted">
+                        Due {new Date(vax.dueAt).toLocaleDateString()} · {vax.status}
+                      </div>
+                    </div>
+                    {vax.status !== 'done' && (
+                      <button type="button" className="btn btn-soft btn-sm" disabled={busy} onClick={() => void markVax(vax.id)}>
+                        Given
+                      </button>
+                    )}
                   </div>
                 ))
               )}

@@ -30,7 +30,7 @@ export function PhoneShell({ tab, onTabChange, children, darkStatus = false, emb
   const desktopPath = location.pathname.startsWith('/patient') ? '/patient/desktop' : '/desktop';
   const { showToast } = useToast();
   const { sheet, bookDoctor, openSheet, closeSheet } = useMobileShell();
-  const { profile, alerts: liveAlerts, messages, sendMessage, requestAppointment, bookTime, refresh } = usePatient();
+  const { profile, alerts: liveAlerts, messages, sendMessage, requestAppointment, bookTime, refresh, familyMembers } = usePatient();
   const [messageText, setMessageText] = useState('');
   const [sendingMessage, setSendingMessage] = useState(false);
   const displayAlerts = liveAlerts.length > 0
@@ -50,7 +50,12 @@ export function PhoneShell({ tab, onTabChange, children, darkStatus = false, emb
   const [bookReason, setBookReason] = useState('');
   const [bookSubmitting, setBookSubmitting] = useState(false);
   const [calSlot, setCalSlot] = useState<{ startsAt: string; endsAt: string; booked: boolean } | null>(null);
+  const [bookForFamilyId, setBookForFamilyId] = useState('');
   const isBn = i18n.language === 'bn';
+  const bookForMember = familyMembers.find((m) => m.id === bookForFamilyId);
+  const familyPayload = bookForMember
+    ? { forFamilyName: bookForMember.name, forFamilyRelation: bookForMember.relation }
+    : {};
 
   const navItems: { id: MobileTab | 'fab'; icon?: string; label?: string }[] = [
     { id: 'home', icon: 'home', label: t('nav.home') },
@@ -277,6 +282,17 @@ export function PhoneShell({ tab, onTabChange, children, darkStatus = false, emb
                 )}
               </div>
               <div className="field" style={{ marginBottom: 12 }}>
+                <label className={isBn ? 'bn' : ''}>Booking for</label>
+                <select className="input" value={bookForFamilyId} onChange={(e) => setBookForFamilyId(e.target.value)}>
+                  <option value="">Myself</option>
+                  {familyMembers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.relation})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 12 }}>
                 <label className={isBn ? 'bn' : ''}>Initial diagnosis *</label>
                 <select className="input" value={bookDiagnosis} onChange={(e) => setBookDiagnosis(e.target.value)}>
                   <option value="">Select complaint…</option>
@@ -321,11 +337,13 @@ export function PhoneShell({ tab, onTabChange, children, darkStatus = false, emb
                         startsAt: calSlot.startsAt,
                         reason: bookReason || undefined,
                         initialDiagnosis: resolvedDiagnosis,
+                        ...familyPayload,
                       });
                       closeSheet();
                       setBookDiagnosis('');
                       setBookDiagnosisOther('');
                       setBookReason('');
+                      setBookForFamilyId('');
                       setCalSlot(null);
                       showToast(t('book.confirmed', { defaultValue: 'Appointment confirmed' }));
                     } else {
@@ -340,11 +358,13 @@ export function PhoneShell({ tab, onTabChange, children, darkStatus = false, emb
                         initialDiagnosis: resolvedDiagnosis,
                         preferredSlot: slot.toISOString(),
                         source: 'waitlist',
+                        ...familyPayload,
                       });
                       closeSheet();
                       setBookDiagnosis('');
                       setBookDiagnosisOther('');
                       setBookReason('');
+                      setBookForFamilyId('');
                       setCalSlot(null);
                       showToast(t('appointments.waitlistJoined', { defaultValue: 'Joined waitlist — we will notify you if a slot opens' }));
                     }

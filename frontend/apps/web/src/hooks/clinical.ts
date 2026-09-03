@@ -918,8 +918,23 @@ export function useDoctorAnalytics() {
     queryKey: ['doctor-analytics'],
     queryFn: () =>
       apiFetch<{
-        weeklyVolume: Array<{ label: string; patients: number; prescriptions: number }>;
+        weeklyVolume: Array<{
+          label: string;
+          patients: number;
+          prescriptions: number;
+          revenueBdt?: number;
+          noShows?: number;
+          visits?: number;
+        }>;
         topDiagnoses: Array<{ label: string; count: number }>;
+        peakHours?: Array<{ hour: number; count: number }>;
+        outcomes?: {
+          noShowRate: number;
+          noShows: number;
+          newVisits: number;
+          returningVisits: number;
+          revenue6wBdt: number;
+        };
       }>('/doctor/analytics'),
   });
 }

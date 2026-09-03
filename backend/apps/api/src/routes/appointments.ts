@@ -41,9 +41,13 @@ export async function appointmentRoutes(app: FastifyInstance) {
       id: a.id,
       patientId: a.patientId,
       time: a.slotAt.toISOString(),
-      name: a.patient.name,
+      name: a.forFamilyName
+        ? `${a.patient.name} → ${a.forFamilyName}${a.forFamilyRelation ? ` (${a.forFamilyRelation})` : ''}`
+        : a.patient.name,
       meta: a.initialDiagnosis ?? a.meta ?? a.chamber.name,
       initialDiagnosis: a.initialDiagnosis,
+      forFamilyName: a.forFamilyName,
+      forFamilyRelation: a.forFamilyRelation,
       type: a.type === 'in_person' ? 'in-person' : 'video',
       status: a.status,
     }));
@@ -58,11 +62,15 @@ export async function appointmentRoutes(app: FastifyInstance) {
     });
     return reqs.map((r) => ({
       id: r.id,
-      name: r.patient.name,
+      name: r.forFamilyName
+        ? `${r.patient.name} → ${r.forFamilyName}${r.forFamilyRelation ? ` (${r.forFamilyRelation})` : ''}`
+        : r.patient.name,
       ageMeta: `${r.patient.age}${r.patient.sex}`,
       source: r.source,
       reason: r.reason,
       initialDiagnosis: r.initialDiagnosis,
+      forFamilyName: r.forFamilyName,
+      forFamilyRelation: r.forFamilyRelation,
       slot: r.preferredSlot?.toISOString(),
       initials: r.patient.init,
       avatarColors: ['#8CB9F3', '#252B60'],
@@ -125,6 +133,8 @@ export async function appointmentRoutes(app: FastifyInstance) {
           status: 'confirmed',
           meta: chamber.name,
           initialDiagnosis: req.initialDiagnosis,
+          forFamilyName: req.forFamilyName,
+          forFamilyRelation: req.forFamilyRelation,
         },
       }),
       ...(matchingSlot
@@ -494,6 +504,8 @@ export async function appointmentRoutes(app: FastifyInstance) {
         preferredSlot: body.preferredSlot ? new Date(body.preferredSlot) : undefined,
         status: 'pending',
         source: body.source?.trim() || 'app',
+        forFamilyName: body.forFamilyName,
+        forFamilyRelation: body.forFamilyRelation,
       },
     });
     return { id: req.id, status: 'pending', source: body.source?.trim() || 'app' };
@@ -508,6 +520,8 @@ export async function appointmentRoutes(app: FastifyInstance) {
         slotId: z.string().min(1),
         reason: z.string().trim().max(500).optional(),
         initialDiagnosis: z.string().trim().max(500).optional(),
+        forFamilyName: z.string().trim().max(80).optional(),
+        forFamilyRelation: z.string().trim().max(40).optional(),
       })
       .parse(request.body);
 
@@ -538,6 +552,8 @@ export async function appointmentRoutes(app: FastifyInstance) {
         status: 'confirmed',
         meta: slot.chamber.name,
         initialDiagnosis: body.initialDiagnosis,
+        forFamilyName: body.forFamilyName,
+        forFamilyRelation: body.forFamilyRelation,
       },
     });
 
@@ -550,10 +566,11 @@ export async function appointmentRoutes(app: FastifyInstance) {
         unread: true,
       },
     });
+    const who = body.forFamilyName ? `for ${body.forFamilyName}` : 'New appointment booked';
     await notifyClinicStaff({
       orgId: request.user.orgId,
       doctorId: slot.doctorId,
-      title: 'New appointment booked',
+      title: who,
       body: `${slot.chamber.name} · ${slot.startsAt.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`,
     });
     void dispatchWebhook(request.user.orgId, 'appointment.confirmed', {

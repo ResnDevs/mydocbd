@@ -109,6 +109,7 @@ export function GlobalSearchPalette({ portal }: Props) {
         { id: 'appts', label: 'Appointments', hint: 'G then A', run: () => go('/desk/appointments') },
         { id: 'labs', label: 'Lab orders', run: () => go('/desk/labs') },
         { id: 'pharmacy', label: 'Pharmacy queue', run: () => go('/desk/pharmacy') },
+        { id: 'vaccines', label: 'Vaccination due list', run: () => go('/desk/vaccines') },
         { id: 'billing', label: 'Desk billing', run: () => go('/desk/billing') },
       ];
     }

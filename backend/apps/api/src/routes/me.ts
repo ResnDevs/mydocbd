@@ -605,6 +605,8 @@ export async function meRoutes(app: FastifyInstance) {
           status: a.status,
           type: isVideo ? 'video' : 'in-person',
           initialDiagnosis: a.initialDiagnosis,
+          forFamilyName: a.forFamilyName,
+          forFamilyRelation: a.forFamilyRelation,
           joinUrl: room?.joinUrl ?? null,
           teleconsultProvider: room?.provider ?? null,
         };

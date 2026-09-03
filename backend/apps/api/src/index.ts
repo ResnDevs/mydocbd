@@ -40,6 +40,7 @@ import { bloodSupportRoutes } from './routes/blood-support.js';
 import { labOrderRoutes } from './routes/lab-orders.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { pharmacyRoutes } from './routes/pharmacy.js';
+import { vaccinationRoutes } from './routes/vaccinations.js';
 import { setupRoutes } from './routes/setup.js';
 import { jitsiJwtConfigured } from './lib/jitsi-jwt.js';
 import { assessProductionSecurity, logProductionWarnings } from './lib/production-security.js';
@@ -58,6 +59,7 @@ import { ensureBloodDonorSchema } from './lib/blood-donor-schema.js';
 import { ensureAssistantInviteSchema } from './lib/assistant-invite-schema.js';
 import { ensureLabInventorySchema } from './lib/lab-inventory-schema.js';
 import { ensureClinicOpsSchema } from './lib/clinic-ops-schema.js';
+import { ensurePack5Schema } from './lib/pack5-schema.js';
 import { buildCorsOriginConfig } from './lib/cors-origins.js';
 
 const env = loadEnv();
@@ -71,6 +73,7 @@ void Promise.allSettled([
   ensureAssistantInviteSchema(),
   ensureLabInventorySchema(),
   ensureClinicOpsSchema(),
+  ensurePack5Schema(),
 ]).then((results) => {
   for (const r of results) {
     if (r.status === 'rejected') console.warn('[bootstrap]', r.reason);
@@ -278,6 +281,7 @@ await app.register(
     await labOrderRoutes(api);
     await inventoryRoutes(api);
     await pharmacyRoutes(api);
+    await vaccinationRoutes(api);
 
     api.get('/ws/queue', { websocket: true }, async (socket, request) => {
       const { chamberId, token } = request.query as { chamberId?: string; token?: string };

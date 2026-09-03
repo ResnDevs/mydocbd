@@ -52,7 +52,13 @@ export function AppointmentsPage() {
               </div>
               <div style={{ flex: 1 }}>
                 <div className="med-name">{appt.chamber}</div>
-                <div className={`med-when${isBn ? ' bn' : ''}`}>{formatSlot(appt.slotAt)}</div>
+                <div className="med-when">{formatSlot(appt.slotAt)}</div>
+                {appt.forFamilyName && (
+                  <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                    For {appt.forFamilyName}
+                    {appt.forFamilyRelation ? ` (${appt.forFamilyRelation})` : ''}
+                  </div>
+                )}
                 {appt.type === 'video' && (
                   <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
                     Video visit · {appt.teleconsultProvider === 'daily' ? 'Daily.co' : 'Jitsi'}

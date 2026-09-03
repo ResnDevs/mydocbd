@@ -107,7 +107,12 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
   const [bookDoc, setBookDoc] = useState<BookableDoctor | null>(null);
   const [calSlot, setCalSlot] = useState<{ startsAt: string; endsAt: string; booked: boolean } | null>(null);
   const [bookDx, setBookDx] = useState('');
+  const [bookForFamilyId, setBookForFamilyId] = useState('');
   const isBn = i18n.language === 'bn';
+  const bookForMember = (patientCtx?.familyMembers ?? []).find((m) => m.id === bookForFamilyId);
+  const familyPayload = bookForMember
+    ? { forFamilyName: bookForMember.name, forFamilyRelation: bookForMember.relation }
+    : {};
 
   const goScreen = (id: DesktopScreen) => {
     setNavOpen(false);
@@ -225,6 +230,7 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
           chamberId: bookDoc.chamberId,
           startsAt: calSlot.startsAt,
           initialDiagnosis: bookDx || undefined,
+          ...familyPayload,
         });
         showToast(t('book.confirmed', { defaultValue: 'Appointment confirmed' }));
       } else {
@@ -239,11 +245,13 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
           initialDiagnosis: bookDx || undefined,
           reason: 'Desktop waitlist',
           source: 'waitlist',
+          ...familyPayload,
         });
         showToast(t('appointments.waitlistJoined', { defaultValue: 'Joined waitlist — we will notify you if a slot opens' }));
       }
       setBookDoc(null);
       setBookDx('');
+      setBookForFamilyId('');
       setCalSlot(null);
     } catch (e) {
       showToast(
@@ -884,6 +892,14 @@ export function DesktopPage({ inPortal = false, screen: screenProp }: { inPortal
               onSelect={setCalSlot}
             />
           )}
+          <select className="input" value={bookForFamilyId} onChange={(e) => setBookForFamilyId(e.target.value)}>
+            <option value="">Booking for: Myself</option>
+            {(patientCtx?.familyMembers ?? []).map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} ({m.relation})
+              </option>
+            ))}
+          </select>
           <input
             className="input"
             placeholder={t('book.reasonPlaceholder', { defaultValue: 'Reason / symptoms (optional)' })}

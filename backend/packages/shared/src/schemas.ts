@@ -178,6 +178,8 @@ export const appointmentRequestSchema = z.object({
   reason: z.string().optional(),
   initialDiagnosis: z.string().min(1).optional(),
   source: z.string().max(40).optional(),
+  forFamilyName: z.string().trim().max(80).optional(),
+  forFamilyRelation: z.string().trim().max(40).optional(),
 });
 
 export const staffAppointmentRequestSchema = appointmentRequestSchema.extend({
