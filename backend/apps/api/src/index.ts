@@ -171,8 +171,11 @@ app.get('/health', async () => {
     db = 'down';
   }
   try {
-    await getRedis().ping();
-    redis = 'up';
+    const r = getRedis();
+    if (r) {
+      await r.ping();
+      redis = 'up';
+    }
   } catch {
     redis = 'optional';
   }
@@ -273,13 +276,17 @@ await app.register(
 
       let sub: Redis | null = null;
       try {
-        const redis = new Redis(env.REDIS_URL);
-        sub = redis.duplicate();
-        sub.subscribe(`queue:${chamberId}`).catch(() => undefined);
+        if (env.REDIS_URL?.trim()) {
+          const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, enableOfflineQueue: false, retryStrategy: () => null });
+          redis.on('error', () => undefined);
+          sub = redis.duplicate();
+          sub.on('error', () => undefined);
+          sub.subscribe(`queue:${chamberId}`).catch(() => undefined);
 
-        sub.on('message', (_ch: string, message: string) => {
-          socket.send(message);
-        });
+          sub.on('message', (_ch: string, message: string) => {
+            socket.send(message);
+          });
+        }
 
         getQueuePayload(chamberId).then((payload) => {
           socket.send(JSON.stringify({ type: 'queue.updated', payload }));

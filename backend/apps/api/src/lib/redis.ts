@@ -33,12 +33,22 @@ export async function ensureAuthOtpTable() {
   }
 }
 
-export function getRedis(): Redis {
+export function getRedis(): Redis | null {
+  const env = loadEnv();
+  // localhost REDIS_URL is stripped in env transform; treat empty as disabled.
+  if (!env.REDIS_URL?.trim()) return null;
   if (!client) {
-    const env = loadEnv();
-    client = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, lazyConnect: true });
+    client = new Redis(env.REDIS_URL, {
+      maxRetriesPerRequest: 1,
+      lazyConnect: true,
+      enableOfflineQueue: false,
+      retryStrategy: () => null,
+    });
+    client.on('error', () => {
+      /* optional — avoid Unhandled error event spam when Redis is down */
+    });
     client.connect().catch(() => {
-      /* optional in dev without Redis */
+      /* optional in prod without Redis */
     });
   }
   return client;
@@ -98,7 +108,8 @@ export async function setOtp(contact: string, code: string, ttlSec = 300) {
   memoryOtp.set(contact, { code, expiresAt: expiresAtMs });
 
   try {
-    await getRedis().setex(`otp:${contact}`, ttlSec, code);
+    const redis = getRedis();
+    if (redis) await redis.setex(`otp:${contact}`, ttlSec, code);
   } catch {
     /* Redis optional */
   }
@@ -132,7 +143,8 @@ export async function getOtp(contact: string): Promise<string | null> {
   }
 
   try {
-    const redisVal = await getRedis().get(`otp:${contact}`);
+    const redis = getRedis();
+    const redisVal = redis ? await redis.get(`otp:${contact}`) : null;
     if (redisVal) return redisVal;
   } catch {
     /* Redis optional */
@@ -148,7 +160,8 @@ export async function getOtp(contact: string): Promise<string | null> {
 export async function delOtp(contact: string) {
   memoryOtp.delete(contact);
   try {
-    await getRedis().del(`otp:${contact}`);
+    const redis = getRedis();
+    if (redis) await redis.del(`otp:${contact}`);
   } catch {
     /* optional */
   }
@@ -161,7 +174,8 @@ export async function delOtp(contact: string) {
 
 export async function setCache(key: string, value: string, ttlSec = 900) {
   try {
-    await getRedis().setex(key, ttlSec, value);
+    const redis = getRedis();
+    if (redis) await redis.setex(key, ttlSec, value);
   } catch {
     /* optional */
   }
@@ -169,7 +183,8 @@ export async function setCache(key: string, value: string, ttlSec = 900) {
 
 export async function getCache(key: string): Promise<string | null> {
   try {
-    return await getRedis().get(key);
+    const redis = getRedis();
+    return redis ? await redis.get(key) : null;
   } catch {
     return null;
   }
@@ -177,7 +192,8 @@ export async function getCache(key: string): Promise<string | null> {
 
 export async function delCache(key: string) {
   try {
-    await getRedis().del(key);
+    const redis = getRedis();
+    if (redis) await redis.del(key);
   } catch {
     /* optional */
   }
@@ -185,7 +201,8 @@ export async function delCache(key: string) {
 
 export async function publishQueueUpdate(chamberId: string, payload: unknown) {
   try {
-    await getRedis().publish(`queue:${chamberId}`, JSON.stringify(payload));
+    const redis = getRedis();
+    if (redis) await redis.publish(`queue:${chamberId}`, JSON.stringify(payload));
   } catch {
     /* no-op */
   }

@@ -324,36 +324,32 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
-    const chamber = await prisma.chamber.findFirst({
-      where: { organizationId: orgId, doctor: { userId } },
-    });
-
+    // Keep this endpoint lean: free-tier Supabase session pool is tiny (15). Prefer
+    // sequential/light queries over a wide Promise.all that exhausts connections.
     const doctor = await prisma.doctorProfile.findUnique({
       where: { userId },
       select: { id: true },
     });
+    const chamber = await prisma.chamber.findFirst({
+      where: { organizationId: orgId, doctor: { userId } },
+      select: { id: true },
+    });
 
-    const emptyQueue = {
-      waiting: [] as Awaited<ReturnType<typeof getQueuePayload>>['waiting'],
-      current: null as Awaited<ReturnType<typeof getQueuePayload>>['current'],
-    };
+    const queue = chamber ? await getQueuePayload(chamber.id) : { waiting: [], current: null };
 
-    const [
-      queue,
-      patientCount,
-      pendingAppts,
-      todayAppts,
-      todayRx,
-      refillRows,
-      unreadNotifications,
-      subscription,
-      vitalRows,
-    ] = await Promise.all([
-      chamber ? getQueuePayload(chamber.id) : Promise.resolve(emptyQueue),
+    // Run in two small batches (not 6-wide) to stay under Supabase session pool caps.
+    const [patientCount, pendingAppts, todayRx] = await Promise.all([
       prisma.patient.count({ where: { organizationId: orgId } }),
       prisma.appointmentRequest.count({
         where: { patient: { organizationId: orgId }, status: 'pending' },
       }),
+      doctor
+        ? prisma.prescription.count({
+            where: { doctorId: doctor.id, createdAt: { gte: startOfDay, lte: endOfDay } },
+          })
+        : Promise.resolve(0),
+    ]);
+    const [todayAppts, refillRows, unreadNotifications] = await Promise.all([
       doctor
         ? prisma.appointment.findMany({
             where: {
@@ -363,63 +359,73 @@ export async function dashboardRoutes(app: FastifyInstance) {
             },
             include: { patient: { select: { id: true, name: true } } },
             orderBy: { slotAt: 'asc' },
-            take: 8,
+            take: 6,
           })
         : Promise.resolve([]),
-      doctor
-        ? prisma.prescription.count({
-            where: { doctorId: doctor.id, createdAt: { gte: startOfDay, lte: endOfDay } },
-          })
-        : Promise.resolve(0),
       prisma.refillRequest.findMany({
         where: { organizationId: orgId, status: 'pending' },
         include: { patient: { select: { id: true, name: true, phone: true } } },
         orderBy: { createdAt: 'desc' },
-        take: 5,
+        take: 4,
       }),
       prisma.notification.count({ where: { userId, unread: true } }),
-      (async () => {
-        const { getDoctorEffectiveState } = await import('../lib/subscription.js');
-        return getDoctorEffectiveState(userId, orgId);
-      })(),
-      prisma.vitalReading.findMany({
+    ]);
+
+    let subscription = {
+      active: true,
+      status: 'trialing',
+      planName: null as string | null,
+      renewsAt: null as string | null,
+      note: null as string | null,
+      source: 'doctor' as const,
+    };
+    try {
+      const { getDoctorEffectiveState } = await import('../lib/subscription.js');
+      subscription = await getDoctorEffectiveState(userId, orgId);
+    } catch {
+      /* keep trial defaults if billing lookup fails */
+    }
+
+    let vitalAlerts: Array<{ patientId: string; name: string; init: string; label: string; at: string }> = [];
+    try {
+      const vitalRows = await prisma.vitalReading.findMany({
         where: {
           recordedBy: 'patient',
           recordedAt: { gte: new Date(Date.now() - 7 * 86400000) },
           patient: { organizationId: orgId },
         },
         orderBy: { recordedAt: 'desc' },
-        take: 80,
+        take: 40,
         include: { patient: { select: { id: true, name: true, init: true } } },
-      }),
-    ]);
-
-    const criticalLabel = (r: { bp: string | null; pulse: number | null; glucose: number | null; temp: number | null }) => {
-      const a: string[] = [];
-      if (r.bp) {
-        const [sys, dia] = r.bp.split('/').map(Number);
-        if (sys >= 160 || dia >= 100) a.push(`BP ${r.bp}`);
-        else if (sys < 90 || dia < 60) a.push(`low BP ${r.bp}`);
-      }
-      if (r.pulse != null && (r.pulse >= 120 || r.pulse <= 45)) a.push(`pulse ${r.pulse}`);
-      if (r.glucose != null && (r.glucose >= 11.1 || r.glucose <= 3.0)) a.push(`glucose ${r.glucose}`);
-      if (r.temp != null && r.temp >= 39) a.push(`temp ${r.temp}°C`);
-      return a.length ? a.join(', ') : null;
-    };
-    const seenPatients = new Set<string>();
-    const vitalAlerts: Array<{ patientId: string; name: string; init: string; label: string; at: string }> = [];
-    for (const r of vitalRows) {
-      const label = criticalLabel(r);
-      if (!label || seenPatients.has(r.patient.id)) continue;
-      seenPatients.add(r.patient.id);
-      vitalAlerts.push({
-        patientId: r.patient.id,
-        name: r.patient.name,
-        init: r.patient.init,
-        label,
-        at: r.recordedAt.toISOString(),
       });
-      if (vitalAlerts.length >= 5) break;
+      const criticalLabel = (r: { bp: string | null; pulse: number | null; glucose: number | null; temp: number | null }) => {
+        const a: string[] = [];
+        if (r.bp) {
+          const [sys, dia] = r.bp.split('/').map(Number);
+          if (sys >= 160 || dia >= 100) a.push(`BP ${r.bp}`);
+          else if (sys < 90 || dia < 60) a.push(`low BP ${r.bp}`);
+        }
+        if (r.pulse != null && (r.pulse >= 120 || r.pulse <= 45)) a.push(`pulse ${r.pulse}`);
+        if (r.glucose != null && (r.glucose >= 11.1 || r.glucose <= 3.0)) a.push(`glucose ${r.glucose}`);
+        if (r.temp != null && r.temp >= 39) a.push(`temp ${r.temp}°C`);
+        return a.length ? a.join(', ') : null;
+      };
+      const seenPatients = new Set<string>();
+      for (const r of vitalRows) {
+        const label = criticalLabel(r);
+        if (!label || seenPatients.has(r.patient.id)) continue;
+        seenPatients.add(r.patient.id);
+        vitalAlerts.push({
+          patientId: r.patient.id,
+          name: r.patient.name,
+          init: r.patient.init,
+          label,
+          at: r.recordedAt.toISOString(),
+        });
+        if (vitalAlerts.length >= 5) break;
+      }
+    } catch {
+      vitalAlerts = [];
     }
 
     return {

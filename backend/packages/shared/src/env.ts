@@ -4,7 +4,16 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3000),
   DATABASE_URL: z.string().default('postgresql://connectedcare:connectedcare@localhost:5433/connectedcare'),
-  REDIS_URL: z.string().default('redis://localhost:6379'),
+  /** Empty / localhost = disabled (Vercel has no local Redis). */
+  REDIS_URL: z
+    .string()
+    .default('')
+    .transform((v) => {
+      const s = (v ?? '').trim();
+      if (!s) return '';
+      if (/localhost|127\.0\.0\.1/i.test(s)) return '';
+      return s;
+    }),
   JWT_SECRET: z.string().default('dev-jwt-secret-change-in-production'),
   DEMO_OTP: z.string().default(''),
   PUBLIC_WEB_URL: z.string().default('http://localhost:5173'),

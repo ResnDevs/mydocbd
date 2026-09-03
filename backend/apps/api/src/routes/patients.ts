@@ -172,34 +172,40 @@ export async function patientRoutes(app: FastifyInstance) {
   /** Recent patient-self-reported readings in a clinically urgent band — for the
    *  clinician dashboard "Critical readings" triage card. */
   app.get('/vitals/alerts', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request) => {
-    const since = new Date(Date.now() - 7 * 86400000);
-    const rows = await prisma.vitalReading.findMany({
-      where: { recordedBy: 'patient', recordedAt: { gte: since }, patient: { organizationId: request.user.orgId } },
-      orderBy: { recordedAt: 'desc' },
-      take: 100,
-      include: { patient: { select: { id: true, name: true, init: true } } },
-    });
-    const critical = (r: { bp: string | null; pulse: number | null; glucose: number | null; temp: number | null }) => {
-      const a: string[] = [];
-      if (r.bp) {
-        const [sys, dia] = r.bp.split('/').map(Number);
-        if (sys >= 160 || dia >= 100) a.push(`BP ${r.bp}`);
-        else if (sys < 90 || dia < 60) a.push(`low BP ${r.bp}`);
+    try {
+      const since = new Date(Date.now() - 7 * 86400000);
+      const rows = await prisma.vitalReading.findMany({
+        where: { recordedBy: 'patient', recordedAt: { gte: since }, patient: { organizationId: request.user.orgId } },
+        orderBy: { recordedAt: 'desc' },
+        take: 40,
+        include: { patient: { select: { id: true, name: true, init: true } } },
+      });
+      const critical = (r: { bp: string | null; pulse: number | null; glucose: number | null; temp: number | null }) => {
+        const a: string[] = [];
+        if (r.bp) {
+          const [sys, dia] = r.bp.split('/').map(Number);
+          if (sys >= 160 || dia >= 100) a.push(`BP ${r.bp}`);
+          else if (sys < 90 || dia < 60) a.push(`low BP ${r.bp}`);
+        }
+        if (r.pulse != null && (r.pulse >= 120 || r.pulse <= 45)) a.push(`pulse ${r.pulse}`);
+        if (r.glucose != null && (r.glucose >= 11.1 || r.glucose <= 3.0)) a.push(`glucose ${r.glucose}`);
+        if (r.temp != null && r.temp >= 39) a.push(`temp ${r.temp}°C`);
+        return a.length ? a.join(', ') : null;
+      };
+      const seen = new Set<string>();
+      const out: { patientId: string; name: string; init: string; label: string; at: string }[] = [];
+      for (const r of rows) {
+        const label = critical(r);
+        if (!label || seen.has(r.patient.id)) continue; // one (latest) per patient
+        seen.add(r.patient.id);
+        out.push({ patientId: r.patient.id, name: r.patient.name, init: r.patient.init, label, at: r.recordedAt.toISOString() });
+        if (out.length >= 5) break;
       }
-      if (r.pulse != null && (r.pulse >= 120 || r.pulse <= 45)) a.push(`pulse ${r.pulse}`);
-      if (r.glucose != null && (r.glucose >= 11.1 || r.glucose <= 3.0)) a.push(`glucose ${r.glucose}`);
-      if (r.temp != null && r.temp >= 39) a.push(`temp ${r.temp}°C`);
-      return a.length ? a.join(', ') : null;
-    };
-    const seen = new Set<string>();
-    const out: { patientId: string; name: string; init: string; label: string; at: string }[] = [];
-    for (const r of rows) {
-      const label = critical(r);
-      if (!label || seen.has(r.patient.id)) continue; // one (latest) per patient
-      seen.add(r.patient.id);
-      out.push({ patientId: r.patient.id, name: r.patient.name, init: r.patient.init, label, at: r.recordedAt.toISOString() });
+      return out;
+    } catch {
+      // Soft-fail when Supabase session pool is exhausted — keep dashboard usable.
+      return [];
     }
-    return out;
   });
 
   app.get('/patients/:id/vitals/history', { preHandler: requireAuth }, async (request, reply) => {
