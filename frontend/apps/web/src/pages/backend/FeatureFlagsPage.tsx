@@ -15,6 +15,12 @@ const FLAG_DESCRIPTIONS: Record<string, string> = {
   assistantInvites: 'Doctor can invite assistants via secure registration link',
   auditLog: 'Record admin actions in org audit log',
   crossClinicSharing: 'Patient record share codes for cross-clinic import',
+  premiumAnalytics: 'Advanced clinic analytics & revenue charts (premium)',
+  premiumMultiChamber: 'Allow doctors to run multiple chambers (premium)',
+  premiumAiScribe: 'AI visit notes / scribe assist (premium)',
+  premiumPrioritySupport: 'Priority support badge in doctor portal (premium)',
+  forcePaywall: 'Hard-block prescribing when subscription is inactive',
+  publicRegistration: 'Allow new doctor/clinic self-registration from marketing site',
 };
 
 const KNOWN_FLAGS = Object.keys(FLAG_DESCRIPTIONS);

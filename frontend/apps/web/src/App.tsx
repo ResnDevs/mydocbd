@@ -37,6 +37,7 @@ import BackendOrganizationDetail from './pages/backend/OrganizationDetailPage';
 import BackendLoginLogs from './pages/backend/LoginLogsPage';
 import BackendAccount from './pages/backend/AccountPage';
 import BackendSubscriptions from './pages/backend/SubscriptionsPage';
+import BackendPremium from './pages/backend/PremiumAccountsPage';
 import LandingPage from './pages/public/LandingPage';
 import WebsitePage from './pages/public/WebsitePage';
 import LoginPage from './pages/public/LoginPage';
@@ -239,6 +240,7 @@ export default function App() {
         <Route path="organizations" element={<BackendOrganizations />} />
         <Route path="organizations/:id" element={<BackendOrganizationDetail />} />
         <Route path="subscriptions" element={<BackendSubscriptions />} />
+        <Route path="premium" element={<BackendPremium />} />
         <Route path="payments" element={<BackendPayments />} />
         <Route path="payments/verify" element={<Navigate to="/backend/payments" replace />} />
         <Route path="gateway" element={<BackendGateway />} />

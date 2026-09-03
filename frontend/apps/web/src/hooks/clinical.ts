@@ -284,11 +284,34 @@ export function useQueueState(chamberIdOverride?: string) {
 export function useDoctorDashboard() {
   return useQuery({
     queryKey: ['doctor-dashboard'],
+    staleTime: 15_000,
+    refetchInterval: 20_000,
     queryFn: () =>
       apiFetch<{
         kpis: Array<{ value: string | number; label: string; iconBg: string; iconColor: string; trend?: string; trendUp?: boolean }>;
+        stats?: { patients: number; unreadMessages: number; refillCount: number; vitalAlertCount: number };
         queuePreview: Array<{ token: string; name: string; meta: string; status: string; patientId?: string; initialDiagnosis?: string | null }>;
         current: { token: string; name: string; meta: string; patientId?: string; initialDiagnosis?: string | null } | null;
+        todayAppointments?: Array<{ id: string; time: string; name: string; patientId: string; status: string; type: string }>;
+        refills?: Array<{
+          id: string;
+          patientId: string;
+          patientName: string;
+          patientPhone: string;
+          initials: string;
+          prescriptionId?: string | null;
+          note?: string | null;
+          createdAt: string;
+        }>;
+        vitalAlerts?: Array<{ patientId: string; name: string; init: string; label: string; at: string }>;
+        subscription?: {
+          active: boolean;
+          status: string;
+          planName: string | null;
+          renewsAt: string | null;
+          note: string | null;
+          source?: 'doctor' | 'clinic';
+        };
       }>('/dashboard/doctor'),
   });
 }
@@ -296,6 +319,8 @@ export function useDoctorDashboard() {
 export function useAssistantDashboard() {
   return useQuery({
     queryKey: ['assistant-dashboard'],
+    staleTime: 15_000,
+    refetchInterval: 20_000,
     queryFn: () =>
       apiFetch<{
         kpis: Array<{ value: string | number; label: string; iconBg: string; iconColor: string; trend?: string; trendUp?: boolean }>;

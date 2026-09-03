@@ -317,23 +317,124 @@ export async function dashboardRoutes(app: FastifyInstance) {
   });
 
   app.get('/dashboard/doctor', { preHandler: requireRole('doctor') }, async (request) => {
-    const chamber = await prisma.chamber.findFirst({
-      where: { organizationId: request.user.orgId, doctor: { userId: request.user.sub } },
-    });
-    const queue = chamber ? await getQueuePayload(chamber.id) : { waiting: [], current: null };
+    const orgId = request.user.orgId;
+    const userId = request.user.sub;
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
 
-    const patientCount = await prisma.patient.count({ where: { organizationId: request.user.orgId } });
-    const pendingAppts = await prisma.appointmentRequest.count({
-      where: { patient: { organizationId: request.user.orgId }, status: 'pending' },
+    const chamber = await prisma.chamber.findFirst({
+      where: { organizationId: orgId, doctor: { userId } },
     });
+
+    const doctor = await prisma.doctorProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+
+    const emptyQueue = {
+      waiting: [] as Awaited<ReturnType<typeof getQueuePayload>>['waiting'],
+      current: null as Awaited<ReturnType<typeof getQueuePayload>>['current'],
+    };
+
+    const [
+      queue,
+      patientCount,
+      pendingAppts,
+      todayAppts,
+      todayRx,
+      refillRows,
+      unreadNotifications,
+      subscription,
+      vitalRows,
+    ] = await Promise.all([
+      chamber ? getQueuePayload(chamber.id) : Promise.resolve(emptyQueue),
+      prisma.patient.count({ where: { organizationId: orgId } }),
+      prisma.appointmentRequest.count({
+        where: { patient: { organizationId: orgId }, status: 'pending' },
+      }),
+      doctor
+        ? prisma.appointment.findMany({
+            where: {
+              doctorId: doctor.id,
+              slotAt: { gte: startOfDay, lte: endOfDay },
+              status: { in: ['confirmed', 'pending'] },
+            },
+            include: { patient: { select: { id: true, name: true } } },
+            orderBy: { slotAt: 'asc' },
+            take: 8,
+          })
+        : Promise.resolve([]),
+      doctor
+        ? prisma.prescription.count({
+            where: { doctorId: doctor.id, createdAt: { gte: startOfDay, lte: endOfDay } },
+          })
+        : Promise.resolve(0),
+      prisma.refillRequest.findMany({
+        where: { organizationId: orgId, status: 'pending' },
+        include: { patient: { select: { id: true, name: true, phone: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      }),
+      prisma.notification.count({ where: { userId, unread: true } }),
+      (async () => {
+        const { getDoctorEffectiveState } = await import('../lib/subscription.js');
+        return getDoctorEffectiveState(userId, orgId);
+      })(),
+      prisma.vitalReading.findMany({
+        where: {
+          recordedBy: 'patient',
+          recordedAt: { gte: new Date(Date.now() - 7 * 86400000) },
+          patient: { organizationId: orgId },
+        },
+        orderBy: { recordedAt: 'desc' },
+        take: 80,
+        include: { patient: { select: { id: true, name: true, init: true } } },
+      }),
+    ]);
+
+    const criticalLabel = (r: { bp: string | null; pulse: number | null; glucose: number | null; temp: number | null }) => {
+      const a: string[] = [];
+      if (r.bp) {
+        const [sys, dia] = r.bp.split('/').map(Number);
+        if (sys >= 160 || dia >= 100) a.push(`BP ${r.bp}`);
+        else if (sys < 90 || dia < 60) a.push(`low BP ${r.bp}`);
+      }
+      if (r.pulse != null && (r.pulse >= 120 || r.pulse <= 45)) a.push(`pulse ${r.pulse}`);
+      if (r.glucose != null && (r.glucose >= 11.1 || r.glucose <= 3.0)) a.push(`glucose ${r.glucose}`);
+      if (r.temp != null && r.temp >= 39) a.push(`temp ${r.temp}°C`);
+      return a.length ? a.join(', ') : null;
+    };
+    const seenPatients = new Set<string>();
+    const vitalAlerts: Array<{ patientId: string; name: string; init: string; label: string; at: string }> = [];
+    for (const r of vitalRows) {
+      const label = criticalLabel(r);
+      if (!label || seenPatients.has(r.patient.id)) continue;
+      seenPatients.add(r.patient.id);
+      vitalAlerts.push({
+        patientId: r.patient.id,
+        name: r.patient.name,
+        init: r.patient.init,
+        label,
+        at: r.recordedAt.toISOString(),
+      });
+      if (vitalAlerts.length >= 5) break;
+    }
 
     return {
       kpis: [
         { value: queue.waiting.length, label: 'Waiting', iconBg: 'rgba(140,185,243,.16)', iconColor: '#8CB9F3' },
-        { value: patientCount, label: 'Patients', iconBg: 'rgba(166,204,193,.18)', iconColor: '#A6CCC1' },
-        { value: pendingAppts, label: 'Pending appts', iconBg: 'rgba(237,215,104,.18)', iconColor: '#EDD768' },
-        { value: queue.current ? 1 : 0, label: 'In consultation', iconBg: 'rgba(230,195,204,.2)', iconColor: '#E6C3CC' },
+        { value: todayAppts.length, label: 'Today’s appts', iconBg: 'rgba(166,204,193,.18)', iconColor: '#A6CCC1' },
+        { value: pendingAppts, label: 'Pending requests', iconBg: 'rgba(237,215,104,.18)', iconColor: '#EDD768' },
+        { value: todayRx, label: 'Rx today', iconBg: 'rgba(230,195,204,.2)', iconColor: '#E6C3CC' },
       ],
+      stats: {
+        patients: patientCount,
+        unreadMessages: unreadNotifications,
+        refillCount: refillRows.length,
+        vitalAlertCount: vitalAlerts.length,
+      },
       queuePreview: queue.waiting.slice(0, 5).map((e) => ({
         token: e.token,
         name: e.name,
@@ -343,6 +444,26 @@ export async function dashboardRoutes(app: FastifyInstance) {
         initialDiagnosis: e.initialDiagnosis,
       })),
       current: queue.current,
+      todayAppointments: todayAppts.map((a) => ({
+        id: a.id,
+        time: a.slotAt.toISOString(),
+        name: a.patient.name,
+        patientId: a.patient.id,
+        status: a.status,
+        type: a.type,
+      })),
+      refills: refillRows.map((r) => ({
+        id: r.id,
+        patientId: r.patientId,
+        patientName: r.patient.name,
+        patientPhone: r.patient.phone,
+        initials: r.patient.name.slice(0, 1).toUpperCase(),
+        prescriptionId: r.prescriptionId,
+        note: r.note,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      vitalAlerts,
+      subscription,
     };
   });
 
@@ -352,15 +473,56 @@ export async function dashboardRoutes(app: FastifyInstance) {
       include: { context: true },
     });
     const chamberId = profile?.context?.chamberId;
-    const queue = chamberId ? await getQueuePayload(chamberId) : { waiting: [], current: null };
+    const orgId = request.user.orgId;
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
+    const emptyQueue = {
+      waiting: [] as Awaited<ReturnType<typeof getQueuePayload>>['waiting'],
+      current: null as Awaited<ReturnType<typeof getQueuePayload>>['current'],
+    };
+
+    const [queue, arrivedToday, pendingAppts, todaySchedule] = await Promise.all([
+      chamberId ? getQueuePayload(chamberId) : Promise.resolve(emptyQueue),
+      chamberId
+        ? prisma.queueEntry.count({
+            where: { chamberId, createdAt: { gte: startOfDay, lte: endOfDay } },
+          })
+        : Promise.resolve(0),
+      prisma.appointmentRequest.count({
+        where: { patient: { organizationId: orgId }, status: 'pending' },
+      }),
+      prisma.appointment.findMany({
+        where: {
+          ...(chamberId ? { chamberId } : { chamber: { organizationId: orgId } }),
+          slotAt: { gte: startOfDay, lte: endOfDay },
+          status: { in: ['confirmed', 'pending'] },
+        },
+        include: { patient: { select: { name: true } } },
+        orderBy: { slotAt: 'asc' },
+        take: 8,
+      }),
+    ]);
 
     return {
       kpis: [
         { value: queue.waiting.length, label: 'In queue', iconBg: 'rgba(166,204,193,.18)', iconColor: '#A6CCC1' },
-        { value: 0, label: 'Arrived', iconBg: 'rgba(140,185,243,.16)', iconColor: '#8CB9F3' },
+        { value: arrivedToday, label: 'Checked in today', iconBg: 'rgba(140,185,243,.16)', iconColor: '#8CB9F3' },
+        { value: pendingAppts, label: 'Pending requests', iconBg: 'rgba(237,215,104,.18)', iconColor: '#EDD768' },
+        { value: queue.current ? 1 : 0, label: 'With doctor', iconBg: 'rgba(230,195,204,.2)', iconColor: '#E6C3CC' },
       ],
-      schedule: [],
-      tasks: [],
+      schedule: todaySchedule.map((a) => ({
+        time: a.slotAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+        name: a.patient.name,
+        meta: a.type,
+        status: a.status,
+      })),
+      tasks: [
+        { id: 'queue', title: 'Manage live queue', meta: `${queue.waiting.length} waiting`, href: '/desk/queue', actionLabel: 'Open', iconBg: 'rgba(166,204,193,.18)', iconColor: '#A6CCC1' },
+        { id: 'register', title: 'Register walk-in', meta: 'New patient check-in', href: '/desk/register', actionLabel: 'Register', iconBg: 'rgba(140,185,243,.16)', iconColor: '#8CB9F3' },
+        { id: 'appts', title: 'Appointment requests', meta: `${pendingAppts} pending`, href: '/desk/appointments', actionLabel: 'Review', iconBg: 'rgba(237,215,104,.18)', iconColor: '#EDD768' },
+      ],
     };
   });
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useModal, useToast } from '@connected-care/ui';
 import { BackendPortal } from '../../layouts/BackendPortal';
 import { AddDoctorModal, type AddDoctorFormData } from '../../components/AddDoctorModal';
@@ -10,6 +10,7 @@ import { useDoctors } from './hooks';
 type DoctorSubscription = {
   status: string;
   active: boolean;
+  planId?: string | null;
   planName: string | null;
   renewsAt: string | null;
   note: string | null;
@@ -28,7 +29,13 @@ export default function BackendDoctorsPage() {
   const { confirm } = useModal();
   const qc = useQueryClient();
   const [subDoctor, setSubDoctor] = useState<{ id: string; name: string } | null>(null);
-  const [subForm, setSubForm] = useState({ status: 'active', renewsAt: '', note: '' });
+  const [subForm, setSubForm] = useState({ status: 'active', planId: '', renewsAt: '', note: '' });
+  const { data: plans = [] } = useQuery({
+    queryKey: ['platform-plans'],
+    queryFn: () => apiFetch<Array<{ id: string; name: string; priceBdt: number }>>('/platform/plans').catch(() =>
+      apiFetch<Array<{ id: string; name: string; priceBdt: number }>>('/billing/plans'),
+    ),
+  });
 
   const subMutation = useMutation({
     mutationFn: (payload: { id: string; body: Record<string, unknown> }) =>
@@ -97,6 +104,7 @@ export default function BackendDoctorsPage() {
   const openSub = (d: DoctorRow) => {
     setSubForm({
       status: d.subscription.status === 'none' ? 'active' : d.subscription.status,
+      planId: d.subscription.planId ?? '',
       renewsAt: d.subscription.renewsAt?.slice(0, 10) ?? '',
       note: d.subscription.note ?? '',
     });
@@ -107,7 +115,12 @@ export default function BackendDoctorsPage() {
     if (!subDoctor) return;
     subMutation.mutate({
       id: subDoctor.id,
-      body: { status: subForm.status, renewsAt: subForm.renewsAt || null, note: subForm.note || null },
+      body: {
+        status: subForm.status,
+        planId: subForm.planId || null,
+        renewsAt: subForm.renewsAt || null,
+        note: subForm.note || null,
+      },
     });
   };
 
@@ -193,6 +206,17 @@ export default function BackendDoctorsPage() {
                 <option value="trialing">trialing — full access</option>
                 <option value="past_due">past_due — blocked</option>
                 <option value="cancelled">cancelled — blocked</option>
+              </select>
+            </div>
+            <div className="auth-field">
+              <label>Plan</label>
+              <select className="input" value={subForm.planId} onChange={(e) => setSubForm({ ...subForm, planId: e.target.value })}>
+                <option value="">No plan</option>
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · ৳{p.priceBdt.toLocaleString()}/mo
+                  </option>
+                ))}
               </select>
             </div>
             <div className="auth-field">

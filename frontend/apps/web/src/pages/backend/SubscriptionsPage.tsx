@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Layers, Pencil } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -109,16 +110,21 @@ export default function SubscriptionsPage() {
     <BackendPortal activePage="subscriptions" title="Subscriptions">
       <PageHeader
         title="Subscription plans"
-        subtitle="Doctor and clinic billing tiers (SSL Commerz)"
+        subtitle="Doctor and clinic billing tiers — assign plans from Premium accounts"
         actions={
-          <AddActionButton
-            onClick={() => {
-              setForm(emptyForm);
-              setAddOpen(true);
-            }}
-          >
-            Add plan
-          </AddActionButton>
+          <>
+            <Link to="/backend/premium" className="btn btn-soft btn-sm">
+              Premium accounts
+            </Link>
+            <AddActionButton
+              onClick={() => {
+                setForm(emptyForm);
+                setAddOpen(true);
+              }}
+            >
+              Add plan
+            </AddActionButton>
+          </>
         }
       />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
