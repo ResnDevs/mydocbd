@@ -1,16 +1,19 @@
-import { useNavigate } from 'react-router-dom';
 import { apiLogout } from '../lib/api';
 import { isAndroidApp, loginUrl } from '../lib/android-app';
 import { getSession } from '../lib/session';
 
 export function usePortalSession() {
-  const navigate = useNavigate();
   const session = getSession();
   const user = session?.user;
 
   const logout = async () => {
-    await apiLogout();
-    navigate(isAndroidApp() ? loginUrl({ logout: '1' }) : '/login?logout=1');
+    try {
+      await apiLogout();
+    } catch {
+      /* session already cleared in apiLogout finally — proceed to login */
+    }
+    // Hard redirect so React Router state is fully reset after logout
+    window.location.assign(isAndroidApp() ? loginUrl({ logout: '1' }) : '/login?logout=1');
   };
 
   const initials =
