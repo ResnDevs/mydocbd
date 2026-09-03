@@ -1,19 +1,21 @@
-import { apiLogout } from '../lib/api';
 import { isAndroidApp, loginUrl } from '../lib/android-app';
-import { getSession } from '../lib/session';
+import { clearSession, getSession } from '../lib/session';
 
 export function usePortalSession() {
   const session = getSession();
   const user = session?.user;
 
-  const logout = async () => {
+  const logout = () => {
+    // Clear session immediately — fire-and-forget the server-side invalidation
+    clearSession();
     try {
-      await apiLogout();
+      void fetch('/api/v1/auth/logout', { method: 'POST' });
     } catch {
-      /* session already cleared in apiLogout finally — proceed to login */
+      /* non-critical */
     }
-    // Hard redirect so React Router state is fully reset after logout
-    window.location.assign(isAndroidApp() ? loginUrl({ logout: '1' }) : '/login?logout=1');
+    // Hard full-page redirect so all React state & query cache are wiped
+    const dest = isAndroidApp() ? loginUrl({ logout: '1' }) : '/login?logout=1';
+    window.location.href = dest;
   };
 
   const initials =
