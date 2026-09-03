@@ -232,6 +232,28 @@ export async function appointmentRoutes(app: FastifyInstance) {
     return { ok: true, status: 'completed' };
   });
 
+  app.post('/appointments/:id/no-show', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const appt = await prisma.appointment.findFirst({
+      where: { id, patient: { organizationId: request.user.orgId }, status: { in: ['confirmed', 'pending'] } },
+      include: { patient: { select: { id: true, name: true } }, chamber: { select: { name: true } } },
+    });
+    if (!appt) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Appointment not found' } });
+    await prisma.appointment.update({ where: { id }, data: { status: 'no_show' } });
+    await prisma.historyEvent.create({
+      data: {
+        patientId: appt.patientId,
+        type: 'Appointment',
+        cat: 'appt',
+        eventDate: new Date(),
+        doc: request.user.name ?? 'Staff',
+        summary: `No-show · ${appt.chamber.name}`,
+        payload: { appointmentId: id, status: 'no_show' },
+      },
+    }).catch(() => undefined);
+    return { ok: true, status: 'no_show' };
+  });
+
   app.post('/appointments/:id/reschedule', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z

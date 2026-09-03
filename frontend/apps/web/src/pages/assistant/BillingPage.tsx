@@ -47,9 +47,18 @@ export default function BillingPage() {
         title={t('billing.title', 'Billing & receipts')}
         subtitle={t('billing.subtitle', "Today's collections at your desk")}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setShowNew(true)}>
-            + {t('billing.newInvoice', 'New invoice')}
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => void openHtmlReceipt('/desk/billing/day-end').catch(() => showToast('Could not open day-end report'))}
+            >
+              Day-end report
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => setShowNew(true)}>
+              + {t('billing.newInvoice', 'New invoice')}
+            </button>
+          </>
         }
       />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>

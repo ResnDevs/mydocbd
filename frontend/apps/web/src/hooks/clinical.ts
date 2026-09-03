@@ -221,6 +221,45 @@ export function useCreateConsent(patientId: string) {
   });
 }
 
+export function usePatientCertificates(patientId: string) {
+  return useQuery({
+    queryKey: ['patient-certificates', patientId],
+    queryFn: () =>
+      apiFetch<
+        Array<{
+          id: string;
+          certType: string;
+          diagnosis: string | null;
+          fromDate: string | null;
+          toDate: string | null;
+          days: number | null;
+          remarks: string | null;
+          doctorName: string;
+          createdAt: string;
+        }>
+      >(`/patients/${patientId}/certificates`),
+    enabled: !!patientId,
+  });
+}
+
+export function useCreateCertificate(patientId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      certType: string;
+      diagnosis?: string;
+      fromDate?: string;
+      toDate?: string;
+      days?: number;
+      remarks?: string;
+    }) => apiFetch(`/patients/${patientId}/certificates`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['patient-certificates', patientId] });
+      void qc.invalidateQueries({ queryKey: ['patient-history', patientId] });
+    },
+  });
+}
+
 export function usePatientRecordShares(patientId: string) {
   return useQuery({
     queryKey: ['patient-record-shares', patientId],
@@ -662,7 +701,11 @@ export function useAppointmentManage() {
     mutationFn: (id: string) => apiFetch(`/appointments/${id}/complete`, { method: 'POST' }),
     onSuccess: invalidate,
   });
-  return { cancel, complete };
+  const noShow = useMutation({
+    mutationFn: (id: string) => apiFetch(`/appointments/${id}/no-show`, { method: 'POST' }),
+    onSuccess: invalidate,
+  });
+  return { cancel, complete, noShow };
 }
 
 export function useRefillRequests() {

@@ -2,20 +2,45 @@ import { useState } from 'react';
 import { Badge, Card, useToast } from '@connected-care/ui';
 import { usePortalT } from '../context/PortalI18nContext';
 import { openHtmlReceipt } from '../lib/openReceipt';
-import { useCreateConsent, useCreateReferral, usePatientConsents, usePatientReferrals } from '../hooks/clinical';
+import {
+  useCreateCertificate,
+  useCreateConsent,
+  useCreateReferral,
+  usePatientCertificates,
+  usePatientConsents,
+  usePatientReferrals,
+} from '../hooks/clinical';
 
 type Props = { patientId: string };
+
+const CERT_LABELS: Record<string, string> = {
+  sick_leave: 'Sick leave',
+  fitness: 'Fitness',
+  travel: 'Travel',
+  other: 'Other',
+};
 
 export function ReferralsConsentsPanel({ patientId }: Props) {
   const t = usePortalT();
   const { showToast } = useToast();
   const { data: referrals = [] } = usePatientReferrals(patientId);
   const { data: consents = [] } = usePatientConsents(patientId);
+  const { data: certificates = [] } = usePatientCertificates(patientId);
   const createReferral = useCreateReferral(patientId);
   const createConsent = useCreateConsent(patientId);
+  const createCertificate = useCreateCertificate(patientId);
 
   const [showReferralForm, setShowReferralForm] = useState(false);
   const [refForm, setRefForm] = useState({ toSpecialist: '', toFacility: '', reason: '', notes: '', urgency: 'routine' });
+  const [showCertForm, setShowCertForm] = useState(false);
+  const [certForm, setCertForm] = useState({
+    certType: 'sick_leave',
+    diagnosis: '',
+    fromDate: '',
+    toDate: '',
+    days: '3',
+    remarks: '',
+  });
 
   const submitReferral = async () => {
     if (!refForm.toSpecialist.trim() || !refForm.reason.trim()) {
@@ -32,6 +57,26 @@ export function ReferralsConsentsPanel({ patientId }: Props) {
       );
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not create referral');
+    }
+  };
+
+  const submitCertificate = async () => {
+    try {
+      const res = await createCertificate.mutateAsync({
+        certType: certForm.certType,
+        diagnosis: certForm.diagnosis.trim() || undefined,
+        fromDate: certForm.fromDate || undefined,
+        toDate: certForm.toDate || undefined,
+        days: Number(certForm.days) || undefined,
+        remarks: certForm.remarks.trim() || undefined,
+      });
+      setShowCertForm(false);
+      showToast('Certificate issued');
+      void openHtmlReceipt(`/patients/${patientId}/certificates/${(res as { id: string }).id}/receipt`).catch(() =>
+        showToast('Saved — allow pop-ups to print'),
+      );
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not create certificate');
     }
   };
 
@@ -84,6 +129,62 @@ export function ReferralsConsentsPanel({ patientId }: Props) {
               <Badge variant={r.urgency === 'emergency' ? 'danger' : r.urgency === 'urgent' ? 'orange' : 'blue'}>{r.urgency}</Badge>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void openHtmlReceipt(`/patients/${patientId}/referrals/${r.id}/receipt`).catch(() => showToast('Could not open referral'))}>
                 {t('common.receipt', 'Print / PDF')}
+              </button>
+            </div>
+          ))
+        )}
+      </Card>
+
+      <Card>
+        <div className="card-h">
+          <h3>Medical certificates</h3>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCertForm((v) => !v)}>
+            + Issue certificate
+          </button>
+        </div>
+        {showCertForm && (
+          <div style={{ padding: '0 20px 16px', display: 'grid', gap: 10, maxWidth: 520 }}>
+            <select className="input" value={certForm.certType} onChange={(e) => setCertForm({ ...certForm, certType: e.target.value })}>
+              <option value="sick_leave">Sick leave / medical leave</option>
+              <option value="fitness">Fitness to work / study</option>
+              <option value="travel">Fitness to travel</option>
+              <option value="other">Other</option>
+            </select>
+            <input className="input" placeholder="Diagnosis / condition" value={certForm.diagnosis} onChange={(e) => setCertForm({ ...certForm, diagnosis: e.target.value })} />
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input className="input" type="date" style={{ flex: 1 }} value={certForm.fromDate} onChange={(e) => setCertForm({ ...certForm, fromDate: e.target.value })} />
+              <input className="input" type="date" style={{ flex: 1 }} value={certForm.toDate} onChange={(e) => setCertForm({ ...certForm, toDate: e.target.value })} />
+              <input className="input" type="number" min={1} style={{ width: 100 }} placeholder="Days" value={certForm.days} onChange={(e) => setCertForm({ ...certForm, days: e.target.value })} />
+            </div>
+            <textarea className="input" rows={2} placeholder="Remarks (optional)" value={certForm.remarks} onChange={(e) => setCertForm({ ...certForm, remarks: e.target.value })} />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-primary btn-sm" disabled={createCertificate.isPending} onClick={() => void submitCertificate()}>
+                Create & print
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowCertForm(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
+        {certificates.length === 0 ? (
+          <p className="muted" style={{ padding: '0 20px 16px' }}>No certificates yet</p>
+        ) : (
+          certificates.map((c) => (
+            <div key={c.id} style={{ padding: '12px 20px', borderTop: '1px solid var(--color-border)', display: 'flex', gap: 12, alignItems: 'center' }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600 }}>{CERT_LABELS[c.certType] ?? c.certType}</div>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {c.diagnosis || '—'}
+                  {c.days ? ` · ${c.days}d` : ''}
+                  {' · '}
+                  {new Date(c.createdAt).toLocaleDateString()}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void openHtmlReceipt(`/patients/${patientId}/certificates/${c.id}/receipt`).catch(() => showToast('Could not open'))}
+              >
+                Print / PDF
               </button>
             </div>
           ))

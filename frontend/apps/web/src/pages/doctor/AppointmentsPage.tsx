@@ -31,7 +31,7 @@ export default function AppointmentsPage() {
   const { data: appointments = [], isLoading, error, refetch } = useAppointments();
   const { data: pending = [] } = useAppointmentRequests();
   const { approve, decline } = useAppointmentActions();
-  const { cancel, complete } = useAppointmentManage();
+  const { cancel, complete, noShow } = useAppointmentManage();
   const { data: refills = [] } = useRefillRequests();
   const { approve: approveRefill, decline: declineRefill } = useRefillActions();
   const { data: slots = [] } = useAppointmentSlots({
@@ -43,12 +43,16 @@ export default function AppointmentsPage() {
   const waitlist = pending.filter((r) => r.source === 'waitlist');
   const otherPending = pending.filter((r) => r.source !== 'waitlist');
 
-  const runManage = async (id: string, action: 'cancel' | 'complete', name: string) => {
+  const runManage = async (id: string, action: 'cancel' | 'complete' | 'no_show', name: string) => {
     try {
       if (action === 'cancel') {
         if (!window.confirm(`Cancel appointment for ${name}?`)) return;
         await cancel.mutateAsync(id);
         showToast('Appointment cancelled — waitlist notified if anyone is waiting');
+      } else if (action === 'no_show') {
+        if (!window.confirm(`Mark ${name} as no-show?`)) return;
+        await noShow.mutateAsync(id);
+        showToast('Marked no-show');
       } else {
         await complete.mutateAsync(id);
         showToast('Marked completed');
@@ -252,7 +256,7 @@ export default function AppointmentsPage() {
                     {a.meta}
                   </div>
                 </div>
-                <Badge variant={a.status === 'confirmed' ? 'success' : a.status === 'pending' ? 'yellow' : a.status === 'completed' ? 'mint' : 'danger'}>{a.status}</Badge>
+                <Badge variant={a.status === 'confirmed' ? 'success' : a.status === 'pending' ? 'yellow' : a.status === 'completed' ? 'mint' : a.status === 'no_show' ? 'orange' : 'danger'}>{a.status === 'no_show' ? 'no-show' : a.status}</Badge>
                 {a.type === 'video' && (
                   <>
                     <Badge variant="blue">{t('common.video', 'Video')}</Badge>
@@ -265,6 +269,9 @@ export default function AppointmentsPage() {
                   <>
                     <button type="button" className="btn btn-soft btn-sm" disabled={complete.isPending} onClick={() => void runManage(a.id, 'complete', a.name)}>
                       Done
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={noShow.isPending} onClick={() => void runManage(a.id, 'no_show', a.name)}>
+                      No-show
                     </button>
                     <button type="button" className="btn btn-ghost btn-sm" disabled={cancel.isPending} onClick={() => void runManage(a.id, 'cancel', a.name)}>
                       Cancel

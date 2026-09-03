@@ -38,6 +38,7 @@ enum AppointmentStatus {
   declined
   completed
   cancelled
+  no_show
 }
 
 enum AppointmentType {
@@ -113,6 +114,8 @@ model Organization {
   bloodEmailLogs     BloodEmailLog[]
   labOrders          LabOrder[]
   inventoryItems     InventoryItem[]
+  medicalCertificates MedicalCertificate[]
+  pharmacyOrders     PharmacyOrder[]
 }
 
 model User {
@@ -249,6 +252,8 @@ model Patient {
   medicationReminders MedicationReminder[]
   refillRequests RefillRequest[]
   labOrders      LabOrder[]
+  medicalCertificates MedicalCertificate[]
+  pharmacyOrders PharmacyOrder[]
 
   @@index([organizationId])
   @@index([organizationId, phone])
@@ -1007,4 +1012,46 @@ model InventoryItem {
 
   @@index([organizationId, name])
   @@index([organizationId, chamberId])
+}
+
+/// Sick leave / fitness / travel medical certificates.
+model MedicalCertificate {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  doctorId       String
+  doctorName     String
+  certType       String    @default("sick_leave") // sick_leave | fitness | travel | other
+  diagnosis      String?
+  fromDate       DateTime?
+  toDate         DateTime?
+  days           Int?
+  remarks        String?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, createdAt])
+  @@index([organizationId, createdAt])
+}
+
+/// In-clinic pharmacy fulfillment queue (from issued Rx).
+model PharmacyOrder {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  prescriptionId String    @unique
+  status         String    @default("pending") // pending | preparing | ready | dispensed | cancelled
+  note           String?
+  fulfilledById  String?
+  fulfilledAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([patientId, createdAt])
 }

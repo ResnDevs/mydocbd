@@ -108,6 +108,7 @@ export function GlobalSearchPalette({ portal }: Props) {
         { id: 'patients', label: 'Patient directory', hint: 'G then P', run: () => go('/desk/patients') },
         { id: 'appts', label: 'Appointments', hint: 'G then A', run: () => go('/desk/appointments') },
         { id: 'labs', label: 'Lab orders', run: () => go('/desk/labs') },
+        { id: 'pharmacy', label: 'Pharmacy queue', run: () => go('/desk/pharmacy') },
         { id: 'billing', label: 'Desk billing', run: () => go('/desk/billing') },
       ];
     }

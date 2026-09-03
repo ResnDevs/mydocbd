@@ -9,6 +9,7 @@ import { prescriptionShareUrl, sendPrescriptionSms } from '../services/sms.js';
 import { getPatientQueueInitialDiagnosis } from '../services/queue.js';
 import { readUpload, mimeFromName } from '../services/storage.js';
 import { notifyUser } from '../services/push.js';
+import { enqueuePharmacyOrder } from './pharmacy.js';
 
 type RxLine = { name: string; generic?: string; dose: string; timing: string; duration: string; drugId?: string };
 
@@ -362,6 +363,12 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       patientId: existing.patientId,
       shareUrl,
       doctorName: doctor?.user.name,
+    });
+
+    void enqueuePharmacyOrder({
+      organizationId: request.user.orgId,
+      patientId: existing.patientId,
+      prescriptionId: id,
     });
 
     return {
