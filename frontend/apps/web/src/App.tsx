@@ -61,6 +61,9 @@ import FollowUpsPage from './pages/doctor/FollowUpsPage';
 import DoctorMessages from './pages/doctor/MessagesPage';
 import AnalyticsPage from './pages/doctor/AnalyticsPage';
 import AiChatPage from './pages/doctor/AiChatPage';
+import LabOrdersPage from './pages/doctor/LabOrdersPage';
+import InventoryPage from './pages/doctor/InventoryPage';
+import AssistantLabOrders from './pages/assistant/LabOrdersPage';
 import ProfilePage from './pages/doctor/ProfilePage';
 import ChambersPage from './pages/doctor/ChambersPage';
 import SettingsPage from './pages/doctor/SettingsPage';
@@ -169,6 +172,8 @@ export default function App() {
         <Route path="/app/teleconsult/:apptId" element={<TeleconsultPage />} />
         <Route path="/app/drugs" element={<DrugSearchPage />} />
         <Route path="/app/follow-ups" element={<FollowUpsPage />} />
+        <Route path="/app/labs" element={<LabOrdersPage />} />
+        <Route path="/app/inventory" element={<InventoryPage />} />
         <Route path="/app/analytics" element={<AnalyticsPage />} />
         <Route path="/app/ai" element={<AiChatPage />} />
         <Route path="/app/profile" element={<ProfilePage />} />
@@ -189,6 +194,7 @@ export default function App() {
           <Route path="/desk/appointments" element={<AssistantAppointments />} />
           <Route path="/desk/messages" element={<AssistantMessages />} />
           <Route path="/desk/upload" element={<AssistantUpload />} />
+          <Route path="/desk/labs" element={<AssistantLabOrders />} />
           <Route path="/desk/patients" element={<AssistantPatients />} />
           <Route path="/desk/patients/:id" element={<AssistantPatientDetail />} />
           <Route path="/desk/billing" element={<AssistantBilling />} />

@@ -79,6 +79,8 @@ export function GlobalSearchPalette({ portal }: Props) {
         { id: 'appts', label: 'Go to appointments', hint: 'G then A', run: () => go('/app/appointments') },
         { id: 'rx', label: 'Walk-in prescribe', hint: 'N', run: () => go('/app/prescribe/new') },
         { id: 'drugs', label: 'Drug search', run: () => go('/app/drugs') },
+        { id: 'labs', label: 'Lab orders', run: () => go('/app/labs') },
+        { id: 'inventory', label: 'Clinic inventory', run: () => go('/app/inventory') },
         { id: 'analytics', label: 'Clinic analytics', run: () => go('/app/analytics') },
         {
           id: 'call-next',
@@ -105,6 +107,7 @@ export function GlobalSearchPalette({ portal }: Props) {
         { id: 'queue', label: 'Go to queue', hint: 'G then Q', run: () => go('/desk/queue') },
         { id: 'patients', label: 'Patient directory', hint: 'G then P', run: () => go('/desk/patients') },
         { id: 'appts', label: 'Appointments', hint: 'G then A', run: () => go('/desk/appointments') },
+        { id: 'labs', label: 'Lab orders', run: () => go('/desk/labs') },
         { id: 'billing', label: 'Desk billing', run: () => go('/desk/billing') },
       ];
     }

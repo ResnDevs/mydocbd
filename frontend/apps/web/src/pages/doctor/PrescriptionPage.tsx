@@ -67,6 +67,8 @@ export default function PrescriptionPage() {
   const doctorUserId = getSession()?.user?.id ?? '';
   const [templates, setTemplates] = useState(() => listRxTemplates(getSession()?.user?.id ?? ''));
   const [templateTitle, setTemplateTitle] = useState('');
+  const [scribePrompt, setScribePrompt] = useState('');
+  const [scribing, setScribing] = useState(false);
   const debouncedSearch = useDebouncedValue(search, 200);
   const { data: drugResults = [], isFetching: drugsLoading } = useDrugs(debouncedSearch, 'All', 20);
   const showDrugDropdown = search.trim().length >= 2;
@@ -672,7 +674,67 @@ export default function PrescriptionPage() {
                 </Card>
                 <Card className="sec">
                   <div className="sec-h"><span className="num">5</span><h3>{t('prescription.clinicalNote', 'Clinical note')}</h3></div>
-                  <div className="sec-b">
+                  <div className="sec-b" style={{ display: 'grid', gap: 10 }}>
+                    {!issued && (
+                      <div style={{ display: 'grid', gap: 8, padding: 10, background: 'var(--color-bg-soft)', borderRadius: 10 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>AI scribe</div>
+                        <input
+                          className="input"
+                          placeholder="Chief complaint (e.g. fever 3 days, cough)…"
+                          value={scribePrompt}
+                          onChange={(e) => setScribePrompt(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-sm"
+                          style={{ width: 'fit-content' }}
+                          disabled={!scribePrompt.trim() || scribing || !activePatientId}
+                          onClick={() => {
+                            void (async () => {
+                              setScribing(true);
+                              try {
+                                const res = await apiFetch<{
+                                  dx?: string;
+                                  meds?: Array<{ name: string; generic: string; dose: string; timing: string; duration: string }>;
+                                  advice?: string[];
+                                  clinicalNote?: string;
+                                  disclaimer?: string;
+                                }>('/ai/scribe', {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    patientId: activePatientId,
+                                    chiefComplaint: scribePrompt.trim(),
+                                    notes: clinicalNote.trim() || undefined,
+                                  }),
+                                });
+                                if (res.dx) setDx(res.dx);
+                                if (res.meds?.length) {
+                                  setMeds(
+                                    res.meds.map((m, i) => ({
+                                      id: `ai-${Date.now()}-${i}`,
+                                      name: m.name,
+                                      generic: m.generic ?? '',
+                                      dose: m.dose || DEFAULT_DOSE,
+                                      timing: m.timing || DEFAULT_TIMING,
+                                      duration: m.duration || DEFAULT_DURATION,
+                                    })),
+                                  );
+                                }
+                                if (res.advice?.length) setAdvice(res.advice);
+                                if (res.clinicalNote) setClinicalNote(res.clinicalNote);
+                                showToast(res.disclaimer ?? 'AI draft applied — review before issuing');
+                              } catch (e) {
+                                showToast(e instanceof Error ? e.message : 'AI scribe failed');
+                              } finally {
+                                setScribing(false);
+                              }
+                            })();
+                          }}
+                        >
+                          {scribing ? 'Drafting…' : 'Draft Rx from complaint'}
+                        </button>
+                      </div>
+                    )}
                     <textarea
                       className="input"
                       rows={3}

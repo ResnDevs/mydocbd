@@ -37,6 +37,8 @@ import { clinicalDocsRoutes } from './routes/clinical-docs.js';
 import { recordShareRoutes } from './routes/record-share.js';
 import { searchRoutes } from './routes/search.js';
 import { bloodSupportRoutes } from './routes/blood-support.js';
+import { labOrderRoutes } from './routes/lab-orders.js';
+import { inventoryRoutes } from './routes/inventory.js';
 import { setupRoutes } from './routes/setup.js';
 import { jitsiJwtConfigured } from './lib/jitsi-jwt.js';
 import { assessProductionSecurity, logProductionWarnings } from './lib/production-security.js';
@@ -53,6 +55,7 @@ import { getRedis, ensureAuthOtpTable } from './lib/redis.js';
 import { ensureDrugCatalog } from './lib/drug-catalog.js';
 import { ensureBloodDonorSchema } from './lib/blood-donor-schema.js';
 import { ensureAssistantInviteSchema } from './lib/assistant-invite-schema.js';
+import { ensureLabInventorySchema } from './lib/lab-inventory-schema.js';
 import { buildCorsOriginConfig } from './lib/cors-origins.js';
 
 const env = loadEnv();
@@ -64,6 +67,7 @@ void Promise.allSettled([
   ensureDrugCatalog(),
   ensureBloodDonorSchema(),
   ensureAssistantInviteSchema(),
+  ensureLabInventorySchema(),
 ]).then((results) => {
   for (const r of results) {
     if (r.status === 'rejected') console.warn('[bootstrap]', r.reason);
@@ -268,6 +272,8 @@ await app.register(
     await recordShareRoutes(api);
     await searchRoutes(api);
     await bloodSupportRoutes(api);
+    await labOrderRoutes(api);
+    await inventoryRoutes(api);
 
     api.get('/ws/queue', { websocket: true }, async (socket, request) => {
       const { chamberId, token } = request.query as { chamberId?: string; token?: string };

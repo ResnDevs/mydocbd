@@ -111,6 +111,8 @@ model Organization {
   bloodRequests      BloodRequest[]
   bloodContacts      BloodContactSubmission[]
   bloodEmailLogs     BloodEmailLog[]
+  labOrders          LabOrder[]
+  inventoryItems     InventoryItem[]
 }
 
 model User {
@@ -161,6 +163,7 @@ model DoctorProfile {
   dayOverrides DoctorDayOverride[]
   reviews  DoctorReview[]
   subscription DoctorSubscription?
+  labOrders LabOrder[]
 }
 
 /// Per-doctor subscription. Admin grants/revokes manually; an inactive subscription
@@ -245,6 +248,7 @@ model Patient {
   intakeForms    IntakeForm[]
   medicationReminders MedicationReminder[]
   refillRequests RefillRequest[]
+  labOrders      LabOrder[]
 
   @@index([organizationId])
   @@index([organizationId, phone])
@@ -957,4 +961,50 @@ model AuthOtp {
   expiresAt DateTime @map("expires_at")
 
   @@map("auth_otps")
+}
+
+/// Diagnostic / lab test orders (chamber or home collection).
+model LabOrder {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  doctorId       String?
+  chamberId      String?
+  orderedById    String
+  tests          Json      @default("[]")
+  status         String    @default("requested") // requested | scheduled | sample_collected | completed | cancelled
+  homeCollection Boolean   @default(false)
+  preferredAt    DateTime?
+  note           String?
+  resultNote     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor       DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status])
+  @@index([patientId, createdAt])
+  @@index([doctorId, status])
+}
+
+/// Clinic-side pharmacy / consumable stock.
+model InventoryItem {
+  id             String   @id @default(cuid())
+  organizationId String
+  chamberId      String?
+  name           String
+  generic        String?
+  quantity       Int      @default(0)
+  unit           String   @default("pcs")
+  reorderAt      Int      @default(10)
+  sku            String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, name])
+  @@index([organizationId, chamberId])
 }

@@ -92,4 +92,80 @@ export async function aiRoutes(app: FastifyInstance) {
       disclaimer: content['patient.chat.disclaimer'],
     };
   });
+
+  app.post('/ai/scribe', { preHandler: [requireRole('doctor'), requireActiveSubscription] }, async (request) => {
+    const body = z
+      .object({
+        patientId: z.string().optional(),
+        chiefComplaint: z.string().min(1).max(2000),
+        notes: z.string().max(4000).optional(),
+      })
+      .parse(request.body);
+
+    let context = '';
+    if (body.patientId) {
+      const patient = await prisma.patient.findFirst({
+        where: { id: body.patientId, organizationId: request.user.orgId },
+      });
+      if (patient) {
+        const rx = await prisma.prescription.findMany({
+          where: { patientId: body.patientId, status: 'issued' },
+          include: { lines: true },
+          orderBy: { issuedAt: 'desc' },
+          take: 2,
+        });
+        context = `Patient: ${patient.name}, ${patient.age}y ${patient.sex}, blood ${patient.blood}. Conditions: ${JSON.stringify(patient.conditions)}. Allergies: ${JSON.stringify(patient.allergies)}. Recent Rx: ${rx.map((r) => `${r.dx ?? 'Rx'}: ${r.lines.map((l) => l.name).join(', ')}`).join('; ')}`;
+      }
+    }
+
+    const system = `You are a clinical documentation scribe for a Bangladesh outpatient clinic. Return ONLY valid JSON (no markdown) with this shape:
+{"dx":"short diagnosis","meds":[{"name":"brand or common BD name","generic":"generic","dose":"e.g. 1+0+1","timing":"after food","duration":"5 days"}],"advice":["short advice lines"],"clinicalNote":"2-4 sentence SOAP-style note"}
+Use common Bangladesh formulations when suggesting medicines. Respect allergies. Never invent lab values. Max 5 meds. ${context ? `Context: ${context}` : ''}`;
+
+    const prompt = `Chief complaint: ${body.chiefComplaint}${body.notes ? `\nExtra notes: ${body.notes}` : ''}\nDraft a prescription outline.`;
+    const model = await getAiModel(request.user.orgId);
+    const ai = await anthropicReply(prompt, system, model, []);
+
+    const fallback = {
+      dx: body.chiefComplaint.slice(0, 80),
+      meds: [] as Array<{ name: string; generic: string; dose: string; timing: string; duration: string }>,
+      advice: ['Rest', 'Return if symptoms worsen'],
+      clinicalNote: `CC: ${body.chiefComplaint}${body.notes ? `\nNotes: ${body.notes}` : ''}\nPlan: clinical review; confirm diagnosis before issuing Rx.`,
+    };
+
+    if (!ai) {
+      return { ...fallback, source: 'Template (no AI key)', disclaimer: 'Doctor must review before issuing.' };
+    }
+
+    try {
+      const cleaned = ai.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const parsed = JSON.parse(cleaned) as typeof fallback;
+      return {
+        dx: typeof parsed.dx === 'string' ? parsed.dx : fallback.dx,
+        meds: Array.isArray(parsed.meds)
+          ? parsed.meds
+              .filter((m) => m && typeof m.name === 'string')
+              .slice(0, 5)
+              .map((m) => ({
+                name: String(m.name),
+                generic: String(m.generic ?? ''),
+                dose: String(m.dose ?? '1+0+1'),
+                timing: String(m.timing ?? 'after food'),
+                duration: String(m.duration ?? '5 days'),
+              }))
+          : [],
+        advice: Array.isArray(parsed.advice) ? parsed.advice.filter((a) => typeof a === 'string').slice(0, 8) : fallback.advice,
+        clinicalNote: typeof parsed.clinicalNote === 'string' ? parsed.clinicalNote : fallback.clinicalNote,
+        source: `Claude (${model})`,
+        disclaimer: 'AI draft only — review allergies, doses, and diagnosis before issuing.',
+      };
+    } catch {
+      return {
+        ...fallback,
+        clinicalNote: ai.slice(0, 1500),
+        source: `Claude (${model})`,
+        disclaimer: 'AI draft only — review before issuing.',
+      };
+    }
+  });
 }
