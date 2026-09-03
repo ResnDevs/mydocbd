@@ -9,6 +9,7 @@ import { VerifyQr, rxVerifyUrl } from '../../components/VerifyQr';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { fetchPatientPrescriptionDraft, issuePrescription, savePrescriptionDraft } from '../../lib/prescriptions';
 import { getDrugInteractionWarnings } from '../../lib/drug-interactions';
+import { CLINICAL_NOTE_TEMPLATES, deleteRxTemplate, listRxTemplates, saveRxTemplate } from '../../lib/rx-templates';
 import { getMedicineDefaults, saveMedicineDefaults } from '../../lib/medicine-defaults';
 import { COMMON_ADVICE, DEFAULT_DOSE, DEFAULT_DURATION, DEFAULT_TIMING } from '../../lib/prescription-options';
 import { useChamberId, useCreatePatient, useDoctorProfile, useDrugs, usePatient } from '../../hooks/clinical';
@@ -63,8 +64,9 @@ export default function PrescriptionPage() {
   const [issued, setIssued] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [intakeDiagnosis, setIntakeDiagnosis] = useState<string | null>(null);
-
   const doctorUserId = getSession()?.user?.id ?? '';
+  const [templates, setTemplates] = useState(() => listRxTemplates(getSession()?.user?.id ?? ''));
+  const [templateTitle, setTemplateTitle] = useState('');
   const debouncedSearch = useDebouncedValue(search, 200);
   const { data: drugResults = [], isFetching: drugsLoading } = useDrugs(debouncedSearch, 'All', 20);
   const showDrugDropdown = search.trim().length >= 2;
@@ -587,7 +589,89 @@ export default function PrescriptionPage() {
                   </div>
                 </Card>
                 <Card className="sec">
-                  <div className="sec-h"><span className="num">4</span><h3>{t('prescription.clinicalNote', 'Clinical note')}</h3></div>
+                  <div className="sec-h"><span className="num">4</span><h3>Rx templates & note shortcuts</h3></div>
+                  <div className="sec-b" style={{ display: 'grid', gap: 10 }}>
+                    {!issued && (
+                      <>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {CLINICAL_NOTE_TEMPLATES.map((tpl) => (
+                            <button
+                              key={tpl.id}
+                              type="button"
+                              className="chip"
+                              onClick={() => setClinicalNote((prev) => (prev.trim() ? `${prev.trim()}\n\n${tpl.text}` : tpl.text))}
+                            >
+                              {tpl.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <input
+                            className="input"
+                            style={{ flex: 1, minWidth: 160 }}
+                            placeholder="Save current Rx as template name…"
+                            value={templateTitle}
+                            onChange={(e) => setTemplateTitle(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-soft btn-sm"
+                            disabled={!templateTitle.trim() || meds.length === 0}
+                            onClick={() => {
+                              saveRxTemplate(doctorUserId, {
+                                title: templateTitle.trim(),
+                                dx,
+                                meds: meds.map(({ name, generic, dose, timing, duration }) => ({ name, generic, dose, timing, duration })),
+                                advice,
+                                clinicalNote,
+                              });
+                              setTemplates(listRxTemplates(doctorUserId));
+                              setTemplateTitle('');
+                              showToast('Template saved on this device');
+                            }}
+                          >
+                            Save template
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {templates.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {templates.map((tpl) => (
+                          <div key={tpl.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ flex: 1, justifyContent: 'flex-start' }}
+                              disabled={issued}
+                              onClick={() => {
+                                setDx(tpl.dx);
+                                setMeds(tpl.meds.map((m, i) => ({ id: `tpl-${tpl.id}-${i}`, ...m, generic: m.generic ?? '' })));
+                                setAdvice(tpl.advice ?? []);
+                                setClinicalNote(tpl.clinicalNote ?? '');
+                                showToast(`Loaded “${tpl.title}”`);
+                              }}
+                            >
+                              {tpl.title} · {tpl.meds.length} meds
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => {
+                                deleteRxTemplate(doctorUserId, tpl.id);
+                                setTemplates(listRxTemplates(doctorUserId));
+                              }}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </Card>
+                <Card className="sec">
+                  <div className="sec-h"><span className="num">5</span><h3>{t('prescription.clinicalNote', 'Clinical note')}</h3></div>
                   <div className="sec-b">
                     <textarea
                       className="input"

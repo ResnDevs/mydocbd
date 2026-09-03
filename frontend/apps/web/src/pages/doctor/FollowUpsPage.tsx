@@ -18,9 +18,33 @@ export default function FollowUpsPage() {
     }
   };
 
+  const sendAll = async () => {
+    if (!data.length || !window.confirm(`Send SMS reminders to ${data.length} patients?`)) return;
+    let ok = 0;
+    for (const p of data) {
+      try {
+        await remind.mutateAsync(p.id);
+        ok += 1;
+      } catch {
+        /* continue */
+      }
+    }
+    showToast(`Reminders sent: ${ok}/${data.length}`);
+  };
+
   return (
     <DoctorPortal activePage="followup" title="Follow-up Center">
-      <PageHeader title={t('followups.title', 'Follow-up Center')} subtitle={t('followups.subtitle', 'SMS reminders · patient recall')} />
+      <PageHeader
+        title={t('followups.title', 'Follow-up Center')}
+        subtitle={t('followups.subtitle', 'SMS reminders · patient recall')}
+        actions={
+          data.length > 0 ? (
+            <button type="button" className="btn btn-soft btn-sm" disabled={remind.isPending} onClick={() => void sendAll()}>
+              Remind all ({data.length})
+            </button>
+          ) : undefined
+        }
+      />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         {data.length === 0 ? (
           <Card>

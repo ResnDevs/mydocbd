@@ -4,6 +4,8 @@ import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { PageState } from '../../components/PageState';
 import { usePortalT, usePortalLocale } from '../../context/PortalI18nContext';
 import { useChamberId, useQueueActions, useQueueState } from '../../hooks/clinical';
+import { printQueueTicket } from '../../lib/queue-ticket';
+import { getSession } from '../../lib/session';
 
 export default function QueuePage() {
   const t = usePortalT();
@@ -11,6 +13,7 @@ export default function QueuePage() {
   const { chamberName } = useChamberId();
   const { data, isLoading, error, refetch } = useQueueState();
   const { callNext, complete, skip } = useQueueActions();
+  const doctorName = getSession()?.user?.name;
 
   const current = data?.current;
   const waiting = data?.waiting ?? [];
@@ -90,6 +93,21 @@ export default function QueuePage() {
                     )}
                   </div>
                   {pid && <Link to={`/app/patients/${pid}`} className="btn btn-ghost btn-sm">{t('common.open', 'Open')}</Link>}
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    onClick={() =>
+                      printQueueTicket({
+                        token: e.token,
+                        patientName: e.name,
+                        chamberName,
+                        doctorName,
+                        meta: e.meta,
+                      })
+                    }
+                  >
+                    Print ticket
+                  </button>
                 </div>
               );
             })

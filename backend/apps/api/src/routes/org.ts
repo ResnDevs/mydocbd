@@ -5,6 +5,7 @@ import { prisma, Prisma, UserRole } from '@connected-care/db';
 import { requireRole } from '../plugins/auth-guard.js';
 import { getOrgSubscriptionState } from '../lib/subscription.js';
 import { saveUpload } from '../services/storage.js';
+import { notifyUser } from '../services/push.js';
 
 const createOrgDoctorSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -145,6 +146,38 @@ export async function orgRoutes(app: FastifyInstance) {
       cancelledToday,
       doctors,
     };
+  });
+
+  app.post('/org/announcements', { preHandler: requireRole('org_owner') }, async (request, reply) => {
+    const body = z
+      .object({
+        title: z.string().trim().min(2).max(120),
+        message: z.string().trim().min(2).max(1000),
+        audience: z.enum(['all', 'doctor', 'assistant', 'patient', 'admin']).default('all'),
+      })
+      .parse(request.body);
+
+    const where =
+      body.audience === 'all'
+        ? { organizationId: request.user.orgId, active: true }
+        : { organizationId: request.user.orgId, active: true, role: body.audience as UserRole };
+
+    const users = await prisma.user.findMany({ where, select: { id: true }, take: 2000 });
+    let sent = 0;
+    for (const u of users) {
+      await prisma.notification.create({
+        data: {
+          userId: u.id,
+          cat: 'announcement',
+          text: body.title,
+          meta: body.message,
+          unread: true,
+        },
+      });
+      await notifyUser(u.id, 'announcement', body.title, body.message).catch(() => undefined);
+      sent += 1;
+    }
+    return reply.send({ ok: true, sent });
   });
 
   // Organization logo — shown on prescriptions issued by its doctors.

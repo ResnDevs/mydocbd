@@ -6,6 +6,7 @@ import { InitialDiagnosisField, resolveInitialDiagnosis } from '../../components
 import { useAssistantSession } from '../../context/AssistantSessionContext';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { useQueueActions, useQueueState } from '../../hooks/clinical';
+import { printQueueTicket } from '../../lib/queue-ticket';
 
 export default function QueuePage() {
   const t = usePortalT();
@@ -100,6 +101,21 @@ export default function QueuePage() {
                     )}
                   </div>
                   <Badge variant="yellow">{t('common.waiting', 'Waiting')}</Badge>
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    onClick={() =>
+                      printQueueTicket({
+                        token: row.token,
+                        patientName: row.name,
+                        chamberName: activeChamberName,
+                        doctorName: activeDoctorName,
+                        meta: row.meta,
+                      })
+                    }
+                  >
+                    Print ticket
+                  </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"

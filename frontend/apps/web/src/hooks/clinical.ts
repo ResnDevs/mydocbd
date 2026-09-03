@@ -738,7 +738,11 @@ export function useQueueActions(chamberIdOverride?: string) {
   });
 
   const checkIn = useMutation({
-    mutationFn: (payload: { patientId: string; initialDiagnosis?: string }) =>
+    mutationFn: (payload: {
+      patientId: string;
+      initialDiagnosis?: string;
+      vitals?: { bp?: string; pulse?: number; weight?: number; glucose?: number; temp?: number; notes?: string };
+    }) =>
       apiFetch<{ token: string }>('/queue/check-in', {
         method: 'POST',
         body: JSON.stringify({ chamberId, ...payload }),
