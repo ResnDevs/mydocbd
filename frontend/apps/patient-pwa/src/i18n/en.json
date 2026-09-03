@@ -13,7 +13,7 @@
   },
   "stage": {
     "badge": "Patient Portal · Mobile",
-    "title": "Connected Care for patients",
+    "title": "MyDocBD for patients",
     "description": "Mobile-first, Bangla-friendly. Patients see their medicines, prescriptions, reports and appointments — all in one place, connected to their doctor.",
     "hintTabs": "Tap the bottom tabs · toggle EN / বাং top-right",
     "hintFab": "Tap the center button for quick actions",
@@ -247,7 +247,7 @@
     "request": "Request appointment"
   },
   "desktop": {
-    "brand": "Connected Care",
+    "brand": "MyDocBD",
     "subtitle": "Patient Portal",
     "nextAppointment": "Next appointment",
     "noUpcoming": "No upcoming appointments",

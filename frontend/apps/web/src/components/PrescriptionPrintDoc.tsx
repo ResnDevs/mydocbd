@@ -130,7 +130,7 @@ export function PrescriptionPrintDoc({
           </div>
         </div>
         <div className="rxdoc-foot">
-          <div className="fl">Connected Care · BMDC-aligned prescription</div>
+          <div className="fl">MyDocBD · BMDC-aligned prescription</div>
           <div className="rxdoc-sig">
             {signatureUrl && (
               <img

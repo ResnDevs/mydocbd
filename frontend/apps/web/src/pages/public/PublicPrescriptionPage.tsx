@@ -98,7 +98,7 @@ export default function PublicPrescriptionPage() {
           </div>
         </div>
         <p className="text-muted" style={{ textAlign: 'center', fontSize: 13 }}>
-          Shared securely via Connected Care · SMS link works without registration
+          Shared securely via MyDocBD · SMS link works without registration
         </p>
       </div>
       <PrescriptionPrintDoc

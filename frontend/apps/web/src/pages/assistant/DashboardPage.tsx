@@ -37,6 +37,15 @@ function DashboardContent() {
               <Link to="/desk/queue" className="btn btn-ghost">
                 Manage queue
               </Link>
+              <Link to="/desk/appointments" className="btn btn-ghost">
+                Appointments
+              </Link>
+              <Link to="/desk/messages" className="btn btn-ghost">
+                Messages
+              </Link>
+              <Link to="/desk/settings" className="btn btn-ghost">
+                Blood donor
+              </Link>
               <Link to="/desk/register" className="btn btn-primary">
                 Register patient
               </Link>

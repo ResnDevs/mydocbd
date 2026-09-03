@@ -21,7 +21,7 @@ export async function sendEmail(to: string, subject: string, text: string, html?
       auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD ?? '' } : undefined,
     });
     await transporter.sendMail({
-      from: env.EMAIL_FROM ?? env.SMTP_USER ?? 'noreply@connectedcare.bd',
+      from: env.EMAIL_FROM ?? env.SMTP_USER ?? 'MyDocBD <noreply@mydocbd.resndevs.com>',
       to,
       subject,
       text,
@@ -53,8 +53,8 @@ export async function sendWelcomeEmail(to: string, name: string, role: 'doctor' 
       : 'Open the patient app to view prescriptions, book appointments, and message your clinic.';
   return sendEmail(
     to,
-    'Welcome to Connected Care',
-    `Hello ${name},\n\nYour ${role} account is ready.\n\n${portal}\n\n— Connected Care`,
+    'Welcome to MyDocBD',
+    `Hello ${name},\n\nYour ${role} account is ready.\n\n${portal}\n\n— MyDocBD`,
   );
 }
 
@@ -62,7 +62,7 @@ export async function sendPrescriptionEmail(to: string, shareUrl: string, patien
   return sendEmail(
     to,
     'Your prescription is ready',
-    `Dear ${patientName},\n\nYour prescription from ${doctorName ?? 'your doctor'} is ready.\n\nView and download: ${shareUrl}\n\n— Connected Care`,
-    `<p>Dear ${patientName},</p><p>Your prescription from <strong>${doctorName ?? 'your doctor'}</strong> is ready.</p><p><a href="${shareUrl}">View prescription</a></p><p>— Connected Care</p>`,
+    `Dear ${patientName},\n\nYour prescription from ${doctorName ?? 'your doctor'} is ready.\n\nView and download: ${shareUrl}\n\n— MyDocBD`,
+    `<p>Dear ${patientName},</p><p>Your prescription from <strong>${doctorName ?? 'your doctor'}</strong> is ready.</p><p><a href="${shareUrl}">View prescription</a></p><p>— MyDocBD</p>`,
   );
 }

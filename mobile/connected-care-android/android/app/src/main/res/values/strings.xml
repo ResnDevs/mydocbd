@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Connected Care</string>
+    <string name="app_name">MyDocBD</string>
     <string name="offline_title">Cannot reach the server</string>
     <string name="offline_message">Check your internet connection and try again.</string>
-    <string name="loading_message">Loading Connected Care…</string>
+    <string name="loading_message">Loading MyDocBD…</string>
     <string name="blank_page_message">The page did not load correctly. Tap Retry to refresh.</string>
     <string name="retry">Retry</string>
 </resources>

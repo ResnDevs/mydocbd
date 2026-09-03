@@ -5,8 +5,8 @@
   "outputDirectory": "frontend/apps/web/dist",
   "framework": null,
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://drchamber-api.vercel.app/api/:path*" },
-    { "source": "/health", "destination": "https://drchamber-api.vercel.app/health" },
+    { "source": "/api/:path*", "destination": "https://mydocbd-api.resndevs.com/api/:path*" },
+    { "source": "/health", "destination": "https://mydocbd-api.resndevs.com/health" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

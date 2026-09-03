@@ -3,12 +3,12 @@ import type { PortalRole } from '@connected-care/types';
 export type FaqItem = { q: string; a: string };
 
 export const portalFaqSubtitles: Record<PortalRole, string> = {
-  doctor: 'Doctor portal · Connected Care support',
-  assistant: 'Assistant desk · Connected Care support',
-  patient: 'Patient app · Connected Care support',
-  admin: 'Clinic admin · Connected Care support',
-  backend: 'Platform console · Connected Care support',
-  org: 'Organization portal · Connected Care support',
+  doctor: 'Doctor portal · MyDocBD support',
+  assistant: 'Assistant desk · MyDocBD support',
+  patient: 'Patient app · MyDocBD support',
+  admin: 'Clinic admin · MyDocBD support',
+  backend: 'Platform console · MyDocBD support',
+  org: 'Organization portal · MyDocBD support',
 };
 
 export const portalFaqs: Record<PortalRole, FaqItem[]> = {

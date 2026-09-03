@@ -53,7 +53,7 @@ export async function queueRoutes(app: FastifyInstance) {
     return updateQueueDiagnosis(request.user.orgId, id, body.initialDiagnosis);
   });
 
-  app.post('/queue/call-next', { preHandler: requireRole('doctor') }, async (request) => {
+  app.post('/queue/call-next', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
     const body = chamberActionSchema.parse(request.body);
     const entry = await callNext(body.chamberId);
     if (!entry) return { ok: false };
@@ -66,13 +66,13 @@ export async function queueRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/queue/complete', { preHandler: requireRole('doctor') }, async (request) => {
+  app.post('/queue/complete', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
     const body = chamberActionSchema.parse(request.body);
     await completeCurrent(body.chamberId);
     return { ok: true };
   });
 
-  app.post('/queue/skip', { preHandler: requireRole('doctor') }, async (request) => {
+  app.post('/queue/skip', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
     const body = chamberActionSchema.parse(request.body);
     await skipCurrent(body.chamberId);
     return { ok: true };

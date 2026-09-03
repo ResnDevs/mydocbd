@@ -31,7 +31,7 @@ export function BackendPortal(props: Props) {
       <PortalLayout
         role="backend"
         navItems={i18n.localizedNav(backendNav)}
-        portalLabel={i18n.portalLabelOverride ?? (isPlatform ? 'Connected Care Admin' : 'Backend Console')}
+        portalLabel={i18n.portalLabelOverride ?? (isPlatform ? 'MyDocBD Admin' : 'Backend Console')}
         breadcrumbPrefix={i18n.breadcrumbPrefixOverride}
         locale={i18n.locale}
         onLocaleChange={i18n.setLocale}

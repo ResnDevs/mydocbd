@@ -34,7 +34,7 @@
     "askQuestion": "প্রশ্ন করুন",
     "donorStats": "{{count}} জন নিবন্ধিত দাতা · {{available}} জন এখন প্রাপ্য",
     "donorStatsLoading": "দাতা তালিকা লোড হচ্ছে…",
-    "metaTitle": "রক্ত সহায়তা — Connected Care",
+    "metaTitle": "রক্ত সহায়তা — MyDocBD",
     "metaDescription": "বাংলাদেশে জরুরি রক্ত দাতা অনুসন্ধান ও সমন্বয়। রক্তের গ্রুপ অনুযায়ী খুঁজুন বা Knock Us অনুরোধ পাঠান।"
   },
   "search": {
@@ -61,7 +61,7 @@
     "emptyTitle": "আপনার ফিল্টারে কোনো দাতা নেই",
     "emptyMessage": "কাছের জেলা, অন্য গ্রুপ চেষ্টা করুন, অথবা জরুরি Knock Us অনুরোধ পাঠান।",
     "knockUsCta": "রক্ত দরকার? আমাদের জানান",
-    "metaTitle": "রক্ত দাতা খুঁজুন — Connected Care",
+    "metaTitle": "রক্ত দাতা খুঁজুন — MyDocBD",
     "metaDescription": "বাংলাদেশে রক্তের গ্রুপ, জেলা ও প্রাপ্যতা অনুযায়ী যাচাইকৃত দাতা খুঁজুন।"
   },
   "knockUs": {
@@ -90,7 +90,7 @@
     "successTitle": "অনুরোধ গ্রহণ হয়েছে",
     "successMessage": "আমাদের দল শীঘ্রই যোগাযোগ করবে। ফোন কাছে রাখুন।",
     "successAction": "জরুরি যোগাযোগ দেখুন",
-    "metaTitle": "রক্ত দরকার? Knock Us — Connected Care",
+    "metaTitle": "রক্ত দরকার? Knock Us — MyDocBD",
     "metaDescription": "জরুরি রক্তের অনুরোধ পাঠান। আমাদের সমন্বয়করা ইমেইল ও ফোনে দ্রুত সাড়া দেন।"
   },
   "contact": {
@@ -108,8 +108,8 @@
     "successTitle": "ধন্যবাদ",
     "successMessage": "আপনার বার্তা পাঠানো হয়েছে। শীঘ্রই উত্তর দেওয়া হবে।",
     "successAction": "রক্ত সহায়তায় ফিরুন",
-    "metaTitle": "রক্ত সহায়তায় যোগাযোগ — Connected Care",
-    "metaDescription": "দান, যোগ্যতা ও সমন্বয় সম্পর্কে Connected Care রক্ত সহায়তায় যোগাযোগ করুন।"
+    "metaTitle": "রক্ত সহায়তায় যোগাযোগ — MyDocBD",
+    "metaDescription": "দান, যোগ্যতা ও সমন্বয় সম্পর্কে MyDocBD রক্ত সহায়তায় যোগাযোগ করুন।"
   },
   "guidelines": {
     "title": "নির্দেশনা ও গাইডলাইন",
@@ -139,7 +139,7 @@
     "hotlineSuffix": "(২৪/৭ সমন্বয়ক)",
     "national": "জাতীয় জরুরি:",
     "nationalVal": "জীবন-হুমকির ক্ষেত্রে ৯৯৯ ডায়াল করুন",
-    "adminContact": "Connected Care অ্যাডমিন:",
+    "adminContact": "MyDocBD অ্যাডমিন:",
     "adminContactIntro": "অ-জরুরি প্রশ্নের জন্য",
     "adminContactMid": "ব্যবহার করুন, জরুরি রক্তের জন্য",
     "adminContactOutro": "।",
@@ -155,7 +155,7 @@
     "faq4a": "স্বেচ্ছামূলক দান সবচেয়ে নিরাপদ। আমরা যাচাইকৃত দাতা ও লাইসensed ব্লাড ব্যাংকের সাথে কাজ করি।",
     "faq5q": "Knock Us কীভাবে কাজ করে?",
     "faq5a": "জরুরি ফর্মে রোগী ও হাসপাতালের তথ্য দিন। সমন্বয়কদের তৎক্ষণাৎ ইমেইল যায় এবং তারা কল করে দাতা বা ব্লাড ব্যাংকের ব্যবস্থা করে।",
-    "metaTitle": "রক্তদান নির্দেশনা — Connected Care",
+    "metaTitle": "রক্তদান নির্দেশনা — MyDocBD",
     "metaDescription": "বাংলাদেশে রক্তদানের যোগ্যতা, নিরাপত্তা, ব্যবধান ও জরুরি যোগাযোগ।"
   },
   "urgency": {

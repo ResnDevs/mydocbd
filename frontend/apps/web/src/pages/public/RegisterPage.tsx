@@ -369,13 +369,13 @@ export default function RegisterPage() {
         <Link className="auth-brand" to="/">
           <div className="logo">C</div>
           <div>
-            <div className="bn-name">Connected Care</div>
+            <div className="bn-name">MyDocBD</div>
             <div className="bn-sub">Create your account</div>
           </div>
         </Link>
         <div className="auth-aside-body">
           <h2>
-            Join <span className="accent">Connected Care</span>
+            Join <span className="accent">MyDocBD</span>
           </h2>
           <p>
             {inviteToken
@@ -394,12 +394,12 @@ export default function RegisterPage() {
         {isAndroidNative ? (
           <div className="auth-mobile-brand">
             <div className="logo">C</div>
-            Connected Care
+            MyDocBD
           </div>
         ) : (
           <Link className="auth-mobile-brand" to="/">
             <div className="logo">C</div>
-            Connected Care
+            MyDocBD
           </Link>
         )}
         <div className="auth-card" style={{ maxWidth: 480 }}>
@@ -869,7 +869,7 @@ export default function RegisterPage() {
 
           {step === 'done' && (
             <div className="auth-done" style={{ textAlign: 'center', padding: 40 }}>
-              <h1>Welcome to Connected Care</h1>
+              <h1>Welcome to MyDocBD</h1>
               <p className="lede">Your account is ready.</p>
               {pendingTour && (
                 <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>

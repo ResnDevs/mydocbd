@@ -11,7 +11,7 @@ export function OnboardingLanding() {
       <aside className="auth-aside">
         <Link className="auth-brand" to="/">
           <div className="logo">C</div>
-          <div><div className="bn-name">Connected Care</div></div>
+          <div><div className="bn-name">MyDocBD</div></div>
         </Link>
         <div className="auth-aside-body">
           <h2>Your health record, <span className="accent">in your pocket</span></h2>
@@ -20,7 +20,7 @@ export function OnboardingLanding() {
       </aside>
       <main className="auth-main">
         <div className="auth-card">
-          <h1>Welcome to Connected Care</h1>
+          <h1>Welcome to MyDocBD</h1>
           <p className="lede">Track medicines, appointments and your full medical history — in English or বাংলা.</p>
           <Link className="btn btn-primary btn-lg" to="/register?role=patient" style={{ width: '100%', display: 'block', textAlign: 'center' }}>
             Create patient account

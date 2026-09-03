@@ -145,10 +145,17 @@ export default function GatewayPage() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   setSaved(null);
+                  if (!storeId.trim() || !storePassword.trim()) {
+                    setSaved('Store ID and store password are required');
+                    return;
+                  }
                   save.mutate();
                 }}
               >
                 <h3 style={{ margin: 0 }}>Connect SSL Commerz</h3>
+                {saved && !saved.toLowerCase().includes('saved') && (
+                  <p style={{ color: 'var(--color-danger)', margin: 0, fontSize: 13 }}>{saved}</p>
+                )}
                 <label>
                   <span className="muted" style={{ fontSize: 12 }}>Store ID</span>
                   <input

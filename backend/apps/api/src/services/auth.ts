@@ -34,10 +34,11 @@ export async function sendOtp(contact: string) {
   }
   const env = loadEnv();
   let debugOtp: string | undefined;
-  if (env.NODE_ENV !== 'production') {
-    if (env.DEMO_OTP && !fpnvPrimaryVerification()) debugOtp = env.DEMO_OTP;
-    else if (smsDemo || channel === 'email') debugOtp = code;
-  }
+  // Always surface the code when SMS is in demo mode (no real gateway) so web/Android
+  // register+login stay usable until SSL Wireless / BulkSMS is connected.
+  if (env.DEMO_OTP && !fpnvPrimaryVerification()) debugOtp = env.DEMO_OTP;
+  else if (smsDemo) debugOtp = code;
+  else if (env.NODE_ENV !== 'production' && channel === 'email') debugOtp = code;
   return { ok: true, expiresIn: 300, channel, ...(debugOtp ? { debugOtp } : {}) };
 }
 

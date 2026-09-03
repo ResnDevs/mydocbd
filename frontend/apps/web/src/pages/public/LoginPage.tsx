@@ -267,15 +267,13 @@ export default function LoginPage() {
           setError('Carrier verify did not complete. Allow the consent prompt, keep mobile data on, or use SMS code below.');
         }
       } catch {
-        if (pnvStatus?.primary === 'firebase_pnv' && !pnvStatus?.smsConfigured) {
-          setError('Carrier verification failed. SMS fallback is not configured.');
-          return;
-        }
+        /* fall through to SMS / demo OTP */
       } finally {
         setPnvLoading(false);
       }
     }
 
+    setError(null);
     try {
       const res = await apiSendOtp(normalized);
       if (res.debugOtp) {
@@ -336,7 +334,7 @@ export default function LoginPage() {
         <Link className="auth-brand" to="/">
           <div className="logo">C</div>
           <div>
-            <div className="bn-name">Connected Care</div>
+            <div className="bn-name">MyDocBD</div>
             <div className="bn-sub">One account · Every portal</div>
           </div>
         </Link>
@@ -360,12 +358,12 @@ export default function LoginPage() {
         {isAndroidAppShell ? (
           <div className="auth-mobile-brand">
             <div className="logo">C</div>
-            Connected Care
+            MyDocBD
           </div>
         ) : (
           <Link className="auth-mobile-brand" to="/">
             <div className="logo">C</div>
-            Connected Care
+            MyDocBD
           </Link>
         )}
         <div className="auth-card" style={{ maxWidth: 440 }}>

@@ -237,7 +237,7 @@ export function PortalLayout({
             C
           </div>
           <div>
-            <div className="sb-brand-name">Connected Care</div>
+            <div className="sb-brand-name">MyDocBD</div>
             <div className="sb-brand-sub">{config.portalLabel}</div>
           </div>
           <button
@@ -309,7 +309,7 @@ export function PortalLayout({
         {androidApp && (
           <div className="cc-android-brand" aria-hidden="true">
             <span className="cc-android-brand-logo">C</span>
-            <span className="cc-android-brand-text">Connected Care</span>
+            <span className="cc-android-brand-text">MyDocBD</span>
           </div>
         )}
         <header className="topbar">

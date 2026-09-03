@@ -57,12 +57,18 @@ import { buildCorsOriginConfig } from './lib/cors-origins.js';
 
 const env = loadEnv();
 logProductionWarnings();
-await Promise.all([
+// Fire-and-forget schema/catalog bootstrap — never block cold start (Supabase pooler
+// can time out under concurrent ALTER TABLE and mark the whole DB as down).
+void Promise.allSettled([
   ensureAuthOtpTable(),
   ensureDrugCatalog(),
   ensureBloodDonorSchema(),
   ensureAssistantInviteSchema(),
-]);
+]).then((results) => {
+  for (const r of results) {
+    if (r.status === 'rejected') console.warn('[bootstrap]', r.reason);
+  }
+});
 
 const app = Fastify({ logger: true });
 

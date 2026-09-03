@@ -22,7 +22,7 @@ export default function EmailGatewayPage() {
   const [port, setPort] = useState(587);
   const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
-  const [from, setFrom] = useState('Connected Care <noreply@connectedcare.bd>');
+  const [from, setFrom] = useState('MyDocBD <noreply@mydocbd.resndevs.com>');
   const [testEmail, setTestEmail] = useState('');
   const [saved, setSaved] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<string | null>(null);
@@ -87,10 +87,23 @@ export default function EmailGatewayPage() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   setSaved(null);
+                  if (!host.trim() || !user.trim() || !from.trim()) {
+                    setSaved('Host, user, and from address are required');
+                    return;
+                  }
+                  if (!password && !data.email.configured) {
+                    setSaved('Enter the SMTP password to connect email');
+                    return;
+                  }
                   save.mutate();
                 }}
               >
                 <h3 style={{ margin: 0 }}>SMTP settings</h3>
+                {saved && (
+                  <p className={saved.includes('saved') ? 'muted' : 'auth-error'} style={{ margin: 0, fontSize: 13 }}>
+                    {saved}
+                  </p>
+                )}
                 <label>
                   <span className="muted" style={{ fontSize: 12 }}>Host</span>
                   <input className="input" value={host} onChange={(e) => setHost(e.target.value)} required />

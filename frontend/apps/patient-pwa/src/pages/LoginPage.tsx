@@ -143,7 +143,7 @@ export function LoginPage() {
         <div className="pa-login-brand">
           <div className="pa-login-logo">C</div>
           <div>
-            <div className="pa-login-brand-name">Connected Care</div>
+            <div className="pa-login-brand-name">MyDocBD</div>
             <div className="pa-login-brand-sub">Patient portal</div>
           </div>
         </div>

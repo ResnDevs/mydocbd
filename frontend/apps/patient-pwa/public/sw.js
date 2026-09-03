@@ -1,12 +1,12 @@
 self.addEventListener('push', (event) => {
-  let data = { title: 'Connected Care', body: '' };
+  let data = { title: 'MyDocBD', body: '' };
   try {
     data = event.data ? event.data.json() : data;
   } catch {
     data.body = event.data?.text() ?? '';
   }
   event.waitUntil(
-    self.registration.showNotification(data.title ?? 'Connected Care', {
+    self.registration.showNotification(data.title ?? 'MyDocBD', {
       body: data.body ?? '',
       icon: '/icon-192.png',
       badge: '/icon-192.png',

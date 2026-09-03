@@ -35,7 +35,7 @@ export default function WebsitePage() {
       <header className="lpnav">
         <div className="lpnav-in">
           <div className="logo">C</div>
-          <span className="brand">Connected Care</span>
+          <span className="brand">MyDocBD</span>
           <nav className="lpnav-links">
             <a href="#features">Features</a>
             <a href="#how">How it works</a>
@@ -66,7 +66,7 @@ export default function WebsitePage() {
             <span className="serif">connected across every role of care</span>
           </h1>
           <p className="sub">
-            Connected Care links doctors, assistants and patients around a single medical record — live
+            MyDocBD links doctors, assistants and patients around a single medical record — live
             queues, complete history, and a Bangla patient app. No more lost prescriptions or duplicate
             files.
           </p>
@@ -136,7 +136,7 @@ export default function WebsitePage() {
           <div className="shead">
             <span className="pill primary">
               <i />
-              Why Connected Care
+              Why MyDocBD
             </span>
             <h2 style={{ marginTop: 14 }}>Everything about a patient, in one place</h2>
             <p>
@@ -165,7 +165,7 @@ export default function WebsitePage() {
               <i />
               From sign-up to follow-up
             </span>
-            <h2 style={{ marginTop: 14 }}>How Connected Care works</h2>
+            <h2 style={{ marginTop: 14 }}>How MyDocBD works</h2>
             <p>Bring your chamber online in a day. Five steps from setup to a fully connected practice.</p>
           </div>
           <div className="steps-wrap">
@@ -214,7 +214,7 @@ export default function WebsitePage() {
             <div>
               <div className="brand-row">
                 <div className="logo">C</div>
-                <span className="bn">Connected Care</span>
+                <span className="bn">MyDocBD</span>
               </div>
               <p className="blurb">
                 The connected healthcare platform for clinics in Bangladesh — one patient record, every
@@ -255,7 +255,7 @@ export default function WebsitePage() {
           </div>
           <div className="foot-bot">
             <span>
-              © 2026 Connected Care · Dhaka, Bangladesh ·{' '}
+              © 2026 MyDocBD · Dhaka, Bangladesh ·{' '}
               <span className="bn" style={{ fontFamily: 'var(--font-bn)' }}>
                 সংযুক্ত স্বাস্থ্যসেবা
               </span>

@@ -106,6 +106,21 @@ export default function DashboardPage() {
             )}
             <Card>
               <div className="card-h">
+                <h3>{t('dashboard.quickActions', 'Quick actions')}</h3>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10, padding: '0 16px 16px' }}>
+                <Link to="/app/queue" className="btn btn-soft" style={{ justifyContent: 'center' }}>{t('dashboard.openQueue', 'Open queue')}</Link>
+                <Link to={prescribeHref} className="btn btn-soft" style={{ justifyContent: 'center' }}>{t('dashboard.newRx', 'New prescription')}</Link>
+                <Link to="/app/appointments" className="btn btn-soft" style={{ justifyContent: 'center' }}>{t('nav.appointments', 'Appointments')}</Link>
+                <Link to="/app/patients" className="btn btn-soft" style={{ justifyContent: 'center' }}>{t('nav.patients', 'Patients')}</Link>
+                <Link to="/app/messages" className="btn btn-soft" style={{ justifyContent: 'center' }}>{t('nav.messages', 'Messages')}</Link>
+                <Link to="/app/assistants" className="btn btn-soft" style={{ justifyContent: 'center' }}>{t('nav.assistants', 'Assistants')}</Link>
+                <Link to="/app/drugs" className="btn btn-soft" style={{ justifyContent: 'center' }}>{t('nav.drugs', 'Drug search')}</Link>
+                <Link to="/app/profile" className="btn btn-soft" style={{ justifyContent: 'center' }}>{t('nav.profile', 'Profile')}</Link>
+              </div>
+            </Card>
+            <Card>
+              <div className="card-h">
                 <h3>{t('dashboard.liveQueue', 'Live queue')}</h3>
                 <Badge variant="orange">{data.queuePreview?.length ?? 0} {t('common.waitingCount', 'waiting')}</Badge>
                 <Link to="/app/queue" className="btn btn-soft btn-sm" style={{ marginLeft: 'auto' }}>{t('common.manageQueue', 'Manage queue')}</Link>

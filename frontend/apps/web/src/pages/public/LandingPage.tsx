@@ -9,7 +9,7 @@ export default function LandingPage() {
       <header className="portal-hub-top">
         <div className="logo">C</div>
         <div>
-          <div className="brand">Connected Care</div>
+          <div className="brand">MyDocBD</div>
           <div className="brand-sub">Healthcare platform · Bangladesh</div>
         </div>
         <div className="portal-hub-actions">
@@ -86,7 +86,7 @@ export default function LandingPage() {
         <div style={{ marginBottom: 8 }}>
           <strong>Testing:</strong> Doctor/Admin <code>01711042309</code> · Patient <code>01710000005</code> · Assistant <code>01816552091</code> · password <code>demo1234</code> · OTP <code>123456</code>
         </div>
-        Connected Care · sample data uses Dhaka chambers &amp; Bangladeshi medicine brands ·{' '}
+        MyDocBD · sample data uses Dhaka chambers &amp; Bangladeshi medicine brands ·{' '}
         <span className="bn">সংযুক্ত স্বাস্থ্যসেবা</span>
       </footer>
     </div>

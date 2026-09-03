@@ -14,7 +14,7 @@
     "pill": "Emergency blood support · Bangladesh",
     "pillTag": "Community",
     "title": "Need blood? Knock us — donors when every minute counts",
-    "subtitle": "Connected Care links verified donors with patients in need. Search by blood group and location, or submit an emergency request and our coordinators will respond immediately.",
+    "subtitle": "MyDocBD links verified donors with patients in need. Search by blood group and location, or submit an emergency request and our coordinators will respond immediately.",
     "searchDonors": "Search donors",
     "featureSearchTitle": "Emergency search",
     "featureSearchDesc": "Filter donors by blood group, district, and availability — free for everyone.",
@@ -34,7 +34,7 @@
     "askQuestion": "Ask a question",
     "donorStats": "{{count}} registered donors · {{available}} available now",
     "donorStatsLoading": "Loading donor network…",
-    "metaTitle": "Blood Support — Connected Care",
+    "metaTitle": "Blood Support — MyDocBD",
     "metaDescription": "Emergency blood donor search and coordination in Bangladesh. Find donors by blood group or submit an urgent Knock Us request."
   },
   "search": {
@@ -61,7 +61,7 @@
     "emptyTitle": "No donors match your filters",
     "emptyMessage": "Try a nearby district, a different blood group, or submit an emergency Knock Us request.",
     "knockUsCta": "Need blood? Knock us",
-    "metaTitle": "Find Blood Donors — Connected Care",
+    "metaTitle": "Find Blood Donors — MyDocBD",
     "metaDescription": "Search verified blood donors in Bangladesh by blood group, district, and availability."
   },
   "knockUs": {
@@ -90,7 +90,7 @@
     "successTitle": "Request received",
     "successMessage": "Our blood support team will contact you shortly. Keep your phone nearby.",
     "successAction": "View emergency contacts",
-    "metaTitle": "Need Blood? Knock Us — Connected Care",
+    "metaTitle": "Need Blood? Knock Us — MyDocBD",
     "metaDescription": "Submit an emergency blood request. Our coordinators respond immediately by email and phone."
   },
   "contact": {
@@ -108,8 +108,8 @@
     "successTitle": "Thank you",
     "successMessage": "Your message has been sent. We will respond to your inquiry soon.",
     "successAction": "Back to blood support",
-    "metaTitle": "Contact Blood Support — Connected Care",
-    "metaDescription": "Contact Connected Care blood support for donation questions, eligibility, and coordination help."
+    "metaTitle": "Contact Blood Support — MyDocBD",
+    "metaDescription": "Contact MyDocBD blood support for donation questions, eligibility, and coordination help."
   },
   "guidelines": {
     "title": "Instructions & guidelines",
@@ -139,7 +139,7 @@
     "hotlineSuffix": "(24/7 coordinator)",
     "national": "National emergency:",
     "nationalVal": "Dial 999 for life-threatening situations",
-    "adminContact": "Connected Care admin:",
+    "adminContact": "MyDocBD admin:",
     "adminContactIntro": "Use the",
     "adminContactMid": "for non-urgent queries, or",
     "contactForm": "contact form",
@@ -155,7 +155,7 @@
     "faq4a": "Voluntary unpaid donation is safest. We coordinate verified donors and licensed blood banks — never unregulated sources.",
     "faq5q": "How does Knock Us work?",
     "faq5a": "Submit patient and hospital details on our emergency form. Coordinators are emailed immediately and will call you to arrange donors or licensed blood bank support.",
-    "metaTitle": "Blood Donation Guidelines — Connected Care",
+    "metaTitle": "Blood Donation Guidelines — MyDocBD",
     "metaDescription": "Blood donation eligibility, safety, intervals, and emergency contacts for donors and families in Bangladesh."
   },
   "urgency": {

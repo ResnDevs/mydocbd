@@ -49,8 +49,8 @@ class AppWebViewActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "CcWebView"
-        private const val APP_VERSION_CODE = 17
-        private const val APP_VERSION_NAME = "1.2.6"
+        private const val APP_VERSION_CODE = 18
+        private const val APP_VERSION_NAME = "1.2.7"
     }
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

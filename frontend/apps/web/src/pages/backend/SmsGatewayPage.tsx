@@ -78,7 +78,7 @@ export default function SmsGatewayPage() {
   const t = usePortalT();
   const qc = useQueryClient();
   const [provider, setProvider] = useState<'demo' | 'ssl_wireless' | 'bulksms_bd'>('demo');
-  const [senderId, setSenderId] = useState('ConnectedCare');
+  const [senderId, setSenderId] = useState('MyDocBD');
   const [apiKey, setApiKey] = useState('');
   const [apiUrl, setApiUrl] = useState('');
   const [testContact, setTestContact] = useState('');

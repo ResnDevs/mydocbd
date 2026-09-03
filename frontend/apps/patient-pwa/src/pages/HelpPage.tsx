@@ -16,7 +16,7 @@ export function HelpPage() {
         <h1>{t('help.title', { defaultValue: 'Help & FAQ' })}</h1>
       </header>
       <p className="pd-help-sub">
-        {t('help.subtitle', { defaultValue: 'Patient app · Connected Care support' })}
+        {t('help.subtitle', { defaultValue: 'Patient app · MyDocBD support' })}
       </p>
       <div className="pd-help-list">
         {patientHelpFaqs.map((item) => (

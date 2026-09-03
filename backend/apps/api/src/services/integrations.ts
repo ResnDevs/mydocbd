@@ -132,7 +132,7 @@ export async function getIntegrationSettings(orgId: string) {
     sms: {
       provider: sms?.provider ?? 'demo',
       apiKey: sms?.apiKey ?? '',
-      senderId: sms?.senderId ?? 'ConnectedCare',
+      senderId: sms?.senderId ?? 'MyDocBD',
       apiUrl: sms?.apiUrl ?? '',
       configured: sms?.provider !== 'demo' && Boolean(sms?.apiKey),
     },
@@ -141,7 +141,7 @@ export async function getIntegrationSettings(orgId: string) {
       port: email?.port ?? env.SMTP_PORT ?? 587,
       user: email?.user ?? env.SMTP_USER ?? '',
       password: email?.password ?? env.SMTP_PASSWORD ?? '',
-      from: email?.from ?? env.EMAIL_FROM ?? 'Connected Care <noreply@connectedcare.bd>',
+      from: email?.from ?? env.EMAIL_FROM ?? 'MyDocBD <noreply@mydocbd.resndevs.com>',
       configured: Boolean((email?.host ?? env.SMTP_HOST) && (email?.user ?? env.SMTP_USER)),
     },
     storage: {
