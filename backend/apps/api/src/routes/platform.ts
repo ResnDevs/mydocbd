@@ -763,7 +763,6 @@ export async function platformRoutes(app: FastifyInstance) {
       email: u.email,
       role: u.role,
       active: u.active,
-      passwordPlain: u.passwordPlain,
       organizationName: u.organization.name,
       organizationSlug: u.organization.slug,
       organizationKind: u.organization.kind,
@@ -825,7 +824,6 @@ export async function platformRoutes(app: FastifyInstance) {
       phone: user.phone,
       email: user.email,
       role: user.role,
-      passwordPlain: user.passwordPlain,
       active: user.active,
     };
   });
@@ -1084,7 +1082,6 @@ export async function platformRoutes(app: FastifyInstance) {
       phone: updated.phone,
       role: updated.role,
       active: updated.active,
-      passwordPlain: updated.passwordPlain,
     };
   });
 
@@ -1093,7 +1090,7 @@ export async function platformRoutes(app: FastifyInstance) {
     const body = z.object({ password: z.string().min(6) }).parse(request.body);
     const user = await prisma.user.findUnique({ where: { id } });
     if (!user) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'User not found' } });
-    const result = await adminResetUserPassword(id, body.password);
+    await adminResetUserPassword(id, body.password);
     await prisma.auditLog.create({
       data: {
         organizationId: user.organizationId,
@@ -1105,7 +1102,7 @@ export async function platformRoutes(app: FastifyInstance) {
         detail: user.name,
       },
     });
-    return { ok: true, passwordPlain: result.passwordPlain };
+    return { ok: true };
   });
 
   app.delete('/platform/users/:id', { preHandler: platformGuard }, async (request, reply) => {

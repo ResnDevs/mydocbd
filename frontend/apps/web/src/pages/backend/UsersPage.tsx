@@ -22,7 +22,6 @@ type UserRow = {
   email?: string | null;
   role: string;
   active: boolean;
-  passwordPlain?: string | null;
   organizationName: string;
   organizationKind?: string;
   createdAt: string;
@@ -102,7 +101,7 @@ export default function UsersPage() {
     (u) =>
       segMatch(u) &&
       (!q ||
-        [u.name, u.phone, u.email ?? '', u.organizationName, u.passwordPlain ?? ''].some((f) =>
+        [u.name, u.phone, u.email ?? '', u.organizationName].some((f) =>
           f.toLowerCase().includes(q),
         )),
   );
@@ -132,7 +131,7 @@ export default function UsersPage() {
 
   const resetPwd = useMutation({
     mutationFn: (payload: { id: string; password: string }) =>
-      apiFetch<{ ok: boolean; passwordPlain?: string }>(`/platform/users/${payload.id}/reset-password`, {
+      apiFetch<{ ok: boolean }>(`/platform/users/${payload.id}/reset-password`, {
         method: 'POST',
         body: JSON.stringify({ password: payload.password }),
       }),
@@ -215,7 +214,6 @@ export default function UsersPage() {
                 <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
                   <th style={{ padding: '14px 20px', textAlign: 'left' }}>Name</th>
                   <th>Mobile</th>
-                  <th>Password</th>
                   <th>Email</th>
                   <th>Role</th>
                   <th>Organization</th>
@@ -226,7 +224,7 @@ export default function UsersPage() {
               <tbody>
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={8} style={{ padding: 28, textAlign: 'center', color: 'var(--color-muted)' }}>
+                    <td colSpan={7} style={{ padding: 28, textAlign: 'center', color: 'var(--color-muted)' }}>
                       No users match.
                     </td>
                   </tr>
@@ -235,9 +233,6 @@ export default function UsersPage() {
                   <tr key={u.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
                     <td style={{ padding: '14px 20px', fontWeight: 600 }}>{u.name}</td>
                     <td className="tnum">{u.phone || '—'}</td>
-                    <td>
-                      <code style={{ fontSize: 12, wordBreak: 'break-all' }}>{u.passwordPlain ?? '—'}</code>
-                    </td>
                     <td>{u.email ?? '—'}</td>
                     <td>
                       <Badge variant="blue">{u.role}</Badge>
@@ -317,11 +312,6 @@ export default function UsersPage() {
             <option value="org_owner">org_owner</option>
           </select>
         </ModalField>
-        {editUser && isPlatformStaff(editUser.role) && (
-          <ModalField label="Current password" hint="Visible to backend operators only.">
-            <input className="input" readOnly value={editUser.passwordPlain ?? '—'} />
-          </ModalField>
-        )}
       </Modal>
 
       <Modal
@@ -340,12 +330,7 @@ export default function UsersPage() {
           />
         }
       >
-        {resetUser?.passwordPlain && (
-          <ModalField label="Current password">
-            <input className="input" readOnly value={resetUser.passwordPlain} />
-          </ModalField>
-        )}
-        <ModalField label="New password" hint="Minimum 6 characters. Shown in user management after save.">
+        <ModalField label="New password" hint="Minimum 6 characters. Passwords are stored hashed and cannot be read back — copy it before saving and give it to the user.">
           <PasswordInput value={newPassword} onChange={setNewPassword} placeholder="Enter new password" />
         </ModalField>
       </Modal>

@@ -63,14 +63,18 @@ export async function requestPasswordReset(contact: string) {
   return { ok: true, message: 'If an account exists, reset instructions were sent.' };
 }
 
+/**
+ * Password material written to the database. Only the bcrypt hash is ever persisted —
+ * the plaintext exists for the lifetime of the request and nowhere else.
+ */
 export async function buildPasswordFields(password: string) {
-  return { passwordHash: await bcrypt.hash(password, 12), passwordPlain: password };
+  return { passwordHash: await bcrypt.hash(password, 12) };
 }
 
 export async function setUserPassword(userId: string, password: string) {
   const fields = await buildPasswordFields(password);
   await prisma.user.update({ where: { id: userId }, data: fields });
-  return { ok: true, passwordPlain: password };
+  return { ok: true };
 }
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
