@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode, type ButtonHTMLAttributes } from 'react';
+import { useId, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { Plus, X, type LucideIcon } from 'lucide-react';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 export type ModalSize = 'md' | 'lg' | 'xl';
 
@@ -16,31 +17,24 @@ export interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, subtitle, icon: Icon, size = 'md', children, footer, id }: ModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [open, onClose]);
+  const ref = useRef<HTMLDivElement>(null);
+  const autoId = useId();
+  useDialogA11y(open, ref, onClose);
 
   if (!open) return null;
 
-  const titleId = id ?? 'cc-modal-title';
+  // A fixed id collides as soon as two modals are mounted; fall back to a unique one.
+  const titleId = id ?? autoId;
 
   return (
     <div className="cc-modal-bg" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
+        ref={ref}
         className={`cc-modal cc-modal-${size}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="cc-modal-h">

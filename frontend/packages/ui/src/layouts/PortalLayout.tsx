@@ -42,7 +42,26 @@ export interface PortalLayoutProps {
   onLocaleChange?: (locale: 'en' | 'bn') => void;
   showLangToggle?: boolean;
   breadcrumbPrefix?: string;
+  /**
+   * Row height and padding scale. Clinical portals default to `compact` — a
+   * 40-patient queue should not scroll for three screens — and the patient
+   * portal to `comfortable` for thumb reach. Override per page if a screen
+   * genuinely needs the other.
+   */
+  density?: Density;
 }
+
+export type Density = 'compact' | 'default' | 'comfortable';
+
+/** Density is a property of the job, not the user: reception and the bench scan, patients read. */
+const densityByRole: Record<PortalRole, Density> = {
+  doctor: 'compact',
+  assistant: 'compact',
+  admin: 'compact',
+  backend: 'compact',
+  org: 'default',
+  patient: 'comfortable',
+};
 
 const navByRole: Record<PortalRole, NavItem[]> = {
   doctor: doctorNav,
@@ -116,6 +135,7 @@ export function PortalLayout({
   onLocaleChange,
   showLangToggle = false,
   breadcrumbPrefix,
+  density,
 }: PortalLayoutProps) {
   const base = portalConfigs[role];
   const config = {
@@ -222,7 +242,11 @@ export function PortalLayout({
     : [title];
 
   return (
-    <div className={`app portal-${role}${sidebarOpen ? ' sidebar-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}${sidebarVariant === 'light' ? ' sidebar-light' : ''}${androidApp ? ' android-shell' : ''}`}>
+    <div
+      className={`app portal-${role}${sidebarOpen ? ' sidebar-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}${sidebarVariant === 'light' ? ' sidebar-light' : ''}${androidApp ? ' android-shell' : ''}`}
+      data-density={density ?? densityByRole[role]}
+      lang={locale}
+    >
       {sidebarOpen && (
         <button
           type="button"

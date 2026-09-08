@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connected Care — style guide</title>
+<!-- Living reference for the token + primitive layer. Links the real tokens.css,
+     so it can never drift from the product. Open it directly in a browser, or
+     serve this folder. Deliberately NOT in any app's public/ dir: it is a
+     development tool and must not ship in a production bundle.
+     Toggle themes from the console:  document.documentElement.dataset.theme = 'dark'  -->
+<link rel="stylesheet" href="./src/theme/tokens.css">
+<style>
+  body { padding: 0; }
+  .harness { padding: 24px; display: flex; flex-direction: column; gap: 28px; }
+  .hsec { border: 1px dashed var(--color-border); border-radius: 8px; padding: 16px; }
+  .hsec > h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--color-muted); margin-bottom: 12px; }
+  .swatch { display:flex; gap:6px; flex-wrap:wrap; }
+  .swatch i { display:block; width:52px; height:32px; border-radius:4px; border:1px solid var(--color-border); }
+  .scale-row { display:flex; align-items:flex-end; gap:8px; margin-bottom:6px; }
+  .scale-row b { width: 70px; font-size: 11px; color: var(--color-muted); font-weight:600; }
+  .scale-row .bar { background: var(--color-blue); height: 14px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="app portal-doctor">
+<div class="harness">
+
+  <div class="hsec">
+    <h2>Spacing scale (absolute — must not change with density)</h2>
+    <div class="scale-row"><b>--sp-1</b><span class="bar" style="width:var(--sp-1)"></span></div>
+    <div class="scale-row"><b>--sp-2</b><span class="bar" style="width:var(--sp-2)"></span></div>
+    <div class="scale-row"><b>--sp-3</b><span class="bar" style="width:var(--sp-3)"></span></div>
+    <div class="scale-row"><b>--sp-4</b><span class="bar" style="width:var(--sp-4)"></span></div>
+    <div class="scale-row"><b>--sp-6</b><span class="bar" style="width:var(--sp-6)"></span></div>
+    <div class="scale-row"><b>--sp-8</b><span class="bar" style="width:var(--sp-8)"></span></div>
+    <div class="scale-row"><b>--sp-10</b><span class="bar" style="width:var(--sp-10)"></span></div>
+  </div>
+
+  <div class="hsec">
+    <h2>Type scale</h2>
+    <div style="font-size:var(--fs-2xs)">--fs-2xs · Micro label 10.5</div>
+    <div style="font-size:var(--fs-sm)">--fs-sm · Caption 12.5</div>
+    <div style="font-size:var(--fs-base)">--fs-base · Body 13.5</div>
+    <div style="font-size:var(--fs-md)">--fs-md · Emphasis 15</div>
+    <div style="font-size:var(--fs-lg)">--fs-lg · Subhead 17</div>
+    <div style="font-size:var(--fs-2xl);font-weight:700">--fs-2xl · Figure 24</div>
+    <div style="font-size:var(--fs-3xl);font-weight:700">--fs-3xl · Page title 30</div>
+  </div>
+
+  <div class="hsec">
+    <h2>Buttons — incl. new .btn-danger / .btn-block</h2>
+    <div class="cc-row">
+      <button class="btn btn-primary">Issue prescription</button>
+      <button class="btn btn-ghost">Cancel</button>
+      <button class="btn btn-soft">Save draft</button>
+      <button class="btn btn-cta">Book</button>
+      <button class="btn btn-danger">Delete</button>
+      <button class="btn btn-primary btn-sm">Small</button>
+      <button class="btn btn-primary btn-lg">Large</button>
+      <button class="btn btn-primary" disabled>Disabled</button>
+    </div>
+    <div style="max-width:280px;margin-top:12px"><button class="btn btn-primary btn-block">Block button</button></div>
+  </div>
+
+  <div class="hsec">
+    <h2>Fields (.cc-field)</h2>
+    <div class="cc-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+      <div class="cc-field">
+        <label for="h1">Mobile <span class="req">*</span></label>
+        <input class="input" id="h1" value="01710000005">
+        <span class="cc-hint">Bangladeshi mobile, 11 digits.</span>
+      </div>
+      <div class="cc-field">
+        <label for="h2">Diagnosis</label>
+        <input class="input invalid" id="h2" value="" aria-invalid="true">
+        <span class="cc-err" role="alert">Diagnosis is required before issuing.</span>
+      </div>
+      <div class="cc-field">
+        <label for="h3">Chamber</label>
+        <select class="input" id="h3"><option>Dhanmondi — Evening</option></select>
+      </div>
+    </div>
+  </div>
+
+  <div class="hsec">
+    <h2>Toolbar + Tabs</h2>
+    <div class="card" style="overflow:hidden">
+      <div class="cc-toolbar">
+        <div class="cc-toolbar-search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" placeholder="Search patients" aria-label="Search patients">
+        </div>
+        <span class="chip active">All <span class="cnt">128</span></span>
+        <span class="chip">Waiting <span class="cnt">12</span></span>
+        <span class="cc-spacer"></span>
+        <button class="btn btn-primary btn-sm">Add patient</button>
+      </div>
+      <div class="cc-tabs" role="tablist">
+        <button class="cc-tab" role="tab" aria-selected="true">Queue <span class="cc-tab-count">12</span></button>
+        <button class="cc-tab" role="tab" aria-selected="false">Appointments <span class="cc-tab-count">31</span></button>
+        <button class="cc-tab" role="tab" aria-selected="false">Follow-ups <span class="cc-tab-count">4</span></button>
+      </div>
+      <div class="cc-table-wrap">
+        <table class="cc-table responsive">
+          <thead><tr>
+            <th scope="col">Patient</th><th scope="col" class="sortable" aria-sort="ascending">Token <span class="sort-ind">▲</span></th>
+            <th scope="col">Status</th><th scope="col" class="num">Fee</th><th scope="col"></th>
+          </tr></thead>
+          <tbody>
+            <tr class="clickable"><td data-label="Patient">Md. Shahidul Islam</td><td data-label="Token">A-04</td><td data-label="Status"><span class="badge b-orange"><i class="d"></i>Waiting</span></td><td class="num" data-label="Fee">৳700</td><td class="cell-act"><button class="btn btn-ghost btn-sm">Open</button></td></tr>
+            <tr class="clickable selected"><td data-label="Patient">Fatima Rahman</td><td data-label="Token">A-05</td><td data-label="Status"><span class="badge b-blue"><i class="d"></i>In progress</span></td><td class="num" data-label="Fee">৳700</td><td class="cell-act"><button class="btn btn-ghost btn-sm">Open</button></td></tr>
+            <tr class="clickable"><td data-label="Patient">রেজাউল আহমেদ</td><td data-label="Token">A-06</td><td data-label="Status"><span class="badge b-success"><i class="d"></i>Completed</span></td><td class="num" data-label="Fee">৳1,200</td><td class="cell-act"><button class="btn btn-ghost btn-sm">Open</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="hsec">
+    <h2>Stat tiles</h2>
+    <div class="cc-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+      <div class="cc-stat"><div class="cc-stat-top"><span class="cc-stat-ic" style="background:var(--tint-blue);color:var(--color-blue)">▲</span><span class="cc-stat-label">Patients today</span></div><div class="cc-stat-value">42</div><div class="cc-stat-foot up">+6 vs yesterday</div></div>
+      <div class="cc-stat"><div class="cc-stat-top"><span class="cc-stat-ic" style="background:var(--tint-mint);color:#3F7A68">●</span><span class="cc-stat-label">Collected</span></div><div class="cc-stat-value">29,400<small> ৳</small></div><div class="cc-stat-foot">Cash + bKash</div></div>
+      <div class="cc-stat"><div class="cc-stat-top"><span class="cc-stat-ic" style="background:var(--tint-orange);color:#C2410C">!</span><span class="cc-stat-label">Avg wait</span></div><div class="cc-stat-value">18<small> min</small></div><div class="cc-stat-foot down">+4 min</div></div>
+      <div class="cc-stat"><div class="cc-stat-top"><span class="cc-stat-label">Due ledger</span></div><div class="cc-stat-value">3,100<small> ৳</small></div></div>
+    </div>
+  </div>
+
+  <div class="hsec">
+    <h2>Empty + error + skeleton</h2>
+    <div class="cc-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+      <div class="card"><div class="state"><div class="ic">□</div><h3>No lab orders yet</h3><p>Orders you raise from a prescription will appear here.</p><div class="actions"><button class="btn btn-primary btn-sm">New order</button></div></div></div>
+      <div class="card"><div class="state err"><div class="ic">!</div><h3>Could not load this</h3><p>Network request failed. Check the connection and try again.</p><div class="actions"><button class="btn btn-primary btn-sm">Try again</button></div></div></div>
+      <div class="card"><div class="skel-row"><span class="skel skel-circle" style="width:36px;height:36px;display:block"></span><div style="flex:1"><span class="skel skel-line" style="display:block;width:45%;height:13px"></span><span class="skel skel-line" style="display:block;width:70%;height:10px"></span></div></div><div class="skel-row"><span class="skel skel-circle" style="width:36px;height:36px;display:block"></span><div style="flex:1"><span class="skel skel-line" style="display:block;width:60%;height:13px"></span><span class="skel skel-line" style="display:block;width:40%;height:10px"></span></div></div></div>
+    </div>
+  </div>
+
+  <div class="hsec" data-density="compact">
+    <h2>Density: compact (clinical default)</h2>
+    <div class="card" style="overflow:hidden">
+      <div class="cc-toolbar"><div class="cc-toolbar-search"><input type="search" placeholder="Search" aria-label="Search"></div><span class="cc-spacer"></span><button class="btn btn-primary btn-sm">Add</button></div>
+      <table class="cc-table"><thead><tr><th>Patient</th><th>Token</th><th class="num">Fee</th></tr></thead><tbody>
+      <tr><td>Md. Shahidul Islam</td><td>A-04</td><td class="num">৳700</td></tr>
+      <tr><td>Fatima Rahman</td><td>A-05</td><td class="num">৳700</td></tr>
+      <tr><td>Nusrat Jahan</td><td>A-06</td><td class="num">৳900</td></tr>
+      <tr><td>Kamrul Hasan</td><td>A-07</td><td class="num">৳700</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+
+  <div class="hsec" data-density="comfortable">
+    <h2>Density: comfortable (patient default)</h2>
+    <div class="card" style="overflow:hidden">
+      <table class="cc-table"><thead><tr><th>Medicine</th><th>Dose</th></tr></thead><tbody>
+      <tr><td>Napa 500mg</td><td>1+0+1 after food</td></tr>
+      <tr><td>Losectil 20mg</td><td>1+0+0 before food</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+
+  <div class="hsec">
+    <h2>Bengali typography (--bn-lh 1.75, --bn-scale 1.06)</h2>
+    <p style="font-size:var(--fs-base);margin:0 0 8px">Latin baseline: The patient should take one tablet twice daily after food for five days.</p>
+    <p class="bn" style="font-size:var(--fs-base);margin:0 0 8px">bn class: রোগীকে খাবারের পর দিনে দুইবার একটি করে ট্যাবলেট পাঁচ দিন সেবন করতে হবে।</p>
+    <p class="bn-text" style="font-size:var(--fs-base);margin:0">bn-text (scaled): রোগীকে খাবারের পর দিনে দুইবার একটি করে ট্যাবলেট পাঁচ দিন সেবন করতে হবে।</p>
+  </div>
+
+</div>
+</div>
+</body>
+</html>
