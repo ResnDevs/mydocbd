@@ -1,4 +1,4 @@
-export type PortalRoleKey = 'doctor' | 'assistant' | 'patient' | 'admin' | 'backend' | 'org';
+export type PortalRoleKey = 'doctor' | 'assistant' | 'patient' | 'admin' | 'backend' | 'org' | 'lab';
 
 /** Map a portal path to the role required to enter it. */
 export function portalRoleForPath(path: string): PortalRoleKey | null {
@@ -8,6 +8,7 @@ export function portalRoleForPath(path: string): PortalRoleKey | null {
   if (path.startsWith('/backend')) return 'backend';
   if (path.startsWith('/org')) return 'org';
   if (path.startsWith('/admin')) return 'admin';
+  if (path.startsWith('/lab')) return 'lab';
   return null;
 }
 
@@ -20,6 +21,8 @@ export function roleCanAccessPath(role: string, path: string): boolean {
   if (required === 'backend') return role === 'backend_admin';
   if (required === 'admin') return role === 'admin' || role === 'backend_admin';
   if (required === 'org') return role === 'org_owner';
+  // The bench is lab_tech; an admin may look in without being one.
+  if (required === 'lab') return role === 'lab_tech' || role === 'admin';
   return role === required;
 }
 
@@ -32,6 +35,7 @@ export function resolvePostLoginPath(home: string, role: string, next: string | 
 export function accountRoleForPortal(portal: PortalRoleKey): string {
   if (portal === 'backend') return 'backend_admin';
   if (portal === 'org') return 'org_owner';
+  if (portal === 'lab') return 'lab_tech';
   return portal;
 }
 

@@ -9,6 +9,7 @@ export const portalFaqSubtitles: Record<PortalRole, string> = {
   admin: 'Clinic admin · MyDocBD support',
   backend: 'Platform console · MyDocBD support',
   org: 'Organization portal · MyDocBD support',
+  lab: 'Diagnostic lab · MyDocBD support',
 };
 
 export const portalFaqs: Record<PortalRole, FaqItem[]> = {
@@ -118,6 +119,24 @@ export const portalFaqs: Record<PortalRole, FaqItem[]> = {
     {
       q: 'A doctor cannot prescribe — why?',
       a: 'Prescribing requires an active subscription. If your organization subscription is inactive, contact the platform administrator.',
+    },
+  ],
+  lab: [
+    {
+      q: 'Why can the doctor not see the results I just entered?',
+      a: 'Results are released only when they are verified. Enter the values, then use Verify & release — until then nothing is visible to the patient or the referring doctor.',
+    },
+    {
+      q: 'Can I correct a result after verifying it?',
+      a: 'No. Verification locks the results so a released report cannot change underneath the person reading it. Raise a new order for a corrected result.',
+    },
+    {
+      q: 'Where does the reference range come from?',
+      a: 'From the test catalogue, chosen for this patient\u2019s age and sex. That is why the same haemoglobin can be flagged for one patient and not another.',
+    },
+    {
+      q: 'What is the accession number?',
+      a: 'The barcode identifying the sample. It is generated when you accession the order — print it and label the tube straight away, it is what links tube to patient for the rest of the run.',
     },
   ],
 };

@@ -1,4 +1,4 @@
-export type PortalRole = 'doctor' | 'assistant' | 'admin' | 'patient' | 'backend' | 'org';
+export type PortalRole = 'doctor' | 'assistant' | 'admin' | 'patient' | 'backend' | 'org' | 'lab';
 
 export interface Patient {
   id: string;

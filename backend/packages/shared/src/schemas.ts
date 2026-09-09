@@ -11,13 +11,30 @@ export function isEmailContact(value: string) {
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 export const bloodGroupSchema = z.enum(BLOOD_GROUPS);
 
+/**
+ * Every UserRole that can sign in. This list was previously inlined into the
+ * login, OTP and PNV schemas separately, so adding a role silently rejected it
+ * at login while every other layer accepted it. One list, used by all three.
+ * Keep it in step with the UserRole enum in schema.prisma.
+ */
+export const USER_ROLES = [
+  'doctor',
+  'assistant',
+  'patient',
+  'admin',
+  'org_owner',
+  'backend_admin',
+  'lab_tech',
+] as const;
+export const userRoleSchema = z.enum(USER_ROLES);
+
 export const otpSendSchema = z.object({ contact: contactSchema });
 
 export const otpVerifySchema = z.object({
   contact: contactSchema,
   code: z.string().length(6),
   userId: z.string().optional(),
-  role: z.enum(['doctor', 'assistant', 'patient', 'admin', 'org_owner', 'backend_admin']).optional(),
+  role: userRoleSchema.optional(),
   orgSlug: z.string().optional(),
 });
 
@@ -25,14 +42,14 @@ export const loginSchema = z.object({
   contact: contactSchema,
   password: z.string().min(4),
   userId: z.string().optional(),
-  role: z.enum(['doctor', 'assistant', 'patient', 'admin', 'org_owner', 'backend_admin']).optional(),
+  role: userRoleSchema.optional(),
   orgSlug: z.string().optional(),
 });
 
 /** Firebase Phone Number Verification — signed JWT from the native SDK after carrier verify. */
 export const pnvLoginSchema = z.object({
   token: z.string().min(20),
-  role: z.enum(['doctor', 'assistant', 'patient', 'admin', 'org_owner', 'backend_admin']).optional(),
+  role: userRoleSchema.optional(),
   orgSlug: z.string().optional(),
   userId: z.string().optional(),
 });

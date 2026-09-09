@@ -114,6 +114,15 @@ export const orgNav: NavItem[] = [
   { id: 'billing', label: 'Billing', icon: 'rx', href: '/org/billing' },
 ];
 
+/** Diagnostic bench. Short on purpose — a technologist works one screen. */
+export const labNav: NavItem[] = [
+  { sec: 'Bench' },
+  { id: 'worklist', label: 'Worklist', icon: 'queue', href: '/lab' },
+  { id: 'catalogue', label: 'Test catalogue', icon: 'drug', href: '/lab/tests' },
+  { sec: 'Account' },
+  { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/lab/help' },
+];
+
 export const adminNav: NavItem[] = [
   { sec: 'Overview' },
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', href: '/admin' },
@@ -176,6 +185,10 @@ export const mobileBottomNav: Record<PortalRole, NavItem[]> = {
     { id: 'doctors', label: 'Doctors', icon: 'doctors', href: '/org/doctors' },
     { id: 'billing', label: 'Billing', icon: 'billing', href: '/org/billing' },
   ],
+  lab: [
+    { id: 'worklist', label: 'Worklist', icon: 'queue', href: '/lab' },
+    { id: 'catalogue', label: 'Tests', icon: 'drug', href: '/lab/tests' },
+  ],
   backend: [
     { id: 'dashboard', label: 'Home', icon: 'dashboard', href: '/backend' },
     { id: 'users', label: 'Users', icon: 'staff', href: '/backend/users' },
@@ -214,6 +227,7 @@ export const portalHelpHref: Record<PortalRole, string> = {
   admin: '/admin/help',
   backend: '/backend/help',
   org: '/org',
+  lab: '/lab/help',
 };
 
 export interface PortalConfig {
@@ -277,6 +291,16 @@ export const portalConfigs: Record<PortalRole, PortalConfig> = {
     userInit: 'API',
     userGrad: 'linear-gradient(135deg, #252B60, #4F5177)',
     breadcrumbPrefix: 'Backend Console',
+  },
+  lab: {
+    role: 'lab',
+    portalLabel: 'Diagnostic Lab',
+    logoGradient: 'linear-gradient(135deg, #2AA39A, #10514C)',
+    userName: 'Lab Technologist',
+    userRole: 'Diagnostic bench',
+    userInit: 'LT',
+    userGrad: 'linear-gradient(135deg, #2AA39A, #10514C)',
+    breadcrumbPrefix: 'Diagnostic Lab',
   },
   org: {
     role: 'org',

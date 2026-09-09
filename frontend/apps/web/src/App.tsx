@@ -53,6 +53,8 @@ import DoctorDashboard from './pages/doctor/DashboardPage';
 import DoctorQueue from './pages/doctor/QueuePage';
 import SoloConsole from './pages/doctor/SoloConsolePage';
 import SelfCheckIn from './pages/public/SelfCheckInPage';
+import LabWorklist from './pages/lab/WorklistPage';
+import LabOrder from './pages/lab/OrderPage';
 import DoctorPatients from './pages/doctor/PatientsPage';
 import PatientHistoryPage from './pages/doctor/PatientHistoryPage';
 import PrescriptionPage from './pages/doctor/PrescriptionPage';
@@ -242,6 +244,12 @@ export default function App() {
       </Route>
       <Route path="/admin/backend" element={<Navigate to="/backend" replace />} />
       <Route path="/admin/cms/*" element={<Navigate to="/backend/cms/content" replace />} />
+
+      <Route element={<PortalAuthLayout role="lab" loginRole="lab_tech" />}>
+        <Route path="/lab" element={<LabWorklist />} />
+        <Route path="/lab/orders/:id" element={<LabOrder />} />
+        <Route path="/lab/*" element={<Navigate to="/lab" replace />} />
+      </Route>
 
       <Route element={<PortalAuthLayout role="org" />}>
         <Route path="/org" element={<OrgDashboard />} />

@@ -16,6 +16,10 @@ enum UserRole {
   patient
   org_owner
   backend_admin
+  /// Diagnostic bench: accessioning, worklists, result entry. A pathologist is
+  /// this role plus the verify permission — verification is authority, not a
+  /// separate job, and modelling it as a permission keeps one bench portal.
+  lab_tech
 }
 
 enum LinkStatus {
@@ -117,6 +121,7 @@ model Organization {
   medicalCertificates MedicalCertificate[]
   pharmacyOrders     PharmacyOrder[]
   vaccinationRecords VaccinationRecord[]
+  labTests           LabTest[]
 }
 
 model User {
@@ -1054,13 +1059,157 @@ model LabOrder {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
+  /// Set when a verifier signs the whole order off. Results are not released
+  /// to the patient or the referring doctor before this.
+  verifiedAt   DateTime?
+  verifiedById String?
+  deliveredAt  DateTime?
+
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
   doctor       DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  items        LabOrderItem[]
+  specimens    Specimen[]
+  results      LabResult[]
 
   @@index([organizationId, status])
   @@index([patientId, createdAt])
   @@index([doctorId, status])
+}
+
+/// A test in the diagnostic centre's catalogue.
+///
+/// LabOrder previously carried test names as a JSON array of strings drawn from
+/// a hard-coded list of fifteen in the frontend. That cannot be priced, cannot
+/// carry a reference range, and cannot be trended — so a real catalogue.
+model LabTest {
+  id             String  @id @default(cuid())
+  organizationId String
+  /// Centre's own code, e.g. CBC, LFT. Unique within the organisation.
+  code           String
+  name           String
+  /// Haematology, Biochemistry, Microbiology, Imaging…
+  department     String  @default("General")
+  /// Blood, Urine, Stool, Swab, or null for imaging.
+  specimen       String?
+  unit           String?
+  priceBdt       Int     @default(0)
+  /// Turnaround in hours, for the promise given at the counter.
+  tatHours       Int     @default(24)
+  /// A panel (CBC) groups member tests; members point at it.
+  parentId       String?
+  active         Boolean @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent       LabTest?             @relation("Panel", fields: [parentId], references: [id], onDelete: SetNull)
+  members      LabTest[]            @relation("Panel")
+  ranges       LabReferenceRange[]
+  orderItems   LabOrderItem[]
+  results      LabResult[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, department])
+}
+
+/// Reference range for a test, optionally narrowed by sex and age.
+///
+/// A single range per test would be wrong for anything sex-dependent —
+/// haemoglobin normal for a woman is anaemic for a man — and a wrong range
+/// means a wrong abnormal flag in front of a clinician.
+model LabReferenceRange {
+  id      String  @id @default(cuid())
+  testId  String
+  /// M | F | null for any.
+  sex     String?
+  ageMin  Int?
+  ageMax  Int?
+  low     Float?
+  high    Float?
+  /// For non-numeric results: "Negative", "Not detected".
+  text    String?
+
+  test LabTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+
+  @@index([testId])
+}
+
+/// One ordered test on a LabOrder.
+model LabOrderItem {
+  id       String  @id @default(cuid())
+  orderId  String
+  testId   String?
+  /// Snapshot of name and price at order time — a later catalogue edit must not
+  /// silently rewrite what a patient was quoted.
+  name     String
+  priceBdt Int     @default(0)
+  status   String  @default("ordered")
+
+  order  LabOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  test   LabTest? @relation(fields: [testId], references: [id], onDelete: SetNull)
+  results LabResult[]
+
+  @@index([orderId])
+}
+
+/// A collected sample, identified by its accession number.
+model Specimen {
+  id          String    @id @default(cuid())
+  orderId     String
+  /// Barcode printed on the tube. Unique across the centre.
+  accession   String    @unique
+  specimenType String   @default("Blood")
+  collectedAt DateTime?
+  collectedById String?
+  /// Rejected samples must never silently become results — haemolysed,
+  /// insufficient, wrong tube.
+  rejectedAt   DateTime?
+  rejectReason String?
+  createdAt   DateTime  @default(now())
+
+  order   LabOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  results LabResult[]
+
+  @@index([orderId])
+}
+
+/// One measured analyte.
+///
+/// Mirrors ReportValue deliberately: a lab result and a value read off someone
+/// else's printed report are the same clinical object, and keeping the shape
+/// identical means one trend chart reads both.
+model LabResult {
+  id           String    @id @default(cuid())
+  orderId      String
+  orderItemId  String?
+  testId       String?
+  specimenId   String?
+  analyte      String
+  /// Text, because a result is not always a number: "Negative", "<0.01".
+  value        String
+  numeric      Float?
+  unit         String?
+  refLow       Float?
+  refHigh      Float?
+  refText      String?
+  /// low | high | critical | null — derived from the range, not asserted.
+  abnormal     String?
+  note         String?
+  enteredById  String?
+  enteredAt    DateTime  @default(now())
+  /// Nothing is released to a patient or doctor until a verifier signs it.
+  verifiedById String?
+  verifiedAt   DateTime?
+  sortOrder    Int       @default(0)
+
+  order     LabOrder      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem LabOrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  test      LabTest?      @relation(fields: [testId], references: [id], onDelete: SetNull)
+  specimen  Specimen?     @relation(fields: [specimenId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, sortOrder])
+  @@index([testId])
 }
 
 /// Clinic-side pharmacy / consumable stock.

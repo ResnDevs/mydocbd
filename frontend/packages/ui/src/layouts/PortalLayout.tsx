@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { NavItem, Notification, PortalRole } from '@connected-care/types';
-import { adminNav, assistantNav, backendNav, doctorNav, orgNav, patientNav, portalConfigs, portalHelpHref, mobileBottomNav } from '../nav-config';
+import { adminNav, assistantNav, backendNav, doctorNav, labNav, orgNav, patientNav, portalConfigs, portalHelpHref, mobileBottomNav } from '../nav-config';
 import { getNavIcon } from '../icons';
 import { isAndroidApp } from '../lib/android-app';
 
@@ -61,6 +61,8 @@ const densityByRole: Record<PortalRole, Density> = {
   backend: 'compact',
   org: 'default',
   patient: 'comfortable',
+  // The bench scans a worklist all day.
+  lab: 'compact',
 };
 
 const navByRole: Record<PortalRole, NavItem[]> = {
@@ -70,6 +72,7 @@ const navByRole: Record<PortalRole, NavItem[]> = {
   patient: patientNav,
   backend: backendNav,
   org: orgNav,
+  lab: labNav,
 };
 
 const profileLinks: Record<PortalRole, Array<{ label: string; href: string; danger?: boolean }>> = {
@@ -100,6 +103,10 @@ const profileLinks: Record<PortalRole, Array<{ label: string; href: string; dang
   org: [
     { label: 'Doctors', href: '/org/doctors' },
     { label: 'Billing', href: '/org/billing' },
+    { label: 'Log out', href: '/login', danger: true },
+  ],
+  lab: [
+    { label: 'Worklist', href: '/lab' },
     { label: 'Log out', href: '/login', danger: true },
   ],
 };

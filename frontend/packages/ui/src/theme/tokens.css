@@ -1530,3 +1530,53 @@ tr.rr-confirmed td { background: var(--tint-mint); }
 
 .rr-foot { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding-top: var(--sp-2); border-top: 1px solid var(--color-border); }
 .rr-count { font-size: var(--fs-sm); color: var(--color-muted); margin-right: auto; font-variant-numeric: tabular-nums; }
+
+/* ---------- Diagnostic bench ----------
+   Distinct accent from the clinical portals: a technologist and a doctor should
+   never mistake which system they are looking at. */
+.portal-lab {
+  --color-primary: #128577;       /* diagnostic teal */
+  --color-primary-dark: #0B2F2B;
+  --tint-primary: #DFF1EE;
+}
+html[data-theme='dark'] .portal-lab {
+  --color-primary: #55CFBE;
+  --color-primary-dark: #08211E;
+  --tint-primary: #103029;
+}
+
+.lab-accession {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  background: var(--color-bg-soft); border: 1px solid var(--color-border);
+  border-radius: var(--radius-btn); padding: 2px var(--sp-2);
+  letter-spacing: .04em; white-space: nowrap;
+}
+.lab-tests { display: flex; gap: var(--sp-1); flex-wrap: wrap; align-items: center; }
+.chip.lab-test-chip { padding: 1px var(--sp-2); font-size: var(--fs-xs); }
+.lab-abnormal {
+  display: inline-flex; align-items: center; gap: 3px; margin-left: var(--sp-2);
+  font-size: var(--fs-2xs); font-weight: var(--fw-bold); color: var(--color-warn-text);
+}
+.lab-released { color: var(--color-success); font-weight: var(--fw-semibold); font-size: var(--fs-sm); }
+html[data-theme='dark'] .lab-released { color: #4ADE80; }
+
+.lab-verified-banner {
+  display: flex; align-items: flex-start; gap: var(--sp-2);
+  background: var(--tint-success); color: #15803D;
+  border-radius: var(--radius-btn); padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm); line-height: var(--lh-snug); margin-bottom: var(--sp-3);
+}
+html[data-theme='dark'] .lab-verified-banner { color: #4ADE80; }
+.lab-verified-banner svg { flex-shrink: 0; margin-top: 2px; }
+
+table.lab-results td { padding: var(--sp-1) var(--sp-2); vertical-align: middle; }
+.lab-locked {
+  display: flex; align-items: center; gap: var(--sp-1);
+  font-size: var(--fs-xs); color: var(--color-muted);
+  padding: var(--sp-2) var(--pad-card) var(--pad-card); margin: 0;
+}
+/* Worklist table: accession and progress columns stay narrow so the patient
+   and test columns get the width they need. */
+.lab-worklist table.cc-table td:first-child,
+.lab-worklist table.cc-table th:first-child { white-space: nowrap; width: 1%; }

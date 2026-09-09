@@ -143,6 +143,7 @@ export const notificationsByRole: Record<PortalRole, Notification[]> = {
   patient: [],
   backend: [],
   org: [],
+  lab: [],
 };
 
 export function getNotifications(role: PortalRole): Notification[] {

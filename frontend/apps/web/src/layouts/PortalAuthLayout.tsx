@@ -4,7 +4,7 @@ import { apiMe, ApiError, getApiToken } from '../lib/api';
 import { clearSession, getSession, sessionRole } from '../lib/session';
 import { isAndroidApp, loginUrl } from '../lib/android-app';
 
-type PortalRole = 'doctor' | 'assistant' | 'admin' | 'patient' | 'backend' | 'org';
+type PortalRole = 'doctor' | 'assistant' | 'admin' | 'patient' | 'backend' | 'org' | 'lab';
 
 interface Props {
   role: PortalRole;
@@ -25,7 +25,10 @@ export function PortalAuthLayout({ role, loginRole }: Props) {
         ? currentRole === 'admin' || currentRole === 'backend_admin'
         : role === 'org'
           ? currentRole === 'org_owner'
-          : currentRole === role;
+          : // The bench is lab_tech; an admin may look in without being one.
+            role === 'lab'
+            ? currentRole === 'lab_tech' || currentRole === 'admin'
+            : currentRole === role;
 
   useEffect(() => {
     if (!token || !allowed) return;
