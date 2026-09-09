@@ -30,6 +30,30 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().optional(),
+
+  /* ── Language model provider ───────────────────────────────────────────────
+   * Bangladesh's Personal Data Protection Act 2026 restricts moving personal
+   * data out of the country, and the clinical prompts carry patient name, age,
+   * conditions and allergies. These let an operator run inference on their own
+   * hardware instead of a hosted API.
+   *
+   * LLM_PROVIDER: 'anthropic' | 'openai-compatible'. Left unset it is inferred —
+   * LLM_BASE_URL wins, otherwise ANTHROPIC_API_KEY, otherwise AI is disabled.
+   * LLM_BASE_URL points at anything speaking the OpenAI chat-completions shape:
+   * vLLM, Ollama, llama.cpp, TGI, LM Studio. */
+  LLM_PROVIDER: z.enum(['anthropic', 'openai-compatible']).optional(),
+  LLM_BASE_URL: z.string().optional(),
+  LLM_API_KEY: z.string().optional(),
+  LLM_MODEL: z.string().optional(),
+  /** Vision-capable model for OCR and document reading. Falls back to LLM_MODEL. */
+  LLM_VISION_MODEL: z.string().optional(),
+
+  /* ── Speech to text ────────────────────────────────────────────────────────
+   * Any Whisper-compatible /v1/audio/transcriptions endpoint. Unset means
+   * server-side dictation is off and only in-browser dictation is available. */
+  SPEECH_TO_TEXT_URL: z.string().optional(),
+  SPEECH_TO_TEXT_KEY: z.string().optional(),
+  SPEECH_TO_TEXT_MODEL: z.string().optional(),
   /** Comma-separated IPs allowed for Backend Console / integrations routes. Empty = allow all. */
   BACKEND_IP_ALLOWLIST: z.string().optional(),
   DAILY_API_KEY: z.string().optional(),

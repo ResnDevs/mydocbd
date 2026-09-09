@@ -1,5 +1,6 @@
 import { prisma, Prisma } from '@connected-care/db';
 import { loadEnv } from '@connected-care/backend-shared';
+import { describeLlm, isLlmConfigured } from './llm.js';
 
 export interface PaymentIntegration {
   provider: 'sslcommerz';
@@ -196,8 +197,11 @@ export async function getIntegrationSettings(orgId: string) {
       configured: Boolean(settings.integrations?.sslecommerce?.appKey && settings.integrations?.sslecommerce?.appSecret),
     },
     ai: {
-      model: settings.integrations?.ai?.model ?? env.ANTHROPIC_MODEL ?? DEFAULT_AI_MODEL,
-      configured: Boolean(env.ANTHROPIC_API_KEY),
+      model: settings.integrations?.ai?.model ?? env.LLM_MODEL ?? env.ANTHROPIC_MODEL ?? DEFAULT_AI_MODEL,
+      configured: isLlmConfigured(),
+      // Surfaced so an operator can see WHERE inference runs. Under Bangladesh's
+      // PDPA 2026 that is a compliance fact, not a detail.
+      ...(describeLlm() ?? { provider: 'none', endpoint: '—', selfHosted: false }),
     },
     webhooks: (settings.integrations?.webhooks ?? []).map((w) => ({
       url: w.url,
@@ -214,7 +218,7 @@ export async function getAiModel(orgId?: string | null) {
     return settings.ai.model;
   }
   const env = loadEnv();
-  return env.ANTHROPIC_MODEL ?? DEFAULT_AI_MODEL;
+  return env.LLM_MODEL ?? env.ANTHROPIC_MODEL ?? DEFAULT_AI_MODEL;
 }
 
 async function mergeOrgSettings(orgId: string, patch: Partial<OrgSettings>) {
