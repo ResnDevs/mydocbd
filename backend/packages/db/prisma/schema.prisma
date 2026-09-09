@@ -335,6 +335,13 @@ model Chamber {
   /// A chamber is how a doctor belongs to an organization. active=false suspends the
   /// doctor's seat in THIS org without deleting history or disabling their account.
   active         Boolean @default(true)
+  /// Secret in the QR code printed for the chamber door. Patients scan it to take
+  /// their own serial, so it is the only credential on a public write endpoint —
+  /// generate it with crypto randomness and let the doctor rotate it.
+  checkInToken   String? @unique
+  /// Self-check-in is off until the doctor turns it on. A chamber must never
+  /// accept public queue writes just because a token exists.
+  checkInEnabled Boolean @default(false)
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   doctor       DoctorProfile? @relation(fields: [doctorId], references: [id])

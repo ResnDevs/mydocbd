@@ -1392,8 +1392,9 @@ html[data-theme='dark'] {
 .solo-grid { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: var(--gap-grid); align-items: start; }
 @media (max-width: 980px) { .solo-grid { grid-template-columns: 1fr; } }
 
-.solo-desk { position: sticky; top: calc(var(--topbar-h) + var(--sp-4)); }
+.solo-desk { position: sticky; top: calc(var(--topbar-h) + var(--sp-4)); align-self: start; }
 @media (max-width: 980px) { .solo-desk { position: static; } }
+.solo-qr-card .card-h h3 { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .solo-desk-body { padding: var(--pad-card); display: flex; flex-direction: column; gap: var(--sp-3); }
 .solo-modes .chip { flex: 1; justify-content: center; }
 .solo-dx { border-top: 1px solid var(--color-border); padding-top: var(--sp-3); }
@@ -1410,3 +1411,54 @@ html[data-theme='dark'] {
 .solo-current { display: flex; align-items: center; gap: var(--sp-3); padding: var(--pad-card); flex-wrap: wrap; }
 .solo-token { width: 52px; height: 52px; border-radius: 12px; font-size: var(--fs-lg); }
 .solo-allergies { display: flex; gap: var(--sp-1); flex-wrap: wrap; margin-top: var(--sp-1); }
+
+/* ---------- Local QR ---------- */
+.local-qr { text-align: center; }
+.local-qr img { display: block; margin: 0 auto; border-radius: var(--radius-btn); background: #fff; }
+.local-qr-skel { margin: 0 auto; border-radius: var(--radius-btn); }
+.local-qr-label { font-size: var(--fs-xs); color: var(--color-muted); margin-top: var(--sp-2); line-height: var(--lh-snug); }
+
+/* ---------- Public self check-in ----------
+   Phone-first: a patient is standing at a chamber door holding this. Large
+   targets, one column, nothing that needs a second hand. */
+.checkin-shell {
+  min-height: 100vh; background: var(--color-bg-soft);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: var(--sp-5) var(--sp-4) var(--sp-8);
+}
+.checkin-card {
+  width: 100%; max-width: 440px; background: var(--color-bg);
+  border: 1px solid var(--color-border); border-radius: var(--radius-modal);
+  box-shadow: var(--shadow-card); padding: var(--sp-6) var(--sp-5);
+}
+.checkin-head h1 { font-size: var(--fs-2xl); margin: 0 0 var(--sp-1); color: var(--color-heading); }
+.checkin-sub { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0; font-size: var(--fs-sm); color: var(--color-muted); }
+.checkin-sub span { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.checkin-lede { font-size: var(--fs-base); color: var(--color-text); margin: var(--sp-4) 0; }
+.checkin-privacy { font-size: var(--fs-xs); text-align: center; margin: 0; }
+
+/* Controls are deliberately larger here than in the clinical portals. */
+.checkin-card .input { min-height: 46px; font-size: var(--fs-md); }
+.checkin-card .btn-lg { min-height: 52px; font-size: var(--fs-md); }
+
+.checkin-done { text-align: center; }
+.checkin-tick { color: var(--color-success); display: grid; place-items: center; margin-bottom: var(--sp-3); }
+.checkin-serial-label {
+  font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: var(--tracking-label);
+  color: var(--color-muted); margin: 0; font-weight: var(--fw-bold);
+}
+.checkin-serial {
+  font-size: 56px; font-weight: var(--fw-bold); color: var(--color-primary);
+  margin: var(--sp-1) 0 var(--sp-2); line-height: 1; font-variant-numeric: tabular-nums;
+}
+.checkin-ahead { font-size: var(--fs-md); color: var(--color-heading); margin: 0 0 var(--sp-3); font-weight: var(--fw-semibold); }
+.checkin-note { font-size: var(--fs-sm); margin: 0; }
+
+/* ---------- Self check-in panel on Solo Console ---------- */
+.solo-qr { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--pad-card); align-items: center; }
+.solo-qr-link {
+  width: 100%; font-family: ui-monospace, monospace; font-size: var(--fs-xs);
+  word-break: break-all; background: var(--color-bg-soft); border: 1px solid var(--color-border);
+  border-radius: var(--radius-btn); padding: var(--sp-2); color: var(--color-text); text-align: center;
+}
+.solo-qr-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; justify-content: center; }

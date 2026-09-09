@@ -52,6 +52,7 @@ import DemoBillingPage from './pages/public/DemoBillingPage';
 import DoctorDashboard from './pages/doctor/DashboardPage';
 import DoctorQueue from './pages/doctor/QueuePage';
 import SoloConsole from './pages/doctor/SoloConsolePage';
+import SelfCheckIn from './pages/public/SelfCheckInPage';
 import DoctorPatients from './pages/doctor/PatientsPage';
 import PatientHistoryPage from './pages/doctor/PatientHistoryPage';
 import PrescriptionPage from './pages/doctor/PrescriptionPage';
@@ -142,6 +143,7 @@ export default function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/rx/:token" element={<PublicPrescriptionPage />} />
+      <Route path="/checkin/:token" element={<SelfCheckIn />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
       <Route path="/portals" element={<PortalsPage />} />
       <Route path="/demo" element={<DemoPage />} />

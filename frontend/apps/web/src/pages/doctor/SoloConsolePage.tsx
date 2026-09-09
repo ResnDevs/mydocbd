@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ChevronRight, PauseCircle, PlayCircle, Search, Stethoscope, UserPlus } from 'lucide-react';
+import { AlertTriangle, ChevronRight, PauseCircle, PlayCircle, Printer, QrCode, RefreshCw, Search, Stethoscope, UserPlus } from 'lucide-react';
 import { Badge, Card, PageHeader, Row, Stack, useToast } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { PageState } from '../../components/PageState';
@@ -8,6 +9,8 @@ import { InitialDiagnosisField, resolveInitialDiagnosis } from '../../components
 import { usePortalT } from '../../context/PortalI18nContext';
 import { BLOOD_GROUPS } from '../../lib/constants';
 import { useChamberId, useCreatePatient, usePatient, usePatients, useQueueActions, useQueueState } from '../../hooks/clinical';
+import { LocalQr } from '../../components/LocalQr';
+import { apiFetch } from '../../lib/api';
 import { printQueueTicket } from '../../lib/queue-ticket';
 import { getSession } from '../../lib/session';
 import type { Patient } from '@connected-care/types';
@@ -100,6 +103,29 @@ export default function SoloConsolePage() {
 
   const paused = data?.paused ?? false;
 
+  // ── Self check-in code for this chamber ──
+  const qc = useQueryClient();
+  const { chamberId } = useQueueActions();
+  const { data: checkInCode } = useQuery({
+    queryKey: ['checkin-code', chamberId],
+    queryFn: () => apiFetch<{ enabled: boolean; token: string | null }>(`/chambers/${chamberId}/checkin-code`),
+    enabled: !!chamberId,
+  });
+  const setCheckIn = useMutation({
+    mutationFn: (payload: { enabled: boolean; rotate?: boolean }) =>
+      apiFetch<{ enabled: boolean; token: string | null }>(`/chambers/${chamberId}/checkin-code`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: (res) => {
+      qc.setQueryData(['checkin-code', chamberId], res);
+      showToast(res.enabled ? 'Self check-in is on' : 'Self check-in is off');
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not update self check-in'),
+  });
+  const checkInUrl =
+    checkInCode?.enabled && checkInCode.token ? `${window.location.origin}/checkin/${checkInCode.token}` : null;
+
   return (
     <DoctorPortal activePage="solo" title="Solo Console" breadcrumb="Solo Console">
       <PageHeader
@@ -131,7 +157,8 @@ export default function SoloConsolePage() {
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         <div className="solo-grid">
           {/* ── Left: be your own front desk ── */}
-          <Card className="solo-desk">
+          <Stack className="solo-desk">
+          <Card>
             <div className="card-h">
               <h3>{t('solo.addToQueue', 'Add to queue')}</h3>
             </div>
@@ -284,6 +311,74 @@ export default function SoloConsolePage() {
               )}
             </div>
           </Card>
+
+          {/* ── Self check-in: let the patient do the desk work ── */}
+          <Card className="solo-qr-card">
+            <div className="card-h">
+              <h3>
+                <QrCode size={15} aria-hidden /> {t('solo.selfCheckIn', 'Self check-in')}
+              </h3>
+              <Badge variant={checkInCode?.enabled ? 'success' : 'muted'}>
+                {checkInCode?.enabled ? t('solo.on', 'On') : t('solo.off', 'Off')}
+              </Badge>
+            </div>
+            <div className="solo-qr">
+              {checkInUrl ? (
+                <>
+                  <LocalQr
+                    url={checkInUrl}
+                    size={180}
+                    label={t('solo.qrLabel', 'Print this and put it on the chamber door. Patients scan it to take their own serial.')}
+                  />
+                  <div className="solo-qr-link">{checkInUrl}</div>
+                  <div className="solo-qr-actions">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.print()}>
+                      <Printer size={14} aria-hidden /> {t('solo.print', 'Print')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={setCheckIn.isPending}
+                      onClick={() => {
+                        if (window.confirm('Rotate the code? Every printed copy stops working immediately.')) {
+                          setCheckIn.mutate({ enabled: true, rotate: true });
+                        }
+                      }}
+                    >
+                      <RefreshCw size={14} aria-hidden /> {t('solo.rotate', 'New code')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={setCheckIn.isPending}
+                      onClick={() => setCheckIn.mutate({ enabled: false })}
+                    >
+                      {t('solo.turnOff', 'Turn off')}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="qrow-empty">
+                    {t(
+                      'solo.checkInOffHint',
+                      'Turn this on to print a QR code for the chamber door. Patients scan it, enter their details and take a serial themselves — no desk needed.',
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-block"
+                    disabled={setCheckIn.isPending || !chamberId}
+                    onClick={() => setCheckIn.mutate({ enabled: true })}
+                  >
+                    <QrCode size={16} aria-hidden /> {t('solo.enable', 'Turn on self check-in')}
+                  </button>
+                </>
+              )}
+            </div>
+          </Card>
+
+          </Stack>
 
           {/* ── Right: who is in front of you, and who is next ── */}
           <Stack>

@@ -42,6 +42,7 @@ import { inventoryRoutes } from './routes/inventory.js';
 import { pharmacyRoutes } from './routes/pharmacy.js';
 import { vaccinationRoutes } from './routes/vaccinations.js';
 import { setupRoutes } from './routes/setup.js';
+import { checkinRoutes } from './routes/checkin.js';
 import { jitsiJwtConfigured } from './lib/jitsi-jwt.js';
 import { assessProductionSecurity, logProductionWarnings } from './lib/production-security.js';
 import { getIntegrationSettings, getPlatformOrgId } from './services/integrations.js';
@@ -253,6 +254,7 @@ await app.register(
     await cmsRoutes(api);
     await patientRoutes(api);
     await queueRoutes(api);
+    await checkinRoutes(api);
     await appointmentRoutes(api);
     await reviewRoutes(api);
     await intakeRoutes(api);
