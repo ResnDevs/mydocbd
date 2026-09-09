@@ -1,5 +1,27 @@
+-- ─────────────────────────────────────────────────────────────────────────────
+-- BASELINE — squashed 2026-09-09.
+--
+-- Replaces the ten migrations dated 2025-06-07 .. 2026-09-08. Those could not
+-- reproduce this schema: production had been evolved with `prisma db push`, so
+-- columns such as Organization.kind existed only in schema.prisma and never in
+-- any migration. A fresh `prisma migrate deploy` therefore produced a database
+-- that the seed script could not populate. This file is generated directly from
+-- schema.prisma and is authoritative.
+--
+-- EXISTING DATABASES (production, staging) already contain every object below.
+-- Do NOT run this against them. Mark it as already applied instead, once per
+-- database:
+--
+--     npx prisma migrate resolve --applied 20260909000000_baseline
+--
+-- The superseded migration rows left in _prisma_migrations are harmless;
+-- `migrate deploy` only applies folders it has no record of.
+--
+-- The old history remains in git at commit 59c7d05 and earlier.
+-- ─────────────────────────────────────────────────────────────────────────────
+
 -- CreateEnum
-CREATE TYPE "UserRole" AS ENUM ('doctor', 'assistant', 'admin', 'patient');
+CREATE TYPE "UserRole" AS ENUM ('doctor', 'assistant', 'admin', 'patient', 'org_owner', 'backend_admin');
 
 -- CreateEnum
 CREATE TYPE "LinkStatus" AS ENUM ('active', 'pending', 'revoked');
@@ -8,7 +30,7 @@ CREATE TYPE "LinkStatus" AS ENUM ('active', 'pending', 'revoked');
 CREATE TYPE "QueueEntryStatus" AS ENUM ('arrived', 'waiting', 'in_progress', 'completed', 'skipped');
 
 -- CreateEnum
-CREATE TYPE "AppointmentStatus" AS ENUM ('pending', 'confirmed', 'declined', 'completed', 'cancelled');
+CREATE TYPE "AppointmentStatus" AS ENUM ('pending', 'confirmed', 'declined', 'completed', 'cancelled', 'no_show');
 
 -- CreateEnum
 CREATE TYPE "AppointmentType" AS ENUM ('in_person', 'video');
@@ -19,11 +41,23 @@ CREATE TYPE "PrescriptionStatus" AS ENUM ('draft', 'issued', 'voided');
 -- CreateEnum
 CREATE TYPE "ContentType" AS ENUM ('text', 'html', 'json');
 
+-- CreateEnum
+CREATE TYPE "BloodDonorAvailability" AS ENUM ('available', 'unavailable');
+
+-- CreateEnum
+CREATE TYPE "BloodRequestStatus" AS ENUM ('pending', 'approved', 'fulfilled', 'cancelled');
+
+-- CreateEnum
+CREATE TYPE "BloodUrgency" AS ENUM ('low', 'normal', 'high', 'critical');
+
 -- CreateTable
 CREATE TABLE "Organization" (
     "id" TEXT NOT NULL,
     "slug" TEXT NOT NULL,
     "name" TEXT NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'org',
+    "seatLimit" INTEGER NOT NULL DEFAULT 100,
+    "pricePerSeatBdt" INTEGER NOT NULL DEFAULT 2000,
     "supportPhone" TEXT,
     "timezone" TEXT NOT NULL DEFAULT 'Asia/Dhaka',
     "settings" JSONB NOT NULL DEFAULT '{}',
@@ -62,8 +96,28 @@ CREATE TABLE "DoctorProfile" (
     "worksWithoutAssistant" BOOLEAN NOT NULL DEFAULT false,
     "consultationFeeBdt" INTEGER,
     "consultationHours" JSONB,
+    "blood" TEXT,
+    "district" TEXT,
+    "area" TEXT,
+    "lastDonationAt" TIMESTAMP(3),
+    "donationCount" INTEGER NOT NULL DEFAULT 0,
+    "isBloodDonor" BOOLEAN NOT NULL DEFAULT false,
 
     CONSTRAINT "DoctorProfile_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "DoctorSubscription" (
+    "id" TEXT NOT NULL,
+    "doctorId" TEXT NOT NULL,
+    "planId" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'trialing',
+    "renewsAt" TIMESTAMP(3),
+    "note" TEXT,
+    "updatedById" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "DoctorSubscription_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -72,6 +126,12 @@ CREATE TABLE "AssistantProfile" (
     "userId" TEXT NOT NULL,
     "init" TEXT NOT NULL,
     "grad" TEXT NOT NULL,
+    "blood" TEXT,
+    "district" TEXT,
+    "area" TEXT,
+    "lastDonationAt" TIMESTAMP(3),
+    "donationCount" INTEGER NOT NULL DEFAULT 0,
+    "isBloodDonor" BOOLEAN NOT NULL DEFAULT false,
 
     CONSTRAINT "AssistantProfile_pkey" PRIMARY KEY ("id")
 );
@@ -96,6 +156,11 @@ CREATE TABLE "Patient" (
     "sex" TEXT NOT NULL,
     "blood" TEXT NOT NULL,
     "phone" TEXT NOT NULL,
+    "district" TEXT,
+    "area" TEXT,
+    "lastDonationAt" TIMESTAMP(3),
+    "donationCount" INTEGER NOT NULL DEFAULT 0,
+    "isBloodDonor" BOOLEAN NOT NULL DEFAULT false,
     "conditions" JSONB NOT NULL DEFAULT '[]',
     "allergies" JSONB NOT NULL DEFAULT '[]',
     "vitals" JSONB NOT NULL DEFAULT '{}',
@@ -121,6 +186,46 @@ CREATE TABLE "VitalReading" (
 );
 
 -- CreateTable
+CREATE TABLE "MedicationReminder" (
+    "id" TEXT NOT NULL,
+    "patientId" TEXT NOT NULL,
+    "medicineName" TEXT NOT NULL,
+    "dosage" TEXT,
+    "times" TEXT[],
+    "startDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "endDate" TIMESTAMP(3),
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "MedicationReminder_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MedicationDoseLog" (
+    "id" TEXT NOT NULL,
+    "reminderId" TEXT NOT NULL,
+    "takenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "scheduled" TEXT,
+
+    CONSTRAINT "MedicationDoseLog_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "RefillRequest" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "patientId" TEXT NOT NULL,
+    "prescriptionId" TEXT,
+    "doctorId" TEXT,
+    "note" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'pending',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "resolvedAt" TIMESTAMP(3),
+
+    CONSTRAINT "RefillRequest_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "Chamber" (
     "id" TEXT NOT NULL,
     "organizationId" TEXT NOT NULL,
@@ -129,6 +234,7 @@ CREATE TABLE "Chamber" (
     "address" TEXT NOT NULL,
     "schedule" TEXT NOT NULL,
     "doctorId" TEXT,
+    "active" BOOLEAN NOT NULL DEFAULT true,
 
     CONSTRAINT "Chamber_pkey" PRIMARY KEY ("id")
 );
@@ -198,6 +304,8 @@ CREATE TABLE "Appointment" (
     "status" "AppointmentStatus" NOT NULL DEFAULT 'confirmed',
     "meta" TEXT,
     "initialDiagnosis" TEXT,
+    "forFamilyName" TEXT,
+    "forFamilyRelation" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Appointment_pkey" PRIMARY KEY ("id")
@@ -214,6 +322,8 @@ CREATE TABLE "AppointmentRequest" (
     "preferredSlot" TIMESTAMP(3),
     "status" "AppointmentStatus" NOT NULL DEFAULT 'pending',
     "source" TEXT NOT NULL DEFAULT 'app',
+    "forFamilyName" TEXT,
+    "forFamilyRelation" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AppointmentRequest_pkey" PRIMARY KEY ("id")
@@ -395,6 +505,9 @@ CREATE TABLE "OrganizationSubscription" (
     "planId" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'trialing',
     "renewsAt" TIMESTAMP(3),
+    "note" TEXT,
+    "updatedById" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "OrganizationSubscription_pkey" PRIMARY KEY ("id")
 );
@@ -512,6 +625,73 @@ CREATE TABLE "AppointmentSlot" (
 );
 
 -- CreateTable
+CREATE TABLE "DoctorAvailability" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "doctorId" TEXT NOT NULL,
+    "chamberId" TEXT NOT NULL,
+    "weekday" INTEGER NOT NULL,
+    "startTime" TEXT NOT NULL,
+    "endTime" TEXT NOT NULL,
+    "slotMinutes" INTEGER NOT NULL DEFAULT 20,
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "DoctorAvailability_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "DoctorDayOverride" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "doctorId" TEXT NOT NULL,
+    "date" DATE NOT NULL,
+    "status" TEXT NOT NULL,
+    "note" TEXT,
+    "startTime" TEXT,
+    "endTime" TEXT,
+    "slotMinutes" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "DoctorDayOverride_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "IntakeForm" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "patientId" TEXT NOT NULL,
+    "appointmentId" TEXT,
+    "chiefComplaint" TEXT NOT NULL,
+    "symptoms" TEXT,
+    "durationDays" INTEGER,
+    "severity" INTEGER,
+    "currentMeds" TEXT,
+    "allergies" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'submitted',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "IntakeForm_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "DoctorReview" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "doctorId" TEXT NOT NULL,
+    "patientId" TEXT NOT NULL,
+    "appointmentId" TEXT,
+    "rating" INTEGER NOT NULL,
+    "comment" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'published',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "DoctorReview_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "PatientRecordShare" (
     "id" TEXT NOT NULL,
     "sourceOrgId" TEXT NOT NULL,
@@ -530,12 +710,87 @@ CREATE TABLE "PatientRecordShare" (
 );
 
 -- CreateTable
+CREATE TABLE "BloodDonor" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "username" TEXT,
+    "mobile" TEXT NOT NULL,
+    "bloodGroup" TEXT NOT NULL,
+    "address" TEXT,
+    "area" TEXT,
+    "district" TEXT,
+    "division" TEXT,
+    "gender" TEXT,
+    "lastDonationAt" TIMESTAMP(3),
+    "donationCount" INTEGER NOT NULL DEFAULT 0,
+    "availability" "BloodDonorAvailability" NOT NULL DEFAULT 'available',
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "registeredAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BloodDonor_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BloodRequest" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "patientName" TEXT NOT NULL,
+    "contactPerson" TEXT NOT NULL,
+    "mobile" TEXT NOT NULL,
+    "bloodGroup" TEXT NOT NULL,
+    "bagsNeeded" INTEGER NOT NULL,
+    "hospitalName" TEXT NOT NULL,
+    "hospitalAddress" TEXT,
+    "reason" TEXT NOT NULL,
+    "urgency" "BloodUrgency" NOT NULL DEFAULT 'normal',
+    "notes" TEXT,
+    "status" "BloodRequestStatus" NOT NULL DEFAULT 'pending',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BloodRequest_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BloodContactSubmission" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "mobile" TEXT NOT NULL,
+    "email" TEXT,
+    "subject" TEXT NOT NULL,
+    "message" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "BloodContactSubmission_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BloodEmailLog" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "toAddress" TEXT NOT NULL,
+    "subject" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'sent',
+    "relatedId" TEXT,
+    "error" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "BloodEmailLog_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "AssistantInvite" (
     "id" TEXT NOT NULL,
     "token" TEXT NOT NULL,
     "organizationId" TEXT NOT NULL,
     "doctorId" TEXT NOT NULL,
-    "phone" TEXT NOT NULL,
+    "phone" TEXT,
+    "email" TEXT,
     "name" TEXT NOT NULL,
     "chamberIds" JSONB NOT NULL DEFAULT '[]',
     "perms" JSONB NOT NULL DEFAULT '[]',
@@ -545,6 +800,104 @@ CREATE TABLE "AssistantInvite" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AssistantInvite_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "auth_otps" (
+    "contact" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "expires_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "auth_otps_pkey" PRIMARY KEY ("contact")
+);
+
+-- CreateTable
+CREATE TABLE "LabOrder" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "patientId" TEXT NOT NULL,
+    "doctorId" TEXT,
+    "chamberId" TEXT,
+    "orderedById" TEXT NOT NULL,
+    "tests" JSONB NOT NULL DEFAULT '[]',
+    "status" TEXT NOT NULL DEFAULT 'requested',
+    "homeCollection" BOOLEAN NOT NULL DEFAULT false,
+    "preferredAt" TIMESTAMP(3),
+    "note" TEXT,
+    "resultNote" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "LabOrder_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "InventoryItem" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "chamberId" TEXT,
+    "name" TEXT NOT NULL,
+    "generic" TEXT,
+    "quantity" INTEGER NOT NULL DEFAULT 0,
+    "unit" TEXT NOT NULL DEFAULT 'pcs',
+    "reorderAt" INTEGER NOT NULL DEFAULT 10,
+    "sku" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "InventoryItem_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MedicalCertificate" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "patientId" TEXT NOT NULL,
+    "doctorId" TEXT NOT NULL,
+    "doctorName" TEXT NOT NULL,
+    "certType" TEXT NOT NULL DEFAULT 'sick_leave',
+    "diagnosis" TEXT,
+    "fromDate" TIMESTAMP(3),
+    "toDate" TIMESTAMP(3),
+    "days" INTEGER,
+    "remarks" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "MedicalCertificate_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PharmacyOrder" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "patientId" TEXT NOT NULL,
+    "prescriptionId" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'pending',
+    "note" TEXT,
+    "fulfilledById" TEXT,
+    "fulfilledAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "PharmacyOrder_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "VaccinationRecord" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "patientId" TEXT NOT NULL,
+    "childName" TEXT NOT NULL,
+    "childDob" TIMESTAMP(3),
+    "vaccine" TEXT NOT NULL,
+    "dueAt" TIMESTAMP(3) NOT NULL,
+    "givenAt" TIMESTAMP(3),
+    "givenById" TEXT,
+    "note" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "VaccinationRecord_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
@@ -558,6 +911,9 @@ CREATE UNIQUE INDEX "User_organizationId_phone_role_key" ON "User"("organization
 
 -- CreateIndex
 CREATE UNIQUE INDEX "DoctorProfile_userId_key" ON "DoctorProfile"("userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "DoctorSubscription_doctorId_key" ON "DoctorSubscription"("doctorId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "AssistantProfile_userId_key" ON "AssistantProfile"("userId");
@@ -576,6 +932,21 @@ CREATE INDEX "Patient_organizationId_phone_idx" ON "Patient"("organizationId", "
 
 -- CreateIndex
 CREATE INDEX "VitalReading_patientId_recordedAt_idx" ON "VitalReading"("patientId", "recordedAt");
+
+-- CreateIndex
+CREATE INDEX "MedicationReminder_patientId_active_idx" ON "MedicationReminder"("patientId", "active");
+
+-- CreateIndex
+CREATE INDEX "MedicationDoseLog_reminderId_takenAt_idx" ON "MedicationDoseLog"("reminderId", "takenAt");
+
+-- CreateIndex
+CREATE INDEX "RefillRequest_patientId_status_idx" ON "RefillRequest"("patientId", "status");
+
+-- CreateIndex
+CREATE INDEX "RefillRequest_organizationId_status_idx" ON "RefillRequest"("organizationId", "status");
+
+-- CreateIndex
+CREATE INDEX "Chamber_organizationId_doctorId_idx" ON "Chamber"("organizationId", "doctorId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "DoctorAssistantLink_doctorId_assistantId_key" ON "DoctorAssistantLink"("doctorId", "assistantId");
@@ -674,6 +1045,30 @@ CREATE INDEX "AppointmentSlot_doctorId_startsAt_idx" ON "AppointmentSlot"("docto
 CREATE INDEX "AppointmentSlot_chamberId_startsAt_idx" ON "AppointmentSlot"("chamberId", "startsAt");
 
 -- CreateIndex
+CREATE INDEX "DoctorAvailability_doctorId_chamberId_weekday_idx" ON "DoctorAvailability"("doctorId", "chamberId", "weekday");
+
+-- CreateIndex
+CREATE INDEX "DoctorDayOverride_doctorId_date_idx" ON "DoctorDayOverride"("doctorId", "date");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "DoctorDayOverride_doctorId_date_key" ON "DoctorDayOverride"("doctorId", "date");
+
+-- CreateIndex
+CREATE INDEX "IntakeForm_patientId_createdAt_idx" ON "IntakeForm"("patientId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "IntakeForm_organizationId_idx" ON "IntakeForm"("organizationId");
+
+-- CreateIndex
+CREATE INDEX "DoctorReview_doctorId_status_idx" ON "DoctorReview"("doctorId", "status");
+
+-- CreateIndex
+CREATE INDEX "DoctorReview_organizationId_idx" ON "DoctorReview"("organizationId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "DoctorReview_doctorId_patientId_key" ON "DoctorReview"("doctorId", "patientId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "PatientRecordShare_shareCode_key" ON "PatientRecordShare"("shareCode");
 
 -- CreateIndex
@@ -683,19 +1078,85 @@ CREATE INDEX "PatientRecordShare_sourcePatientId_idx" ON "PatientRecordShare"("s
 CREATE INDEX "PatientRecordShare_shareCode_idx" ON "PatientRecordShare"("shareCode");
 
 -- CreateIndex
+CREATE INDEX "BloodDonor_organizationId_bloodGroup_idx" ON "BloodDonor"("organizationId", "bloodGroup");
+
+-- CreateIndex
+CREATE INDEX "BloodDonor_organizationId_district_idx" ON "BloodDonor"("organizationId", "district");
+
+-- CreateIndex
+CREATE INDEX "BloodDonor_organizationId_availability_idx" ON "BloodDonor"("organizationId", "availability");
+
+-- CreateIndex
+CREATE INDEX "BloodRequest_organizationId_status_idx" ON "BloodRequest"("organizationId", "status");
+
+-- CreateIndex
+CREATE INDEX "BloodRequest_organizationId_bloodGroup_idx" ON "BloodRequest"("organizationId", "bloodGroup");
+
+-- CreateIndex
+CREATE INDEX "BloodContactSubmission_organizationId_createdAt_idx" ON "BloodContactSubmission"("organizationId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "BloodEmailLog_organizationId_createdAt_idx" ON "BloodEmailLog"("organizationId", "createdAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "AssistantInvite_token_key" ON "AssistantInvite"("token");
 
 -- CreateIndex
 CREATE INDEX "AssistantInvite_phone_idx" ON "AssistantInvite"("phone");
 
 -- CreateIndex
+CREATE INDEX "AssistantInvite_email_idx" ON "AssistantInvite"("email");
+
+-- CreateIndex
 CREATE INDEX "AssistantInvite_token_idx" ON "AssistantInvite"("token");
+
+-- CreateIndex
+CREATE INDEX "LabOrder_organizationId_status_idx" ON "LabOrder"("organizationId", "status");
+
+-- CreateIndex
+CREATE INDEX "LabOrder_patientId_createdAt_idx" ON "LabOrder"("patientId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "LabOrder_doctorId_status_idx" ON "LabOrder"("doctorId", "status");
+
+-- CreateIndex
+CREATE INDEX "InventoryItem_organizationId_name_idx" ON "InventoryItem"("organizationId", "name");
+
+-- CreateIndex
+CREATE INDEX "InventoryItem_organizationId_chamberId_idx" ON "InventoryItem"("organizationId", "chamberId");
+
+-- CreateIndex
+CREATE INDEX "MedicalCertificate_patientId_createdAt_idx" ON "MedicalCertificate"("patientId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "MedicalCertificate_organizationId_createdAt_idx" ON "MedicalCertificate"("organizationId", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PharmacyOrder_prescriptionId_key" ON "PharmacyOrder"("prescriptionId");
+
+-- CreateIndex
+CREATE INDEX "PharmacyOrder_organizationId_status_idx" ON "PharmacyOrder"("organizationId", "status");
+
+-- CreateIndex
+CREATE INDEX "PharmacyOrder_patientId_createdAt_idx" ON "PharmacyOrder"("patientId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "VaccinationRecord_patientId_dueAt_idx" ON "VaccinationRecord"("patientId", "dueAt");
+
+-- CreateIndex
+CREATE INDEX "VaccinationRecord_organizationId_dueAt_idx" ON "VaccinationRecord"("organizationId", "dueAt");
 
 -- AddForeignKey
 ALTER TABLE "User" ADD CONSTRAINT "User_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "DoctorProfile" ADD CONSTRAINT "DoctorProfile_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "DoctorSubscription" ADD CONSTRAINT "DoctorSubscription_doctorId_fkey" FOREIGN KEY ("doctorId") REFERENCES "DoctorProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "DoctorSubscription" ADD CONSTRAINT "DoctorSubscription_planId_fkey" FOREIGN KEY ("planId") REFERENCES "SubscriptionPlan"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "AssistantProfile" ADD CONSTRAINT "AssistantProfile_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -711,6 +1172,15 @@ ALTER TABLE "Patient" ADD CONSTRAINT "Patient_organizationId_fkey" FOREIGN KEY (
 
 -- AddForeignKey
 ALTER TABLE "VitalReading" ADD CONSTRAINT "VitalReading_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MedicationReminder" ADD CONSTRAINT "MedicationReminder_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MedicationDoseLog" ADD CONSTRAINT "MedicationDoseLog_reminderId_fkey" FOREIGN KEY ("reminderId") REFERENCES "MedicationReminder"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "RefillRequest" ADD CONSTRAINT "RefillRequest_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Chamber" ADD CONSTRAINT "Chamber_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -815,8 +1285,68 @@ ALTER TABLE "AppointmentSlot" ADD CONSTRAINT "AppointmentSlot_doctorId_fkey" FOR
 ALTER TABLE "AppointmentSlot" ADD CONSTRAINT "AppointmentSlot_chamberId_fkey" FOREIGN KEY ("chamberId") REFERENCES "Chamber"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "DoctorAvailability" ADD CONSTRAINT "DoctorAvailability_doctorId_fkey" FOREIGN KEY ("doctorId") REFERENCES "DoctorProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "DoctorAvailability" ADD CONSTRAINT "DoctorAvailability_chamberId_fkey" FOREIGN KEY ("chamberId") REFERENCES "Chamber"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "DoctorDayOverride" ADD CONSTRAINT "DoctorDayOverride_doctorId_fkey" FOREIGN KEY ("doctorId") REFERENCES "DoctorProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "IntakeForm" ADD CONSTRAINT "IntakeForm_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "DoctorReview" ADD CONSTRAINT "DoctorReview_doctorId_fkey" FOREIGN KEY ("doctorId") REFERENCES "DoctorProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "DoctorReview" ADD CONSTRAINT "DoctorReview_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "PatientRecordShare" ADD CONSTRAINT "PatientRecordShare_sourceOrgId_fkey" FOREIGN KEY ("sourceOrgId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "PatientRecordShare" ADD CONSTRAINT "PatientRecordShare_sourcePatientId_fkey" FOREIGN KEY ("sourcePatientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BloodDonor" ADD CONSTRAINT "BloodDonor_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BloodRequest" ADD CONSTRAINT "BloodRequest_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BloodContactSubmission" ADD CONSTRAINT "BloodContactSubmission_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "BloodEmailLog" ADD CONSTRAINT "BloodEmailLog_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "LabOrder" ADD CONSTRAINT "LabOrder_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "LabOrder" ADD CONSTRAINT "LabOrder_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "LabOrder" ADD CONSTRAINT "LabOrder_doctorId_fkey" FOREIGN KEY ("doctorId") REFERENCES "DoctorProfile"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "InventoryItem" ADD CONSTRAINT "InventoryItem_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MedicalCertificate" ADD CONSTRAINT "MedicalCertificate_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MedicalCertificate" ADD CONSTRAINT "MedicalCertificate_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PharmacyOrder" ADD CONSTRAINT "PharmacyOrder_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PharmacyOrder" ADD CONSTRAINT "PharmacyOrder_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VaccinationRecord" ADD CONSTRAINT "VaccinationRecord_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VaccinationRecord" ADD CONSTRAINT "VaccinationRecord_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
