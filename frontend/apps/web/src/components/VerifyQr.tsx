@@ -1,4 +1,18 @@
-/** QR that encodes a verify URL — used on printed Rx and public verify pages. */
+import { LocalQr } from './LocalQr';
+
+/**
+ * QR that encodes a prescription verify URL, on printed Rx and public verify
+ * pages.
+ *
+ * This used to build an <img> against api.qrserver.com with the URL in the
+ * query string. That share token opens a document carrying the patient's name,
+ * age, phone and allergies, so every prescription QR handed the token to a
+ * third party's request logs — a privacy problem on its own, and a cross-border
+ * transfer question under Bangladesh's PDPA 2026. It now encodes locally, which
+ * also means it still works when the chamber's connection does not.
+ *
+ * The signature is unchanged so call sites did not have to move.
+ */
 export function VerifyQr({
   url,
   size = 88,
@@ -9,15 +23,7 @@ export function VerifyQr({
   label?: string;
 }) {
   if (!url) return null;
-  const src = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=1&ecc=M&data=${encodeURIComponent(url)}`;
-  return (
-    <div className="verify-qr" style={{ textAlign: 'center' }}>
-      <img src={src} alt={label} width={size} height={size} style={{ display: 'block', margin: '0 auto' }} />
-      <div className="muted" style={{ fontSize: 10, marginTop: 4, maxWidth: size + 24, lineHeight: 1.3 }}>
-        {label}
-      </div>
-    </div>
-  );
+  return <LocalQr url={url} size={size} label={label} className="verify-qr" />;
 }
 
 export function rxVerifyUrl(shareTokenOrUrl: string | null | undefined): string | null {

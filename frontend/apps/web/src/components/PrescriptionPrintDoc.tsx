@@ -1,3 +1,4 @@
+import { useQrDataUrl } from '../hooks/useQrDataUrl';
 export interface RxPrintLine {
   name: string;
   generic?: string;
@@ -54,8 +55,14 @@ export function PrescriptionPrintDoc({
   signatureUrl,
   verifyUrl,
 }: PrescriptionPrintProps) {
+  // Encoded locally rather than fetched from a QR service — see useQrDataUrl.
+  // The state is stamped on the root so printPrescription() can wait for it:
+  // this document is auto-printed 200ms after a prescription is issued, and a
+  // printed Rx with a missing verify code is worse than the old behaviour.
+  const { dataUrl: qrDataUrl, state: qrState } = useQrDataUrl(verifyUrl ?? null, 144);
+
   return (
-    <div className="rxdoc" id="rx-print-document" aria-hidden="true">
+    <div className="rxdoc" id="rx-print-document" aria-hidden="true" data-qr={qrState}>
       <div className="rxdoc-page">
         <div className="rxdoc-head">
           <div className="rxdoc-doc">
@@ -74,14 +81,9 @@ export function PrescriptionPrintDoc({
               <div className="cn">{clinicName}</div>
               <div>{clinicAddress || 'Bangladesh'}</div>
             </div>
-            {verifyUrl && (
+            {verifyUrl && qrDataUrl && (
               <div className="rxdoc-qr">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=72x72&margin=1&ecc=M&data=${encodeURIComponent(verifyUrl)}`}
-                  alt="Verify prescription"
-                  width={72}
-                  height={72}
-                />
+                <img src={qrDataUrl} alt="Verify prescription" width={72} height={72} />
                 <div className="rxdoc-qr-cap">Verify</div>
               </div>
             )}
@@ -170,6 +172,22 @@ export function PrescriptionPrintDoc({
   );
 }
 
-export function printPrescription() {
+/**
+ * Print the prescription, once its verify QR has been encoded.
+ *
+ * The QR is generated in the browser now instead of being fetched from a QR
+ * service, which makes it asynchronous. PrescriptionPage auto-prints roughly
+ * 200ms after issuing, so printing immediately could put a prescription on
+ * paper with no verify code. This waits for the document to stop reporting
+ * `pending`, and gives up after a second rather than blocking the doctor —
+ * printing without the code beats not printing at all.
+ */
+export async function printPrescription(timeoutMs = 1000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const state = document.getElementById('rx-print-document')?.getAttribute('data-qr');
+    if (state !== 'pending') break;
+    await new Promise((r) => setTimeout(r, 40));
+  }
   window.print();
 }

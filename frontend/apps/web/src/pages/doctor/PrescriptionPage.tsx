@@ -330,7 +330,7 @@ export default function PrescriptionPage() {
         ? ' Available in patient portal.'
         : ' Patient will use the SMS link.';
       showToast(`Prescription issued · SMS sent to +88 ${result.sms.phone}.${portalNote}`);
-      requestAnimationFrame(() => setTimeout(() => printPrescription(), 200));
+      requestAnimationFrame(() => setTimeout(() => void printPrescription(), 200));
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not issue prescription');
     } finally {
@@ -898,7 +898,7 @@ export default function PrescriptionPage() {
                     </>
                   ) : (
                     <div className="cc-row g2">
-                      <button type="button" className="btn btn-primary" onClick={printPrescription}>
+                      <button type="button" className="btn btn-primary" onClick={() => void printPrescription()}>
                         <Printer size={16} /> {t('prescription.printAgain', 'Print again')}
                       </button>
                       <button type="button" className="btn btn-ghost" onClick={() => void handleVoid()}>

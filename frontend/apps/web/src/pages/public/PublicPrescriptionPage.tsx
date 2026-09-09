@@ -56,7 +56,7 @@ export default function PublicPrescriptionPage() {
           {verifyUrl && <VerifyQr url={verifyUrl} size={64} label="Share" />}
         </div>
         <div className="rx-public-actions">
-          <button type="button" className="btn btn-primary" onClick={printPrescription}>
+          <button type="button" className="btn btn-primary" onClick={() => void printPrescription()}>
             <Printer size={16} /> Print / Save PDF
           </button>
           <Link to="/patient/desktop" className="btn btn-soft">Open patient portal</Link>
