@@ -43,18 +43,18 @@ export default function QueuePage() {
       />
       <PageState loading={pageLoading} error={error} onRetry={() => refetch()}>
         {data?.current && (
-          <div className="card" style={{ marginBottom: 18, borderLeft: '4px solid var(--color-primary)' }}>
+          <div className="card desk-current">
             <div className="card-h">
               <h3>{t('queue.withDoctorNow', 'With doctor now')}</h3>
               <Badge variant="blue">{t('common.inConsultation', 'In consultation')}</Badge>
             </div>
-            <div style={{ padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div className="desk-current-body">
               <div className="token">{data.current.token}</div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600 }}>{data.current.name}</div>
+              <div className="grow">
+                <div className="desk-name">{data.current.name}</div>
                 <div className="meta">{data.current.meta}</div>
                 {data.current.initialDiagnosis && (
-                  <div style={{ fontSize: 12.5, color: 'var(--color-primary)', marginTop: 4 }}>
+                  <div className="desk-dx">
                     Dx: {data.current.initialDiagnosis}
                   </div>
                 )}
@@ -68,36 +68,25 @@ export default function QueuePage() {
             <Badge variant="yellow">{waiting.length}</Badge>
           </div>
           {waiting.length === 0 ? (
-            <p className="muted" style={{ padding: '16px 20px' }}>
+            <p className="muted desk-empty">
               {t('queue.queueEmptyRegister', 'Queue is empty — register a patient to get started')}
             </p>
           ) : (
             waiting.map((row) => (
-              <div key={row.id} style={{ padding: '13px 20px', borderBottom: '1px solid var(--color-border)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <div
-                    style={{
-                      width: 42,
-                      height: 42,
-                      borderRadius: 10,
-                      background: 'var(--tint-blue)',
-                      color: '#2563A8',
-                      display: 'grid',
-                      placeItems: 'center',
-                      fontWeight: 700,
-                    }}
-                  >
+              <div key={row.id} className="desk-row">
+                <div className="desk-row-main">
+                  <div className="desk-token">
                     {row.token}
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 600 }}>{row.name}</div>
-                    <div style={{ fontSize: 12.5, color: 'var(--color-muted)' }}>{row.meta}</div>
+                  <div className="grow">
+                    <div className="desk-name">{row.name}</div>
+                    <div className="desk-meta">{row.meta}</div>
                     {row.initialDiagnosis ? (
-                      <div style={{ fontSize: 12.5, color: 'var(--color-primary)', marginTop: 4 }}>
+                      <div className="desk-dx">
                         Dx: {row.initialDiagnosis}
                       </div>
                     ) : (
-                      <div style={{ fontSize: 12, color: 'var(--color-orange)', marginTop: 4 }}>{t('common.noInitialDx', 'No initial diagnosis')}</div>
+                      <div className="desk-nodx">{t('common.noInitialDx', 'No initial diagnosis')}</div>
                     )}
                   </div>
                   <Badge variant="yellow">{t('common.waiting', 'Waiting')}</Badge>
@@ -129,7 +118,7 @@ export default function QueuePage() {
                   </button>
                 </div>
                 {editingId === row.id && (
-                  <div style={{ marginTop: 12, maxWidth: 420 }}>
+                  <div className="desk-dx-form">
                     <InitialDiagnosisField
                       value={dxValue}
                       onChange={setDxValue}
@@ -137,7 +126,7 @@ export default function QueuePage() {
                       onOtherChange={setDxOther}
                       required
                     />
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div className="cc-row g2">
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingId(null)}>
                         {t('common.cancel', 'Cancel')}
                       </button>

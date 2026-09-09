@@ -344,8 +344,8 @@ export default function PrescriptionPage() {
           <div className="card-h">
             <h3>{t('prescription.walkInTitle', 'Walk-in patient')}</h3>
           </div>
-          <div style={{ padding: 20, display: 'grid', gap: 14, maxWidth: 520 }}>
-            <p className="muted" style={{ margin: 0 }}>
+          <div className="rx-newpatient">
+            <p className="muted m0">
               {t('prescription.walkInHint', 'Register a new patient who is not in the queue or appointment list, then prescribe immediately.')}
             </p>
             <div className="auth-field">
@@ -356,7 +356,7 @@ export default function PrescriptionPage() {
               <label>{t('register.phone', 'Phone')}</label>
               <input className="input" value={walkInForm.phone} onChange={(e) => setWalkInForm({ ...walkInForm, phone: e.target.value })} placeholder="01XXXXXXXXX" />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <div className="cc-grid cols-3 g3">
               <div className="auth-field">
                 <label>{t('register.age', 'Age')}</label>
                 <input className="input" type="number" min={1} max={120} value={walkInForm.age} onChange={(e) => setWalkInForm({ ...walkInForm, age: e.target.value })} />
@@ -377,7 +377,7 @@ export default function PrescriptionPage() {
                 </select>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <div className="cc-row g3">
               <button type="button" className="btn btn-primary" disabled={registering} onClick={() => void registerWalkIn()}>
                 {registering ? t('common.saving', 'Saving…') : t('prescription.registerAndPrescribe', 'Register & prescribe')}
               </button>
@@ -397,7 +397,7 @@ export default function PrescriptionPage() {
               </div>
               <div className="flags">
                 {allergies.map((a) => (
-                  <span key={a} className="mini-flag" style={{ background: 'var(--tint-orange)', color: '#C2410C' }}>
+                  <span key={a} className="mini-flag allergy">
                     <AlertTriangle size={12} /> {a}
                   </span>
                 ))}
@@ -414,7 +414,7 @@ export default function PrescriptionPage() {
                   <div className="sec-b">
                     <textarea className="input" rows={3} value={dx} onChange={(e) => setDx(e.target.value)} disabled={issued} placeholder={t('prescription.enterDiagnosis', 'Enter diagnosis…')} />
                     {intakeDiagnosis && !issued && (
-                      <p className="muted" style={{ fontSize: 12.5, marginTop: 8, marginBottom: 0 }}>
+                      <p className="muted rx-hint">
                         {t('prescription.intakeDxHint', 'Pre-filled from assistant intake — edit, add, or clear before issuing.')}
                       </p>
                     )}
@@ -424,11 +424,11 @@ export default function PrescriptionPage() {
                   <div className="sec-h"><span className="num">2</span><h3>{t('prescription.medicines', 'Medicines')}</h3><span className="cnt">{meds.length} {t('prescription.items', 'items')}</span></div>
                   <div className="sec-b">
                     {interactionWarnings.length > 0 && (
-                      <div style={{ marginBottom: 12, padding: 12, borderRadius: 8, background: 'var(--tint-orange)', fontSize: 13 }}>
-                        <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div className="rx-warn">
+                        <strong>
                           <AlertTriangle size={14} /> {t('prescription.interactionWarning', 'Interaction warnings')}
                         </strong>
-                        <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+                        <ul>
                           {interactionWarnings.map((w) => (
                             <li key={w}>{w}</li>
                           ))}
@@ -450,7 +450,7 @@ export default function PrescriptionPage() {
                           {showDrugDropdown && (
                             <div className="med-dd show" role="listbox">
                               {drugsLoading && drugResults.length === 0 && (
-                                <div className="med-opt" style={{ cursor: 'default' }}>
+                                <div className="med-opt rx-med-static">
                                   <span className="muted">{t('common.loading', 'Searching…')}</span>
                                 </div>
                               )}
@@ -490,18 +490,18 @@ export default function PrescriptionPage() {
                             </div>
                           )}
                         </div>
-                        <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+                        <div className="cc-row g2 rx-suggrow-gap">
                           <button type="button" className="btn btn-soft btn-sm" onClick={() => setCustomOpen((v) => !v)}>
                             <Plus size={14} /> {t('prescription.customMedicine', 'Custom medicine (not in database)')}
                           </button>
                         </div>
                         {customOpen && (
-                          <div className="rx-custom-med" style={{ marginBottom: 14, padding: 12, border: '1px dashed var(--color-border)', borderRadius: 10 }}>
-                            <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr 1fr' }}>
+                          <div className="rx-custom-med">
+                            <div className="cc-grid cols-2 g2">
                               <input className="input" placeholder="Brand / medicine name *" value={customName} onChange={(e) => setCustomName(e.target.value)} />
                               <input className="input" placeholder="Generic / notes (optional)" value={customGeneric} onChange={(e) => setCustomGeneric(e.target.value)} />
                             </div>
-                            <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={submitCustom}>
+                            <button type="button" className="btn btn-primary btn-sm" onClick={submitCustom}>
                               {t('prescription.addToPrescription', 'Add to prescription')}
                             </button>
                           </div>
@@ -514,7 +514,7 @@ export default function PrescriptionPage() {
                           <div className="mtitle">
                             {m.name}
                             {m.custom && (
-                              <span className="muted" style={{ fontSize: 11, marginLeft: 6, fontWeight: 500 }}>
+                              <span className="muted rx-strength">
                                 ({t('prescription.custom', 'custom')})
                               </span>
                             )}
@@ -556,7 +556,7 @@ export default function PrescriptionPage() {
                     )}
                     {!issued && (
                       <>
-                        <div className="suggrow" style={{ marginBottom: advice.length ? 12 : 0 }}>
+                        <div className={`suggrow${advice.length ? ' rx-suggrow-gap' : ''}`}>
                           {COMMON_ADVICE.map((text) => (
                             <button
                               key={text}
@@ -592,10 +592,10 @@ export default function PrescriptionPage() {
                 </Card>
                 <Card className="sec">
                   <div className="sec-h"><span className="num">4</span><h3>Rx templates & note shortcuts</h3></div>
-                  <div className="sec-b" style={{ display: 'grid', gap: 10 }}>
+                  <div className="sec-b cc-stack g3">
                     {!issued && (
                       <>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        <div className="cc-row g1">
                           {CLINICAL_NOTE_TEMPLATES.map((tpl) => (
                             <button
                               key={tpl.id}
@@ -607,10 +607,9 @@ export default function PrescriptionPage() {
                             </button>
                           ))}
                         </div>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <div className="cc-row g2 center">
                           <input
                             className="input"
-                            style={{ flex: 1, minWidth: 160 }}
                             placeholder="Save current Rx as template name…"
                             value={templateTitle}
                             onChange={(e) => setTemplateTitle(e.target.value)}
@@ -638,13 +637,12 @@ export default function PrescriptionPage() {
                       </>
                     )}
                     {templates.length > 0 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div className="cc-stack flow g1">
                         {templates.map((tpl) => (
-                          <div key={tpl.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <div key={tpl.id} className="rx-tpl-row">
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              style={{ flex: 1, justifyContent: 'flex-start' }}
                               disabled={issued}
                               onClick={() => {
                                 setDx(tpl.dx);
@@ -674,10 +672,10 @@ export default function PrescriptionPage() {
                 </Card>
                 <Card className="sec">
                   <div className="sec-h"><span className="num">5</span><h3>{t('prescription.clinicalNote', 'Clinical note')}</h3></div>
-                  <div className="sec-b" style={{ display: 'grid', gap: 10 }}>
+                  <div className="sec-b cc-stack g3">
                     {!issued && (
-                      <div style={{ display: 'grid', gap: 8, padding: 10, background: 'var(--color-bg-soft)', borderRadius: 10 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>AI scribe</div>
+                      <div className="rx-scribe">
+                        <div className="rx-scribe-title">AI scribe</div>
                         <input
                           className="input"
                           placeholder="Chief complaint (e.g. fever 3 days, cough)…"
@@ -687,7 +685,6 @@ export default function PrescriptionPage() {
                         <button
                           type="button"
                           className="btn btn-soft btn-sm"
-                          style={{ width: 'fit-content' }}
                           disabled={!scribePrompt.trim() || scribing || !activePatientId}
                           onClick={() => {
                             void (async () => {
@@ -773,7 +770,7 @@ export default function PrescriptionPage() {
                     {clinicalNote.trim() && (
                       <div className="pv-sec">
                         <h6>{t('prescription.clinicalNote', 'Clinical note')}</h6>
-                        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{clinicalNote.trim()}</p>
+                        <p className="rx-note-body">{clinicalNote.trim()}</p>
                       </div>
                     )}
                   </div>
@@ -787,7 +784,7 @@ export default function PrescriptionPage() {
                       </button>
                     </>
                   ) : (
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <div className="cc-row g2">
                       <button type="button" className="btn btn-primary" onClick={printPrescription}>
                         <Printer size={16} /> {t('prescription.printAgain', 'Print again')}
                       </button>
@@ -803,9 +800,9 @@ export default function PrescriptionPage() {
                   )}
                 </div>
                 {issued && shareUrl && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, padding: '10px 0' }}>
+                  <div className="rx-consent">
                     <VerifyQr url={shareUrl} size={72} label="Patient verify QR" />
-                    <p className="muted" style={{ fontSize: 12.5, margin: 0, lineHeight: 1.45 }}>
+                    <p className="muted">
                       Pharmacies and patients can scan this QR to open the authentic digital prescription.
                     </p>
                   </div>
@@ -814,7 +811,7 @@ export default function PrescriptionPage() {
                   <span className="pulse" />
                   {issued ? t('prescription.issuedSent', 'Issued · sent to patient') : saving ? t('common.saving', 'Saving…') : lastSaved ? `Saved ${lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : t('prescription.autoSave', 'Changes auto-save')}
                 </div>
-                <p className="text-muted" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.45 }}>
+                <p className="text-muted rx-foot-note">
                   {t('prescription.doseDefaultsHint', 'Dose defaults (1+0+0, After meal) are remembered per medicine for your account.')}
                 </p>
               </div>

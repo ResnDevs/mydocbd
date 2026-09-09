@@ -1058,8 +1058,14 @@ html[data-theme='dark'] .btn-primary:hover { filter: brightness(1.08); }
    which is the text a user most needs to read. Error copy therefore gets its
    own darker step. In dark mode the existing #F87171 already measures 6.4:1,
    so it carries over unchanged. */
-:root { --color-danger-text: #DC2626; }           /* 4.83:1 on #FFFFFF */
-html[data-theme='dark'] { --color-danger-text: #F87171; }
+:root {
+  --color-danger-text: #DC2626;   /* 4.83:1 on #FFFFFF */
+  --color-warn-text: #C2410C;     /* 4.72:1 on #FFFFFF — orange as TEXT */
+}
+html[data-theme='dark'] {
+  --color-danger-text: #F87171;
+  --color-warn-text: #FDBA74;
+}
 
 .cc-err,
 .ferr,
@@ -1184,3 +1190,83 @@ html[data-theme='dark'] .msg-bubble.mine { color: #10131F; }
 
 /* Vertical rhythm between the page's top-level cards, without per-card margins. */
 .page-narrow > * + * { margin-top: var(--section-gap); }
+
+/* ---------- Gap modifiers ----------
+   Let a page pick a step on the spacing scale without an inline style object.
+   Pair with .cc-row / .cc-stack / .cc-grid. */
+.cc-row.g1, .cc-stack.g1, .cc-grid.g1 { gap: var(--sp-1); }
+.cc-row.g2, .cc-stack.g2, .cc-grid.g2 { gap: var(--sp-2); }
+.cc-row.g3, .cc-stack.g3, .cc-grid.g3 { gap: var(--sp-3); }
+.cc-row.g4, .cc-stack.g4, .cc-grid.g4 { gap: var(--sp-4); }
+.cc-row.g5, .cc-stack.g5, .cc-grid.g5 { gap: var(--sp-5); }
+.cc-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cc-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 620px) {
+  .cc-grid.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .cc-grid.cols-2, .cc-grid.cols-3 { grid-template-columns: 1fr; }
+}
+.cc-row.center { align-items: center; }
+.cc-stack.flow { display: flex; flex-direction: column; }
+.m0 { margin: 0; }
+.grow { flex: 1; min-width: 0; }
+
+/* ---------- Prescription builder ----------
+   Named replacements for the layout and treatment that PrescriptionPage was
+   expressing as 32 inline style objects. */
+.rx-newpatient { padding: var(--pad-card); display: grid; gap: var(--sp-3); max-width: 520px; }
+.rx-hint { font-size: var(--fs-sm); margin: var(--sp-2) 0 0; }
+.rx-foot-note { font-size: var(--fs-xs); margin-top: var(--sp-2); line-height: var(--lh-snug); }
+
+/* Drug-interaction warning. Was a literal #C2410C on a tint. */
+.rx-warn {
+  margin-bottom: var(--sp-3); padding: var(--sp-3); border-radius: var(--radius-btn);
+  background: var(--tint-orange); color: var(--color-warn-text); font-size: var(--fs-base);
+}
+.rx-warn strong { display: flex; align-items: center; gap: var(--sp-1); color: var(--color-warn-text); }
+.rx-warn ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); }
+
+/* Allergy chip on the patient banner. */
+.mini-flag.allergy { background: var(--tint-orange); color: var(--color-warn-text); }
+
+/* Free-text medicine entry, and the AI scribe panel. */
+.rx-custom-med { margin-bottom: var(--sp-3); padding: var(--sp-3); border: 1px dashed var(--color-border); border-radius: 10px; }
+.rx-scribe { display: grid; gap: var(--sp-2); padding: var(--sp-2); background: var(--color-bg-soft); border-radius: 10px; }
+.rx-scribe-title { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--color-heading); }
+.rx-note-body { margin: 0; font-size: var(--fs-base); line-height: var(--lh-normal); white-space: pre-wrap; }
+.rx-consent { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); padding: var(--sp-2) 0; }
+.rx-consent p { font-size: var(--fs-sm); margin: 0; line-height: var(--lh-snug); }
+.rx-tpl-row { display: flex; gap: var(--sp-2); align-items: center; }
+.rx-tpl-row .btn { flex: 1; justify-content: flex-start; }
+.rx-strength { font-size: var(--fs-xs); margin-left: var(--sp-1); font-weight: var(--fw-medium); }
+.rx-med-static { cursor: default; }
+.rx-suggrow-gap { margin-bottom: var(--sp-3); }
+
+/* ---------- Desk (assistant) list rows ----------
+   Replaces the inline style objects in assistant/DashboardPage and QueuePage.
+   The queue token badge previously hardcoded #2563A8 — the doctor-portal blue —
+   inside the ASSISTANT portal, so it was both the wrong accent and unreadable
+   in dark mode. It now takes the portal's own accent. */
+.desk-row { padding: var(--pad-cell-y) var(--pad-cell-x); border-bottom: 1px solid var(--color-border); }
+.desk-row:last-child { border-bottom: none; }
+.desk-row-main { display: flex; align-items: center; gap: var(--sp-3); }
+.desk-token {
+  width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0;
+  background: var(--tint-primary); color: var(--color-primary);
+  display: grid; place-items: center; font-weight: var(--fw-bold);
+}
+.desk-name { font-weight: var(--fw-semibold); color: var(--color-heading); }
+.desk-meta { font-size: var(--fs-sm); color: var(--color-muted); }
+.desk-dx { font-size: var(--fs-sm); color: var(--color-primary); margin-top: var(--sp-1); }
+.desk-nodx { font-size: var(--fs-xs); color: var(--color-warn-text); margin-top: var(--sp-1); }
+.desk-current { margin-bottom: var(--sp-4); border-left: 4px solid var(--color-primary); }
+.desk-current-body { padding: var(--pad-cell-y) var(--pad-cell-x); display: flex; align-items: center; gap: var(--sp-3); }
+.desk-empty { padding: var(--sp-4) var(--pad-cell-x); }
+.desk-empty-lg { padding: var(--sp-6); }
+.desk-dx-form { margin-top: var(--sp-3); max-width: 420px; }
+.desk-doc-list { padding: 0 var(--sp-4) var(--sp-4); }
+.desk-doc-av { width: 38px; height: 38px; font-size: var(--fs-base); }
+.desk-doc-sub { font-size: var(--fs-xs); color: var(--color-muted); }
+.desk-appt-time { font-weight: var(--fw-bold); width: 62px; }
+.push-right { margin-left: auto; }

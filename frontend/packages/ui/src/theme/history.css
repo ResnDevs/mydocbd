@@ -9,6 +9,9 @@
 }
 .phead-main { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .phead-av { width: 60px; height: 60px; font-size: 22px; background: linear-gradient(135deg, #8CB9F3, #252B60); flex-shrink: 0; }
+/* Flex child holding the name, sub-line and flags. Without min-width:0 a long
+   patient name or phone list overflows the header instead of truncating. */
+.phead-id { min-width: 0; flex: 1; }
 .phead-name { font-size: 21px; font-weight: 700; color: var(--color-heading); letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
 .phead-sub { color: var(--color-text); font-size: 13.5px; margin-top: 3px; }
 .phead-sub b { color: var(--color-heading); }

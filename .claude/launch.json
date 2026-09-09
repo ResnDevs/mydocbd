@@ -6,7 +6,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "set -a; [ -f .env ] && . ./.env; set +a; PORT=3007 npm run dev:api"
+        "DATABASE_URL='postgresql://m3air@localhost:5432/chamber_dev?schema=public' PORT=3007 CORS_ORIGIN='http://localhost:5173' npm run dev:api"
       ],
       "port": 3007,
       "autoPort": false

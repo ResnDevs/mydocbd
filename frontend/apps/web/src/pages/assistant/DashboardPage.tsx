@@ -22,7 +22,7 @@ function DashboardContent() {
   return (
     <PageState loading={pageLoading} error={error} onRetry={() => refetch()}>
       {!data ? (
-        <p className="muted" style={{ padding: 24 }}>
+        <p className="muted desk-empty-lg">
           Dashboard data unavailable. Check API is running (`npm run dev`) and try again.
         </p>
       ) : (
@@ -71,24 +71,24 @@ function DashboardContent() {
           </div>
 
           {links.length > 1 && (
-            <div style={{ marginBottom: 18 }}>
+            <div className="desk-current">
               <Card>
                 <div className="card-h">
                   <h3>Your assigned doctors</h3>
                   <span className="sub">{links.length} active</span>
                 </div>
-                <div className="assigned-docs" style={{ padding: '0 16px 16px' }}>
+                <div className="assigned-docs desk-doc-list">
                   {links.map((l) => (
                     <div
                       key={l.doctor.id}
                       className={`assigned-doc-row${context?.doctorId === l.doctor.id ? ' active' : ''}`}
                     >
-                      <div className="avatar-init" style={{ width: 38, height: 38, fontSize: 13, background: l.doctor.grad }}>
+                      <div className="avatar-init desk-doc-av" style={{ background: l.doctor.grad }}>
                         {l.doctor.init}
                       </div>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600 }}>{l.doctor.name}</div>
-                        <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>
+                      <div className="grow">
+                        <div className="desk-name">{l.doctor.name}</div>
+                        <div className="desk-doc-sub">
                           {l.doctor.spec} · {l.chambers.map((c) => c.name).join(', ')}
                         </div>
                       </div>
@@ -112,7 +112,7 @@ function DashboardContent() {
                 <h3>Quick actions</h3>
               </div>
               <div className="qrow">
-                <div style={{ flex: 1 }}>
+                <div className="grow">
                   <div className="nm">Register walk-in patient</div>
                   <div className="meta">Search or create a record, then check in</div>
                 </div>
@@ -121,7 +121,7 @@ function DashboardContent() {
                 </Link>
               </div>
               <div className="qrow">
-                <div style={{ flex: 1 }}>
+                <div className="grow">
                   <div className="nm">Manage live queue</div>
                   <div className="meta">View waiting patients and tokens</div>
                 </div>
@@ -133,21 +133,21 @@ function DashboardContent() {
             <Card>
               <div className="card-h">
                 <h3>Today&apos;s schedule</h3>
-                <span className="sub" style={{ marginLeft: 'auto' }}>
+                <span className="sub push-right">
                   {activeDoctorName.replace(/^Dr\.\s*/, '')}
                 </span>
               </div>
               {data.schedule.length === 0 ? (
-                <p className="muted" style={{ padding: '16px 20px' }}>
+                <p className="muted desk-empty">
                   No appointments scheduled for today
                 </p>
               ) : (
                 data.schedule.map((s) => (
                   <div key={s.time + s.name} className="qrow">
-                    <div className="time" style={{ fontWeight: 700, width: 62 }}>
+                    <div className="time desk-appt-time">
                       {s.time}
                     </div>
-                    <div style={{ flex: 1 }}>
+                    <div className="grow">
                       <div className="nm">{s.name}</div>
                       <div className="meta">{s.meta}</div>
                     </div>
