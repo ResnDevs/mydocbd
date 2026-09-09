@@ -459,9 +459,21 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       include: { lines: true },
     });
 
+    // The doctor's own last issued prescription for this patient. The chamber
+    // runs at one to four minutes per patient, so composing an Rx from an empty
+    // form loses to a paper pad every time. This lets the client offer a
+    // one-tap repeat instead. It is deliberately NOT auto-applied — the doctor
+    // stays the issuing authority and must choose it.
+    const lastIssued = await prisma.prescription.findFirst({
+      where: { patientId, doctorId: doctor.id, status: 'issued' },
+      orderBy: { issuedAt: 'desc' },
+      include: { lines: true },
+    });
+
     return {
       draft: rx ? serializeRx(rx) : null,
       queueInitialDiagnosis,
+      lastIssued: lastIssued ? serializeRx(lastIssued) : null,
     };
   });
 

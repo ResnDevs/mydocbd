@@ -23,6 +23,11 @@ export interface PrescriptionDto {
 export interface PrescriptionDraftLoad {
   draft: PrescriptionDto | null;
   queueInitialDiagnosis: string | null;
+  /**
+   * The doctor's own most recent ISSUED prescription for this patient, offered
+   * as a one-tap repeat. Never applied automatically — see PreviousRxCard.
+   */
+  lastIssued: (PrescriptionDto & { issuedAt?: string | null }) | null;
 }
 
 export async function fetchPatientPrescriptionDraft(patientId: string) {

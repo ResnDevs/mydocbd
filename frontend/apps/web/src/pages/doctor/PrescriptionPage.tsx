@@ -5,6 +5,7 @@ import { Card, useToast } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { PrescriptionPrintDoc, printPrescription } from '../../components/PrescriptionPrintDoc';
 import { PrescriptionMedFields } from '../../components/PrescriptionMedFields';
+import { PreviousRxCard, type PreviousRx } from '../../components/PreviousRxCard';
 import { VerifyQr, rxVerifyUrl } from '../../components/VerifyQr';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { fetchPatientPrescriptionDraft, issuePrescription, savePrescriptionDraft } from '../../lib/prescriptions';
@@ -49,6 +50,7 @@ export default function PrescriptionPage() {
   const [walkInForm, setWalkInForm] = useState({ name: '', phone: '', age: '', sex: 'M', blood: 'B+' });
   const [registering, setRegistering] = useState(false);
   const [dx, setDx] = useState('');
+  const [lastIssued, setLastIssued] = useState<PreviousRx | null>(null);
   const [meds, setMeds] = useState<MedLine[]>([]);
   const [search, setSearch] = useState('');
   const [customOpen, setCustomOpen] = useState(false);
@@ -88,10 +90,21 @@ export default function PrescriptionPage() {
       setShareUrl(null);
       setLastSaved(null);
       setIntakeDiagnosis(null);
+      setLastIssued(null);
 
       try {
-        const { draft, queueInitialDiagnosis } = await fetchPatientPrescriptionDraft(activePatientId);
+        const { draft, queueInitialDiagnosis, lastIssued: previous } = await fetchPatientPrescriptionDraft(activePatientId);
         if (cancelled) return;
+
+        if (previous && previous.lines.length > 0) {
+          setLastIssued({
+            dx: previous.dx,
+            advice: Array.isArray(previous.advice) ? previous.advice : [],
+            clinicalNote: previous.clinicalNote ?? null,
+            lines: previous.lines,
+            issuedAt: previous.issuedAt ?? null,
+          });
+        }
 
         const intakeDx = queueInitialDiagnosis?.trim() || '';
         if (intakeDx) setIntakeDiagnosis(intakeDx);
@@ -203,6 +216,45 @@ export default function PrescriptionPage() {
   const allergyConflict = (brand: string, generic: string) => {
     const hay = `${brand} ${generic}`.toLowerCase();
     return allergies.find((a) => a && hay.includes(a.toLowerCase()));
+  };
+
+  /**
+   * Copy one line off the previous prescription. Dose, timing and duration come
+   * across as prescribed last time rather than from the doctor's defaults —
+   * repeating a prescription means repeating what was actually given.
+   * The allergy check still runs: allergies recorded since that visit must not
+   * be bypassed just because the drug was safe before.
+   */
+  const addPreviousLine = (line: { name: string; generic?: string; dose: string; timing: string; duration: string }) => {
+    const conflict = allergyConflict(line.name, line.generic ?? '');
+    if (conflict && !window.confirm(`⚠ Patient is allergic to "${conflict}". Add ${line.name} anyway?`)) return false;
+    setMeds((m) =>
+      m.some((x) => x.name.trim().toLowerCase() === line.name.trim().toLowerCase())
+        ? m
+        : [
+            ...m,
+            {
+              id: `prev-${line.name}-${Date.now()}`,
+              name: line.name,
+              generic: line.generic || '—',
+              dose: line.dose,
+              timing: line.timing,
+              duration: line.duration,
+            },
+          ],
+    );
+    return true;
+  };
+
+  /** Repeat the whole prescription: medicines, and the diagnosis/advice if this one is still blank. */
+  const repeatPrevious = (prev: PreviousRx) => {
+    let added = 0;
+    prev.lines.forEach((l) => {
+      if (addPreviousLine(l)) added += 1;
+    });
+    if (!dx.trim() && prev.dx?.trim()) setDx(prev.dx.trim());
+    if (advice.length === 0 && prev.advice.length) setAdvice(prev.advice);
+    showToast(added ? `Copied ${added} medicine${added === 1 ? '' : 's'} — review before issuing` : 'Nothing new to copy');
   };
 
   const addMedicine = (brand: string, generic: string, custom = false, drugClass?: string) => {
@@ -423,6 +475,15 @@ export default function PrescriptionPage() {
                 <Card className="sec">
                   <div className="sec-h"><span className="num">2</span><h3>{t('prescription.medicines', 'Medicines')}</h3><span className="cnt">{meds.length} {t('prescription.items', 'items')}</span></div>
                   <div className="sec-b">
+                    {lastIssued && !issued && (
+                      <PreviousRxCard
+                        rx={lastIssued}
+                        existingNames={meds.map((m) => m.name)}
+                        onRepeatAll={repeatPrevious}
+                        onAddLine={(l) => addPreviousLine(l)}
+                        disabled={issued}
+                      />
+                    )}
                     {interactionWarnings.length > 0 && (
                       <div className="rx-warn">
                         <strong>

@@ -1335,3 +1335,33 @@ html[data-theme='dark'] {
 .acct-opt .rl { display: flex; align-items: center; gap: var(--sp-2); }
 .acct-opt .badge { font-size: var(--fs-xs); padding: 2px 8px; }
 .acct-sub { font-size: var(--fs-xs); color: var(--color-muted); margin-top: var(--sp-1); }
+
+/* ---------- Previous-prescription repeat card ----------
+   Sits above the medicine search on the prescription builder. Visually distinct
+   from the current Rx so a past prescription is never mistaken for this one. */
+.prev-rx {
+  border: 1px solid var(--color-border); border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-card); background: var(--color-bg-soft);
+  margin-bottom: var(--sp-3);
+}
+.prev-rx-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); flex-wrap: wrap; }
+.prev-rx-titles { flex: 1; min-width: 0; }
+.prev-rx-titles h4 {
+  margin: 0; font-size: var(--fs-base); font-weight: var(--fw-semibold);
+  color: var(--color-heading); letter-spacing: 0; text-transform: none;
+}
+.prev-rx-when { font-weight: var(--fw-medium); color: var(--color-text); }
+.prev-rx-ago { font-weight: var(--fw-normal); color: var(--color-muted); }
+.prev-rx-titles p { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--color-muted); }
+.prev-rx-dx { color: var(--color-primary); font-weight: var(--fw-semibold); }
+.prev-rx-toggle svg { transition: transform var(--dur) var(--ease); }
+.prev-rx-toggle.open svg { transform: rotate(180deg); }
+
+.prev-rx-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-border); }
+.prev-rx-list li {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--color-border);
+}
+.prev-rx-list li:last-child { border-bottom: none; }
+.prev-rx-name { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--color-heading); }
+.prev-rx-meta { font-size: var(--fs-xs); color: var(--color-muted); }
