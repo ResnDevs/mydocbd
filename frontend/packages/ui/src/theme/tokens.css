@@ -1365,3 +1365,23 @@ html[data-theme='dark'] {
 .prev-rx-list li:last-child { border-bottom: none; }
 .prev-rx-name { font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--color-heading); }
 .prev-rx-meta { font-size: var(--fs-xs); color: var(--color-muted); }
+
+/* ---------- Favourite medicines row ----------
+   Shown on the prescription builder whenever the search box is empty. A
+   specialist prescribes from roughly thirty drugs; those belong on the first
+   screen, not behind a search. */
+.rx-favs { margin-bottom: var(--sp-3); }
+.rx-favs-label {
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  font-size: var(--fs-2xs); font-weight: var(--fw-bold); text-transform: uppercase;
+  letter-spacing: var(--tracking-label); color: var(--color-muted); margin-bottom: var(--sp-2);
+}
+.rx-favs-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.chip.rx-fav { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-base); }
+.chip.rx-fav:disabled { opacity: .45; cursor: not-allowed; }
+.chip.rx-fav .cnt { font-size: var(--fs-xs); }
+.chip.rx-fav .rx-fav-mfr {
+  font-size: var(--fs-2xs); color: var(--color-muted);
+  border-left: 1px solid var(--color-border); padding-left: var(--sp-2); margin-left: var(--sp-1);
+  max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

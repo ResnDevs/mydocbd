@@ -570,6 +570,19 @@ export type DrugRecord = {
   favorite: boolean;
 };
 
+/**
+ * The doctor's starred medicines. A specialist prescribes from roughly thirty
+ * drugs, so these belong on the first screen rather than behind a search box —
+ * see PrescriptionPage, where they render whenever the search field is empty.
+ */
+export function useFavoriteDrugs() {
+  return useQuery({
+    queryKey: ['drugs', 'favorites'],
+    queryFn: () => apiFetch<DrugRecord[]>('/drugs/favorites'),
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function useDrugs(q = '', drugClass = 'All', limit = 50) {
   const params = new URLSearchParams();
   if (q.length >= 2) {

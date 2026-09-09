@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Plus, Printer, Trash2 } from 'lucide-react';
+import { AlertTriangle, Plus, Printer, Star, Trash2 } from 'lucide-react';
 import { Card, useToast } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { PrescriptionPrintDoc, printPrescription } from '../../components/PrescriptionPrintDoc';
@@ -13,7 +13,7 @@ import { getDrugInteractionWarnings } from '../../lib/drug-interactions';
 import { CLINICAL_NOTE_TEMPLATES, deleteRxTemplate, listRxTemplates, saveRxTemplate } from '../../lib/rx-templates';
 import { getMedicineDefaults, saveMedicineDefaults } from '../../lib/medicine-defaults';
 import { COMMON_ADVICE, DEFAULT_DOSE, DEFAULT_DURATION, DEFAULT_TIMING } from '../../lib/prescription-options';
-import { useChamberId, useCreatePatient, useDoctorProfile, useDrugs, usePatient } from '../../hooks/clinical';
+import { useChamberId, useCreatePatient, useDoctorProfile, useDrugs, useFavoriteDrugs, usePatient } from '../../hooks/clinical';
 import { useAuthedImage } from '../../hooks/useAuthedImage';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { PageState } from '../../components/PageState';
@@ -49,6 +49,7 @@ export default function PrescriptionPage() {
   const createPatient = useCreatePatient();
   const [walkInForm, setWalkInForm] = useState({ name: '', phone: '', age: '', sex: 'M', blood: 'B+' });
   const [registering, setRegistering] = useState(false);
+  const { data: favoriteDrugs = [] } = useFavoriteDrugs();
   const [dx, setDx] = useState('');
   const [lastIssued, setLastIssued] = useState<PreviousRx | null>(null);
   const [meds, setMeds] = useState<MedLine[]>([]);
@@ -498,6 +499,50 @@ export default function PrescriptionPage() {
                     )}
                     {!issued && (
                       <>
+                        {favoriteDrugs.length > 0 && !search.trim() && (
+                          <div className="rx-favs">
+                            <span className="rx-favs-label">
+                              <Star size={12} aria-hidden /> {t('prescription.favorites', 'Your medicines')}
+                            </span>
+                            <div className="rx-favs-row">
+                              {favoriteDrugs.map((d) => {
+                                const added = meds.some(
+                                  (m) => m.name.trim().toLowerCase() === d.name.trim().toLowerCase(),
+                                );
+                                // Two starred brands can share a name and strength and differ only
+                                // by manufacturer — genuinely different products, so show the maker
+                                // rather than hiding one behind an identical-looking chip.
+                                const ambiguous =
+                                  favoriteDrugs.filter(
+                                    (o) => o.name === d.name && (o.strength ?? '') === (d.strength ?? ''),
+                                  ).length > 1;
+                                return (
+                                  <button
+                                    key={d.id}
+                                    type="button"
+                                    className="chip rx-fav"
+                                    disabled={added}
+                                    title={[d.generic, d.strength, d.manufacturer].filter(Boolean).join(' · ')}
+                                    onClick={() =>
+                                      addMedicine(
+                                        d.name,
+                                        `${d.generic} ${d.strength ?? ''}`.trim(),
+                                        false,
+                                        d.drugClass ?? undefined,
+                                      )
+                                    }
+                                  >
+                                    {d.name}
+                                    {d.strength ? <span className="cnt">{d.strength}</span> : null}
+                                    {ambiguous && d.manufacturer ? (
+                                      <span className="rx-fav-mfr">{d.manufacturer}</span>
+                                    ) : null}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                         <div className="medsearch">
                           <input
                             className="input"
