@@ -1,0 +1,402 @@
+import { z } from 'zod';
+import type { FastifyInstance } from 'fastify';
+import { prisma } from '@connected-care/db';
+import { requireRole } from '../plugins/auth-guard.js';
+import { acceptablePayment, computeInvoice, dueOf, formatInvoiceNumber, statusFor } from '../lib/invoice-math.js';
+
+/**
+ * Patient billing.
+ *
+ * The rule running through every route: **money is derived, never accepted**.
+ * Line amounts, totals and status are recomputed server-side from the lines and
+ * the recorded payments, so a client cannot post a total that disagrees with
+ * what was actually charged or collected.
+ */
+
+// Everyone who touches money. org_owner is included because a clinic owner who
+// may void an invoice must obviously be able to see one first — omitting them
+// made the void route unreachable for the only role allowed to use it.
+const BILLING = ['assistant', 'admin', 'doctor', 'lab_tech', 'org_owner'] as const;
+
+/** Recompute the denormalised paid total and status from the payment rows. */
+async function resyncInvoice(invoiceId: string) {
+  const inv = await prisma.invoice.findUnique({
+    where: { id: invoiceId },
+    include: { payments: true },
+  });
+  if (!inv) return null;
+  const paid = inv.payments.reduce((s, p) => s + p.amountBdt, 0);
+  return prisma.invoice.update({
+    where: { id: invoiceId },
+    data: { paidBdt: paid, status: statusFor(inv.totalBdt, paid, Boolean(inv.voidedAt)) },
+    include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: { orderBy: { receivedAt: 'asc' } } },
+  });
+}
+
+function serialize(inv: {
+  id: string; number: string; status: string; subtotalBdt: number; discountBdt: number;
+  totalBdt: number; paidBdt: number; note: string | null; createdAt: Date; issuedAt: Date | null;
+  voidedAt: Date | null; voidReason: string | null; patientId: string;
+  lines?: Array<{ id: string; description: string; qty: number; unitPriceBdt: number; amountBdt: number }>;
+  payments?: Array<{ id: string; amountBdt: number; method: string; reference: string | null; receivedAt: Date }>;
+  patient?: { name: string; phone: string } | null;
+}) {
+  return {
+    id: inv.id,
+    number: inv.number,
+    status: inv.status,
+    subtotalBdt: inv.subtotalBdt,
+    discountBdt: inv.discountBdt,
+    totalBdt: inv.totalBdt,
+    paidBdt: inv.paidBdt,
+    dueBdt: dueOf(inv.totalBdt, inv.paidBdt),
+    note: inv.note,
+    patientId: inv.patientId,
+    patient: inv.patient ?? null,
+    createdAt: inv.createdAt.toISOString(),
+    issuedAt: inv.issuedAt?.toISOString() ?? null,
+    voidedAt: inv.voidedAt?.toISOString() ?? null,
+    voidReason: inv.voidReason,
+    lines: inv.lines ?? [],
+    payments:
+      inv.payments?.map((p) => ({
+        id: p.id,
+        amountBdt: p.amountBdt,
+        method: p.method,
+        reference: p.reference,
+        receivedAt: p.receivedAt.toISOString(),
+      })) ?? [],
+  };
+}
+
+export async function billingRoutes(app: FastifyInstance) {
+  /* ── Price list ────────────────────────────────────────────────────────── */
+
+  app.get('/billing/services', { preHandler: requireRole(...BILLING) }, async (request) => {
+    const items = await prisma.serviceItem.findMany({
+      where: { organizationId: request.user.orgId, active: true },
+      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+    });
+    return items.map((i) => ({ id: i.id, code: i.code, name: i.name, category: i.category, priceBdt: i.priceBdt }));
+  });
+
+  app.post('/billing/services', { preHandler: requireRole('admin', 'org_owner') }, async (request, reply) => {
+    const body = z
+      .object({
+        code: z.string().trim().min(1).max(24),
+        name: z.string().trim().min(2).max(120),
+        category: z.enum(['consultation', 'procedure', 'bed', 'pharmacy', 'other']).default('other'),
+        priceBdt: z.coerce.number().int().min(0),
+      })
+      .parse(request.body);
+    const exists = await prisma.serviceItem.findFirst({ where: { organizationId: request.user.orgId, code: body.code } });
+    if (exists) return reply.status(409).send({ error: { code: 'DUPLICATE', message: `Code ${body.code} already exists.` } });
+    const item = await prisma.serviceItem.create({ data: { ...body, organizationId: request.user.orgId } });
+    return { id: item.id, code: item.code, name: item.name, priceBdt: item.priceBdt };
+  });
+
+  /* ── Invoices ──────────────────────────────────────────────────────────── */
+
+  const createSchema = z.object({
+    patientId: z.string(),
+    discountBdt: z.coerce.number().int().min(0).default(0),
+    note: z.string().trim().max(300).optional(),
+    appointmentId: z.string().optional(),
+    labOrderId: z.string().optional(),
+    prescriptionId: z.string().optional(),
+    lines: z
+      .array(
+        z.object({
+          description: z.string().trim().min(1).max(160),
+          qty: z.coerce.number().int().min(1).max(999).default(1),
+          unitPriceBdt: z.coerce.number().int().min(0),
+          serviceItemId: z.string().optional(),
+          labTestId: z.string().optional(),
+        }),
+      )
+      .min(1),
+  });
+
+  app.post('/invoices', { preHandler: requireRole(...BILLING) }, async (request, reply) => {
+    const body = createSchema.parse(request.body);
+    const patient = await prisma.patient.findFirst({
+      where: { id: body.patientId, organizationId: request.user.orgId },
+    });
+    if (!patient) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Patient not found' } });
+
+    const totals = computeInvoice(body.lines, body.discountBdt);
+
+    // Sequence per clinic per day, so the printed number reads sensibly.
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const todayCount = await prisma.invoice.count({
+      where: { organizationId: request.user.orgId, createdAt: { gte: dayStart } },
+    });
+
+    let invoice = null;
+    for (let attempt = 1; attempt <= 5 && !invoice; attempt += 1) {
+      try {
+        invoice = await prisma.invoice.create({
+          data: {
+            organizationId: request.user.orgId,
+            patientId: body.patientId,
+            number: formatInvoiceNumber(todayCount + attempt),
+            status: statusFor(totals.totalBdt, 0),
+            subtotalBdt: totals.subtotalBdt,
+            discountBdt: totals.discountBdt,
+            totalBdt: totals.totalBdt,
+            note: body.note,
+            appointmentId: body.appointmentId,
+            labOrderId: body.labOrderId,
+            prescriptionId: body.prescriptionId,
+            issuedById: request.user.sub,
+            issuedAt: new Date(),
+            lines: {
+              create: totals.lines.map((l, i) => ({
+                description: l.description,
+                qty: l.qty,
+                unitPriceBdt: l.unitPriceBdt,
+                amountBdt: l.amountBdt,
+                serviceItemId: body.lines[i]?.serviceItemId,
+                labTestId: body.lines[i]?.labTestId,
+                sortOrder: i,
+              })),
+            },
+          },
+          include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: true, patient: { select: { name: true, phone: true } } },
+        });
+      } catch {
+        /* number clash under concurrency — take the next one */
+      }
+    }
+    if (!invoice) {
+      return reply.status(500).send({ error: { code: 'NUMBER_CLASH', message: 'Could not allocate an invoice number.' } });
+    }
+    return serialize(invoice);
+  });
+
+  /**
+   * Bill a verified lab order from its own items, so a diagnostic centre does
+   * not retype prices that are already in the catalogue.
+   */
+  app.post('/invoices/from-lab-order/:id', { preHandler: requireRole(...BILLING) }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const order = await prisma.labOrder.findFirst({
+      where: { id, organizationId: request.user.orgId },
+      include: { items: true },
+    });
+    if (!order) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Lab order not found' } });
+    if (order.items.length === 0) {
+      return reply.status(400).send({ error: { code: 'NO_ITEMS', message: 'This order has no tests to bill.' } });
+    }
+    const already = await prisma.invoice.findFirst({ where: { labOrderId: id, voidedAt: null } });
+    if (already) {
+      return reply.status(409).send({ error: { code: 'ALREADY_BILLED', message: `Already billed as ${already.number}.` } });
+    }
+
+    const totals = computeInvoice(order.items.map((i) => ({ description: i.name, qty: 1, unitPriceBdt: i.priceBdt })));
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const todayCount = await prisma.invoice.count({
+      where: { organizationId: request.user.orgId, createdAt: { gte: dayStart } },
+    });
+
+    const invoice = await prisma.invoice.create({
+      data: {
+        organizationId: request.user.orgId,
+        patientId: order.patientId,
+        labOrderId: id,
+        number: formatInvoiceNumber(todayCount + 1),
+        status: statusFor(totals.totalBdt, 0),
+        subtotalBdt: totals.subtotalBdt,
+        discountBdt: 0,
+        totalBdt: totals.totalBdt,
+        issuedById: request.user.sub,
+        issuedAt: new Date(),
+        lines: {
+          create: totals.lines.map((l, i) => ({
+            description: l.description,
+            qty: l.qty,
+            unitPriceBdt: l.unitPriceBdt,
+            amountBdt: l.amountBdt,
+            labTestId: order.items[i]?.testId ?? undefined,
+            sortOrder: i,
+          })),
+        },
+      },
+      include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: true, patient: { select: { name: true, phone: true } } },
+    });
+    return serialize(invoice);
+  });
+
+  app.get('/invoices', { preHandler: requireRole(...BILLING) }, async (request) => {
+    const { status, patientId, from, to } = request.query as {
+      status?: string; patientId?: string; from?: string; to?: string;
+    };
+    const invoices = await prisma.invoice.findMany({
+      where: {
+        organizationId: request.user.orgId,
+        ...(status && status !== 'all' ? (status === 'due' ? { status: { in: ['issued', 'partly_paid'] } } : { status }) : {}),
+        ...(patientId ? { patientId } : {}),
+        ...(from || to
+          ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } }
+          : {}),
+      },
+      include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: true, patient: { select: { name: true, phone: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return invoices.map(serialize);
+  });
+
+  app.get('/invoices/:id', { preHandler: requireRole(...BILLING) }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const inv = await prisma.invoice.findFirst({
+      where: { id, organizationId: request.user.orgId },
+      include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: { orderBy: { receivedAt: 'asc' } }, patient: { select: { name: true, phone: true } } },
+    });
+    if (!inv) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Invoice not found' } });
+    return serialize(inv);
+  });
+
+  /* ── Payments ──────────────────────────────────────────────────────────── */
+
+  app.post('/invoices/:id/payments', { preHandler: requireRole(...BILLING) }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = z
+      .object({
+        amountBdt: z.coerce.number().int(),
+        method: z.enum(['cash', 'bkash', 'nagad', 'rocket', 'card', 'other']).default('cash'),
+        reference: z.string().trim().max(80).optional(),
+        note: z.string().trim().max(200).optional(),
+      })
+      .parse(request.body);
+
+    const inv = await prisma.invoice.findFirst({ where: { id, organizationId: request.user.orgId } });
+    if (!inv) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Invoice not found' } });
+    if (inv.voidedAt) {
+      return reply.status(409).send({ error: { code: 'VOIDED', message: 'This invoice is void.' } });
+    }
+
+    const check = acceptablePayment(inv.totalBdt, inv.paidBdt, body.amountBdt);
+    if (!check.ok) return reply.status(400).send({ error: { code: 'BAD_PAYMENT', message: check.reason } });
+
+    await prisma.invoicePayment.create({
+      data: {
+        invoiceId: id,
+        amountBdt: check.amount,
+        method: body.method,
+        reference: body.reference,
+        note: body.note,
+        receivedById: request.user.sub,
+      },
+    });
+    const updated = await resyncInvoice(id);
+
+    await prisma.auditLog.create({
+      data: {
+        organizationId: request.user.orgId,
+        actorId: request.user.sub,
+        actorName: request.user.name ?? 'Counter',
+        actorRole: request.user.role,
+        action: 'billing.payment_received',
+        target: id,
+        detail: `৳${check.amount} ${body.method} against ${inv.number}`,
+      },
+    });
+
+    return updated ? serialize({ ...updated, patient: null }) : reply.status(500).send({ error: { code: 'RESYNC', message: 'Payment saved but totals failed to refresh.' } });
+  });
+
+  /**
+   * Void rather than delete. A cancelled bill that vanishes is a hole in the
+   * day's reconciliation; a voided one still shows, with its reason.
+   */
+  app.post('/invoices/:id/void', { preHandler: requireRole('admin', 'org_owner') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = z.object({ reason: z.string().trim().min(3).max(200) }).parse(request.body);
+    const inv = await prisma.invoice.findFirst({ where: { id, organizationId: request.user.orgId } });
+    if (!inv) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Invoice not found' } });
+    if (inv.voidedAt) return reply.status(409).send({ error: { code: 'VOIDED', message: 'Already void.' } });
+    if (inv.paidBdt > 0) {
+      return reply.status(409).send({
+        error: { code: 'HAS_PAYMENTS', message: 'Money has been taken against this invoice. Refund and reconcile before voiding.' },
+      });
+    }
+
+    await prisma.invoice.update({
+      where: { id },
+      data: { status: 'void', voidedAt: new Date(), voidedById: request.user.sub, voidReason: body.reason },
+    });
+    await prisma.auditLog.create({
+      data: {
+        organizationId: request.user.orgId,
+        actorId: request.user.sub,
+        actorName: request.user.name ?? 'Admin',
+        actorRole: request.user.role,
+        action: 'billing.invoice_voided',
+        target: id,
+        detail: `${inv.number}: ${body.reason}`,
+      },
+    });
+    return { status: 'void' };
+  });
+
+  /* ── Reconciliation and dues ───────────────────────────────────────────── */
+
+  /** What was taken today, split by method — the figure a counter balances against. */
+  app.get('/billing/day-end', { preHandler: requireRole(...BILLING) }, async (request) => {
+    const { date } = request.query as { date?: string };
+    const start = date ? new Date(date) : new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+
+    const [payments, invoices] = await Promise.all([
+      prisma.invoicePayment.findMany({
+        where: { receivedAt: { gte: start, lt: end }, invoice: { organizationId: request.user.orgId } },
+      }),
+      prisma.invoice.findMany({
+        where: { organizationId: request.user.orgId, createdAt: { gte: start, lt: end } },
+        select: { totalBdt: true, status: true },
+      }),
+    ]);
+
+    const byMethod: Record<string, number> = {};
+    for (const p of payments) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amountBdt;
+
+    return {
+      date: start.toISOString().slice(0, 10),
+      collectedBdt: payments.reduce((s, p) => s + p.amountBdt, 0),
+      paymentCount: payments.length,
+      byMethod,
+      invoicedBdt: invoices.filter((i) => i.status !== 'void').reduce((s, i) => s + i.totalBdt, 0),
+      invoiceCount: invoices.length,
+      voidCount: invoices.filter((i) => i.status === 'void').length,
+    };
+  });
+
+  /**
+   * Outstanding balances. The audit called this out as missing entirely, and it
+   * is the number that pays for the software: money already earned, uncollected.
+   */
+  app.get('/billing/dues', { preHandler: requireRole(...BILLING) }, async (request) => {
+    const invoices = await prisma.invoice.findMany({
+      where: { organizationId: request.user.orgId, status: { in: ['issued', 'partly_paid'] } },
+      include: { patient: { select: { id: true, name: true, phone: true } } },
+      orderBy: { createdAt: 'asc' },
+      take: 300,
+    });
+    const rows = invoices.map((i) => ({
+      id: i.id,
+      number: i.number,
+      patient: i.patient,
+      totalBdt: i.totalBdt,
+      paidBdt: i.paidBdt,
+      dueBdt: dueOf(i.totalBdt, i.paidBdt),
+      ageDays: Math.floor((Date.now() - i.createdAt.getTime()) / 86_400_000),
+      createdAt: i.createdAt.toISOString(),
+    }));
+    return { totalDueBdt: rows.reduce((s, r) => s + r.dueBdt, 0), count: rows.length, invoices: rows };
+  });
+}

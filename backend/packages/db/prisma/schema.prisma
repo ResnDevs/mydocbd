@@ -122,6 +122,8 @@ model Organization {
   pharmacyOrders     PharmacyOrder[]
   vaccinationRecords VaccinationRecord[]
   labTests           LabTest[]
+  serviceItems       ServiceItem[]
+  invoices           Invoice[]
 }
 
 model User {
@@ -260,6 +262,7 @@ model Patient {
   medicalCertificates MedicalCertificate[]
   pharmacyOrders PharmacyOrder[]
   vaccinationRecords VaccinationRecord[]
+  invoices       Invoice[]
 
   @@index([organizationId])
   @@index([organizationId, phone])
@@ -1210,6 +1213,114 @@ model LabResult {
 
   @@index([orderId, sortOrder])
   @@index([testId])
+}
+
+/// Anything the clinic charges for that is not a lab test — consultation,
+/// dressing, injection, bed-day. Lab prices live on LabTest.
+model ServiceItem {
+  id             String  @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  /// consultation | procedure | bed | pharmacy | other
+  category       String  @default("other")
+  priceBdt       Int     @default(0)
+  active         Boolean @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lines        InvoiceLine[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, category])
+}
+
+/// A patient invoice.
+///
+/// Replaces "invoices" that were JSON stuffed into Appointment.meta — which
+/// meant an invoice could not exist without an appointment, had no line items,
+/// could not take a partial payment, and could not be summed without loading
+/// every appointment and parsing strings.
+///
+/// Money is whole taka held as Int, matching the rest of the schema. Totals are
+/// always derived from the lines server-side and never accepted from a client.
+model Invoice {
+  id             String   @id @default(cuid())
+  organizationId String
+  patientId      String
+  /// Human-facing number printed on the receipt, unique within the clinic.
+  number         String
+  /// draft | issued | partly_paid | paid | void
+  status         String   @default("draft")
+
+  subtotalBdt    Int      @default(0)
+  discountBdt    Int      @default(0)
+  totalBdt       Int      @default(0)
+  /// Sum of payments. Denormalised so a due list is one indexed query.
+  paidBdt        Int      @default(0)
+
+  note           String?
+  /// What this bills, when it bills something specific.
+  appointmentId  String?
+  labOrderId     String?
+  prescriptionId String?
+
+  issuedById     String?
+  issuedAt       DateTime?
+  voidedById     String?
+  voidedAt       DateTime?
+  voidReason     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  lines        InvoiceLine[]
+  payments     InvoicePayment[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([patientId, createdAt])
+  @@index([organizationId, createdAt])
+}
+
+model InvoiceLine {
+  id            String  @id @default(cuid())
+  invoiceId     String
+  /// Snapshot of the name and price at billing time — a later price-list edit
+  /// must not silently rewrite what a patient was charged.
+  description   String
+  qty           Int     @default(1)
+  unitPriceBdt  Int     @default(0)
+  amountBdt     Int     @default(0)
+  serviceItemId String?
+  labTestId     String?
+  sortOrder     Int     @default(0)
+
+  invoice     Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  serviceItem ServiceItem? @relation(fields: [serviceItemId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId, sortOrder])
+}
+
+/// One payment against an invoice. Partial payments are the norm in a
+/// Bangladeshi clinic, so an invoice has many of these rather than a paid flag.
+model InvoicePayment {
+  id           String   @id @default(cuid())
+  invoiceId    String
+  amountBdt    Int
+  /// cash | bkash | nagad | rocket | card | other
+  method       String   @default("cash")
+  reference    String?
+  note         String?
+  receivedById String?
+  receivedAt   DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([receivedAt])
 }
 
 /// Clinic-side pharmacy / consumable stock.
