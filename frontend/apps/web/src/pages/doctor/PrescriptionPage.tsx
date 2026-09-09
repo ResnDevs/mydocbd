@@ -6,6 +6,7 @@ import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { PrescriptionPrintDoc, printPrescription } from '../../components/PrescriptionPrintDoc';
 import { PrescriptionMedFields } from '../../components/PrescriptionMedFields';
 import { PreviousRxCard, type PreviousRx } from '../../components/PreviousRxCard';
+import { VoiceInput } from '../../components/VoiceInput';
 import { VerifyQr, rxVerifyUrl } from '../../components/VerifyQr';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { fetchPatientPrescriptionDraft, issuePrescription, savePrescriptionDraft } from '../../lib/prescriptions';
@@ -787,6 +788,12 @@ export default function PrescriptionPage() {
                           placeholder="Chief complaint (e.g. fever 3 days, cough)…"
                           value={scribePrompt}
                           onChange={(e) => setScribePrompt(e.target.value)}
+                        />
+                        <VoiceInput
+                          onTranscript={setScribePrompt}
+                          currentValue={scribePrompt}
+                          disabled={scribing}
+                          label="Dictate complaint"
                         />
                         <button
                           type="button"

@@ -1462,3 +1462,26 @@ html[data-theme='dark'] {
   border-radius: var(--radius-btn); padding: var(--sp-2); color: var(--color-text); text-align: center;
 }
 .solo-qr-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; justify-content: center; }
+
+/* ---------- Voice dictation ----------
+   Push-to-talk beside a clinical field. The privacy line is part of the control,
+   not a setting buried elsewhere: browser dictation sends audio off-device. */
+.voice-input { display: flex; flex-direction: column; gap: var(--sp-1); }
+.voice-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.voice-langs { display: flex; gap: var(--sp-1); }
+.chip.voice-lang { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-xs); }
+.voice-live {
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--color-danger-text);
+}
+.voice-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--color-danger-text);
+  animation: voicePulse 1.1s ease-in-out infinite;
+}
+@keyframes voicePulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .voice-dot { animation: none; } }
+.voice-note {
+  display: flex; align-items: flex-start; gap: var(--sp-1);
+  font-size: var(--fs-2xs); color: var(--color-muted); line-height: var(--lh-snug); margin: 0;
+}
+.voice-note svg { flex-shrink: 0; margin-top: 2px; }
