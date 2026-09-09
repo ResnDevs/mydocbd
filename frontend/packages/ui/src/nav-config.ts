@@ -3,6 +3,9 @@ import type { NavItem, PortalRole } from '@connected-care/types';
 export const doctorNav: NavItem[] = [
   { sec: 'Clinic' },
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', href: '/app/dashboard' },
+  // Shown only to doctors who practise without an assistant — DoctorPortal
+  // filters it out otherwise, so a staffed clinic never sees a desk it doesn't need.
+  { id: 'solo', label: 'Solo Console', icon: 'register', href: '/app/solo' },
   { id: 'queue', label: 'Queue', icon: 'queue', href: '/app/queue' },
   { id: 'patients', label: 'Patients', icon: 'patients', href: '/app/patients' },
   { id: 'appointments', label: 'Appointments', icon: 'appts', href: '/app/appointments' },

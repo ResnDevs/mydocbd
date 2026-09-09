@@ -51,6 +51,7 @@ import DemoPage from './pages/public/DemoPage';
 import DemoBillingPage from './pages/public/DemoBillingPage';
 import DoctorDashboard from './pages/doctor/DashboardPage';
 import DoctorQueue from './pages/doctor/QueuePage';
+import SoloConsole from './pages/doctor/SoloConsolePage';
 import DoctorPatients from './pages/doctor/PatientsPage';
 import PatientHistoryPage from './pages/doctor/PatientHistoryPage';
 import PrescriptionPage from './pages/doctor/PrescriptionPage';
@@ -166,6 +167,7 @@ export default function App() {
       <Route element={<PortalAuthLayout role="doctor" />}>
         <Route path="/app/dashboard" element={<DoctorDashboard />} />
         <Route path="/app/queue" element={<DoctorQueue />} />
+        <Route path="/app/solo" element={<SoloConsole />} />
         <Route path="/app/patients" element={<DoctorPatients />} />
         <Route path="/app/patients/:id" element={<PatientHistoryPage />} />
         <Route path="/app/prescribe/:patientId" element={<PrescriptionPage />} />

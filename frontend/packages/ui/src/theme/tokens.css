@@ -1385,3 +1385,28 @@ html[data-theme='dark'] {
   border-left: 1px solid var(--color-border); padding-left: var(--sp-2); margin-left: var(--sp-1);
   max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* ---------- Solo Console ----------
+   Front desk on the left, the patient in front of you on the right. One screen,
+   because a doctor without an assistant has to do both between patients. */
+.solo-grid { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: var(--gap-grid); align-items: start; }
+@media (max-width: 980px) { .solo-grid { grid-template-columns: 1fr; } }
+
+.solo-desk { position: sticky; top: calc(var(--topbar-h) + var(--sp-4)); }
+@media (max-width: 980px) { .solo-desk { position: static; } }
+.solo-desk-body { padding: var(--pad-card); display: flex; flex-direction: column; gap: var(--sp-3); }
+.solo-modes .chip { flex: 1; justify-content: center; }
+.solo-dx { border-top: 1px solid var(--color-border); padding-top: var(--sp-3); }
+.solo-dx .auth-field { margin-bottom: 0; }
+
+.solo-matches { border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow: hidden; }
+.solo-match {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--color-border);
+}
+.solo-match:last-child { border-bottom: none; }
+.solo-matches .qrow-empty { padding: var(--sp-3); }
+
+.solo-current { display: flex; align-items: center; gap: var(--sp-3); padding: var(--pad-card); flex-wrap: wrap; }
+.solo-token { width: 52px; height: 52px; border-radius: 12px; font-size: var(--fs-lg); }
+.solo-allergies { display: flex; gap: var(--sp-1); flex-wrap: wrap; margin-top: var(--sp-1); }
