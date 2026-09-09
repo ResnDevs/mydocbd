@@ -366,15 +366,15 @@ export default function LoginPage() {
             MyDocBD
           </Link>
         )}
-        <div className="auth-card" style={{ maxWidth: 440 }}>
+        <div className="auth-card w-440">
           {sessionExpired && (
-            <div className="auth-banner warn" style={{ marginBottom: 16 }}>
+            <div className="auth-banner warn">
               Your session expired. Please sign in again.
             </div>
           )}
 
           {existingSession?.user && searchParams.get('logout') !== '1' && (
-            <div className={`auth-banner${sessionMismatch ? ' warn' : ' info'}`} style={{ marginBottom: 16 }}>
+            <div className={`auth-banner${sessionMismatch ? ' warn' : ' info'}`}>
               {sessionMismatch && targetPortal ? (
                 <>
                   Signed in as <b>{accountRoleLabel(existingSession.user.role)}</b>, but this link needs{' '}
@@ -412,7 +412,7 @@ export default function LoginPage() {
               </p>
 
               {preferredRole === 'assistant' && (
-                <div className="auth-banner info" style={{ marginBottom: 16 }}>
+                <div className="auth-banner info">
                   Opening <b>Assistant Portal</b> at <code>/desk</code>. Demo:{' '}
                   <code>01816552091</code> / <code>demo1234</code> (org <code>popular-diagnostics</code>).
                 </div>
@@ -450,7 +450,7 @@ export default function LoginPage() {
                   </button>
                 </div>
               </div>
-              <p style={{ margin: '-4px 0 8px', fontSize: 13 }}>
+              <p className="field-hint pull-up">
                 <Link to="/forgot-password">Forgot password?</Link>
               </p>
 
@@ -487,7 +487,7 @@ export default function LoginPage() {
               )}
 
               {isDev && (
-                <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
+                <p className="muted field-hint mt-3">
                   Demo doctor/patient/admin: 01711042309 / demo1234 · Assistant: 01816552091 / demo1234 · OTP 123456
                 </p>
               )}
@@ -502,7 +502,7 @@ export default function LoginPage() {
               <h1>Enter verification code</h1>
               <p className="lede">We sent a 6-digit code to {contact.includes('@') ? contact : `+88 ${contact}`}</p>
               {otpHint && pnvStatus?.demoOtpActive !== false && (
-                <div className="auth-banner info" style={{ marginBottom: 12 }}>
+                <div className="auth-banner info">
                   Demo / test code: <b>{otpHint}</b>
                 </div>
               )}
@@ -519,7 +519,7 @@ export default function LoginPage() {
               <button type="button" className="btn btn-primary btn-lg auth-submit" onClick={() => void handleOtpVerify()}>
                 Verify &amp; continue
               </button>
-              <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => void sendOtp()}>
+              <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => void sendOtp()}>
                 <RefreshCw size={14} /> Resend code
               </button>
             </>
@@ -569,13 +569,13 @@ export default function LoginPage() {
               </p>
               {targetPortal &&
                 !accounts.some((a) => a.role === (targetPortal === 'backend' ? 'admin' : targetPortal)) && (
-                  <div className="auth-banner warn" style={{ marginBottom: 12 }}>
+                  <div className="auth-banner warn">
                     No {portalLabel(targetPortal).toLowerCase()} profile on this contact.
                     {targetPortal === 'assistant' && ' Try demo assistant 01816552091.'}
                     {' '}Sign in with a different number or pick another profile below.
                   </div>
                 )}
-              <div style={{ display: 'grid', gap: 10, margin: '20px 0' }}>
+              <div className="acct-list">
                 {accounts.map((a) => {
                   const matchesTarget =
                     !safeNext || roleCanAccessPath(a.role, safeNext);
@@ -583,17 +583,16 @@ export default function LoginPage() {
                     <button
                       key={a.userId}
                       type="button"
-                      className={`role-opt${selectedUserId === a.userId ? ' on' : ''}`}
-                      style={{ width: '100%', textAlign: 'left', opacity: matchesTarget ? 1 : 0.72 }}
+                      className={`role-opt acct-opt${selectedUserId === a.userId ? ' on' : ''}${matchesTarget ? '' : ' dim'}`}
                       onClick={() => setSelectedUserId(a.userId)}
                     >
-                      <div className="rl" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span className="badge b-mint" style={{ fontSize: 11, padding: '2px 8px' }}>
+                      <div className="rl">
+                        <span className="badge b-mint">
                           {accountRoleLabel(a.role)}
                         </span>
                         {a.label}
                       </div>
-                      <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                      <div className="muted acct-sub">
                         {a.name}
                         {!matchesTarget && safeNext && targetPortal
                           ? ` · cannot open ${portalLabel(targetPortal).toLowerCase()}`

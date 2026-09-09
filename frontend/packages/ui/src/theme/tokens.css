@@ -1061,10 +1061,14 @@ html[data-theme='dark'] .btn-primary:hover { filter: brightness(1.08); }
 :root {
   --color-danger-text: #DC2626;   /* 4.83:1 on #FFFFFF */
   --color-warn-text: #C2410C;     /* 4.72:1 on #FFFFFF — orange as TEXT */
+  --color-rose-text: #8A3556;     /* patient accent as text */
+  --color-sky-text: #2563A8;      /* doctor accent as text */
 }
 html[data-theme='dark'] {
   --color-danger-text: #F87171;
   --color-warn-text: #FDBA74;
+  --color-rose-text: #EE94B2;
+  --color-sky-text: #7FB2EE;
 }
 
 .cc-err,
@@ -1270,3 +1274,64 @@ html[data-theme='dark'] .msg-bubble.mine { color: #10131F; }
 .desk-doc-sub { font-size: var(--fs-xs); color: var(--color-muted); }
 .desk-appt-time { font-weight: var(--fw-bold); width: 62px; }
 .push-right { margin-left: auto; }
+
+/* ---------- Auth banner palette ----------
+   Split out so the dark theme can restate the foreground and border. See the
+   note in auth.css: the previous literals measured 1.70:1 on the dark ground. */
+:root {
+  --banner-info-bg: var(--tint-blue);
+  --banner-info-fg: #1E40AF;   /* 8.6:1 on #E7F0FD */
+  --banner-info-bd: #BFDBFE;
+  --banner-warn-bg: var(--tint-yellow);
+  --banner-warn-fg: #854D0E;   /* 7.4:1 on #FBF6DC */
+  --banner-warn-bd: #FDE68A;
+}
+html[data-theme='dark'] {
+  --banner-info-fg: #93C5FD;   /* 8.2:1 on #1A2840 */
+  --banner-info-bd: #1E3A6E;
+  --banner-warn-fg: #FCD34D;   /* 8.1:1 on #3D3820 */
+  --banner-warn-bd: #4A3F16;
+}
+
+/* ---------- Auth / registration form ----------
+   Named replacements for the inline style objects in RegisterPage and
+   LoginPage. Several of these repeated five to eight times per page. */
+.auth-card.w-440 { max-width: 440px; }
+.auth-card.w-480 { max-width: 480px; }
+
+.reg-progress { display: flex; gap: var(--sp-1); margin-bottom: var(--sp-6); }
+.reg-step { flex: 1; height: 4px; border-radius: var(--radius-pill); background: var(--color-surface); transition: background var(--dur) var(--ease); }
+.reg-step.on { background: var(--color-primary); }
+
+.role-grid.spaced { margin: var(--sp-6) 0; }
+.role-opt .pic.patient { background: var(--tint-pink); color: var(--color-rose-text); }
+.role-opt .pic.doctor { background: var(--tint-blue); color: var(--color-sky-text); }
+
+/* Checkbox + label + sub-line, as one row. Repeated 5x across the two pages. */
+.check-row { display: flex; gap: var(--sp-2); align-items: flex-start; font-size: var(--fs-base); }
+.check-row > input[type='checkbox'] { margin-top: 3px; flex-shrink: 0; }
+.check-sub { display: block; font-size: var(--fs-xs); color: var(--color-muted); margin-top: 2px; }
+
+.mcard-pad { padding: var(--sp-3); margin-bottom: var(--sp-3); }
+.mcard-pad.lg { margin-bottom: var(--sp-5); }
+.mcard-row { padding: var(--sp-3); margin-bottom: var(--sp-5); display: flex; gap: var(--sp-3); align-items: center; }
+.mcard-row p { margin: 0; font-size: var(--fs-base); color: var(--color-muted); }
+.mcard-row svg { color: var(--color-muted); flex-shrink: 0; }
+
+.grid-2.tight { gap: var(--sp-3); }
+.grid-2.tight.spaced { margin-top: var(--sp-3); }
+
+.field-hint { font-size: var(--fs-xs); margin: 6px 0 0; }
+.field-hint.pull-up { margin-top: -8px; }
+.mt-3 { margin-top: var(--sp-3); }
+.mt-4 { margin-top: var(--sp-4); }
+.mb-3 { margin-bottom: var(--sp-3); }
+.auth-done.pad { text-align: center; padding: var(--sp-8); }
+
+/* Multi-account picker on the login page. */
+.acct-list { display: grid; gap: var(--sp-2); margin: var(--sp-5) 0; }
+.acct-opt { width: 100%; text-align: left; }
+.acct-opt.dim { opacity: 0.72; }
+.acct-opt .rl { display: flex; align-items: center; gap: var(--sp-2); }
+.acct-opt .badge { font-size: var(--fs-xs); padding: 2px 8px; }
+.acct-sub { font-size: var(--fs-xs); color: var(--color-muted); margin-top: var(--sp-1); }

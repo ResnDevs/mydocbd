@@ -86,9 +86,18 @@
 .auth-aside-list li svg { flex-shrink:0; color:var(--color-mint); }
 
 .auth-main { display:flex; align-items:center; justify-content:center; padding:40px 32px; background:var(--color-bg); min-height:100vh; }
-.auth-banner { padding:12px 14px; border-radius:10px; font-size:13px; line-height:1.5; }
-.auth-banner.warn { background:var(--tint-yellow); color:#854D0E; border:1px solid #FDE68A; }
-.auth-banner.info { background:var(--tint-blue); color:#1E40AF; border:1px solid #BFDBFE; }
+/* Banners carry OTP hints, session warnings and login errors, so they have to
+   read in both themes. The foreground and border used to be literal light-mode
+   hex values while the background came from a token that DOES change in dark —
+   #1E40AF on #1A2840 measured 1.70:1, i.e. invisible. Each part is a token now.
+   The margin lives here too; every one of the ~10 call sites was adding its own
+   inline marginBottom. */
+.auth-banner {
+  padding: 12px 14px; border-radius: 10px; font-size: var(--fs-base);
+  line-height: var(--lh-normal); margin-bottom: var(--sp-4);
+}
+.auth-banner.warn { background: var(--banner-warn-bg); color: var(--banner-warn-fg); border: 1px solid var(--banner-warn-bd); }
+.auth-banner.info { background: var(--banner-info-bg); color: var(--banner-info-fg); border: 1px solid var(--banner-info-bd); }
 .auth-banner a { color:inherit; font-weight:700; text-decoration:underline; }
 .auth-error { color:var(--color-danger); font-size:13px; margin:0 0 14px; font-weight:500; }
 .auth-done-ring { width:72px; height:72px; border-radius:50%; border:3px solid var(--color-border); display:grid; place-items:center; margin:0 auto 20px; color:var(--color-muted); transition:border-color .3s, color .3s, transform .3s; }

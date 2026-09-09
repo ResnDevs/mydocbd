@@ -383,7 +383,7 @@ export default function RegisterPage() {
               : 'Register as a doctor to run your clinic, or as a patient to manage your health record.'}
           </p>
           {!inviteToken && (
-            <p className="muted" style={{ fontSize: 13, marginTop: 12 }}>
+            <p className="muted mt-3">
               Assistants can only join via a doctor&apos;s invitation link.
             </p>
           )}
@@ -402,17 +402,12 @@ export default function RegisterPage() {
             MyDocBD
           </Link>
         )}
-        <div className="auth-card" style={{ maxWidth: 480 }}>
-          <div className="reg-progress" style={{ display: 'flex', gap: 6, marginBottom: 24 }}>
+        <div className="auth-card w-480">
+          <div className="reg-progress">
             {(inviteToken ? ['phone', 'otp', 'profile'] : ['type', 'phone', 'otp', 'profile']).map((s, i) => (
               <div
                 key={s}
-                style={{
-                  flex: 1,
-                  height: 4,
-                  borderRadius: 4,
-                  background: i <= stepIndex - (inviteToken ? 1 : 0) ? 'var(--color-primary)' : 'var(--color-border)',
-                }}
+                className={`reg-step${i <= stepIndex - (inviteToken ? 1 : 0) ? ' on' : ''}`}
               />
             ))}
           </div>
@@ -421,13 +416,13 @@ export default function RegisterPage() {
             <>
               <h1>Create account</h1>
               <p className="lede">What best describes you?</p>
-              <div className="role-grid" style={{ margin: '24px 0' }}>
+              <div className="role-grid spaced">
                 <button
                   type="button"
                   className={`role-opt${accountType === 'patient' ? ' on' : ''}`}
                   onClick={() => setAccountType('patient')}
                 >
-                  <div className="pic" style={{ background: 'var(--tint-pink)', color: '#8a3556' }}>
+                  <div className="pic patient">
                     <User size={20} />
                   </div>
                   <div className="rl">Patient</div>
@@ -437,15 +432,15 @@ export default function RegisterPage() {
                   className={`role-opt${accountType === 'doctor' ? ' on' : ''}`}
                   onClick={() => setAccountType('doctor')}
                 >
-                  <div className="pic" style={{ background: 'var(--tint-blue)', color: '#2563A8' }}>
+                  <div className="pic doctor">
                     <Stethoscope size={20} />
                   </div>
                   <div className="rl">Doctor / Clinic</div>
                 </button>
               </div>
-              <div className="mcard" style={{ padding: 14, marginBottom: 20, display: 'flex', gap: 12, alignItems: 'center' }}>
-                <UserPlus size={20} style={{ color: 'var(--color-muted)' }} />
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--color-muted)' }}>
+              <div className="mcard mcard-row">
+                <UserPlus size={20} />
+                <p>
                   Clinic assistants must use an invite link from their doctor — not public signup.
                 </p>
               </div>
@@ -472,12 +467,12 @@ export default function RegisterPage() {
                   : "We'll verify with a one-time code."}
               </p>
               {isAndroidNative && pnvStatus?.enabled && !inviteToken && !contact.includes('@') && (
-                <div className="auth-banner info" style={{ marginBottom: 16 }}>
+                <div className="auth-banner info">
                   Checking with your carrier uses mobile data. Watch for a Google consent sheet, or use SMS code instead.
                 </div>
               )}
               {pnvStatusMessage && (
-                <div className="auth-banner info" style={{ marginBottom: 16 }}>
+                <div className="auth-banner info">
                   {pnvStatusMessage}
                 </div>
               )}
@@ -525,7 +520,6 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  style={{ marginTop: 12 }}
                   disabled={otpSending || pnvLoading}
                   onClick={() => void skipToSms()}
                 >
@@ -547,13 +541,13 @@ export default function RegisterPage() {
                   : `We texted a code to ${inviteToken ? `+88 ${phone}` : contact.includes('@') ? contact : `+88 ${contact}`}`}
               </p>
               {otpHint && (
-                <div className="auth-banner info" style={{ marginBottom: 16 }}>
+                <div className="auth-banner info">
                   {otpChannel === 'sms' ? 'SMS gateway is in demo mode. ' : ''}
                   Your verification code: <b>{otpHint}</b>
                 </div>
               )}
               {!otpHint && otpChannel === 'sms' && (
-                <div className="auth-banner info" style={{ marginBottom: 16 }}>
+                <div className="auth-banner info">
                   SMS can take up to a minute. Tap resend if you don&apos;t receive a code.
                 </div>
               )}
@@ -570,16 +564,15 @@ export default function RegisterPage() {
               <button
                 type="button"
                 className="btn btn-primary btn-lg auth-submit"
-                style={{ marginTop: 16 }}
                 disabled={otpVerifying || otp.length < 6}
                 onClick={() => void verifyOtp()}
               >
                 {otpVerifying ? 'Verifying…' : 'Verify'}
               </button>
-              <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} disabled={otpSending || pnvLoading} onClick={() => void sendOtp()}>
+              <button type="button" className="btn btn-ghost btn-sm mt-3" disabled={otpSending || pnvLoading} onClick={() => void sendOtp()}>
                 <RefreshCw size={14} /> {otpSending || pnvLoading ? 'Sending…' : 'Resend code'}
               </button>
-              {isDev && !otpHint && <p className="muted" style={{ fontSize: 12 }}>Demo OTP: 123456</p>}
+              {isDev && !otpHint && <p className="muted field-hint">Demo OTP: 123456</p>}
             </>
           )}
 
@@ -594,7 +587,7 @@ export default function RegisterPage() {
               </div>
 
               {!inviteToken && (
-                <div className="grid-2" style={{ gap: 12 }}>
+                <div className="grid-2 tight">
                   <div className="auth-field">
                     <label>Mobile number {accountType === 'doctor' ? '(required)' : ''}</label>
                     <input
@@ -606,7 +599,7 @@ export default function RegisterPage() {
                       disabled={!isEmail(contact) && !!contact}
                     />
                     {isEmail(contact) && accountType === 'doctor' && (
-                      <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>
+                      <p className="muted field-hint">
                         Used for OTP sign-in and patient SMS alerts.
                       </p>
                     )}
@@ -622,12 +615,12 @@ export default function RegisterPage() {
                       disabled={isEmail(contact) && !!contact}
                     />
                     {!isEmail(contact) && accountType === 'patient' && (
-                      <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>
+                      <p className="muted field-hint">
                         Optional — for appointment reminders and receipts.
                       </p>
                     )}
                     {!isEmail(contact) && accountType === 'doctor' && (
-                      <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>
+                      <p className="muted field-hint">
                         Used for billing and prescription copies.
                       </p>
                     )}
@@ -644,7 +637,7 @@ export default function RegisterPage() {
                       <input className="input" value={clinicName} onChange={(e) => setClinicName(e.target.value)} placeholder="Popular Diagnostics" />
                     </div>
                   </div>
-                  <div className="grid-2" style={{ gap: 12 }}>
+                  <div className="grid-2 tight">
                     <div className="auth-field">
                       <label>Specialty</label>
                       <select className="input" value={specialty} onChange={(e) => setSpecialty(e.target.value)}>
@@ -670,23 +663,22 @@ export default function RegisterPage() {
                       <input className="input" value={bmdc} onChange={(e) => setBmdc(e.target.value)} placeholder="A-12345" />
                     </div>
                   </div>
-                  <div className="mcard" style={{ padding: 14, marginBottom: 12 }}>
-                    <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                  <div className="mcard mcard-pad">
+                    <label className="check-row">
                       <input
                         type="checkbox"
                         checked={isBloodDonor}
                         onChange={(e) => setIsBloodDonor(e.target.checked)}
-                        style={{ marginTop: 3 }}
                       />
                       <span>
                         <strong>Register as blood donor</strong>
-                        <span className="muted" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>
+                        <span className="muted check-sub">
                           Join the emergency donor directory
                         </span>
                       </span>
                     </label>
                     {isBloodDonor && (
-                      <div className="grid-2" style={{ gap: 12, marginTop: 12 }}>
+                      <div className="grid-2 tight spaced">
                         <div className="auth-field">
                           <label>Blood group</label>
                           <select className="input" value={doctorBlood} onChange={(e) => setDoctorBlood(e.target.value)}>
@@ -704,7 +696,7 @@ export default function RegisterPage() {
                             ))}
                           </select>
                         </div>
-                        <div className="auth-field" style={{ gridColumn: '1 / -1' }}>
+                        <div className="auth-field span-full">
                           <label>Area / locality</label>
                           <input className="input" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Dhanmondi, Mirpur…" />
                         </div>
@@ -739,23 +731,22 @@ export default function RegisterPage() {
               )}
 
               {inviteToken && (
-                <div className="mcard" style={{ padding: 14, marginBottom: 12 }}>
-                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                <div className="mcard mcard-pad">
+                  <label className="check-row">
                     <input
                       type="checkbox"
                       checked={isBloodDonor}
                       onChange={(e) => setIsBloodDonor(e.target.checked)}
-                      style={{ marginTop: 3 }}
                     />
                     <span>
                       <strong>Register as blood donor</strong>
-                      <span className="muted" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>
+                      <span className="muted check-sub">
                         Join the emergency donor directory
                       </span>
                     </span>
                   </label>
                   {isBloodDonor && (
-                    <div className="grid-2" style={{ gap: 12, marginTop: 12 }}>
+                    <div className="grid-2 tight spaced">
                       <div className="auth-field">
                         <label>Blood group</label>
                         <select className="input" value={doctorBlood} onChange={(e) => setDoctorBlood(e.target.value)}>
@@ -773,7 +764,7 @@ export default function RegisterPage() {
                           ))}
                         </select>
                       </div>
-                      <div className="auth-field" style={{ gridColumn: '1 / -1' }}>
+                      <div className="auth-field span-full">
                         <label>Area / locality</label>
                         <input className="input" value={area} onChange={(e) => setArea(e.target.value)} placeholder="Dhanmondi, Mirpur…" />
                       </div>
@@ -783,23 +774,22 @@ export default function RegisterPage() {
               )}
 
               {accountType === 'patient' && !inviteToken && (
-                <div className="mcard" style={{ padding: 14, marginBottom: 12 }}>
-                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                <div className="mcard mcard-pad">
+                  <label className="check-row">
                     <input
                       type="checkbox"
                       checked={isBloodDonor}
                       onChange={(e) => setIsBloodDonor(e.target.checked)}
-                      style={{ marginTop: 3 }}
                     />
                     <span>
                       <strong>Register as blood donor</strong>
-                      <span className="muted" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>
+                      <span className="muted check-sub">
                         Help others find donors in emergencies
                       </span>
                     </span>
                   </label>
                   {isBloodDonor && (
-                    <div className="grid-2" style={{ gap: 12, marginTop: 12 }}>
+                    <div className="grid-2 tight spaced">
                       <div className="auth-field">
                         <label>District</label>
                         <select className="input" value={district} onChange={(e) => setDistrict(e.target.value)}>
@@ -838,14 +828,14 @@ export default function RegisterPage() {
                 </div>
               </div>
               {password && (
-                <p className="muted" style={{ fontSize: 12, marginTop: -8 }}>
+                <p className="muted field-hint pull-up">
                   Password strength: {passwordStrength(password).label}
                 </p>
               )}
 
               {!inviteToken && (
-                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13, marginBottom: 12 }}>
-                  <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} style={{ marginTop: 3 }} />
+                <label className="check-row mb-3">
+                  <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />
                   <span>
                     I agree to the{' '}
                     <Link to="/site">Terms of Service</Link> and{' '}
@@ -855,7 +845,7 @@ export default function RegisterPage() {
               )}
 
               {accountType === 'doctor' && !inviteToken && (
-                <p className="muted" style={{ fontSize: 12, marginBottom: 12 }}>
+                <p className="muted field-hint mb-3">
                   14-day trial included. Subscribe via SSL Commerz before trial ends.
                 </p>
               )}
@@ -868,18 +858,18 @@ export default function RegisterPage() {
           )}
 
           {step === 'done' && (
-            <div className="auth-done" style={{ textAlign: 'center', padding: 40 }}>
+            <div className="auth-done pad">
               <h1>Welcome to MyDocBD</h1>
               <p className="lede">Your account is ready.</p>
               {pendingTour && (
-                <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>
+                <p className="muted mt-3">
                   A short guided tour will open on your doctor dashboard.
                 </p>
               )}
-              <p className="muted" style={{ fontSize: 13, marginTop: 12 }}>
+              <p className="muted mt-3">
                 Redirecting in {redirectIn}s…
               </p>
-              <button type="button" className="btn btn-primary" style={{ marginTop: 16 }} onClick={() => navigate(isAndroidNative ? withAndroidAppQuery(homePath) : homePath)}>
+              <button type="button" className="btn btn-primary mt-4" onClick={() => navigate(isAndroidNative ? withAndroidAppQuery(homePath) : homePath)}>
                 {homePath.startsWith('/app')
                   ? 'Open doctor portal'
                   : homePath.startsWith('/desk')
