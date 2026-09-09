@@ -24,6 +24,7 @@ import { RecordSharePanel } from '../../components/RecordSharePanel';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { VitalsTrend } from '../../components/VitalsTrend';
+import { ReportReviewPanel } from '../../components/ReportReviewPanel';
 
 export default function PatientHistoryPage() {
   const t = usePortalT();
@@ -38,11 +39,18 @@ export default function PatientHistoryPage() {
   const [temp, setTemp] = useState('');
   const [notes, setNotes] = useState('');
   const [reply, setReply] = useState('');
+  const [openReport, setOpenReport] = useState<string | null>(null);
 
   const { data: patient, isLoading: patientLoading, error: patientError } = usePatient(id);
   const { data: familyMembers = [] } = usePatientFamily(id);
   const { data: events = [], isLoading: historyLoading, error: historyError } = usePatientHistory(id);
   const { data: vitalsData } = useVitalsHistory(id);
+  const { data: reports = [] } = useQuery<
+    Array<{ id: string; type: string; labSource: string | null; createdAt: string }>
+  >({
+    queryKey: ['patient-reports', id],
+    queryFn: () => apiFetch(`/patients/${id}/reports`),
+  });
   const { data: intakeForms = [] } = useQuery<IntakeRow[]>({
     queryKey: ['patient-intake', id],
     queryFn: () => apiFetch<IntakeRow[]>(`/patients/${id}/intake`),
@@ -225,6 +233,50 @@ export default function PatientHistoryPage() {
             </Card>
           </Stack>
         )}
+
+        <Card>
+          <div className="card-h">
+            <h3>{t('patientHistory.reports', 'Lab reports')}</h3>
+            <Badge variant="blue">{reports.length}</Badge>
+          </div>
+          {reports.length === 0 ? (
+            <p className="qrow-empty">
+              {t('patientHistory.noReports', 'No reports uploaded yet. The desk or the patient can add them.')}
+            </p>
+          ) : (
+            <Stack gap={2} className="card-pad">
+              {reports.map((r) => (
+                <div key={r.id}>
+                  <div className="qrow">
+                    <div className="grow">
+                      <div className="nm">{r.type}</div>
+                      <div className="meta">
+                        {r.labSource ? `${r.labSource} · ` : ''}
+                        {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-sm"
+                      onClick={() => setOpenReport(openReport === r.id ? null : r.id)}
+                    >
+                      {openReport === r.id ? t('common.close', 'Close') : t('patientHistory.readReport', 'Read & review')}
+                    </button>
+                  </div>
+                  {openReport === r.id && (
+                    <ReportReviewPanel
+                      reportId={r.id}
+                      reportType={r.type}
+                      labSource={r.labSource}
+                      createdAt={r.createdAt}
+                      onClose={() => setOpenReport(null)}
+                    />
+                  )}
+                </div>
+              ))}
+            </Stack>
+          )}
+        </Card>
 
         <ReferralsConsentsPanel patientId={id} />
 

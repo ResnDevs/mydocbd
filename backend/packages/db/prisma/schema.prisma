@@ -551,7 +551,64 @@ model ReportUpload {
   storageKey   String
   createdAt    DateTime @default(now())
 
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient    Patient           @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  extraction ReportExtraction?
+}
+
+/// A model's reading of one uploaded report.
+///
+/// Nothing here is clinical truth until a human confirms it. Published accuracy
+/// for document models on printed lab reports is high but not perfect, and a
+/// wrong haemoglobin filed silently into a chart is worse than no extraction at
+/// all — so `status` never reaches `confirmed` without a reviewer, and only
+/// confirmed values are allowed to feed trends.
+model ReportExtraction {
+  id           String    @id @default(cuid())
+  reportId     String    @unique
+  /// pending → extracted → confirmed. `failed` keeps the error for retry.
+  status       String    @default("pending")
+  /// Which model produced this, so a bad batch can be traced to its source.
+  model        String?
+  /// The model's raw response, kept for audit and for re-parsing without re-running.
+  rawText      String?
+  error        String?
+  extractedAt  DateTime?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  report ReportUpload  @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  values ReportValue[]
+
+  @@index([status])
+}
+
+/// One analyte row off a report — "Haemoglobin 11.2 g/dL (13.0–17.0)".
+model ReportValue {
+  id           String  @id @default(cuid())
+  extractionId String
+  analyte      String
+  /// Kept as text because a result is not always a number: "Negative", "<0.01",
+  /// "Trace". `numeric` is the parsed form, and only it feeds charts.
+  value        String
+  numeric      Float?
+  unit         String?
+  refLow       Float?
+  refHigh      Float?
+  /// The range exactly as printed, for ranges that are not a numeric interval.
+  refText      String?
+  /// low | high | null — derived from the range, not asserted by the model.
+  abnormal     String?
+  /// A human ticked this row against the original image.
+  confirmed    Boolean @default(false)
+  /// What the model first read, retained when a reviewer corrects it.
+  originalValue String?
+  sortOrder    Int     @default(0)
+
+  extraction ReportExtraction @relation(fields: [extractionId], references: [id], onDelete: Cascade)
+
+  @@index([extractionId, sortOrder])
 }
 
 model DirectMessage {
