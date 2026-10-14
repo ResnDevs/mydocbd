@@ -35,3 +35,17 @@ playwright-report/
 e2e/.auth/
 .vercel
 .env*
+
+# Android SDK path — machine-specific
+local.properties
+
+# Scratch space for the one-off medicine import.
+.tmp-drug-import/
+
+# Superseded Android builds. The current release is kept in releases/ for
+# convenience; intermediate versions are build output and would sit in history
+# at ~8 MB each forever.
+releases/MyDocBD-1.0.*
+releases/MyDocBD-1.1.*
+releases/MyDocBD-1.2.*
+releases/MyDocBD-1.3.*

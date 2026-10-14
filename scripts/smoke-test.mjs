@@ -336,6 +336,76 @@ async function main() {
     } else fail('GET /platform/messages', `${threads.status}`);
   }
 
+  /* ── Hospital management ──────────────────────────────────────────────────
+   *
+   * Exercises the whole stay: structure, admit, the double-booking guard,
+   * transfer, discharge. The guard is the point — it is the one rule the
+   * subsystem rests on, and it is enforced by a partial unique index that a
+   * careless migration could drop without anything else failing.
+   */
+  {
+    const ownerToken = await login('org_owner', undefined, '01710000001', DEMO.password);
+
+    const overview = await json('GET', '/org/hospital/overview', null, ownerToken);
+    if (overview.ok && Array.isArray(overview.data?.kpis)) pass('GET /org/hospital/overview', `${overview.data.kpis.length} kpis`);
+    else fail('GET /org/hospital/overview', `${overview.status}`);
+
+    const stamp = Date.now();
+    const ward = await json('POST', '/org/hospital/wards', { name: `Smoke ${stamp}`, kind: 'general' }, ownerToken);
+    if (ward.ok && ward.data?.id) pass('POST /org/hospital/wards', ward.data.name);
+    else fail('POST /org/hospital/wards', detail(ward));
+
+    if (ward.data?.id) {
+      const wardId = ward.data.id;
+      const bedA = await json('POST', '/org/hospital/beds', { wardId, label: 'A', dailyRateBdt: 1200 }, ownerToken);
+      const bedB = await json('POST', '/org/hospital/beds', { wardId, label: 'B', dailyRateBdt: 1200 }, ownerToken);
+      if (bedA.ok && bedB.ok) pass('POST /org/hospital/beds', '2 beds');
+      else fail('POST /org/hospital/beds', detail(bedA));
+
+      const people = await json('GET', '/patients?limit=2', null, ownerToken);
+      const roster = people.data?.items ?? people.data ?? [];
+      const p1 = roster[0]?.id;
+      const p2 = roster[1]?.id;
+
+      if (bedA.data?.id && p1 && p2) {
+        const first = await json('POST', '/org/hospital/admissions', { patientId: p1, bedId: bedA.data.id, reason: 'smoke' }, ownerToken);
+        if (first.ok) pass('POST /org/hospital/admissions', 'admitted');
+        else fail('POST /org/hospital/admissions', detail(first));
+
+        // The guard: a second patient into the same bed must be refused.
+        const clash = await json('POST', '/org/hospital/admissions', { patientId: p2, bedId: bedA.data.id }, ownerToken);
+        if (clash.status === 409) pass('bed double-booking refused', '409');
+        else fail('bed double-booking refused', `expected 409, got ${clash.status}`);
+
+        // And the same patient cannot hold two beds at once.
+        if (bedB.data?.id) {
+          const twice = await json('POST', '/org/hospital/admissions', { patientId: p1, bedId: bedB.data.id }, ownerToken);
+          if (twice.status === 409) pass('double admission refused', '409');
+          else fail('double admission refused', `expected 409, got ${twice.status}`);
+        }
+
+        const admissionId = first.data?.id;
+        if (admissionId && bedB.data?.id) {
+          const moved = await json('POST', `/org/hospital/admissions/${admissionId}/transfer`, { toBedId: bedB.data.id }, ownerToken);
+          if (moved.ok) pass('POST /org/hospital/admissions/:id/transfer', 'moved');
+          else fail('POST /org/hospital/admissions/:id/transfer', detail(moved));
+
+          const out = await json('POST', `/org/hospital/admissions/${admissionId}/discharge`, { dischargeType: 'recovered' }, ownerToken);
+          if (out.ok) pass('POST /org/hospital/admissions/:id/discharge', 'discharged');
+          else fail('POST /org/hospital/admissions/:id/discharge', detail(out));
+
+          // A discharged bed turns over rather than going straight back to free.
+          const beds = await json('GET', `/org/hospital/beds?wardId=${wardId}`, null, ownerToken);
+          const vacated = (beds.data ?? []).find((b) => b.id === bedB.data.id);
+          if (vacated?.status === 'cleaning') pass('discharged bed goes to cleaning', vacated.status);
+          else fail('discharged bed goes to cleaning', `status=${vacated?.status}`);
+        }
+      } else {
+        fail('hospital admissions', 'need two patients to test');
+      }
+    }
+  }
+
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} passed\n`);
   process.exit(failed.length ? 1 : 0);
