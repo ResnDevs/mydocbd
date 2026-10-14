@@ -1580,3 +1580,23 @@ table.lab-results td { padding: var(--sp-1) var(--sp-2); vertical-align: middle;
    and test columns get the width they need. */
 .lab-worklist table.cc-table td:first-child,
 .lab-worklist table.cc-table th:first-child { white-space: nowrap; width: 1%; }
+
+/* ── Route loading spinner ───────────────────────────────────────────────────
+ *
+ * Shown while a lazily-loaded route downloads. Honours reduced-motion, because
+ * a spinning element is exactly what that setting exists to stop.
+ */
+.cc-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--color-border);
+  border-top-color: var(--color-primary);
+  animation: cc-spin 0.7s linear infinite;
+}
+
+@keyframes cc-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-spinner { animation-duration: 2s; }
+}

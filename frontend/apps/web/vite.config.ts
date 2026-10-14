@@ -35,6 +35,30 @@ export default defineConfig(({ mode }) => {
   build: {
     /** Android System WebView on older devices lacks newest JS — keep output compatible */
     target: 'es2018',
+    rollupOptions: {
+      output: {
+        /**
+         * Routes are lazy (see App.tsx), so without this every chunk would
+         * re-bundle its own copy of React and the query client. Pulling the
+         * shared libraries into stable vendor chunks means they are downloaded
+         * once and then cached across every route and every deploy that does
+         * not change them — which matters most on the slow connections this
+         * product is actually used on.
+         */
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'vendor-react';
+          if (id.includes('react-router')) return 'vendor-router';
+          if (id.includes('@tanstack')) return 'vendor-query';
+          if (id.includes('i18next')) return 'vendor-i18n';
+          if (id.includes('lucide-react')) return 'vendor-icons';
+          if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+          return 'vendor';
+        },
+      },
+    },
+    /** The per-route chunks are small now; flag anything that creeps back up. */
+    chunkSizeWarningLimit: 350,
   },
   };
 });

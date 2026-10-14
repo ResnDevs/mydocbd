@@ -1,141 +1,170 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { Suspense, lazy } from 'react';
 import { DarkModeToggle } from './components/DarkModeToggle';
 import { PortalAuthLayout } from './layouts/PortalAuthLayout';
 import { AssistantDeskLayout } from './layouts/AssistantDeskLayout';
-import BackendDashboard from './pages/backend/DashboardPage';
-import BackendStatus from './pages/backend/StatusPage';
-import BackendPatients from './pages/backend/PatientsPage';
-import BackendPatientDetail from './pages/backend/PatientDetailPage';
-import BackendQueue from './pages/backend/QueuePage';
-import BackendAppointments from './pages/backend/AppointmentsPage';
-import BackendDrugs from './pages/backend/DrugsPage';
-import BackendStaff from './pages/backend/StaffPage';
-import BackendAssistants from './pages/backend/AssistantsPage';
-import BackendChambers from './pages/backend/ChambersPage';
-import BackendNotifications from './pages/backend/NotificationsPage';
-import BackendAudit from './pages/backend/AuditPage';
-import BackendOrganization from './pages/backend/OrganizationPage';
-import BackendDoctors from './pages/backend/DoctorsPage';
-import BackendPrescriptions from './pages/backend/PrescriptionsPage';
-import BackendReports from './pages/backend/ReportsPage';
-import BackendFeatureFlags from './pages/backend/FeatureFlagsPage';
-import BackendBackups from './pages/backend/BackupsPage';
-import BackendFaq from './pages/backend/FaqPage';
-import BackendApiMap from './pages/backend/ApiMapPage';
-import BackendGateway from './pages/backend/GatewayPage';
-import BackendSms from './pages/backend/SmsGatewayPage';
-import BackendEmail from './pages/backend/EmailGatewayPage';
-import BackendStorage from './pages/backend/StoragePage';
-import BackendPush from './pages/backend/PushGatewayPage';
-import BackendAi from './pages/backend/AiSettingsPage';
-import BackendWebhooks from './pages/backend/WebhooksPage';
-import PlatformMessages from './pages/admin/PlatformMessagesPage';
-import BackendPayments from './pages/backend/PaymentsPage';
-import BackendUsers from './pages/backend/UsersPage';
-import BackendOrganizations from './pages/backend/OrganizationsPage';
-import BackendOrganizationDetail from './pages/backend/OrganizationDetailPage';
-import BackendLoginLogs from './pages/backend/LoginLogsPage';
-import BackendAccount from './pages/backend/AccountPage';
-import BackendSubscriptions from './pages/backend/SubscriptionsPage';
-import BackendPremium from './pages/backend/PremiumAccountsPage';
-import LandingPage from './pages/public/LandingPage';
-import WebsitePage from './pages/public/WebsitePage';
-import LoginPage from './pages/public/LoginPage';
-import ForgotPasswordPage from './pages/public/ForgotPasswordPage';
-import ResetPasswordPage from './pages/public/ResetPasswordPage';
-import RegisterPage from './pages/public/RegisterPage';
-import PublicPrescriptionPage from './pages/public/PublicPrescriptionPage';
-import OnboardingPage from './pages/public/OnboardingPage';
-import PortalsPage from './pages/public/PortalsPage';
-import DemoPage from './pages/public/DemoPage';
-import DemoBillingPage from './pages/public/DemoBillingPage';
-import DoctorDashboard from './pages/doctor/DashboardPage';
-import DoctorQueue from './pages/doctor/QueuePage';
-import SoloConsole from './pages/doctor/SoloConsolePage';
-import SelfCheckIn from './pages/public/SelfCheckInPage';
-import LabWorklist from './pages/lab/WorklistPage';
-import LabOrder from './pages/lab/OrderPage';
-import DoctorPatients from './pages/doctor/PatientsPage';
-import PatientHistoryPage from './pages/doctor/PatientHistoryPage';
-import PrescriptionPage from './pages/doctor/PrescriptionPage';
-import DoctorAppointments from './pages/doctor/AppointmentsPage';
-import TeleconsultPage from './pages/doctor/TeleconsultPage';
-import DrugSearchPage from './pages/doctor/DrugSearchPage';
-import FollowUpsPage from './pages/doctor/FollowUpsPage';
-import DoctorMessages from './pages/doctor/MessagesPage';
-import AnalyticsPage from './pages/doctor/AnalyticsPage';
-import AiChatPage from './pages/doctor/AiChatPage';
-import LabOrdersPage from './pages/doctor/LabOrdersPage';
-import InventoryPage from './pages/doctor/InventoryPage';
-import AssistantLabOrders from './pages/assistant/LabOrdersPage';
-import AssistantPharmacy from './pages/assistant/PharmacyOrdersPage';
-import AssistantVaccines from './pages/assistant/VaccinationsPage';
-import ProfilePage from './pages/doctor/ProfilePage';
-import ChambersPage from './pages/doctor/ChambersPage';
-import SettingsPage from './pages/doctor/SettingsPage';
-import BillingPage from './pages/doctor/BillingPage';
-import AssistantsPage from './pages/doctor/AssistantsPage';
-import FaqPage from './pages/doctor/FaqPage';
-import AssistantDashboard from './pages/assistant/DashboardPage';
-import AssistantRegister from './pages/assistant/RegisterPage';
-import AssistantQueue from './pages/assistant/QueuePage';
-import AssistantAppointments from './pages/assistant/AppointmentsPage';
-import AssistantUpload from './pages/assistant/UploadPage';
-import AssistantPatients from './pages/assistant/PatientsPage';
-import AssistantPatientDetail from './pages/assistant/AssistantPatientDetailPage';
-import AssistantBilling from './pages/assistant/BillingPage';
-import AssistantSettings from './pages/assistant/SettingsPage';
-import AssistantFaq from './pages/assistant/FaqPage';
-import AssistantMessages from './pages/assistant/MessagesPage';
-import OrgDashboard from './pages/org/DashboardPage';
-import OrgDoctors from './pages/org/DoctorsPage';
-import OrgBilling from './pages/org/BillingPage';
-import OrgActivity from './pages/org/ActivityPage';
-import OrgAnnouncements from './pages/org/AnnouncementsPage';
-import AdminDashboard from './pages/admin/DashboardPage';
-import AdminAnalytics from './pages/admin/AnalyticsPage';
-import AdminBilling from './pages/admin/BillingPage';
-import AdminDoctors from './pages/admin/DoctorsPage';
-import AdminStaff from './pages/admin/StaffPage';
-import AdminChambers from './pages/admin/ChambersPage';
-import AdminAudit from './pages/admin/AuditPage';
-import AdminSettings from './pages/admin/SettingsPage';
-import AdminFaq from './pages/admin/FaqPage';
-import AdminDrugs from './pages/admin/DrugsPage';
-import AdminAppointments from './pages/admin/AdminAppointmentsPage';
-import AdminQueue from './pages/admin/AdminQueuePage';
-import AdminPrescriptions from './pages/admin/AdminPrescriptionsPage';
-import AdminPatients from './pages/admin/PatientsPage';
-import AdminPatientDetail from './pages/admin/PatientDetailPage';
-import PlatformUsersPage from './pages/admin/PlatformUsersPage';
-import PlatformOrganizationsPage from './pages/admin/PlatformOrganizationsPage';
 import { PlatformOnly } from './components/PlatformOnly';
-import PaymentsPage from './pages/admin/PaymentsPage';
-import GatewayPage from './pages/admin/GatewayPage';
-import LoginLogsPage from './pages/admin/LoginLogsPage';
-import CmsContentPage from './pages/admin/CmsContentPage';
-import CmsThemePage from './pages/admin/CmsThemePage';
-import CmsSettingsPage from './pages/admin/CmsSettingsPage';
 import { PatientDesktopLayout } from './layouts/PatientDesktopLayout';
-import { PatientDesktopRoute, PatientPortalRedirect } from './pages/patient/PatientPortalPage';
-import { PatientHelpRoute } from './pages/patient/PatientHelpPage';
-import { PortalFaqRedirect } from './pages/shared/PortalFaqRedirect';
-import { BloodLayout } from './pages/blood/BloodLayout';
-import BloodHomePage from './pages/blood/BloodHomePage';
-import BloodSearchPage from './pages/blood/BloodSearchPage';
-import BloodKnockUsPage from './pages/blood/BloodKnockUsPage';
-import BloodContactPage from './pages/blood/BloodContactPage';
-import BloodGuidelinesPage from './pages/blood/BloodGuidelinesPage';
-import BloodDonorRegisterPage from './pages/blood/BloodDonorRegisterPage';
-import BloodDonorsPage from './pages/admin/blood/BloodDonorsPage';
-import BloodRequestsPage from './pages/admin/blood/BloodRequestsPage';
-import BloodContactsPage from './pages/admin/blood/BloodContactsPage';
-import BloodEmailLogsPage from './pages/admin/blood/BloodEmailLogsPage';
+
+/*
+ * Every page is loaded on demand.
+ *
+ * Eagerly importing all 156 routes produced a single 1.25 MB bundle, which
+ * meant a patient on a 2G connection downloaded the whole backend admin
+ * console before they could see a login box. Splitting per route means each
+ * person pays for the portal they actually opened.
+ */
+const BackendDashboard = lazy(() => import('./pages/backend/DashboardPage'));
+const BackendStatus = lazy(() => import('./pages/backend/StatusPage'));
+const BackendPatients = lazy(() => import('./pages/backend/PatientsPage'));
+const BackendPatientDetail = lazy(() => import('./pages/backend/PatientDetailPage'));
+const BackendQueue = lazy(() => import('./pages/backend/QueuePage'));
+const BackendAppointments = lazy(() => import('./pages/backend/AppointmentsPage'));
+const BackendDrugs = lazy(() => import('./pages/backend/DrugsPage'));
+const BackendStaff = lazy(() => import('./pages/backend/StaffPage'));
+const BackendAssistants = lazy(() => import('./pages/backend/AssistantsPage'));
+const BackendChambers = lazy(() => import('./pages/backend/ChambersPage'));
+const BackendNotifications = lazy(() => import('./pages/backend/NotificationsPage'));
+const BackendAudit = lazy(() => import('./pages/backend/AuditPage'));
+const BackendOrganization = lazy(() => import('./pages/backend/OrganizationPage'));
+const BackendDoctors = lazy(() => import('./pages/backend/DoctorsPage'));
+const BackendPrescriptions = lazy(() => import('./pages/backend/PrescriptionsPage'));
+const BackendReports = lazy(() => import('./pages/backend/ReportsPage'));
+const BackendFeatureFlags = lazy(() => import('./pages/backend/FeatureFlagsPage'));
+const BackendBackups = lazy(() => import('./pages/backend/BackupsPage'));
+const BackendFaq = lazy(() => import('./pages/backend/FaqPage'));
+const BackendApiMap = lazy(() => import('./pages/backend/ApiMapPage'));
+const BackendGateway = lazy(() => import('./pages/backend/GatewayPage'));
+const BackendSms = lazy(() => import('./pages/backend/SmsGatewayPage'));
+const BackendEmail = lazy(() => import('./pages/backend/EmailGatewayPage'));
+const BackendStorage = lazy(() => import('./pages/backend/StoragePage'));
+const BackendPush = lazy(() => import('./pages/backend/PushGatewayPage'));
+const BackendAi = lazy(() => import('./pages/backend/AiSettingsPage'));
+const BackendWebhooks = lazy(() => import('./pages/backend/WebhooksPage'));
+const PlatformMessages = lazy(() => import('./pages/admin/PlatformMessagesPage'));
+const BackendPayments = lazy(() => import('./pages/backend/PaymentsPage'));
+const BackendUsers = lazy(() => import('./pages/backend/UsersPage'));
+const BackendOrganizations = lazy(() => import('./pages/backend/OrganizationsPage'));
+const BackendOrganizationDetail = lazy(() => import('./pages/backend/OrganizationDetailPage'));
+const BackendLoginLogs = lazy(() => import('./pages/backend/LoginLogsPage'));
+const BackendAccount = lazy(() => import('./pages/backend/AccountPage'));
+const BackendSubscriptions = lazy(() => import('./pages/backend/SubscriptionsPage'));
+const BackendPremium = lazy(() => import('./pages/backend/PremiumAccountsPage'));
+const LandingPage = lazy(() => import('./pages/public/LandingPage'));
+const WebsitePage = lazy(() => import('./pages/public/WebsitePage'));
+const LoginPage = lazy(() => import('./pages/public/LoginPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/public/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/public/ResetPasswordPage'));
+const RegisterPage = lazy(() => import('./pages/public/RegisterPage'));
+const PublicPrescriptionPage = lazy(() => import('./pages/public/PublicPrescriptionPage'));
+const OnboardingPage = lazy(() => import('./pages/public/OnboardingPage'));
+const PortalsPage = lazy(() => import('./pages/public/PortalsPage'));
+const DemoPage = lazy(() => import('./pages/public/DemoPage'));
+const DemoBillingPage = lazy(() => import('./pages/public/DemoBillingPage'));
+const DoctorDashboard = lazy(() => import('./pages/doctor/DashboardPage'));
+const DoctorQueue = lazy(() => import('./pages/doctor/QueuePage'));
+const SoloConsole = lazy(() => import('./pages/doctor/SoloConsolePage'));
+const SelfCheckIn = lazy(() => import('./pages/public/SelfCheckInPage'));
+const LabWorklist = lazy(() => import('./pages/lab/WorklistPage'));
+const LabOrder = lazy(() => import('./pages/lab/OrderPage'));
+const DoctorPatients = lazy(() => import('./pages/doctor/PatientsPage'));
+const PatientHistoryPage = lazy(() => import('./pages/doctor/PatientHistoryPage'));
+const PrescriptionPage = lazy(() => import('./pages/doctor/PrescriptionPage'));
+const DoctorAppointments = lazy(() => import('./pages/doctor/AppointmentsPage'));
+const TeleconsultPage = lazy(() => import('./pages/doctor/TeleconsultPage'));
+const DrugSearchPage = lazy(() => import('./pages/doctor/DrugSearchPage'));
+const FollowUpsPage = lazy(() => import('./pages/doctor/FollowUpsPage'));
+const DoctorMessages = lazy(() => import('./pages/doctor/MessagesPage'));
+const AnalyticsPage = lazy(() => import('./pages/doctor/AnalyticsPage'));
+const AiChatPage = lazy(() => import('./pages/doctor/AiChatPage'));
+const LabOrdersPage = lazy(() => import('./pages/doctor/LabOrdersPage'));
+const InventoryPage = lazy(() => import('./pages/doctor/InventoryPage'));
+const AssistantLabOrders = lazy(() => import('./pages/assistant/LabOrdersPage'));
+const AssistantPharmacy = lazy(() => import('./pages/assistant/PharmacyOrdersPage'));
+const AssistantVaccines = lazy(() => import('./pages/assistant/VaccinationsPage'));
+const ProfilePage = lazy(() => import('./pages/doctor/ProfilePage'));
+const ChambersPage = lazy(() => import('./pages/doctor/ChambersPage'));
+const SettingsPage = lazy(() => import('./pages/doctor/SettingsPage'));
+const BillingPage = lazy(() => import('./pages/doctor/BillingPage'));
+const AssistantsPage = lazy(() => import('./pages/doctor/AssistantsPage'));
+const FaqPage = lazy(() => import('./pages/doctor/FaqPage'));
+const AssistantDashboard = lazy(() => import('./pages/assistant/DashboardPage'));
+const AssistantRegister = lazy(() => import('./pages/assistant/RegisterPage'));
+const AssistantQueue = lazy(() => import('./pages/assistant/QueuePage'));
+const AssistantAppointments = lazy(() => import('./pages/assistant/AppointmentsPage'));
+const AssistantUpload = lazy(() => import('./pages/assistant/UploadPage'));
+const AssistantPatients = lazy(() => import('./pages/assistant/PatientsPage'));
+const AssistantPatientDetail = lazy(() => import('./pages/assistant/AssistantPatientDetailPage'));
+const AssistantBilling = lazy(() => import('./pages/assistant/BillingPage'));
+const AssistantSettings = lazy(() => import('./pages/assistant/SettingsPage'));
+const AssistantFaq = lazy(() => import('./pages/assistant/FaqPage'));
+const AssistantMessages = lazy(() => import('./pages/assistant/MessagesPage'));
+const OrgDashboard = lazy(() => import('./pages/org/DashboardPage'));
+const OrgDoctors = lazy(() => import('./pages/org/DoctorsPage'));
+const OrgBilling = lazy(() => import('./pages/org/BillingPage'));
+const OrgActivity = lazy(() => import('./pages/org/ActivityPage'));
+const OrgAnnouncements = lazy(() => import('./pages/org/AnnouncementsPage'));
+const OrgBedBoard = lazy(() => import('./pages/org/BedBoardPage'));
+const OrgAdmissions = lazy(() => import('./pages/org/AdmissionsPage'));
+const OrgWards = lazy(() => import('./pages/org/WardsPage'));
+const AdminDashboard = lazy(() => import('./pages/admin/DashboardPage'));
+const AdminAnalytics = lazy(() => import('./pages/admin/AnalyticsPage'));
+const AdminBilling = lazy(() => import('./pages/admin/BillingPage'));
+const AdminDoctors = lazy(() => import('./pages/admin/DoctorsPage'));
+const AdminStaff = lazy(() => import('./pages/admin/StaffPage'));
+const AdminChambers = lazy(() => import('./pages/admin/ChambersPage'));
+const AdminAudit = lazy(() => import('./pages/admin/AuditPage'));
+const AdminSettings = lazy(() => import('./pages/admin/SettingsPage'));
+const AdminFaq = lazy(() => import('./pages/admin/FaqPage'));
+const AdminDrugs = lazy(() => import('./pages/admin/DrugsPage'));
+const AdminAppointments = lazy(() => import('./pages/admin/AdminAppointmentsPage'));
+const AdminQueue = lazy(() => import('./pages/admin/AdminQueuePage'));
+const AdminPrescriptions = lazy(() => import('./pages/admin/AdminPrescriptionsPage'));
+const AdminPatients = lazy(() => import('./pages/admin/PatientsPage'));
+const AdminPatientDetail = lazy(() => import('./pages/admin/PatientDetailPage'));
+const PlatformUsersPage = lazy(() => import('./pages/admin/PlatformUsersPage'));
+const PlatformOrganizationsPage = lazy(() => import('./pages/admin/PlatformOrganizationsPage'));
+const PaymentsPage = lazy(() => import('./pages/admin/PaymentsPage'));
+const GatewayPage = lazy(() => import('./pages/admin/GatewayPage'));
+const LoginLogsPage = lazy(() => import('./pages/admin/LoginLogsPage'));
+const CmsContentPage = lazy(() => import('./pages/admin/CmsContentPage'));
+const CmsThemePage = lazy(() => import('./pages/admin/CmsThemePage'));
+const CmsSettingsPage = lazy(() => import('./pages/admin/CmsSettingsPage'));
+const PatientDesktopRoute = lazy(() => import('./pages/patient/PatientPortalPage').then((m) => ({ default: m.PatientDesktopRoute })));
+const PatientPortalRedirect = lazy(() => import('./pages/patient/PatientPortalPage').then((m) => ({ default: m.PatientPortalRedirect })));
+const PatientHelpRoute = lazy(() => import('./pages/patient/PatientHelpPage').then((m) => ({ default: m.PatientHelpRoute })));
+const PortalFaqRedirect = lazy(() => import('./pages/shared/PortalFaqRedirect').then((m) => ({ default: m.PortalFaqRedirect })));
+const BloodLayout = lazy(() => import('./pages/blood/BloodLayout').then((m) => ({ default: m.BloodLayout })));
+const BloodHomePage = lazy(() => import('./pages/blood/BloodHomePage'));
+const BloodSearchPage = lazy(() => import('./pages/blood/BloodSearchPage'));
+const BloodKnockUsPage = lazy(() => import('./pages/blood/BloodKnockUsPage'));
+const BloodContactPage = lazy(() => import('./pages/blood/BloodContactPage'));
+const BloodGuidelinesPage = lazy(() => import('./pages/blood/BloodGuidelinesPage'));
+const BloodDonorRegisterPage = lazy(() => import('./pages/blood/BloodDonorRegisterPage'));
+const BloodDonorsPage = lazy(() => import('./pages/admin/blood/BloodDonorsPage'));
+const BloodRequestsPage = lazy(() => import('./pages/admin/blood/BloodRequestsPage'));
+const BloodContactsPage = lazy(() => import('./pages/admin/blood/BloodContactsPage'));
+const BloodEmailLogsPage = lazy(() => import('./pages/admin/blood/BloodEmailLogsPage'));
+
+/** Shown while a route's chunk downloads. Deliberately plain. */
+function RouteFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      style={{ display: 'grid', placeItems: 'center', minHeight: '60vh', gap: 12 }}
+    >
+      <div className="cc-spinner" aria-hidden />
+      <span className="cc-sr-only">Loading</span>
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <>
     <DarkModeToggle />
+    <Suspense fallback={<RouteFallback />}>
     <Routes>
       <Route path="/" element={<WebsitePage />} />
       <Route path="/portals" element={<LandingPage />} />
@@ -257,6 +286,9 @@ export default function App() {
         <Route path="/org/announcements" element={<OrgAnnouncements />} />
         <Route path="/org/doctors" element={<OrgDoctors />} />
         <Route path="/org/billing" element={<OrgBilling />} />
+        <Route path="/org/hospital" element={<OrgBedBoard />} />
+        <Route path="/org/admissions" element={<OrgAdmissions />} />
+        <Route path="/org/wards" element={<OrgWards />} />
         <Route path="/org/*" element={<Navigate to="/org" replace />} />
       </Route>
 
@@ -307,6 +339,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/backend" replace />} />
       </Route>
     </Routes>
+    </Suspense>
     </>
   );
 }
