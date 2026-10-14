@@ -626,42 +626,55 @@ export async function dashboardRoutes(app: FastifyInstance) {
       where: orgEq ? { organizationId: orgEq } : {},
       take: 24,
     });
-    const revenueByBranch = await Promise.all(
-      chambers.map(async (c) => {
-        const linkedDoctors = await prisma.doctorProfile.findMany({
+    // Two queries for the whole chart instead of two per chamber.
+    //
+    // Twenty-four chambers meant up to forty-eight round trips to draw one bar
+    // chart. Fetch every linked doctor once, keyed by chamber, then count all
+    // their prescriptions in a single grouped query.
+    const chamberIds = chambers.map((c) => c.id);
+    const linkedDoctors = chamberIds.length
+      ? await prisma.doctorProfile.findMany({
           where: {
             ...doctorWhere,
             OR: [
-              ...(c.doctorId ? [{ id: c.doctorId }] : []),
-              { chambers: { some: { id: c.id } } },
+              { id: { in: chambers.map((c) => c.doctorId).filter((id): id is string => Boolean(id)) } },
+              { chambers: { some: { id: { in: chamberIds } } } },
             ],
           },
-          select: { id: true },
-        });
-        const doctorIds = linkedDoctors.map((d) => d.id);
-        const rxCount =
-          doctorIds.length > 0
-            ? await prisma.prescription.count({
-                where: { doctorId: { in: doctorIds }, ...rxWhere },
-              })
-            : 0;
-        return { branch: c.name, rxCount };
-      }),
-    );
+          select: { id: true, chambers: { select: { id: true } } },
+        })
+      : [];
+
+    // A doctor reaches a chamber either by owning it or by being linked to it.
+    const doctorsByChamber = new Map<string, string[]>();
+    for (const c of chambers) {
+      const ids = linkedDoctors
+        .filter((d) => d.id === c.doctorId || d.chambers.some((dc) => dc.id === c.id))
+        .map((d) => d.id);
+      doctorsByChamber.set(c.id, ids);
+    }
+
+    // One groupBy serves both this chart and the top-doctor table below, so the
+    // whole dashboard counts prescriptions per doctor exactly once.
+    const rxCounts = await prisma.prescription.groupBy({
+      by: ['doctorId'],
+      where: rxWhere,
+      _count: { id: true },
+    });
+    const rxByDoctor = new Map(rxCounts.map((r) => [r.doctorId, r._count.id]));
+
+    const revenueByBranch = chambers.map((c) => ({
+      branch: c.name,
+      rxCount: (doctorsByChamber.get(c.id) ?? []).reduce((sum, id) => sum + (rxByDoctor.get(id) ?? 0), 0),
+    }));
     const maxRevenue = Math.max(...revenueByBranch.map((b) => b.rxCount), 1);
     const doctorRows = await prisma.doctorProfile.findMany({
       where: doctorWhere,
       include: { user: true, chambers: true },
       take: 8,
     });
-    const rxCounts = await prisma.prescription.groupBy({
-      by: ['doctorId'],
-      where: rxWhere,
-      _count: { id: true },
-    });
-    const rxByDoctor = Object.fromEntries(rxCounts.map((r) => [r.doctorId, r._count.id]));
     const topDoctors = doctorRows
-      .map((d) => ({ d, count: rxByDoctor[d.id] ?? 0 }))
+      .map((d) => ({ d, count: rxByDoctor.get(d.id) ?? 0 }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
     const recentLogs = await prisma.auditLog.findMany({

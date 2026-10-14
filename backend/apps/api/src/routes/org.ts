@@ -117,23 +117,45 @@ export async function orgRoutes(app: FastifyInstance) {
       take: 40,
     });
 
+    // Two grouped queries for the whole table, not two per doctor.
+    //
+    // This loop used to await twice per row, in sequence: a forty-doctor
+    // organisation made eighty serial round trips to render one page. Grouping
+    // makes it two regardless of size, and a doctor with no appointments simply
+    // misses from the map rather than needing a query to discover a zero.
+    const doctorIds = doctorRows.map((r) => r.doctorId).filter((id): id is string => Boolean(id));
+
+    const [visitRows, rxRows] = await Promise.all([
+      doctorIds.length
+        ? prisma.appointment.groupBy({
+            by: ['doctorId'],
+            where: { doctorId: { in: doctorIds }, patient: { organizationId: orgId } },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+      doctorIds.length
+        ? prisma.prescription.groupBy({
+            by: ['doctorId'],
+            where: { doctorId: { in: doctorIds }, status: 'issued', issuedAt: { gte: monthStart } },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const visitsByDoctor = new Map(visitRows.map((r) => [r.doctorId, r._count._all]));
+    const rxByDoctor = new Map(rxRows.map((r) => [r.doctorId, r._count._all]));
+
     const doctors = [];
     for (const row of doctorRows) {
       if (!row.doctorId || !row.doctor) continue;
-      const patients = await prisma.appointment.count({
-        where: { doctorId: row.doctorId, patient: { organizationId: orgId } },
-      });
-      const rx = await prisma.prescription.count({
-        where: { doctorId: row.doctorId, status: 'issued', issuedAt: { gte: monthStart } },
-      });
       doctors.push({
         id: row.doctorId,
         name: row.doctor.user.name,
         spec: row.doctor.spec,
         active: row.doctor.user.active,
         chamber: row.name,
-        visits: patients,
-        prescriptionsThisMonth: rx,
+        visits: visitsByDoctor.get(row.doctorId) ?? 0,
+        prescriptionsThisMonth: rxByDoctor.get(row.doctorId) ?? 0,
       });
     }
 
