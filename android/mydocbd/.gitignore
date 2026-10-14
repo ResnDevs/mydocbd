@@ -1,0 +1,18 @@
+# Build output
+build/
+*/build/
+*/*/build/
+.gradle/
+local.properties
+
+# Release signing — losing the key means no further Play updates are possible,
+# and committing it means anyone with the repo can ship as MyDocBD.
+keystore/
+*.jks
+*.keystore
+keystore.properties
+
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/

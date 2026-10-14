@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Doctor portal primary-dark from the web tokens; the launcher ground. -->
+    <color name="ic_launcher_background">#14213D</color>
+</resources>

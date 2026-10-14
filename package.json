@@ -5,8 +5,7 @@
     "frontend/apps/*",
     "frontend/packages/*",
     "backend/apps/*",
-    "backend/packages/*",
-    "mobile/*"
+    "backend/packages/*"
   ],
   "scripts": {
     "dev": "npm run dev:stack",
@@ -30,23 +29,17 @@
     "e2e": "playwright test",
     "verify": "npm run build:all && node scripts/smoke-test.mjs && node scripts/check-production-ready.mjs",
     "ci": "npm run build:all",
-    "mobile:sync": "VITE_API_URL=https://drchamber-api.vercel.app/api/v1 npm run sync -w @connected-care/mobile-patient",
-    "mobile:android": "npm run open -w @connected-care/mobile-patient",
-    "mobile:build:android": "VITE_API_URL=https://drchamber-api.vercel.app/api/v1 npm run build:mobile -w @connected-care/patient-pwa && VITE_API_URL=https://drchamber-api.vercel.app/api/v1 npm run build -w @connected-care/mobile-patient",
-    "mobile:all:build:android": "npm run build -w @connected-care/mobile-android",
-    "mobile:all:bundle:android": "npm run bundle -w @connected-care/mobile-android",
-    "mobile:all:android": "npm run open -w @connected-care/mobile-android",
-    "mobile:all:install": "bash scripts/install-android-apk.sh",
-    "native:android": "open -a 'Android Studio' android/connected-care-native",
-    "native:android:debug": "cd android/connected-care-native && JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ./gradlew :app:assembleDebug && cd ../.. && node scripts/native-copy-artifact.mjs debug",
-    "native:android:apk": "cd android/connected-care-native && JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ./gradlew :app:assembleRelease && cd ../.. && node scripts/native-copy-artifact.mjs apk",
-    "native:android:aab": "cd android/connected-care-native && JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ./gradlew :app:bundleRelease && cd ../.. && node scripts/native-copy-artifact.mjs aab",
-    "native:android:test": "cd android/connected-care-native && JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ./gradlew testDebugUnitTest",
     "db:migrate:production": "bash scripts/vercel-db-setup.sh",
     "db:setup-otp": "bash backend/scripts/setup-auth-otps.sh",
     "docker:prod:up": "docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build",
     "docker:prod:down": "docker compose -f docker-compose.prod.yml down",
-    "docker:prod:logs": "docker compose -f docker-compose.prod.yml logs -f"
+    "docker:prod:logs": "docker compose -f docker-compose.prod.yml logs -f",
+    "android": "open -a 'Android Studio' android/mydocbd",
+    "android:debug": "cd android/mydocbd && JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ./gradlew :app:assembleDebug",
+    "android:apk": "cd android/mydocbd && JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ./gradlew :app:assembleRelease",
+    "android:aab": "cd android/mydocbd && JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ./gradlew :app:bundleRelease",
+    "android:test": "cd android/mydocbd && JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" ./gradlew test",
+    "android:tokens": "node scripts/gen-compose-tokens.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",

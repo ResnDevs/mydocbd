@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose owns all colour. This exists so the window has a background
+         before the first frame, and to block the OS force-dark filter from
+         repainting a light-first product. -->
+    <style name="Theme.MyDocBD" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F7FA</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
