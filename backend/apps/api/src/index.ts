@@ -29,6 +29,7 @@ import { prescriptionRoutes } from './routes/prescriptions.js';
 import { paymentRoutes } from './routes/payments.js';
 import { platformRoutes } from './routes/platform.js';
 import { orgRoutes } from './routes/org.js';
+import { hospitalRoutes } from './routes/hospital.js';
 import { integrationRoutes } from './routes/integrations.js';
 import { deskRoutes } from './routes/desk.js';
 import { messageRoutes } from './routes/messages.js';
@@ -278,6 +279,7 @@ await app.register(
     await paymentRoutes(api);
     await platformRoutes(api);
     await orgRoutes(api);
+    await hospitalRoutes(api);
     await integrationRoutes(api);
     await deskRoutes(api);
     await messageRoutes(api);

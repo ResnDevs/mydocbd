@@ -112,6 +112,10 @@ export const orgNav: NavItem[] = [
   { id: 'announcements', label: 'Announcements', icon: 'help', href: '/org/announcements' },
   { id: 'doctors', label: 'Doctors', icon: 'doctors', href: '/org/doctors' },
   { id: 'billing', label: 'Billing', icon: 'rx', href: '/org/billing' },
+  { sec: 'Hospital' },
+  { id: 'hospital', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
+  { id: 'admissions', label: 'Admissions', icon: 'patients', href: '/org/admissions' },
+  { id: 'wards', label: 'Wards & beds', icon: 'chambers', href: '/org/wards' },
 ];
 
 /** Diagnostic bench. Short on purpose — a technologist works one screen. */
