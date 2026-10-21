@@ -48,8 +48,25 @@ suspend fun <T> apiCall(block: suspend () -> T): ApiResult<T> = try {
     }
     ApiResult.Failure(msg, e.code(), parsed?.error?.code, raw)
 } catch (e: IOException) {
-    // The most common real-world failure in a Bangladeshi chamber.
-    ApiResult.Failure("No connection. Check the network and try again.")
+    // The most common real-world failure in a Bangladeshi chamber — and until
+    // now every one of them produced the same sentence, so "it says no
+    // connection" was unactionable: DNS, an expired certificate, a timeout and
+    // a genuinely dark phone all looked identical. Name the cause instead, and
+    // log it so a report from the field can be diagnosed.
+    android.util.Log.w("MyDocBD", "network call failed: ${e.javaClass.simpleName}: ${e.message}")
+    ApiResult.Failure(
+        when (e) {
+            is java.net.UnknownHostException ->
+                "Cannot find the server. Check the connection, or the clinic's network may be blocking it."
+            is javax.net.ssl.SSLHandshakeException, is javax.net.ssl.SSLException ->
+                "Could not establish a secure connection. If the phone's date and time are wrong, fix those first."
+            is java.net.SocketTimeoutException ->
+                "The server took too long to answer. The connection may be weak — try again."
+            is java.net.ConnectException ->
+                "Could not reach the server. It may be down, or the network is blocking it."
+            else -> "No connection. Check the network and try again."
+        },
+    )
 } catch (e: Exception) {
     ApiResult.Failure(e.message ?: "Something went wrong.")
 }

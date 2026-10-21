@@ -65,3 +65,11 @@
 # Keep enough of a stack trace to act on a crash report.
 -keepattributes SourceFile, LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Keep warning-level logging. The release build is what runs in clinics, and a
+# network failure there is the one thing that most needs to be diagnosable from
+# a bug report. Verbose/debug logs are still stripped by the default rules.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}
