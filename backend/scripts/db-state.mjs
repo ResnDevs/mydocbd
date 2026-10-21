@@ -1,21 +1,51 @@
-// Reports whether the target database is under Prisma Migrate control, and if
-// not, enough of its shape to decide how to baseline it. Strictly read-only.
+// Decides how to bring a database under Prisma Migrate control, for the case
+// where it was built outside Migrate and so has no _prisma_migrations.
 //
-// Exit codes: 0 usable as-is, 3 populated but unmanaged (needs baselining).
+// A migration counts as already applied only if every object it creates is
+// present. Objects are read out of the migration SQL rather than listed here,
+// so this stays correct as migrations are added. A migration that is only
+// partly present is ambiguous and aborts: baselining it would skip the rest of
+// its statements, and running it would re-create live tables.
+//
+// Exit codes: 0 nothing to baseline, 3 a baseline plan was printed,
+// 4 ambiguous, refuse to guess.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 
-// One object per migration that exists only after that migration has run, so
-// an unmanaged database can be read for which migrations it already reflects.
-// Keep in step with prisma/migrations; chamber_checkin adds no table, so it is
-// identified by the column it adds.
-const SENTINELS = [
-  ['20260909000000_baseline', { table: 'User' }],
-  ['20260909120000_chamber_checkin', { table: 'Chamber', column: 'checkInToken' }],
-  ['20260909180000_report_extraction', { table: 'ReportExtraction' }],
-  ['20260909210000_diagnostic_portal', { table: 'LabResult' }],
-  ['20260910000000_billing', { table: 'Invoice' }],
-  ['20261010000000_hospital_management', { table: 'Admission' }],
-];
+// fileURLToPath, not .pathname: the latter leaves spaces in the path percent-encoded.
+const MIGRATIONS = fileURLToPath(new URL('../packages/db/prisma/migrations', import.meta.url));
+
+function objectsOf(sql) {
+  const tables = new Set();
+  const columns = new Set();
+  for (const m of sql.matchAll(/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?"([^"]+)"/gi)) {
+    tables.add(m[1]);
+  }
+  // Only columns added to tables this migration does not itself create: a
+  // migration that creates the table already accounts for its columns.
+  for (const m of sql.matchAll(
+    /ALTER TABLE\s+"([^"]+)"\s+ADD COLUMN\s+(?:IF NOT EXISTS\s+)?"([^"]+)"/gi
+  )) {
+    if (!tables.has(m[1])) columns.add(`${m[1]}.${m[2]}`);
+  }
+  return { tables: [...tables], columns: [...columns] };
+}
+
+const migrations = readdirSync(MIGRATIONS, { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .map((d) => d.name)
+  .sort()
+  .map((name) => {
+    let sql = '';
+    try {
+      sql = readFileSync(join(MIGRATIONS, name, 'migration.sql'), 'utf8');
+    } catch {
+      return { name, missingFile: true, tables: [], columns: [] };
+    }
+    return { name, ...objectsOf(sql) };
+  });
 
 const prisma = new PrismaClient();
 const q = (sql) => prisma.$queryRawUnsafe(sql);
@@ -27,43 +57,21 @@ try {
       WHERE table_schema = 'public' AND table_name = '_prisma_migrations'
     ) AS is_managed
   `);
-
-  const tables = (await q(`
-    SELECT table_name FROM information_schema.tables
-    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-    ORDER BY table_name
-  `)).map((r) => r.table_name);
-
   if (is_managed) {
-    const rows = await q(`
-      SELECT migration_name, finished_at, rolled_back_at
-      FROM "_prisma_migrations" ORDER BY started_at
-    `);
-    console.log('db-state: under Prisma Migrate control');
-    for (const r of rows) {
-      const state = r.rolled_back_at ? 'ROLLED BACK' : r.finished_at ? 'applied' : 'UNFINISHED';
-      console.log(`db-state:   ${r.migration_name} - ${state}`);
-    }
+    console.log('db-state: already under Prisma Migrate control');
     process.exit(0);
   }
 
-  if (tables.length === 0) {
+  const tables = new Set(
+    (await q(`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+    `)).map((r) => r.table_name)
+  );
+  if (tables.size === 0) {
     console.log('db-state: empty database, migrations will build it from scratch');
     process.exit(0);
   }
-
-  console.log(
-    `db-state: ${tables.length} tables present but no _prisma_migrations - ` +
-      'this database is NOT under Prisma Migrate control'
-  );
-  console.log(`db-state: tables: ${tables.join(', ')}`);
-
-  const guards = (await q(`
-    SELECT indexname FROM pg_indexes
-    WHERE schemaname = 'public' AND indexname LIKE 'Admission_one_open%'
-    ORDER BY indexname
-  `)).map((r) => r.indexname);
-  console.log(`db-state: admission guard indexes: ${guards.join(', ') || 'none'}`);
 
   const columns = new Set(
     (await q(`
@@ -71,24 +79,54 @@ try {
       FROM information_schema.columns WHERE table_schema = 'public'
     `)).map((r) => r.ref)
   );
-  const present = new Set(tables);
 
-  console.log('db-state: per-migration evidence (sentinel object present?)');
-  const applied = [];
-  for (const [name, s] of SENTINELS) {
-    const has = s.column ? columns.has(`${s.table}.${s.column}`) : present.has(s.table);
-    const what = s.column ? `${s.table}.${s.column}` : `table ${s.table}`;
-    console.log(`db-state:   ${has ? 'PRESENT' : 'MISSING'}  ${name}  (${what})`);
-    if (has) applied.push(name);
-  }
+  console.log(
+    `db-state: ${tables.size} tables but no _prisma_migrations - built outside Prisma Migrate`
+  );
 
-  if (applied.length) {
-    console.log('db-state: baseline these as already applied:');
-    for (const name of applied) {
-      console.log(`db-state:   npx prisma migrate resolve --applied ${name}`);
+  const baseline = [];
+  let ambiguous = false;
+
+  for (const m of migrations) {
+    if (m.missingFile) {
+      console.log(`db-state:   AMBIGUOUS ${m.name} - migration.sql is missing`);
+      ambiguous = true;
+      continue;
+    }
+    const want = m.tables.length ? m.tables : m.columns;
+    const kind = m.tables.length ? 'tables' : 'columns';
+    if (!want.length) {
+      console.log(`db-state:   PENDING   ${m.name} - creates no objects, will just run`);
+      continue;
+    }
+    const have = m.tables.length
+      ? want.filter((t) => tables.has(t))
+      : want.filter((c) => columns.has(c));
+
+    if (have.length === want.length) {
+      console.log(`db-state:   APPLIED   ${m.name} - all ${want.length} ${kind} present`);
+      baseline.push(m.name);
+    } else if (have.length === 0) {
+      console.log(`db-state:   PENDING   ${m.name} - none of its ${want.length} ${kind} present`);
+    } else {
+      console.log(
+        `db-state:   AMBIGUOUS ${m.name} - ${have.length} of ${want.length} ${kind} present: ` +
+          `missing ${want.filter((x) => !have.includes(x)).join(', ')}`
+      );
+      ambiguous = true;
     }
   }
 
+  if (ambiguous) {
+    console.error(
+      '\ndb-state: a migration is only partly present, so the history cannot be\n' +
+        'reconstructed safely. Baselining it would skip its remaining statements and\n' +
+        'running it would re-create live tables. Resolve this by hand.'
+    );
+    process.exit(4);
+  }
+
+  for (const name of baseline) console.log(`db-state: BASELINE ${name}`);
   process.exit(3);
 } finally {
   await prisma.$disconnect();
