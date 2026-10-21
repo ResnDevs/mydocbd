@@ -101,4 +101,36 @@ MSG
   exit 1
 fi
 
+# A populated database with no _prisma_migrations was built outside Prisma
+# Migrate, and migrate deploy would fail on it with P3005 after trying to
+# CREATE TABLE over live tables. Say so plainly instead.
+set +e
+DATABASE_URL="$migrate_url" node scripts/db-state.mjs
+state=$?
+set -e
+
+if [ "$state" = "3" ]; then
+  cat >&2 <<'MSG'
+
+migrate: this database predates Prisma Migrate, so nothing was deployed.
+
+Its tables exist but no migration history does, so the first migration would
+try to CREATE TABLE over live data. It has to be baselined once: mark the
+migrations whose objects are already present as applied, without running them.
+
+  npx prisma migrate resolve --applied <migration_name>   # per applied migration
+
+Check the table list above against prisma/migrations to decide which, then let
+the remaining migrations apply normally. Baselining the wrong set either
+re-creates live tables or silently skips schema the API needs, so confirm
+against the real schema rather than assuming.
+MSG
+  exit 1
+fi
+
+if [ "$state" != "0" ]; then
+  echo "migrate: could not read database state" >&2
+  exit 1
+fi
+
 DATABASE_URL="$migrate_url" npx prisma migrate deploy --schema "$SCHEMA"
