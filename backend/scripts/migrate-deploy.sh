@@ -110,6 +110,15 @@ state=$?
 set -e
 
 if [ "$state" = "3" ]; then
+  # Table names alone cannot show column-level drift, and baselining a
+  # migration marks its columns applied too. Print the gap to the target
+  # schema so that is visible before anything is marked as applied.
+  echo "migrate: DDL that would bring this database up to the target schema:"
+  npx prisma migrate diff \
+    --from-url "$migrate_url" \
+    --to-schema-datamodel "$SCHEMA" \
+    --script 2>&1 | sed 's/^/migrate:   /'
+
   cat >&2 <<'MSG'
 
 migrate: this database predates Prisma Migrate, so nothing was deployed.
