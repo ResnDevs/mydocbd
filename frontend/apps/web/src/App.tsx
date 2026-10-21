@@ -133,6 +133,7 @@ const CmsSettingsPage = lazy(() => import('./pages/admin/CmsSettingsPage'));
 const PatientDesktopRoute = lazy(() => import('./pages/patient/PatientPortalPage').then((m) => ({ default: m.PatientDesktopRoute })));
 const PatientPortalRedirect = lazy(() => import('./pages/patient/PatientPortalPage').then((m) => ({ default: m.PatientPortalRedirect })));
 const PatientHelpRoute = lazy(() => import('./pages/patient/PatientHelpPage').then((m) => ({ default: m.PatientHelpRoute })));
+const MyAdmissionRoute = lazy(() => import('./pages/patient/MyAdmissionPage').then((m) => ({ default: m.MyAdmissionRoute })));
 const PortalFaqRedirect = lazy(() => import('./pages/shared/PortalFaqRedirect').then((m) => ({ default: m.PortalFaqRedirect })));
 const BloodLayout = lazy(() => import('./pages/blood/BloodLayout').then((m) => ({ default: m.BloodLayout })));
 const BloodHomePage = lazy(() => import('./pages/blood/BloodHomePage'));
@@ -193,6 +194,7 @@ export default function App() {
       <Route path="/patient/desktop" element={<PatientDesktopLayout />}>
         <Route index element={<PatientDesktopRoute />} />
         <Route path="help" element={<PatientHelpRoute />} />
+        <Route path="my-bed" element={<MyAdmissionRoute />} />
         <Route path=":screen" element={<PatientDesktopRoute />} />
       </Route>
       <Route path="/faq" element={<PortalFaqRedirect />} />

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
-import { OrgPortal } from '../../layouts/OrgPortal';
+import { HospitalFrame } from '../../layouts/HospitalFrame';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
 
@@ -82,7 +82,7 @@ export default function WardsPage() {
   });
 
   return (
-    <OrgPortal activePage="wards" title="Wards & beds">
+    <HospitalFrame activePage="wards" title="Wards & beds">
       <PageHeader title="Wards & beds" subtitle="The structure the bed board is built from." />
 
       <Card>
@@ -166,6 +166,6 @@ export default function WardsPage() {
           </button>
         </div>
       </Card>
-    </OrgPortal>
+    </HospitalFrame>
   );
 }

@@ -25,6 +25,9 @@ export const doctorNav: NavItem[] = [
   { id: 'settings', label: 'Settings', icon: 'settings', href: '/app/settings' },
   { id: 'billing', label: 'Subscription', icon: 'rx', href: '/app/billing' },
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/app/faq' },
+  { sec: 'Ward' },
+  { id: 'ward', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
+  { id: 'inpatients', label: 'Inpatients', icon: 'patients', href: '/org/admissions' },
 ];
 
 export const assistantNav: NavItem[] = [
@@ -44,6 +47,9 @@ export const assistantNav: NavItem[] = [
   { sec: 'Account' },
   { id: 'settings', label: 'Settings', icon: 'settings', href: '/desk/settings' },
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/desk/help' },
+  { sec: 'Ward' },
+  { id: 'ward', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
+  { id: 'admissions', label: 'Admissions', icon: 'patients', href: '/org/admissions' },
 ];
 
 export const patientNav: NavItem[] = [
@@ -53,6 +59,7 @@ export const patientNav: NavItem[] = [
   { id: 'history', label: 'History', icon: 'history', href: '/patient/desktop/history' },
   { id: 'appointments', label: 'Appointments', icon: 'appts', href: '/patient/desktop/appointments' },
   { id: 'profile', label: 'Profile', icon: 'profile', href: '/patient/desktop/profile' },
+  { id: 'my-bed', label: 'My bed', icon: 'queue', href: '/patient/desktop/my-bed' },
   { sec: 'More' },
   { id: 'blood', label: 'Need blood?', icon: 'help', href: '/blood/knock-us' },
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/patient/desktop/help' },
@@ -103,6 +110,9 @@ export const backendNav: NavItem[] = [
   { id: 'cms-settings', label: 'Platform settings', icon: 'settings', href: '/backend/cms/settings' },
   { sec: 'Account' },
   { id: 'account', label: 'My account', icon: 'profile', href: '/backend/account' },
+  { sec: 'Hospital' },
+  { id: 'ward', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
+  { id: 'admissions', label: 'Admissions', icon: 'patients', href: '/org/admissions' },
 ];
 
 export const orgNav: NavItem[] = [
@@ -125,6 +135,9 @@ export const labNav: NavItem[] = [
   { id: 'catalogue', label: 'Test catalogue', icon: 'drug', href: '/lab/tests' },
   { sec: 'Account' },
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/lab/help' },
+  { sec: 'Wards' },
+  { id: 'inpatients', label: 'Inpatients', icon: 'patients', href: '/org/admissions' },
+  { id: 'ward', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
 ];
 
 export const adminNav: NavItem[] = [
@@ -152,6 +165,10 @@ export const adminNav: NavItem[] = [
   { sec: 'System' },
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/admin/help' },
   { id: 'settings', label: 'Settings', icon: 'settings', href: '/admin/settings' },
+  { sec: 'Hospital' },
+  { id: 'ward', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
+  { id: 'admissions', label: 'Admissions', icon: 'patients', href: '/org/admissions' },
+  { id: 'wards', label: 'Wards & beds', icon: 'chambers', href: '/org/wards' },
 ];
 
 /** Primary tabs for Android bottom navigation (all portals). */
@@ -162,6 +179,7 @@ export const mobileBottomNav: Record<PortalRole, NavItem[]> = {
     { id: 'history', label: 'History', icon: 'history', href: '/patient/desktop/history' },
     { id: 'appointments', label: 'Appts', icon: 'appts', href: '/patient/desktop/appointments' },
     { id: 'profile', label: 'Profile', icon: 'profile', href: '/patient/desktop/profile' },
+  { id: 'my-bed', label: 'My bed', icon: 'queue', href: '/patient/desktop/my-bed' },
   ],
   doctor: [
     { id: 'dashboard', label: 'Home', icon: 'dashboard', href: '/app/dashboard' },

@@ -14,9 +14,23 @@ import { requireRole } from '../plugins/auth-guard.js';
  * into a sentence a receptionist can act on.
  */
 
-/** Who may reshape the hospital, and who may move patients through it. */
+/**
+ * Three levels, because "every portal needs the hospital" is not the same as
+ * "every role may change it".
+ *
+ * STRUCTURE builds the hospital — only an owner or a clinic admin adds a ward.
+ * FLOOR_WRITE moves patients through it: the desk admits, a doctor discharges.
+ * FLOOR_READ is everyone who needs to *find* a patient without touching the
+ * record — a technologist collecting a sample has to know the ward and bed, and
+ * platform support has to be able to see a stay to answer a question about it.
+ *
+ * Patients are deliberately absent from all three. They see their own admission
+ * through /me/admission below and nothing else; a ward list is other people's
+ * medical information.
+ */
 const STRUCTURE = ['org_owner', 'admin'] as const;
-const WARD_FLOOR = ['org_owner', 'admin', 'assistant', 'doctor'] as const;
+const FLOOR_WRITE = ['org_owner', 'admin', 'assistant', 'doctor'] as const;
+const FLOOR_READ = ['org_owner', 'admin', 'assistant', 'doctor', 'lab_tech', 'backend_admin'] as const;
 
 const WARD_KINDS = ['general', 'cabin', 'icu', 'ccu', 'hdu', 'maternity', 'emergency', 'isolation'] as const;
 const BED_STATUSES = ['free', 'cleaning', 'blocked'] as const;
@@ -66,7 +80,7 @@ function fail(reply: { status: (n: number) => { send: (b: unknown) => unknown } 
 export async function hospitalRoutes(app: FastifyInstance) {
   /* ── Overview ──────────────────────────────────────────────────────────── */
 
-  app.get('/org/hospital/overview', { preHandler: requireRole(...WARD_FLOOR) }, async (request) => {
+  app.get('/org/hospital/overview', { preHandler: requireRole(...FLOOR_READ) }, async (request) => {
     const organizationId = request.user.orgId;
     const [beds, admitted, wards, departments] = await Promise.all([
       prisma.bed.groupBy({ by: ['status'], where: { organizationId }, _count: true }),
@@ -131,7 +145,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
 
   /* ── Departments ───────────────────────────────────────────────────────── */
 
-  app.get('/org/hospital/departments', { preHandler: requireRole(...WARD_FLOOR) }, async (request) =>
+  app.get('/org/hospital/departments', { preHandler: requireRole(...FLOOR_READ) }, async (request) =>
     prisma.department.findMany({
       where: { organizationId: request.user.orgId },
       include: { headDoctor: { select: { id: true, user: { select: { name: true } } } }, _count: { select: { wards: true } } },
@@ -172,7 +186,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
 
   /* ── Wards ─────────────────────────────────────────────────────────────── */
 
-  app.get('/org/hospital/wards', { preHandler: requireRole(...WARD_FLOOR) }, async (request) =>
+  app.get('/org/hospital/wards', { preHandler: requireRole(...FLOOR_READ) }, async (request) =>
     prisma.ward.findMany({
       where: { organizationId: request.user.orgId },
       include: { department: { select: { name: true } }, _count: { select: { beds: true } } },
@@ -214,7 +228,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
 
   /* ── Beds ──────────────────────────────────────────────────────────────── */
 
-  app.get('/org/hospital/beds', { preHandler: requireRole(...WARD_FLOOR) }, async (request) => {
+  app.get('/org/hospital/beds', { preHandler: requireRole(...FLOOR_READ) }, async (request) => {
     const { wardId, status } = request.query as { wardId?: string; status?: string };
     const beds = await prisma.bed.findMany({
       where: {
@@ -275,7 +289,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
    * and letting it be set by hand is how a bed ends up marked full with nobody
    * in it, or free with a patient in it.
    */
-  app.patch('/org/hospital/beds/:id', { preHandler: requireRole(...WARD_FLOOR) }, async (request, reply) => {
+  app.patch('/org/hospital/beds/:id', { preHandler: requireRole(...FLOOR_WRITE) }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z
       .object({
@@ -295,7 +309,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
 
   /* ── Admissions ────────────────────────────────────────────────────────── */
 
-  app.get('/org/hospital/admissions', { preHandler: requireRole(...WARD_FLOOR) }, async (request) => {
+  app.get('/org/hospital/admissions', { preHandler: requireRole(...FLOOR_READ) }, async (request) => {
     const { status = 'admitted' } = request.query as { status?: string };
     const rows = await prisma.admission.findMany({
       where: { organizationId: request.user.orgId, ...(status === 'all' ? {} : { status }) },
@@ -337,7 +351,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
     });
   });
 
-  app.post('/org/hospital/admissions', { preHandler: requireRole(...WARD_FLOOR) }, async (request, reply) => {
+  app.post('/org/hospital/admissions', { preHandler: requireRole(...FLOOR_WRITE) }, async (request, reply) => {
     const body = admitSchema.parse(request.body);
     const organizationId = request.user.orgId;
 
@@ -386,7 +400,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
     }
   });
 
-  app.post('/org/hospital/admissions/:id/transfer', { preHandler: requireRole(...WARD_FLOOR) }, async (request, reply) => {
+  app.post('/org/hospital/admissions/:id/transfer', { preHandler: requireRole(...FLOOR_WRITE) }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z.object({ toBedId: z.string().min(1), reason: z.string().trim().max(200).optional() }).parse(request.body);
     const organizationId = request.user.orgId;
@@ -423,7 +437,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
     }
   });
 
-  app.post('/org/hospital/admissions/:id/discharge', { preHandler: requireRole(...WARD_FLOOR) }, async (request, reply) => {
+  app.post('/org/hospital/admissions/:id/discharge', { preHandler: requireRole(...FLOOR_WRITE) }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z
       .object({
@@ -462,5 +476,51 @@ export async function hospitalRoutes(app: FastifyInstance) {
       });
       return closed;
     });
+  });
+
+  /* ── The patient's own stay ────────────────────────────────────────────── */
+
+  /**
+   * What the admitted patient themselves may see.
+   *
+   * Deliberately a separate endpoint rather than a role added to the ward
+   * lists: this resolves the caller's own patient record and returns at most
+   * one admission — theirs. There is no id parameter to tamper with, so no way
+   * to read a neighbour's bed by changing a number in a URL.
+   */
+  app.get('/me/admission', { preHandler: requireRole('patient') }, async (request) => {
+    const profile = await prisma.patientProfile.findUnique({
+      where: { userId: request.user.sub },
+      select: { patientId: true },
+    });
+    if (!profile) return { admitted: false, admission: null };
+
+    const stay = await prisma.admission.findFirst({
+      where: { patientId: profile.patientId, status: 'admitted' },
+      include: {
+        bed: { select: { label: true } },
+        ward: { select: { name: true, kind: true } },
+        admittingDoctor: { select: { user: { select: { name: true } } } },
+      },
+      orderBy: { admittedAt: 'desc' },
+    });
+    if (!stay) return { admitted: false, admission: null };
+
+    const days = Math.max(1, Math.ceil((Date.now() - stay.admittedAt.getTime()) / 86_400_000));
+    return {
+      admitted: true,
+      admission: {
+        id: stay.id,
+        ward: stay.ward.name,
+        wardKind: stay.ward.kind,
+        bed: stay.bed.label,
+        doctor: stay.admittingDoctor?.user.name ?? null,
+        reason: stay.reason,
+        admittedAt: stay.admittedAt.toISOString(),
+        days,
+        attendantName: stay.attendantName,
+        attendantPhone: stay.attendantPhone,
+      },
+    };
   });
 }

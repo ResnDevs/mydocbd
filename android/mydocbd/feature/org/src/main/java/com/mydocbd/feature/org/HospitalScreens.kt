@@ -43,7 +43,7 @@ private fun bedTone(status: String?) = when (status) {
  * "is there anything free in the ICU", which is a glance, not a read.
  */
 @Composable
-fun HospitalBoardScreen(repo: DynamicRepository) {
+fun HospitalBoardScreen(repo: DynamicRepository, canWrite: Boolean = true) {
     val overview = rememberRemote("hosp-overview") { repo.get("org/hospital/overview") }
     var wardFilter by remember { mutableStateOf("all") }
     val beds = rememberRemote(wardFilter) {
@@ -107,6 +107,7 @@ fun HospitalBoardScreen(repo: DynamicRepository) {
                                     pair.forEach { b ->
                                         BedTile(
                                             bed = b,
+                                            canWrite = canWrite,
                                             modifier = Modifier.weight(1f),
                                             onAdmit = { admitFor = b },
                                             onAction = { path, body, msg ->
@@ -157,6 +158,7 @@ fun HospitalBoardScreen(repo: DynamicRepository) {
 @Composable
 private fun BedTile(
     bed: JsonObject,
+    canWrite: Boolean,
     modifier: Modifier,
     onAdmit: () -> Unit,
     onAction: (String, JsonObject, String) -> Unit,
@@ -186,6 +188,9 @@ private fun BedTile(
             fontSize = CcType.sm,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // A role that cannot write sees the board, not the levers — the server
+        // would refuse these anyway, and a button that 403s is worse than none.
+        if (!canWrite) return@Column
         when (status) {
             "free" -> TextButton(onClick = onAdmit, contentPadding = PaddingValues(0.dp)) { Text("Admit", fontSize = CcType.sm) }
             "occupied" -> admissionId?.let { id ->
@@ -286,7 +291,7 @@ private fun AdmitDialog(
 
 /** Current and past stays, with move and discharge. */
 @Composable
-fun AdmissionsScreen(repo: DynamicRepository) {
+fun AdmissionsScreen(repo: DynamicRepository, canWrite: Boolean = true) {
     var filter by remember { mutableStateOf("admitted") }
     val list = rememberRemote(filter) { repo.get("org/hospital/admissions?status=$filter") }
     var moving by remember { mutableStateOf<JsonObject?>(null) }
@@ -321,7 +326,7 @@ fun AdmissionsScreen(repo: DynamicRepository) {
                             detail = {
                                 Column(verticalArrangement = Arrangement.spacedBy(CcSpace.s2)) {
                                     a.scalarPairs(limit = 20).forEach { (k, v) -> MdKeyValue(k, v) }
-                                    if (open) {
+                                    if (open && canWrite) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(CcSpace.s2)) {
                                             MdGhostButton("Move", { moving = a }, Modifier.weight(1f))
                                             MdGhostButton("Discharge", { closing = a }, Modifier.weight(1f))

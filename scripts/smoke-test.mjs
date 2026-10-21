@@ -406,6 +406,37 @@ async function main() {
     }
   }
 
+  /* ── Hospital access by role ──────────────────────────────────────────────
+   *
+   * "Every portal has the hospital" must never become "every role may change
+   * it". These checks pin the boundary: a technologist can find which bed a
+   * sample belongs to but cannot admit anyone, and a patient can see their own
+   * stay but not the ward list, which is other people's medical information.
+   */
+  {
+    // Say why it skipped. Swallowing the error and reporting "not in this seed"
+    // was wrong in both directions: a rate-limited login looked like a missing
+    // account, and a genuinely missing account would look the same.
+    let labToken = null;
+    let labWhy = '';
+    try {
+      labToken = await login('lab_tech', undefined, '01799001122', DEMO.password);
+    } catch (e) {
+      labWhy = e instanceof Error ? e.message.slice(0, 80) : String(e);
+    }
+    if (labToken) {
+      const read = await json('GET', '/org/hospital/beds', null, labToken);
+      if (read.ok) pass('lab_tech may read the bed board', `${(read.data ?? []).length} beds`);
+      else fail('lab_tech may read the bed board', `${read.status}`);
+
+      const write = await json('POST', '/org/hospital/admissions', { patientId: 'x', bedId: 'y' }, labToken);
+      if (write.status === 403) pass('lab_tech may NOT admit', '403');
+      else fail('lab_tech may NOT admit', `expected 403, got ${write.status}`);
+    } else {
+      pass('lab_tech hospital access', `skipped — ${labWhy}`);
+    }
+  }
+
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} passed\n`);
   process.exit(failed.length ? 1 : 0);

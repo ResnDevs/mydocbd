@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
-import { OrgPortal } from '../../layouts/OrgPortal';
+import { HospitalFrame } from '../../layouts/HospitalFrame';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
 
@@ -65,7 +65,7 @@ export default function AdmissionsPage() {
   });
 
   return (
-    <OrgPortal activePage="admissions" title="Admissions">
+    <HospitalFrame activePage="admissions" title="Admissions">
       <PageHeader title="Admissions" subtitle="Who is in a bed, and who has been discharged." />
 
       <div style={{ display: 'flex', gap: 8, margin: '12px 0' }}>
@@ -154,7 +154,7 @@ export default function AdmissionsPage() {
       )}
 
       {closing && <DischargeDialog admission={closing} onClose={() => setClosing(null)} onConfirm={(t, s) => discharge.mutate({ id: closing.id, dischargeType: t, summary: s })} pending={discharge.isPending} />}
-    </OrgPortal>
+    </HospitalFrame>
   );
 }
 

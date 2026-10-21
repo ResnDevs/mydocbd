@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BedDouble, Brush, Ban, UserPlus } from 'lucide-react';
 import { Badge, Card, KpiTile, PageHeader, useToast } from '@connected-care/ui';
-import { OrgPortal } from '../../layouts/OrgPortal';
+import { HospitalFrame } from '../../layouts/HospitalFrame';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
 import { AdmitDialog } from './AdmitDialog';
@@ -77,7 +77,7 @@ export default function BedBoardPage() {
   }, {});
 
   return (
-    <OrgPortal activePage="hospital" title="Bed board">
+    <HospitalFrame activePage="hospital" title="Bed board">
       <PageState loading={overview.isLoading} error={overview.error} onRetry={() => overview.refetch()}>
         {overview.data && (
           <>
@@ -194,6 +194,6 @@ export default function BedBoardPage() {
           onAdmitted={() => { setAdmitBed(null); refresh(); }}
         />
       )}
-    </OrgPortal>
+    </HospitalFrame>
   );
 }

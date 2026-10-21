@@ -24,6 +24,7 @@ import com.mydocbd.feature.org.OrgAnnouncementsScreen
 import com.mydocbd.feature.org.OrgDoctorsScreen
 import com.mydocbd.feature.org.WardsScreen
 import com.mydocbd.feature.patient.*
+import com.mydocbd.feature.patient.MyAdmissionScreen
 import com.mydocbd.model.Portals
 import com.mydocbd.navigation.PortalDestination
 import com.mydocbd.ui.ListSpec
@@ -187,6 +188,11 @@ fun doctorDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "Nothing in stock",
     ), c),
     PortalDestination("doctor_teleconsult", "Teleconsult", Icons.Filled.Videocam) { TeleconsultScreen(c.dynamic) },
+
+    PortalDestination("doctor_ward", "Bed board", Icons.Filled.Hotel, section = "Ward") {
+        HospitalBoardScreen(c.dynamic)
+    },
+    PortalDestination("doctor_inpatients", "Inpatients", Icons.Filled.People) { AdmissionsScreen(c.dynamic) },
     PortalDestination("doctor_ai", "AI Chat", Icons.Filled.SmartToy) { AiChatScreen(c.dynamic) },
 
     obj("doctor_analytics", "Analytics", Icons.Filled.BarChart, "doctor/analytics", c, section = "Practice"),
@@ -256,6 +262,11 @@ fun assistantDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "Nothing scheduled",
     ), c),
     list("desk_patients", "Patient Directory", Icons.Filled.People, patientsSpec, c),
+
+    PortalDestination("desk_ward", "Bed board", Icons.Filled.Hotel, section = "Ward") {
+        HospitalBoardScreen(c.dynamic)
+    },
+    PortalDestination("desk_admissions", "Admissions", Icons.Filled.People) { AdmissionsScreen(c.dynamic) },
 
     list("desk_billing", "Billing", Icons.Filled.ReceiptLong, ListSpec(
         path = "desk/billing",
@@ -359,6 +370,9 @@ fun patientDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyBody = "A share gives one doctor time-limited access to your records.",
     ), c),
 
+    PortalDestination("patient_admission", "My bed", Icons.Filled.Hotel, section = "Records") {
+        MyAdmissionScreen(c.dynamic)
+    },
     PortalDestination("patient_checkin", "Check in by QR", Icons.Filled.QrCodeScanner, section = "More", showInBottomNav = false) {
         SelfCheckInScreen(c.dynamic)
     },
@@ -417,6 +431,15 @@ fun labDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "Catalogue is empty",
     ), c, bottom = true),
     list("lab_orders", "All orders", Icons.Filled.ListAlt, labOrdersSpec, c, bottom = true),
+    PortalDestination("lab_inpatients", "Inpatients", Icons.Filled.Hotel, section = "Wards") {
+        // Read-only: a technologist needs the ward and bed to collect a sample,
+        // and nothing more. The server refuses writes for this role anyway.
+        AdmissionsScreen(c.dynamic, canWrite = false)
+    },
+    PortalDestination("lab_beds", "Bed board", Icons.Filled.MeetingRoom) {
+        HospitalBoardScreen(c.dynamic, canWrite = false)
+    },
+
     list("lab_invoices", "Invoices", Icons.Filled.ReceiptLong, ListSpec(
         path = "invoices",
         title = listOf("number", "invoiceNumber", "patient.name"),
@@ -645,6 +668,13 @@ fun backendDestinations(c: AppContainer): List<PortalDestination> = listOf(
     },
     PortalDestination("backend_backups", "Backups", Icons.Filled.Backup) { BackupsScreen(c.dynamic) },
     obj("backend_apimap", "API map & status", Icons.Filled.Hub, "admin/api-map", c),
+
+    PortalDestination("backend_ward", "Bed board", Icons.Filled.Hotel, section = "Hospital") {
+        HospitalBoardScreen(c.dynamic, canWrite = false)
+    },
+    PortalDestination("backend_inpatients", "Admissions", Icons.Filled.People) {
+        AdmissionsScreen(c.dynamic, canWrite = false)
+    },
 
     list("backend_audit", "Audit log", Icons.Filled.FactCheck, auditSpec, c, section = "Safety"),
     list("backend_logins", "Login logs", Icons.Filled.History, ListSpec(
