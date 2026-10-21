@@ -39,3 +39,6 @@ frontend/apps/patient-pwa/dist
 *.pdf
 Doctor*.zip
 Connected*.pdf
+
+# Prisma reads these at build time; the *.sql rule above would strip them.
+!backend/packages/db/prisma/migrations/**/*.sql
