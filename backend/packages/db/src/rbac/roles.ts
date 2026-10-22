@@ -32,7 +32,7 @@ const CLINICIAN = [
   ...VIEW_PATIENTS,
   'encounter:create', 'note:create', 'note:sign', 'vitals:create',
   'prescription:create', 'referral:create', 'certificate:create',
-  'laborder:read', 'laborder:create', 'labtest:read',
+  'laborder:read', 'laborder:create', 'laborder:update', 'labtest:read',
   'imaging:read', 'imaging:create',
   'appointment:read', 'queue:read', 'queue:update', 'report:read',
 ];
@@ -42,7 +42,7 @@ const NURSING = [
   'medication:administer_dose', 'specimen:collect',
 ];
 const BENCH = [
-  'patient:read', 'labtest:read', 'laborder:read',
+  'patient:read', 'labtest:read', 'laborder:read', 'worklist:read',
   'specimen:receive', 'result:read', 'result:enter',
   'labqc:read', 'labqc:record', 'report:read',
 ];
@@ -174,11 +174,16 @@ export const PRESET_ROLES: RoleDef[] = [
  * because narrowing them would revoke access that currently works.
  */
 export const LEGACY_ROLE_PRESETS: Record<string, string[]> = {
-  backend_admin: ['platform:administer', ...PERMISSION_KEYS],
+  // Everything except clinical verification. The lab handler used to exclude
+  // backend_admin from verifying by checking the role enum directly, which also
+  // made a granted Pathologist role unusable. Removing that check moved the
+  // decision here, where it belongs: operating the platform is not authority to
+  // sign out a patient's result.
+  backend_admin: ['platform:administer', ...PERMISSION_KEYS.filter((k) => k !== 'result:verify')],
   org_owner: [...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', ...FRONT_DESK],
   admin: [...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
-  doctor: [...CLINICIAN, 'ward:read', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
-  assistant: [...FRONT_DESK, ...NURSING, 'blood:read', 'blood:administer', 'laborder:read', 'laborder:create', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
+  doctor: [...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
+  assistant: [...FRONT_DESK, ...NURSING, 'blood:read', 'blood:administer', 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
   lab_tech: [...BENCH, 'blood:read', 'result:verify', 'result:release', 'result:amend', 'labtest:administer', 'ward:read', 'admission:read'],
   patient: ['appointment:create', 'appointment:cancel', 'result:read', 'prescription:read', 'invoice:read'],
 };

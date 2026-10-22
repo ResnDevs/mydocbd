@@ -1,6 +1,6 @@
 /**
- * Runtime proof that migrating hospital.ts from requireRole to
- * requirePermission preserved access, role by role and endpoint by endpoint.
+ * Runtime proof that migrating a domain from requireRole to requirePermission
+ * preserved access, role by role and endpoint by endpoint.
  *
  * check-guard-parity.ts compares the mapping against the seeded presets, which
  * is a statement about data. This drives the real guards over HTTP and compares
@@ -16,6 +16,7 @@ import jwt from '@fastify/jwt';
 import { PrismaClient } from '@prisma/client';
 import { seedRbac } from '@connected-care/db';
 import { hospitalRoutes } from '../apps/api/src/routes/hospital.js';
+import { labRoutes } from '../apps/api/src/routes/lab.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -39,6 +40,10 @@ const FLOOR_WRITE = withSuperuser(['org_owner', 'admin', 'assistant', 'doctor'])
 const FLOOR_READ = withSuperuser(['org_owner', 'admin', 'assistant', 'doctor', 'lab_tech', 'backend_admin']);
 const ALL = ['org_owner', 'admin', 'assistant', 'doctor', 'lab_tech', 'backend_admin', 'patient'];
 
+const CATALOGUE = withSuperuser(['lab_tech', 'admin', 'doctor', 'assistant']);
+const ORDERING = withSuperuser(['doctor', 'assistant', 'admin']);
+const BENCH = withSuperuser(['lab_tech', 'admin']);
+
 /** Reads only — a write would need valid bodies and would mutate state. */
 const READS: Array<[string, string[]]> = [
   ['/org/hospital/overview', FLOOR_READ],
@@ -46,6 +51,8 @@ const READS: Array<[string, string[]]> = [
   ['/org/hospital/wards', FLOOR_READ],
   ['/org/hospital/beds', FLOOR_READ],
   ['/org/hospital/admissions', FLOOR_READ],
+  ['/lab/tests', CATALOGUE],
+  ['/lab/worklist', BENCH],
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -56,6 +63,10 @@ const WRITES: Array<[string, string, string[]]> = [
   ['POST', '/org/hospital/beds', STRUCTURE],
   ['PATCH', '/org/hospital/beds/00000000-0000-0000-0000-000000000000', FLOOR_WRITE],
   ['POST', '/org/hospital/admissions', FLOOR_WRITE],
+  ['POST', '/lab/tests', BENCH],
+  ['POST', '/lab/orders/00000000-0000-0000-0000-000000000000/specimen', BENCH],
+  ['PUT', '/lab/orders/00000000-0000-0000-0000-000000000000/results', BENCH],
+  ['POST', '/lab/orders/00000000-0000-0000-0000-000000000000/verify', ['lab_tech', 'admin', 'doctor']],
 ];
 
 function check(name: string, ok: boolean, detail = '') {
@@ -68,7 +79,13 @@ async function main() {
 
   const app = Fastify({ logger: false });
   await app.register(jwt, { secret: process.env.JWT_SECRET ?? 'check-secret', sign: { expiresIn: '7d' } });
-  await app.register(async (api) => hospitalRoutes(api), { prefix: '/api/v1' });
+  await app.register(
+    async (api) => {
+      await hospitalRoutes(api);
+      await labRoutes(api);
+    },
+    { prefix: '/api/v1' },
+  );
   await app.ready();
 
   const stamp = Date.now();
@@ -108,7 +125,7 @@ async function main() {
       const code = await status(method, url, role);
       const shouldPass = allowed.includes(role);
       check(
-        `${role.padEnd(14)} ${method} ${url.replace(/\/0{8}.*/, '/:id')}`,
+        `${role.padEnd(14)} ${method} ${url.replace(/0{8}-[0-9a-f-]+/, ':id')}`,
         shouldPass ? code !== 403 : code === 403,
         shouldPass ? `expected not 403, got ${code}` : `expected 403, got ${code}`,
       );
@@ -128,6 +145,37 @@ async function main() {
     headers: { authorization: `Bearer ${tokens.patient}` },
   });
   check('granting Bed Manager admits them', after.statusCode !== 403, `got ${after.statusCode}`);
+
+  // Verification authority must be delegable. Before this migration it was not:
+  // the guard allowed a granted verifier through and then a role check inside
+  // the handler refused them, so the Pathologist and Lab Verifier presets were
+  // decorative. This is the check that would have caught that.
+  console.log('\nverification authority is delegable');
+  const assistant = await prisma.user.findFirstOrThrow({ where: { organizationId: org.id, role: 'assistant' } });
+  const verifyUrl = '/api/v1/lab/orders/00000000-0000-0000-0000-000000000000/verify';
+  const beforeGrant = await app.inject({
+    method: 'POST',
+    url: verifyUrl,
+    headers: { authorization: `Bearer ${tokens.assistant}` },
+  });
+  check('an assistant cannot verify', beforeGrant.statusCode === 403, `got ${beforeGrant.statusCode}`);
+
+  const verifier = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'lab_verifier' } });
+  await prisma.userAccessRole.create({ data: { userId: assistant.id, roleId: verifier.id } });
+  const afterGrant = await app.inject({
+    method: 'POST',
+    url: verifyUrl,
+    headers: { authorization: `Bearer ${tokens.assistant}` },
+  });
+  check('granting Lab Verifier admits them', afterGrant.statusCode !== 403, `got ${afterGrant.statusCode}`);
+
+  // And the platform superuser stays out of clinical sign-off.
+  const platform = await app.inject({
+    method: 'POST',
+    url: verifyUrl,
+    headers: { authorization: `Bearer ${tokens.backend_admin}` },
+  });
+  check('platform staff cannot verify', platform.statusCode === 403, `got ${platform.statusCode}`);
 
   await app.close();
   await prisma.organization.delete({ where: { id: org.id } });

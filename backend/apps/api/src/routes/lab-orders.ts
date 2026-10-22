@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
+import { requirePermission } from '../plugins/permissions.js';
 import { requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
 import { notifyUser } from '../services/push.js';
 
@@ -22,7 +23,7 @@ async function patientUserId(patientId: string) {
 }
 
 export async function labOrderRoutes(app: FastifyInstance) {
-  app.get('/lab-orders', { preHandler: [requireRole('doctor', 'assistant', 'admin'), requireActiveSubscription] }, async (request) => {
+  app.get('/lab-orders', { preHandler: [requirePermission('laborder:read'), requireActiveSubscription] }, async (request) => {
     const q = z
       .object({
         status: z.enum(LAB_STATUSES).optional(),
@@ -66,7 +67,7 @@ export async function labOrderRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/lab-orders', { preHandler: [requireRole('doctor', 'assistant', 'admin'), requireActiveSubscription] }, async (request, reply) => {
+  app.post('/lab-orders', { preHandler: [requirePermission('laborder:create'), requireActiveSubscription] }, async (request, reply) => {
     const body = z
       .object({
         patientId: z.string().min(1),
@@ -116,7 +117,7 @@ export async function labOrderRoutes(app: FastifyInstance) {
     };
   });
 
-  app.patch('/lab-orders/:id', { preHandler: [requireRole('doctor', 'assistant', 'admin'), requireActiveSubscription] }, async (request, reply) => {
+  app.patch('/lab-orders/:id', { preHandler: [requirePermission('laborder:update'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = z
       .object({

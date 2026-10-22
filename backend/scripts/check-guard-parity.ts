@@ -43,7 +43,24 @@ const HOSPITAL: Row[] = [
   ['POST /org/hospital/admissions/:id/discharge', FLOOR_WRITE, 'admission:discharge'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL];
+/** lab.ts and lab-orders.ts — candidate mapping, not yet migrated. */
+const LAB: Row[] = [
+  ['GET /lab/tests', withSuperuser(['lab_tech', 'admin', 'doctor', 'assistant']), 'labtest:read'],
+  ['POST /lab/tests', withSuperuser(['lab_tech', 'admin']), 'labtest:administer'],
+  ['GET /lab/worklist', withSuperuser(['lab_tech', 'admin']), 'worklist:read'],
+  ['POST /lab/orders/:id/specimen', withSuperuser(['lab_tech', 'admin']), 'specimen:receive'],
+  ['GET /lab/orders/:id', withSuperuser(['lab_tech', 'admin', 'doctor', 'assistant']), 'result:read'],
+  ['PUT /lab/orders/:id/results', withSuperuser(['lab_tech', 'admin']), 'result:enter'],
+  // Not withSuperuser: platform staff are deliberately excluded from clinical
+  // sign-off, which the handler used to enforce by role and the preset now does.
+  ['POST /lab/orders/:id/verify', ['lab_tech', 'admin', 'doctor'], 'result:verify'],
+  ['GET /patients/:id/lab-results', withSuperuser(['doctor', 'assistant', 'admin', 'lab_tech']), 'result:read'],
+  ['GET /lab-orders', withSuperuser(['doctor', 'assistant', 'admin']), 'laborder:read'],
+  ['POST /lab-orders', withSuperuser(['doctor', 'assistant', 'admin']), 'laborder:create'],
+  ['PATCH /lab-orders/:id', withSuperuser(['doctor', 'assistant', 'admin']), 'laborder:update'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {
@@ -56,12 +73,30 @@ for (const [endpoint, before, after] of ROWS) {
   }
 }
 
-// backend_admin holds everything, so it can never be the cause of a gap; if it
-// ever shows up as missing, the superset seed itself is broken.
+/**
+ * backend_admin holds everything the platform can do, so a missing permission
+ * normally means the superset seed is broken. The exception is deliberate:
+ * operating the platform is not authority to sign out a patient's result, and
+ * the lab handler used to enforce that by inspecting the role enum. Anything
+ * excluded here must be listed, so the exclusion is a decision on the record
+ * rather than a gap nobody noticed.
+ */
+const DELIBERATELY_WITHHELD_FROM_PLATFORM = new Set(['result:verify']);
+
 const superuser = new Set(LEGACY_ROLE_PRESETS.backend_admin ?? []);
-const unheld = ROWS.map((r) => r[2]).filter((p) => !superuser.has(p));
+const unheld = [...new Set(ROWS.map((r) => r[2]))].filter(
+  (perm) => !superuser.has(perm) && !DELIBERATELY_WITHHELD_FROM_PLATFORM.has(perm),
+);
 if (unheld.length) {
-  console.log(`  GAP   backend_admin is missing: ${[...new Set(unheld)].join(', ')}`);
+  console.log(`  GAP   backend_admin is missing: ${unheld.join(', ')}`);
+  gaps++;
+}
+
+// A withheld permission that the superuser turns out to hold means the
+// exclusion silently stopped applying.
+const leaked = [...DELIBERATELY_WITHHELD_FROM_PLATFORM].filter((perm) => superuser.has(perm));
+if (leaked.length) {
+  console.log(`  GAP   platform superuser should not hold: ${leaked.join(', ')}`);
   gaps++;
 }
 

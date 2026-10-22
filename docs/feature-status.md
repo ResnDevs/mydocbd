@@ -14,6 +14,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | | |
 |---|---|
 | Prisma models | 74 |
+| Permissions in catalogue | 100 |
 | API route modules / endpoints | 40 / 402 |
 | Web pages / portals | 135 / 10 |
 | Android Kotlin files / feature modules | 50 / 8 |
@@ -31,7 +32,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | 4 | Scheduling & queues | COMPLETE | appointments 17, queue 9, availability 7, checkin 4 |
 | 5 | Clinical records & encounters | IN PROGRESS | prescriptions 12, clinical-docs 8, patient-health 9, intake 4. No draft/signed/amended state machine |
 | 6 | Admissions & beds | COMPLETE | hospital 15; one-admission-per-bed and per-patient enforced by partial unique indexes; guards migrated to permissions with per-role HTTP parity checks |
-| 7 | Laboratory & pathology | IN PROGRESS | lab 8, lab-orders 5. Accession → result → verify → release works. **No QC records, no analyzer interface, no report versioning** |
+| 7 | Laboratory & pathology | IN PROGRESS | lab 8, lab-orders 5. Accession → result → verify → release works; guards migrated to permissions and verification is now delegable. **No QC records, no analyzer interface, no report versioning** |
 | 8 | Radiology & imaging | NOT STARTED | no models, no routes |
 | 9 | Pharmacy | BARELY STARTED | pharmacy 2, drugs 9. No batch/expiry/FEFO, no dispensing ledger |
 | 10 | Inventory & procurement | BARELY STARTED | inventory 4. No requisition, PO, goods receipt, or stock ledger |
@@ -53,12 +54,19 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   `check-roles-api.ts` (28 HTTP checks via Fastify `inject`, covering
   cross-tenant denial and audit coverage), in the style of the existing
   `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
-- **Authorization is mid-migration.** 24 endpoints use `requirePermission`
-  (10 role administration + 14 hospital); ~378 still use `requireRole`. Each
-  domain migrates behind two checks: `check-guard-parity.ts` compares the
-  mapping against the seeded presets before any code changes, and
-  `check-hospital-guards.ts` drives the real guards over HTTP per role. The
-  first caught 5 mappings that would have revoked access.
+- **Authorization is mid-migration.** 35 endpoints use `requirePermission`
+  (10 role administration + 14 hospital + 11 lab); 228 `requireRole` call sites
+  remain. Each domain migrates behind two checks: `check-guard-parity.ts`
+  compares the mapping against the seeded presets before any code changes, and
+  `check-route-guards.ts` drives the real guards over HTTP for all 7 identity
+  roles. Between them they have caught 5 mappings that would have revoked
+  access, 1 that would have widened it, and a duplicate in-handler role check
+  that made delegation impossible.
+- **Watch for authorization inside handlers.** `lab.ts` carried a `canVerify(role)`
+  enum check in the verify handler, independent of its guard. Migrating the
+  guard alone would have left the Pathologist and Lab Verifier presets
+  decorative. Other domains may hide the same pattern; grep for `request.user.role`
+  before assuming a guard swap is sufficient.
 - **Production schema drift.** 10 foreign keys missing, four stray `updatedAt`
   defaults, a `User.passwordPlain` column no code reads, a stray
   `_drug_import_chunks` table. See `project_vercel_deploy` notes.
@@ -71,7 +79,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 1. ~~Role administration API~~ — done. A UI for it is not built.
 2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
-   Hospital (14) done. Next by value: lab, then billing, then patients.
+   Hospital (14) and lab (11) done. Next by value: billing, then patients.
 3. A backend test framework, then security tests proving cross-tenant denial.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
 5. Procurement, then accounting, then HR.

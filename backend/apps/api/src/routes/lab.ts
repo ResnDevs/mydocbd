@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { flagAbnormal, formatAccession, formatRange, parseNumeric, pickRange } from '../lib/lab-ranges.js';
 
 /**
@@ -16,17 +16,21 @@ import { flagAbnormal, formatAccession, formatRange, parseNumeric, pickRange } f
  * a range applied to the wrong person is a wrong clinical signal.
  */
 
-const BENCH = ['lab_tech', 'admin'] as const;
+/**
+ * The bench is now identified by what it may do, not by two role names. That
+ * matters more here than anywhere else in the codebase: a Pathologist, a
+ * Microbiologist, a Lab Technologist and a Lab Verifier are all "the bench",
+ * and the only thing separating a verifier from a technician is
+ * `result:verify`. Expressing that as a role list meant either one enum value
+ * for all of them or a migration per job title.
+ */
+const BENCH_WRITE = requirePermission('result:enter');
 
 /** Verification is authority, not a job title — kept explicit so it is greppable. */
-function canVerify(role: string) {
-  return role === 'lab_tech' || role === 'admin' || role === 'doctor';
-}
-
 export async function labRoutes(app: FastifyInstance) {
   /* ── Catalogue ─────────────────────────────────────────────────────────── */
 
-  app.get('/lab/tests', { preHandler: requireRole('lab_tech', 'admin', 'doctor', 'assistant') }, async (request) => {
+  app.get('/lab/tests', { preHandler: requirePermission('labtest:read') }, async (request) => {
     const { q, department } = request.query as { q?: string; department?: string };
     const tests = await prisma.labTest.findMany({
       where: {
@@ -79,7 +83,7 @@ export async function labRoutes(app: FastifyInstance) {
       .default([]),
   });
 
-  app.post('/lab/tests', { preHandler: requireRole(...BENCH) }, async (request, reply) => {
+  app.post('/lab/tests', { preHandler: requirePermission('labtest:administer') }, async (request, reply) => {
     const body = testSchema.parse(request.body);
     const existing = await prisma.labTest.findFirst({
       where: { organizationId: request.user.orgId, code: body.code },
@@ -111,7 +115,7 @@ export async function labRoutes(app: FastifyInstance) {
    * The bench view. Defaults to work that is still open, because a lab screen
    * showing yesterday's finished orders is a screen nobody reads.
    */
-  app.get('/lab/worklist', { preHandler: requireRole(...BENCH) }, async (request) => {
+  app.get('/lab/worklist', { preHandler: requirePermission('worklist:read') }, async (request) => {
     const { status } = request.query as { status?: string };
     const open = ['requested', 'scheduled', 'sample_collected', 'in_progress', 'resulted'];
     const orders = await prisma.labOrder.findMany({
@@ -156,7 +160,7 @@ export async function labRoutes(app: FastifyInstance) {
    * Register the sample. The accession number is what links tube to patient for
    * the rest of the run, so it is generated here rather than typed by a human.
    */
-  app.post('/lab/orders/:id/specimen', { preHandler: requireRole(...BENCH) }, async (request, reply) => {
+  app.post('/lab/orders/:id/specimen', { preHandler: requirePermission('specimen:receive') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z.object({ specimenType: z.string().trim().max(40).default('Blood') }).parse(request.body ?? {});
     const order = await prisma.labOrder.findFirst({ where: { id, organizationId: request.user.orgId } });
@@ -190,7 +194,7 @@ export async function labRoutes(app: FastifyInstance) {
 
   /* ── Result entry ──────────────────────────────────────────────────────── */
 
-  app.get('/lab/orders/:id', { preHandler: requireRole('lab_tech', 'admin', 'doctor', 'assistant') }, async (request, reply) => {
+  app.get('/lab/orders/:id', { preHandler: requirePermission('result:read') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const order = await prisma.labOrder.findFirst({
       where: { id, organizationId: request.user.orgId },
@@ -267,7 +271,7 @@ export async function labRoutes(app: FastifyInstance) {
    * patient's sex and age — never taken from the client, so a bench operator
    * cannot accidentally submit a range that makes an abnormal value look normal.
    */
-  app.put('/lab/orders/:id/results', { preHandler: requireRole(...BENCH) }, async (request, reply) => {
+  app.put('/lab/orders/:id/results', { preHandler: BENCH_WRITE }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = resultSchema.parse(request.body);
     const order = await prisma.labOrder.findFirst({
@@ -327,11 +331,8 @@ export async function labRoutes(app: FastifyInstance) {
    * Sign the order off. This is the gate: until it happens the patient and the
    * referring doctor see nothing, and after it the results are immutable.
    */
-  app.post('/lab/orders/:id/verify', { preHandler: requireRole('lab_tech', 'admin', 'doctor') }, async (request, reply) => {
+  app.post('/lab/orders/:id/verify', { preHandler: requirePermission('result:verify') }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    if (!canVerify(request.user.role)) {
-      return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Not permitted to verify results.' } });
-    }
     const order = await prisma.labOrder.findFirst({
       where: { id, organizationId: request.user.orgId },
       include: { results: true },
@@ -374,7 +375,7 @@ export async function labRoutes(app: FastifyInstance) {
    * Released results for a patient. Verified only — an unsigned result must
    * never reach a doctor or a patient, which is the whole point of the gate.
    */
-  app.get('/patients/:id/lab-results', { preHandler: requireRole('doctor', 'assistant', 'admin', 'lab_tech') }, async (request, reply) => {
+  app.get('/patients/:id/lab-results', { preHandler: requirePermission('result:read') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const patient = await prisma.patient.findFirst({ where: { id, organizationId: request.user.orgId } });
     if (!patient) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Patient not found' } });
