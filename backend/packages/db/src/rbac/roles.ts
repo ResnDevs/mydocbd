@@ -176,8 +176,8 @@ export const PRESET_ROLES: RoleDef[] = [
 export const LEGACY_ROLE_PRESETS: Record<string, string[]> = {
   backend_admin: ['platform:administer', ...PERMISSION_KEYS],
   org_owner: [...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', ...FRONT_DESK],
-  admin: [...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
-  doctor: [...CLINICIAN, 'ward:read', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
+  admin: [...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
+  doctor: [...CLINICIAN, 'ward:read', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
   assistant: [...FRONT_DESK, ...NURSING, 'blood:read', 'blood:administer', 'laborder:read', 'laborder:create', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
   lab_tech: [...BENCH, 'blood:read', 'result:verify', 'result:release', 'result:amend', 'labtest:administer', 'ward:read', 'admission:read'],
   patient: ['appointment:create', 'appointment:cancel', 'result:read', 'prescription:read', 'invoice:read'],
