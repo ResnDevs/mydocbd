@@ -1,0 +1,154 @@
+/**
+ * The permission vocabulary, and the named roles that bundle it.
+ *
+ * This is data, not schema. Adding a role to a facility must never mean adding
+ * a value to the UserRole enum and migrating every row that references it —
+ * which is exactly what the 7-value enum forced. UserRole stays as identity
+ * (which portal you land in); authority lives here.
+ *
+ * Every permission is `resource:action`. Actions are deliberately few and
+ * reused, so a matrix of roles against permissions stays readable:
+ *   read · create · update · delete · submit · approve · verify · sign ·
+ *   release · cancel · refund · export · administer
+ */
+
+export interface PermissionDef {
+  key: string;
+  domain: string;
+  label: string;
+  /** Carries clinical or financial authority; subject to separation of duties. */
+  sensitive?: boolean;
+}
+
+const p = (key: string, domain: string, label: string, sensitive = false): PermissionDef => ({
+  key,
+  domain,
+  label,
+  sensitive,
+});
+
+export const PERMISSIONS: PermissionDef[] = [
+  // ── Patient registry ──────────────────────────────────────────────────────
+  p('patient:read', 'Patient registry', 'View patient records'),
+  p('patient:create', 'Patient registry', 'Register a patient'),
+  p('patient:update', 'Patient registry', 'Correct patient details'),
+  p('patient:merge', 'Patient registry', 'Merge duplicate patients', true),
+  p('patient:export', 'Patient registry', 'Export patient data', true),
+
+  // ── Scheduling ────────────────────────────────────────────────────────────
+  p('appointment:read', 'Scheduling', 'View appointments'),
+  p('appointment:create', 'Scheduling', 'Book an appointment'),
+  p('appointment:update', 'Scheduling', 'Reschedule an appointment'),
+  p('appointment:cancel', 'Scheduling', 'Cancel an appointment'),
+  p('queue:read', 'Scheduling', 'View the queue'),
+  p('queue:update', 'Scheduling', 'Call, skip or pause the queue'),
+
+  // ── Clinical ──────────────────────────────────────────────────────────────
+  p('encounter:read', 'Clinical', 'View encounters'),
+  p('encounter:create', 'Clinical', 'Open an encounter'),
+  p('note:read', 'Clinical', 'Read clinical notes'),
+  p('note:create', 'Clinical', 'Write a clinical note'),
+  p('note:sign', 'Clinical', 'Sign a clinical note', true),
+  p('note:amend', 'Clinical', 'Amend a signed note', true),
+  p('prescription:read', 'Clinical', 'View prescriptions'),
+  p('prescription:create', 'Clinical', 'Issue a prescription', true),
+  p('vitals:create', 'Clinical', 'Record vital signs'),
+  p('referral:create', 'Clinical', 'Write a referral letter'),
+  p('certificate:create', 'Clinical', 'Issue a medical certificate', true),
+
+  // ── Admissions ────────────────────────────────────────────────────────────
+  p('ward:read', 'Admissions', 'View wards and beds'),
+  p('ward:administer', 'Admissions', 'Configure departments, wards and beds'),
+  p('bed:update', 'Admissions', 'Change a bed status'),
+  p('admission:read', 'Admissions', 'View admissions'),
+  p('admission:create', 'Admissions', 'Admit a patient', true),
+  p('admission:transfer', 'Admissions', 'Move a patient between beds', true),
+  p('admission:discharge', 'Admissions', 'Discharge a patient', true),
+
+  // ── Laboratory ────────────────────────────────────────────────────────────
+  p('labtest:read', 'Laboratory', 'View the test catalogue'),
+  p('labtest:administer', 'Laboratory', 'Maintain tests and reference ranges', true),
+  p('laborder:read', 'Laboratory', 'View lab orders'),
+  p('laborder:create', 'Laboratory', 'Order a test'),
+  p('specimen:collect', 'Laboratory', 'Collect and label a specimen'),
+  p('specimen:receive', 'Laboratory', 'Receive, accept or reject a specimen'),
+  p('result:read', 'Laboratory', 'Read results'),
+  p('result:enter', 'Laboratory', 'Enter or import results'),
+  p('result:verify', 'Laboratory', 'Technically validate results', true),
+  p('result:release', 'Laboratory', 'Release a report to recipients', true),
+  p('result:amend', 'Laboratory', 'Issue a corrected report', true),
+  p('labqc:read', 'Laboratory', 'View quality control'),
+  p('labqc:record', 'Laboratory', 'Record QC, calibration and reagent lots'),
+
+  // ── Radiology ─────────────────────────────────────────────────────────────
+  p('imaging:read', 'Radiology', 'View imaging orders and reports'),
+  p('imaging:create', 'Radiology', 'Order imaging'),
+  p('imaging:perform', 'Radiology', 'Record that a study was performed'),
+  p('imaging:report', 'Radiology', 'Write an imaging report'),
+  p('imaging:sign', 'Radiology', 'Sign and release an imaging report', true),
+
+  // ── Pharmacy ──────────────────────────────────────────────────────────────
+  p('pharmacy:read', 'Pharmacy', 'View the dispensing queue'),
+  p('pharmacy:dispense', 'Pharmacy', 'Dispense against a prescription', true),
+  p('medicine:administer', 'Pharmacy', 'Maintain the medicine catalogue'),
+  p('medication:administer_dose', 'Pharmacy', 'Record a dose given to a patient', true),
+
+  // ── Inventory and procurement ─────────────────────────────────────────────
+  p('inventory:read', 'Inventory', 'View stock'),
+  p('inventory:adjust', 'Inventory', 'Adjust stock', true),
+  p('inventory:transfer', 'Inventory', 'Transfer stock between locations'),
+  p('stockcount:submit', 'Inventory', 'Submit a physical count'),
+  p('stockcount:approve', 'Inventory', 'Approve a count variance', true),
+  p('requisition:create', 'Procurement', 'Raise a purchase requisition'),
+  p('requisition:approve', 'Procurement', 'Approve a requisition', true),
+  p('purchaseorder:create', 'Procurement', 'Issue a purchase order', true),
+  p('goodsreceipt:create', 'Procurement', 'Receive goods'),
+  p('supplier:administer', 'Procurement', 'Maintain suppliers'),
+
+  // ── Billing and finance ───────────────────────────────────────────────────
+  p('invoice:read', 'Billing', 'View invoices'),
+  p('invoice:create', 'Billing', 'Raise an invoice'),
+  p('payment:record', 'Billing', 'Take a payment'),
+  p('payment:refund', 'Billing', 'Refund a payment', true),
+  p('invoice:void', 'Billing', 'Void or credit an invoice', true),
+  p('discount:approve', 'Billing', 'Approve a discount beyond the limit', true),
+  p('cashiershift:operate', 'Billing', 'Open and close a cashier shift'),
+  p('cashiershift:reconcile', 'Billing', 'Reconcile a cashier shift', true),
+  p('pricelist:administer', 'Billing', 'Maintain price lists', true),
+  p('ledger:read', 'Finance', 'View the general ledger'),
+  p('ledger:post', 'Finance', 'Post a journal entry', true),
+  p('fiscalperiod:close', 'Finance', 'Close an accounting period', true),
+
+  // ── Human resources ──────────────────────────────────────────────────────
+  p('employee:read', 'Human resources', 'View employee records', true),
+  p('employee:administer', 'Human resources', 'Maintain employee records', true),
+  p('attendance:read', 'Human resources', 'View attendance'),
+  p('attendance:update', 'Human resources', 'Correct attendance'),
+  p('leave:submit', 'Human resources', 'Request leave'),
+  p('leave:approve', 'Human resources', 'Approve leave', true),
+  p('payroll:run', 'Human resources', 'Run payroll', true),
+  p('payroll:approve', 'Human resources', 'Approve payroll', true),
+
+  // ── Operations ────────────────────────────────────────────────────────────
+  p('equipment:read', 'Operations', 'View equipment and assets'),
+  p('equipment:administer', 'Operations', 'Maintain equipment and service records'),
+  p('incident:create', 'Operations', 'Report an incident'),
+  p('incident:review', 'Operations', 'Review an incident', true),
+  p('blood:read', 'Blood bank', 'View blood stock and donors'),
+  p('blood:administer', 'Blood bank', 'Maintain donors and components', true),
+  p('blood:release', 'Blood bank', 'Release a unit for transfusion', true),
+
+  // ── Platform and administration ───────────────────────────────────────────
+  p('org:read', 'Administration', 'View organisation settings'),
+  p('org:administer', 'Administration', 'Change organisation settings', true),
+  p('user:read', 'Administration', 'View users'),
+  p('user:administer', 'Administration', 'Create and disable users', true),
+  p('role:administer', 'Administration', 'Change roles and permissions', true),
+  p('audit:read', 'Administration', 'Read the audit trail', true),
+  p('report:read', 'Reporting', 'View dashboards and reports'),
+  p('report:export', 'Reporting', 'Export reports', true),
+  p('integration:administer', 'Integrations', 'Configure integrations', true),
+  p('platform:administer', 'Platform', 'Operate the platform across tenants', true),
+];
+
+export const PERMISSION_KEYS = PERMISSIONS.map((x) => x.key);

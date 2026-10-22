@@ -1,5 +1,5 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   // "native" for local/Docker; the rhel target is the Vercel/AWS Lambda serverless runtime.
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
@@ -82,52 +82,53 @@ enum BloodUrgency {
 }
 
 model Organization {
-  id            String   @id @default(cuid())
-  slug          String   @unique
-  name          String
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
   /// platform = owner tenant · org = autonomous clinic · solo = private 1-doctor org
-  kind          String   @default("org")
+  kind            String   @default("org")
   /// Max doctors this org may hold (clinic cap = 100, solo = 1).
-  seatLimit     Int      @default(100)
+  seatLimit       Int      @default(100)
   /// Monthly fee per active doctor seat (BDT).
-  pricePerSeatBdt Int    @default(2000)
-  supportPhone  String?
-  timezone      String   @default("Asia/Dhaka")
-  settings      Json     @default("{}")
-  themeTokens   Json     @default("{}")
-  featureFlags  Json     @default("{}")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  pricePerSeatBdt Int      @default(2000)
+  supportPhone    String?
+  timezone        String   @default("Asia/Dhaka")
+  settings        Json     @default("{}")
+  themeTokens     Json     @default("{}")
+  featureFlags    Json     @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  users              User[]
-  chambers           Chamber[]
-  patients           Patient[]
-  contentEntries     ContentEntry[]
-  drugs              Drug[]
-  auditLogs          AuditLog[]
-  subscription       OrganizationSubscription?
-  payments           Payment[]
-  directMessages     DirectMessage[]
-  referralLetters    ReferralLetter[]
-  consentLogs        ConsentLog[]
-  backupRuns         BackupRun[]
-  recordShares       PatientRecordShare[]
-  bloodDonors        BloodDonor[]
-  bloodRequests      BloodRequest[]
-  bloodContacts      BloodContactSubmission[]
-  bloodEmailLogs     BloodEmailLog[]
-  labOrders          LabOrder[]
-  inventoryItems     InventoryItem[]
+  users               User[]
+  chambers            Chamber[]
+  patients            Patient[]
+  contentEntries      ContentEntry[]
+  drugs               Drug[]
+  auditLogs           AuditLog[]
+  subscription        OrganizationSubscription?
+  payments            Payment[]
+  directMessages      DirectMessage[]
+  referralLetters     ReferralLetter[]
+  consentLogs         ConsentLog[]
+  backupRuns          BackupRun[]
+  recordShares        PatientRecordShare[]
+  bloodDonors         BloodDonor[]
+  bloodRequests       BloodRequest[]
+  bloodContacts       BloodContactSubmission[]
+  bloodEmailLogs      BloodEmailLog[]
+  labOrders           LabOrder[]
+  inventoryItems      InventoryItem[]
   medicalCertificates MedicalCertificate[]
-  pharmacyOrders     PharmacyOrder[]
-  vaccinationRecords VaccinationRecord[]
-  labTests           LabTest[]
-  serviceItems       ServiceItem[]
-  invoices           Invoice[]
-  departments        Department[]
-  wards              Ward[]
-  beds               Bed[]
-  admissions         Admission[]
+  pharmacyOrders      PharmacyOrder[]
+  vaccinationRecords  VaccinationRecord[]
+  labTests            LabTest[]
+  serviceItems        ServiceItem[]
+  invoices            Invoice[]
+  departments         Department[]
+  wards               Ward[]
+  beds                Bed[]
+  admissions          Admission[]
+  accessRoleDefs      AccessRole[]
 }
 
 model User {
@@ -142,11 +143,14 @@ model User {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   doctorProfile    DoctorProfile?
   assistantProfile AssistantProfile?
   patientProfile   PatientProfile?
   notifications    Notification[]
+
+  accessRoles  UserAccessRole[] @relation("grantee")
+  accessGrants UserAccessRole[] @relation("granter")
 
   @@unique([organizationId, phone, role])
   @@index([organizationId, role])
@@ -169,15 +173,15 @@ model DoctorProfile {
   donationCount         Int       @default(0)
   isBloodDonor          Boolean   @default(false)
 
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  chambers Chamber[]
-  assistantLinks DoctorAssistantLink[] @relation("DoctorLinks")
-  appointmentSlots AppointmentSlot[]
-  availabilities DoctorAvailability[]
-  dayOverrides DoctorDayOverride[]
-  reviews  DoctorReview[]
-  subscription DoctorSubscription?
-  labOrders LabOrder[]
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chambers          Chamber[]
+  assistantLinks    DoctorAssistantLink[] @relation("DoctorLinks")
+  appointmentSlots  AppointmentSlot[]
+  availabilities    DoctorAvailability[]
+  dayOverrides      DoctorDayOverride[]
+  reviews           DoctorReview[]
+  subscription      DoctorSubscription?
+  labOrders         LabOrder[]
   departmentsHeaded Department[]
   admissions        Admission[]
 }
@@ -195,7 +199,7 @@ model DoctorSubscription {
   updatedById String?
   updatedAt   DateTime  @default(now()) @updatedAt
 
-  doctor DoctorProfile    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   plan   SubscriptionPlan? @relation(fields: [planId], references: [id])
 }
 
@@ -211,8 +215,8 @@ model AssistantProfile {
   donationCount  Int       @default(0)
   isBloodDonor   Boolean   @default(false)
 
-  user  User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  links DoctorAssistantLink[] @relation("AssistantLinks")
+  user    User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  links   DoctorAssistantLink[] @relation("AssistantLinks")
   context AssistantContext?
 }
 
@@ -226,7 +230,7 @@ model PatientProfile {
 }
 
 model Patient {
-  id             String   @id
+  id             String    @id
   organizationId String
   name           String
   nameBn         String?
@@ -238,41 +242,41 @@ model Patient {
   district       String?
   area           String?
   lastDonationAt DateTime?
-  donationCount  Int      @default(0)
-  isBloodDonor   Boolean  @default(false)
-  conditions     Json     @default("[]")
-  allergies      Json     @default("[]")
-  vitals         Json     @default("{}")
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  donationCount  Int       @default(0)
+  isBloodDonor   Boolean   @default(false)
+  conditions     Json      @default("[]")
+  allergies      Json      @default("[]")
+  vitals         Json      @default("{}")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  patientProfile PatientProfile?
-  historyEvents  HistoryEvent[]
-  prescriptions  Prescription[]
-  appointments   Appointment[]
+  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patientProfile      PatientProfile?
+  historyEvents       HistoryEvent[]
+  prescriptions       Prescription[]
+  appointments        Appointment[]
   appointmentRequests AppointmentRequest[]
-  queueEntries   QueueEntry[]
-  medicineDoses  MedicineDose[]
-  reportUploads  ReportUpload[]
-  directMessages DirectMessage[]
-  referralLetters ReferralLetter[]
-  consentLogs    ConsentLog[]
-  recordShares   PatientRecordShare[]
-  vitalReadings  VitalReading[]
-  doctorReviews  DoctorReview[]
-  intakeForms    IntakeForm[]
+  queueEntries        QueueEntry[]
+  medicineDoses       MedicineDose[]
+  reportUploads       ReportUpload[]
+  directMessages      DirectMessage[]
+  referralLetters     ReferralLetter[]
+  consentLogs         ConsentLog[]
+  recordShares        PatientRecordShare[]
+  vitalReadings       VitalReading[]
+  doctorReviews       DoctorReview[]
+  intakeForms         IntakeForm[]
   medicationReminders MedicationReminder[]
-  refillRequests RefillRequest[]
-  labOrders      LabOrder[]
+  refillRequests      RefillRequest[]
+  labOrders           LabOrder[]
   medicalCertificates MedicalCertificate[]
-  pharmacyOrders PharmacyOrder[]
-  vaccinationRecords VaccinationRecord[]
-  invoices       Invoice[]
+  pharmacyOrders      PharmacyOrder[]
+  vaccinationRecords  VaccinationRecord[]
+  invoices            Invoice[]
+  admissions          Admission[]
 
   @@index([organizationId])
   @@index([organizationId, phone])
-  admissions     Admission[]
 }
 
 model VitalReading {
@@ -303,7 +307,7 @@ model MedicationReminder {
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now())
 
-  patient Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient Patient             @relation(fields: [patientId], references: [id], onDelete: Cascade)
   doses   MedicationDoseLog[]
 
   @@index([patientId, active])
@@ -314,7 +318,7 @@ model MedicationDoseLog {
   id         String   @id @default(cuid())
   reminderId String
   takenAt    DateTime @default(now())
-  scheduled  String?  /// the "HH:mm" slot this dose was for
+  scheduled  String? /// the "HH:mm" slot this dose was for
 
   reminder MedicationReminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
 
@@ -323,14 +327,14 @@ model MedicationDoseLog {
 
 /// Patient request to refill a past prescription's medicines without a new visit.
 model RefillRequest {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   organizationId String
   patientId      String
   prescriptionId String?
   doctorId       String?
   note           String?
-  status         String   @default("pending") /// pending | approved | declined
-  createdAt      DateTime @default(now())
+  status         String    @default("pending") /// pending | approved | declined
+  createdAt      DateTime  @default(now())
   resolvedAt     DateTime?
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -358,13 +362,13 @@ model Chamber {
   /// accept public queue writes just because a token exists.
   checkInEnabled Boolean @default(false)
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  doctor       DoctorProfile? @relation(fields: [doctorId], references: [id])
-  queueStates  QueueState[]
-  queueEntries QueueEntry[]
-  appointments Appointment[]
+  organization     Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  doctor           DoctorProfile?       @relation(fields: [doctorId], references: [id])
+  queueStates      QueueState[]
+  queueEntries     QueueEntry[]
+  appointments     Appointment[]
   appointmentSlots AppointmentSlot[]
-  availabilities DoctorAvailability[]
+  availabilities   DoctorAvailability[]
 
   @@index([organizationId, doctorId])
 }
@@ -405,19 +409,19 @@ model QueueState {
 }
 
 model QueueEntry {
-  id        String           @id @default(cuid())
-  chamberId String
-  patientId String
-  token     String
-  meta      String
-  status    QueueEntryStatus
-  tint      String           @default("#E7F0FD")
-  textColor String           @default("#2563A8")
-  vitals            Json?
-  initialDiagnosis  String?
-  sortOrder         Int              @default(0)
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  id               String           @id @default(cuid())
+  chamberId        String
+  patientId        String
+  token            String
+  meta             String
+  status           QueueEntryStatus
+  tint             String           @default("#E7F0FD")
+  textColor        String           @default("#2563A8")
+  vitals           Json?
+  initialDiagnosis String?
+  sortOrder        Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   chamber Chamber @relation(fields: [chamberId], references: [id], onDelete: Cascade)
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -426,36 +430,36 @@ model QueueEntry {
 }
 
 model Appointment {
-  id               String            @id @default(cuid())
-  patientId        String
-  doctorId         String
-  chamberId        String
-  slotAt           DateTime
-  type             AppointmentType   @default(in_person)
-  status           AppointmentStatus @default(confirmed)
-  meta             String?
-  initialDiagnosis String?
-  forFamilyName    String?
+  id                String            @id @default(cuid())
+  patientId         String
+  doctorId          String
+  chamberId         String
+  slotAt            DateTime
+  type              AppointmentType   @default(in_person)
+  status            AppointmentStatus @default(confirmed)
+  meta              String?
+  initialDiagnosis  String?
+  forFamilyName     String?
   forFamilyRelation String?
-  createdAt        DateTime          @default(now())
+  createdAt         DateTime          @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
   chamber Chamber @relation(fields: [chamberId], references: [id])
 }
 
 model AppointmentRequest {
-  id               String            @id @default(cuid())
-  patientId        String
-  doctorId         String
-  chamberId        String?
-  reason           String?
-  initialDiagnosis String?
-  preferredSlot    DateTime?
-  status           AppointmentStatus @default(pending)
-  source           String            @default("app")
-  forFamilyName    String?
+  id                String            @id @default(cuid())
+  patientId         String
+  doctorId          String
+  chamberId         String?
+  reason            String?
+  initialDiagnosis  String?
+  preferredSlot     DateTime?
+  status            AppointmentStatus @default(pending)
+  source            String            @default("app")
+  forFamilyName     String?
   forFamilyRelation String?
-  createdAt        DateTime          @default(now())
+  createdAt         DateTime          @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
 }
@@ -477,26 +481,26 @@ model HistoryEvent {
 }
 
 model Prescription {
-  id          String             @id @default(cuid())
-  patientId   String
-  doctorId    String
-  chamberId   String?
-  dx            String?
-  advice        Json               @default("[]")
-  clinicalNote  String?
-  status        PrescriptionStatus @default(draft)
-  shareToken  String?            @unique
-  smsSentAt   DateTime?
-  issuedAt    DateTime?
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @default(now()) @updatedAt
+  id           String             @id @default(cuid())
+  patientId    String
+  doctorId     String
+  chamberId    String?
+  dx           String?
+  advice       Json               @default("[]")
+  clinicalNote String?
+  status       PrescriptionStatus @default(draft)
+  shareToken   String?            @unique
+  smsSentAt    DateTime?
+  issuedAt     DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @default(now()) @updatedAt
 
   patient Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
   lines   PrescriptionLine[]
 }
 
 model PrescriptionLine {
-  id             String @id @default(cuid())
+  id             String  @id @default(cuid())
   prescriptionId String
   drugId         String?
   name           String
@@ -506,7 +510,7 @@ model PrescriptionLine {
   duration       String
 
   prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
-  drug           Drug?        @relation(fields: [drugId], references: [id])
+  drug         Drug?        @relation(fields: [drugId], references: [id])
 }
 
 model Drug {
@@ -522,9 +526,9 @@ model Drug {
   drugClass      String?
   priceBdt       Int?
 
-  organization   Organization? @relation(fields: [organizationId], references: [id])
+  organization      Organization?        @relation(fields: [organizationId], references: [id])
   prescriptionLines PrescriptionLine[]
-  favorites      DoctorFavoriteDrug[]
+  favorites         DoctorFavoriteDrug[]
 
   @@index([name])
   @@index([generic])
@@ -543,14 +547,14 @@ model DoctorFavoriteDrug {
 }
 
 model MedicineDose {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   patientId String
   name      String
   generic   String?
   timeOfDay String
   whenText  String
   takenAt   DateTime?
-  doseDate  DateTime @default(now())
+  doseDate  DateTime  @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
@@ -601,25 +605,25 @@ model ReportExtraction {
 
 /// One analyte row off a report — "Haemoglobin 11.2 g/dL (13.0–17.0)".
 model ReportValue {
-  id           String  @id @default(cuid())
-  extractionId String
-  analyte      String
+  id            String  @id @default(cuid())
+  extractionId  String
+  analyte       String
   /// Kept as text because a result is not always a number: "Negative", "<0.01",
   /// "Trace". `numeric` is the parsed form, and only it feeds charts.
-  value        String
-  numeric      Float?
-  unit         String?
-  refLow       Float?
-  refHigh      Float?
+  value         String
+  numeric       Float?
+  unit          String?
+  refLow        Float?
+  refHigh       Float?
   /// The range exactly as printed, for ranges that are not a numeric interval.
-  refText      String?
+  refText       String?
   /// low | high | null — derived from the range, not asserted by the model.
-  abnormal     String?
+  abnormal      String?
   /// A human ticked this row against the original image.
-  confirmed    Boolean @default(false)
+  confirmed     Boolean @default(false)
   /// What the model first read, retained when a reviewer corrects it.
   originalValue String?
-  sortOrder    Int     @default(0)
+  sortOrder     Int     @default(0)
 
   extraction ReportExtraction @relation(fields: [extractionId], references: [id], onDelete: Cascade)
 
@@ -691,44 +695,44 @@ model AuditLog {
 }
 
 model SubscriptionPlan {
-  id       String @id @default(cuid())
+  id       String  @id @default(cuid())
   name     String
   priceBdt Int
-  features Json   @default("[]")
+  features Json    @default("[]")
   active   Boolean @default(true)
 
-  subscriptions OrganizationSubscription[]
+  subscriptions       OrganizationSubscription[]
   doctorSubscriptions DoctorSubscription[]
 }
 
 model OrganizationSubscription {
-  id             String   @id @default(cuid())
-  organizationId String   @unique
+  id             String    @id @default(cuid())
+  organizationId String    @unique
   planId         String
-  status         String   @default("trialing")
+  status         String    @default("trialing")
   renewsAt       DateTime?
   /// Admin note for manual/offline changes (e.g. "Paid 5000 BDT cash, receipt #123").
   note           String?
   /// Who last changed the subscription (platform admin user id), for the audit trail.
   updatedById    String?
-  updatedAt      DateTime @default(now()) @updatedAt
+  updatedAt      DateTime  @default(now()) @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   plan         SubscriptionPlan @relation(fields: [planId], references: [id])
 }
 
 model Payment {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   organizationId String
   planId         String?
-  tranId         String   @unique
+  tranId         String    @unique
   amountBdt      Int
-  status         String   @default("pending")
-  gateway        String   @default("sslcommerz")
+  status         String    @default("pending")
+  gateway        String    @default("sslcommerz")
   valId          String?
   gatewayPayload Json?
   paidAt         DateTime?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -842,15 +846,15 @@ model AppointmentSlot {
 /// Recurring weekly availability window for a doctor at a chamber. The booking engine
 /// expands these into bookable slots of `slotMinutes` each (minus day overrides + booked).
 model DoctorAvailability {
-  id             String  @id @default(cuid())
+  id             String   @id @default(cuid())
   organizationId String
   doctorId       String
   chamberId      String
-  weekday        Int     /// 0=Sunday … 6=Saturday
-  startTime      String  /// "HH:mm" local clinic time
-  endTime        String  /// "HH:mm"
-  slotMinutes    Int     @default(20)
-  active         Boolean @default(true)
+  weekday        Int /// 0=Sunday … 6=Saturday
+  startTime      String /// "HH:mm" local clinic time
+  endTime        String /// "HH:mm"
+  slotMinutes    Int      @default(20)
+  active         Boolean  @default(true)
   createdAt      DateTime @default(now())
 
   doctor  DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
@@ -888,7 +892,7 @@ model IntakeForm {
   chiefComplaint String
   symptoms       String?
   durationDays   Int?
-  severity       Int?     // 1-10 self-reported
+  severity       Int? // 1-10 self-reported
   currentMeds    String?
   allergies      String?
   status         String   @default("submitted") /// submitted | reviewed
@@ -1024,19 +1028,19 @@ model BloodEmailLog {
 }
 
 model AssistantInvite {
-  id             String   @id @default(cuid())
-  token          String   @unique
+  id             String    @id @default(cuid())
+  token          String    @unique
   organizationId String
   doctorId       String
   phone          String?
   email          String?
   name           String
-  chamberIds     Json     @default("[]")
-  perms          Json     @default("[]")
-  status         String   @default("pending")
+  chamberIds     Json      @default("[]")
+  perms          Json      @default("[]")
+  status         String    @default("pending")
   expiresAt      DateTime
   usedAt         DateTime?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   @@index([phone])
   @@index([email])
@@ -1075,8 +1079,8 @@ model LabOrder {
   verifiedById String?
   deliveredAt  DateTime?
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
   doctor       DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
   items        LabOrderItem[]
   specimens    Specimen[]
@@ -1093,28 +1097,28 @@ model LabOrder {
 /// a hard-coded list of fifteen in the frontend. That cannot be priced, cannot
 /// carry a reference range, and cannot be trended — so a real catalogue.
 model LabTest {
-  id             String  @id @default(cuid())
+  id             String   @id @default(cuid())
   organizationId String
   /// Centre's own code, e.g. CBC, LFT. Unique within the organisation.
   code           String
   name           String
   /// Haematology, Biochemistry, Microbiology, Imaging…
-  department     String  @default("General")
+  department     String   @default("General")
   /// Blood, Urine, Stool, Swab, or null for imaging.
   specimen       String?
   unit           String?
-  priceBdt       Int     @default(0)
+  priceBdt       Int      @default(0)
   /// Turnaround in hours, for the promise given at the counter.
-  tatHours       Int     @default(24)
+  tatHours       Int      @default(24)
   /// A panel (CBC) groups member tests; members point at it.
   parentId       String?
-  active         Boolean @default(true)
+  active         Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  parent       LabTest?             @relation("Panel", fields: [parentId], references: [id], onDelete: SetNull)
-  members      LabTest[]            @relation("Panel")
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent       LabTest?            @relation("Panel", fields: [parentId], references: [id], onDelete: SetNull)
+  members      LabTest[]           @relation("Panel")
   ranges       LabReferenceRange[]
   orderItems   LabOrderItem[]
   results      LabResult[]
@@ -1129,16 +1133,16 @@ model LabTest {
 /// haemoglobin normal for a woman is anaemic for a man — and a wrong range
 /// means a wrong abnormal flag in front of a clinician.
 model LabReferenceRange {
-  id      String  @id @default(cuid())
-  testId  String
+  id     String  @id @default(cuid())
+  testId String
   /// M | F | null for any.
-  sex     String?
-  ageMin  Int?
-  ageMax  Int?
-  low     Float?
-  high    Float?
+  sex    String?
+  ageMin Int?
+  ageMax Int?
+  low    Float?
+  high   Float?
   /// For non-numeric results: "Negative", "Not detected".
-  text    String?
+  text   String?
 
   test LabTest @relation(fields: [testId], references: [id], onDelete: Cascade)
 
@@ -1156,8 +1160,8 @@ model LabOrderItem {
   priceBdt Int     @default(0)
   status   String  @default("ordered")
 
-  order  LabOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  test   LabTest? @relation(fields: [testId], references: [id], onDelete: SetNull)
+  order   LabOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  test    LabTest?    @relation(fields: [testId], references: [id], onDelete: SetNull)
   results LabResult[]
 
   @@index([orderId])
@@ -1165,18 +1169,18 @@ model LabOrderItem {
 
 /// A collected sample, identified by its accession number.
 model Specimen {
-  id          String    @id @default(cuid())
-  orderId     String
+  id            String    @id @default(cuid())
+  orderId       String
   /// Barcode printed on the tube. Unique across the centre.
-  accession   String    @unique
-  specimenType String   @default("Blood")
-  collectedAt DateTime?
+  accession     String    @unique
+  specimenType  String    @default("Blood")
+  collectedAt   DateTime?
   collectedById String?
   /// Rejected samples must never silently become results — haemolysed,
   /// insufficient, wrong tube.
-  rejectedAt   DateTime?
-  rejectReason String?
-  createdAt   DateTime  @default(now())
+  rejectedAt    DateTime?
+  rejectReason  String?
+  createdAt     DateTime  @default(now())
 
   order   LabOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   results LabResult[]
@@ -1225,14 +1229,14 @@ model LabResult {
 /// Anything the clinic charges for that is not a lab test — consultation,
 /// dressing, injection, bed-day. Lab prices live on LabTest.
 model ServiceItem {
-  id             String  @id @default(cuid())
+  id             String   @id @default(cuid())
   organizationId String
   code           String
   name           String
   /// consultation | procedure | bed | pharmacy | other
-  category       String  @default("other")
-  priceBdt       Int     @default(0)
-  active         Boolean @default(true)
+  category       String   @default("other")
+  priceBdt       Int      @default(0)
+  active         Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -1253,19 +1257,19 @@ model ServiceItem {
 /// Money is whole taka held as Int, matching the rest of the schema. Totals are
 /// always derived from the lines server-side and never accepted from a client.
 model Invoice {
-  id             String   @id @default(cuid())
+  id             String @id @default(cuid())
   organizationId String
   patientId      String
   /// Human-facing number printed on the receipt, unique within the clinic.
   number         String
   /// draft | issued | partly_paid | paid | void
-  status         String   @default("draft")
+  status         String @default("draft")
 
-  subtotalBdt    Int      @default(0)
-  discountBdt    Int      @default(0)
-  totalBdt       Int      @default(0)
+  subtotalBdt Int @default(0)
+  discountBdt Int @default(0)
+  totalBdt    Int @default(0)
   /// Sum of payments. Denormalised so a due list is one indexed query.
-  paidBdt        Int      @default(0)
+  paidBdt     Int @default(0)
 
   note           String?
   /// What this bills, when it bills something specific.
@@ -1273,13 +1277,13 @@ model Invoice {
   labOrderId     String?
   prescriptionId String?
 
-  issuedById     String?
-  issuedAt       DateTime?
-  voidedById     String?
-  voidedAt       DateTime?
-  voidReason     String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  issuedById String?
+  issuedAt   DateTime?
+  voidedById String?
+  voidedAt   DateTime?
+  voidReason String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -1425,18 +1429,19 @@ model VaccinationRecord {
 
 /// A clinical department: Medicine, Surgery, Paediatrics.
 model Department {
-  id             String  @id @default(cuid())
+  id             String   @id @default(cuid())
   organizationId String
   name           String
   code           String?
   headDoctorId   String?
-  active         Boolean @default(true)
+  active         Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  headDoctor   DoctorProfile? @relation(fields: [headDoctorId], references: [id], onDelete: SetNull)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  headDoctor   DoctorProfile?   @relation(fields: [headDoctorId], references: [id], onDelete: SetNull)
   wards        Ward[]
+  accessGrants UserAccessRole[]
 
   @@unique([organizationId, name])
   @@index([organizationId, active])
@@ -1444,21 +1449,22 @@ model Department {
 
 /// A ward holds beds. kind drives the default tariff and who may be placed there.
 model Ward {
-  id             String  @id @default(cuid())
+  id             String   @id @default(cuid())
   organizationId String
   departmentId   String?
   name           String
   /// general · cabin · icu · ccu · hdu · maternity · emergency · isolation
-  kind           String  @default("general")
+  kind           String   @default("general")
   floor          String?
-  active         Boolean @default(true)
+  active         Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   beds         Bed[]
   admissions   Admission[]
+  accessGrants UserAccessRole[]
 
   @@unique([organizationId, name])
   @@index([organizationId, active])
@@ -1466,22 +1472,22 @@ model Ward {
 
 /// One physical bed.
 model Bed {
-  id             String  @id @default(cuid())
+  id             String   @id @default(cuid())
   organizationId String
   wardId         String
   label          String
   /// free · occupied · cleaning · blocked. Never set to occupied by hand —
   /// admitting and discharging own it, inside the same transaction as the
   /// admission, so the board and the admissions can never disagree.
-  status         String  @default("free")
-  dailyRateBdt   Int     @default(0)
+  status         String   @default("free")
+  dailyRateBdt   Int      @default(0)
   notes          String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  ward         Ward         @relation(fields: [wardId], references: [id], onDelete: Cascade)
-  admissions   Admission[]
+  organization  Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ward          Ward          @relation(fields: [wardId], references: [id], onDelete: Cascade)
+  admissions    Admission[]
   transfersFrom BedTransfer[] @relation("TransferFrom")
   transfersTo   BedTransfer[] @relation("TransferTo")
 
@@ -1491,24 +1497,24 @@ model Bed {
 
 /// A patient occupying a bed, from admission to discharge.
 model Admission {
-  id                String   @id @default(cuid())
+  id                String    @id @default(cuid())
   organizationId    String
   patientId         String
   bedId             String
   wardId            String
   admittingDoctorId String?
   /// admitted · discharged · transferred-out (kept for history after a move)
-  status            String   @default("admitted")
+  status            String    @default("admitted")
   reason            String?
   diagnosis         String?
   attendantName     String?
   attendantPhone    String?
-  admittedAt        DateTime @default(now())
+  admittedAt        DateTime  @default(now())
   dischargedAt      DateTime?
   dischargeSummary  String?
   dischargeType     String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   patient         Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -1536,4 +1542,98 @@ model BedTransfer {
   toBed     Bed       @relation("TransferTo", fields: [toBedId], references: [id])
 
   @@index([admissionId])
+}
+
+/// RBAC, layered over the UserRole enum rather than replacing it.
+///
+/// UserRole stays the identity role: it decides which portal a login lands in
+/// and every existing requireRole guard still reads it. What this adds is a
+/// permission catalog, named roles that bundle permissions, and per-user grants
+/// with optional scope and expiry — so a facility can express "this nurse may
+/// discharge on ward 3 until Friday" without a schema change or a new enum value.
+///
+/// Effective permissions are the union of the preset role matching the user's
+/// UserRole and every unexpired grant. That union is a superset of today's
+/// behaviour by construction, so adding this cannot take access away.
+
+/// One catalog row per resource+action pair, e.g. admission:discharge.
+/// Global, not org-scoped: the vocabulary is the same everywhere, only who
+/// holds which permission differs per facility.
+model Permission {
+  id        String  @id @default(cuid())
+  resource  String
+  action    String
+  /// "resource:action" — what guards are written against.
+  key       String  @unique
+  /// Grouping for the permissions matrix, e.g. "Laboratory".
+  domain    String
+  label     String
+  /// Marks a permission that carries clinical or financial authority
+  /// (verify, sign, release, refund, void), for separation-of-duties review.
+  sensitive Boolean @default(false)
+
+  roles AccessRolePermission[]
+
+  @@unique([resource, action])
+  @@index([domain])
+}
+
+/// A named role. A preset (organizationId null) ships with the product and is
+/// read-only; a facility may also define its own.
+model AccessRole {
+  id             String    @id @default(cuid())
+  organizationId String?
+  /// Stable identifier for presets, e.g. "lab_verifier". Null for custom roles.
+  slug           String?
+  name           String
+  description    String?
+  /// Which portal a holder of this role belongs to, when it is their identity
+  /// role. Null for roles that only ever supplement another.
+  baseRole       UserRole?
+  preset         Boolean   @default(false)
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization?          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  permissions  AccessRolePermission[]
+  grants       UserAccessRole[]
+
+  @@index([organizationId, active])
+}
+
+model AccessRolePermission {
+  roleId       String
+  permissionId String
+
+  role       AccessRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+/// Grant of a role to a user, optionally narrowed to a department or ward and
+/// optionally time-boxed. expiresAt is what makes delegated and break-glass
+/// access safe: it lapses on its own rather than relying on someone to revoke it.
+model UserAccessRole {
+  id           String    @id @default(cuid())
+  userId       String
+  roleId       String
+  departmentId String?
+  wardId       String?
+  grantedById  String?
+  /// Required for a break-glass or delegated grant, so the audit trail says why.
+  reason       String?
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  user       User        @relation("grantee", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy  User?       @relation("granter", fields: [grantedById], references: [id], onDelete: SetNull)
+  role       AccessRole  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  ward       Ward?       @relation(fields: [wardId], references: [id], onDelete: SetNull)
+
+  @@index([userId, expiresAt])
+  @@index([roleId])
 }

@@ -1,0 +1,72 @@
+# Feature status
+
+Scored against the master build spec's 19 domains. Measured from the code, not
+from recollection. Updated 2026-10-22.
+
+Statuses: **COMPLETE** · **IN PROGRESS** · **BARELY STARTED** · **NOT STARTED**
+
+A domain is COMPLETE only when its models, server-side authorization, working
+UI against persisted data, and checks all exist. By that bar most of this
+codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
+
+## Measured size
+
+| | |
+|---|---|
+| Prisma models | 74 |
+| API route modules / endpoints | 39 / 392 |
+| Web pages / portals | 135 / 10 |
+| Android Kotlin files / feature modules | 50 / 8 |
+| Backend unit tests | **none — no framework installed** |
+| End-to-end specs | 1 (Playwright, `e2e/`) |
+| Android tests | Gradle `test` task |
+
+## Domains
+
+| # | domain | status | evidence |
+|---|---|---|---|
+| 1 | Identity & access | IN PROGRESS | auth 23, admin-mgmt 21, platform 43 endpoints. RBAC layer added (98 permissions, 83 preset roles) but **no endpoint consumes it yet** |
+| 2 | Organization & facility config | IN PROGRESS | org 8, setup 3, doctor-chambers 5. Departments/wards exist; multi-branch not modelled |
+| 3 | Patient registry | IN PROGRESS | patients 19, me 23. No merge/duplicate-detection workflow |
+| 4 | Scheduling & queues | COMPLETE | appointments 17, queue 9, availability 7, checkin 4 |
+| 5 | Clinical records & encounters | IN PROGRESS | prescriptions 12, clinical-docs 8, patient-health 9, intake 4. No draft/signed/amended state machine |
+| 6 | Admissions & beds | COMPLETE | hospital 15; one-admission-per-bed and per-patient enforced by partial unique indexes |
+| 7 | Laboratory & pathology | IN PROGRESS | lab 8, lab-orders 5. Accession → result → verify → release works. **No QC records, no analyzer interface, no report versioning** |
+| 8 | Radiology & imaging | NOT STARTED | no models, no routes |
+| 9 | Pharmacy | BARELY STARTED | pharmacy 2, drugs 9. No batch/expiry/FEFO, no dispensing ledger |
+| 10 | Inventory & procurement | BARELY STARTED | inventory 4. No requisition, PO, goods receipt, or stock ledger |
+| 11 | Billing & payments | IN PROGRESS | billing 10, payments 11. No cashier shifts, reconciliation, or credit notes |
+| 12 | Accounting & finance | NOT STARTED | no chart of accounts, journals, or fiscal periods |
+| 13 | Human resources & payroll | NOT STARTED | nothing |
+| 14 | Equipment & facility ops | NOT STARTED | nothing |
+| 15 | Notifications | IN PROGRESS | notifications 4, push 1, messages 5. No delivery/retry/idempotency guarantees |
+| 16 | Reports & analytics | IN PROGRESS | dashboard 15 |
+| 17 | Audit, security, compliance | IN PROGRESS | `AuditLog` model and writes exist; append-only enforcement unverified |
+| 18 | Integrations & background jobs | IN PROGRESS | integrations 17, ai 3. No HL7, ASTM, DICOM or FHIR |
+| 19 | Blood bank | IN PROGRESS | blood-support 14. Generic records, not the donor/component/compatibility/traceability module the spec specifies |
+
+## Cross-cutting gaps
+
+- **No backend test framework.** 392 endpoints, one e2e spec. The spec's
+  unit/integration/security test strategy cannot be met until a runner exists.
+  RBAC ships with `backend/scripts/check-rbac.ts` (24 invariant checks) in the
+  style of the existing `check-hospital-invariant.sh`, which is a stopgap.
+- **Authorization is role-based, not permission-based, at every call site.**
+  All 392 endpoints still use `requireRole`. The permission layer exists and
+  resolves correctly but gates nothing yet.
+- **Production schema drift.** 10 foreign keys missing, four stray `updatedAt`
+  defaults, a `User.passwordPlain` column no code reads, a stray
+  `_drug_import_chunks` table. See `project_vercel_deploy` notes.
+- **Docs the spec requires and that do not exist:** `architecture.md`,
+  `database-schema.md`, `workflows.md`, `deployment.md`,
+  `backup-and-recovery.md`, `integrations.md`, `testing.md`, `decisions/`.
+  Only `permissions-matrix.md` and this file exist.
+
+## Next, in dependency order
+
+1. Role administration API + UI, so grants can be made at all.
+2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
+3. A backend test framework, then security tests proving cross-tenant denial.
+4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
+5. Procurement, then accounting, then HR.
+6. Radiology, OT/ICU, blood bank rework.

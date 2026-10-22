@@ -15,3 +15,6 @@ export const prisma = new PrismaClient(
 );
 export { PrismaClient };
 export * from '@prisma/client';
+
+// RBAC catalogue, preset roles and their seeder.
+export * from './rbac/index.js';
