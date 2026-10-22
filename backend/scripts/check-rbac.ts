@@ -28,7 +28,8 @@ async function main() {
   const counts = await seedRbac(prisma);
   check('seed reports the catalogue size', counts.permissions === PERMISSIONS.length, `${counts.permissions}`);
 
-  const permCount = await prisma.permission.count();
+  // Excludes the fingerprint row, which is catalogue metadata, not a permission.
+  const permCount = await prisma.permission.count({ where: { NOT: { resource: '_meta' } } });
   check('every catalogue permission is a row', permCount === PERMISSIONS.length, `${permCount} rows`);
 
   const presetCount = await prisma.accessRole.count({ where: { preset: true } });
@@ -38,7 +39,17 @@ async function main() {
   // Re-running must not duplicate or drift.
   await seedRbac(prisma);
   check('seed is idempotent', (await prisma.accessRole.count({ where: { preset: true } })) === expected);
-  check('permissions not duplicated', (await prisma.permission.count()) === PERMISSIONS.length);
+  check('permissions not duplicated', (await prisma.permission.count({ where: { NOT: { resource: '_meta' } } })) === PERMISSIONS.length);
+
+  // The second run above must have short-circuited on the fingerprint.
+  const again = await seedRbac(prisma);
+  check('an unchanged catalogue is skipped', again.skipped === true);
+  const forced = await seedRbac(prisma, { force: true });
+  check('force reconciles anyway', forced.skipped === false);
+
+  // No role can hold the metadata row.
+  const metaHeld = await prisma.accessRolePermission.count({ where: { permission: { resource: '_meta' } } });
+  check('no role holds the fingerprint row', metaHeld === 0);
 
   // The superset property, stated explicitly per legacy role.
   for (const [role, keys] of Object.entries(LEGACY_ROLE_PRESETS)) {

@@ -8,14 +8,48 @@
  * changes in code, the seeded role is brought into line. Custom roles a
  * facility has defined are never touched.
  */
+import { createHash } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { PERMISSIONS } from './catalog.js';
 import { PRESET_ROLES, LEGACY_ROLE_PRESETS } from './roles.js';
 
-export async function seedRbac(prisma: PrismaClient): Promise<{
-  permissions: number;
-  roles: number;
-}> {
+/**
+ * Fingerprint of everything this seeder would write. Reconciling 98
+ * permissions and 90 roles costs ~450 sequential round trips, which measured
+ * at 2m10s against the production pooler - on every deploy, almost always to
+ * write nothing. So we record the fingerprint and skip the whole pass when the
+ * catalogue has not changed.
+ *
+ * Stored as a Permission row rather than a new table: it is catalogue
+ * metadata, and a table for one value is not worth a migration. The `_meta`
+ * resource is outside the resource:action vocabulary, so no role can hold it
+ * and no guard can ask for it.
+ */
+const FINGERPRINT_KEY = '_meta:fingerprint';
+
+function fingerprint(): string {
+  const payload = JSON.stringify({
+    permissions: PERMISSIONS.map((p) => [p.key, p.domain, p.label, p.sensitive ?? false]).sort(),
+    roles: PRESET_ROLES.map((r) => [r.slug, r.name, r.description, r.baseRole, [...r.permissions].sort()]).sort(),
+    legacy: Object.entries(LEGACY_ROLE_PRESETS).map(([k, v]) => [k, [...new Set(v)].sort()]).sort(),
+  });
+  return createHash('sha256').update(payload).digest('hex');
+}
+
+export async function seedRbac(
+  prisma: PrismaClient,
+  options: { force?: boolean } = {},
+): Promise<{ permissions: number; roles: number; skipped: boolean }> {
+  const fp = fingerprint();
+  const roleTotal = PRESET_ROLES.length + Object.keys(LEGACY_ROLE_PRESETS).length;
+
+  if (!options.force) {
+    const seen = await prisma.permission.findUnique({ where: { key: FINGERPRINT_KEY } });
+    if (seen?.label === fp) {
+      return { permissions: PERMISSIONS.length, roles: roleTotal, skipped: true };
+    }
+  }
+
   for (const def of PERMISSIONS) {
     const [resource, action] = def.key.split(':');
     await prisma.permission.upsert({
@@ -89,5 +123,13 @@ export async function seedRbac(prisma: PrismaClient): Promise<{
     }
   }
 
-  return { permissions: PERMISSIONS.length, roles: roles.length };
+  // Written last, so an interrupted run leaves the fingerprint stale and the
+  // next deploy reconciles again rather than skipping a half-applied change.
+  await prisma.permission.upsert({
+    where: { key: FINGERPRINT_KEY },
+    create: { key: FINGERPRINT_KEY, resource: '_meta', action: 'fingerprint', domain: '_meta', label: fp },
+    update: { label: fp },
+  });
+
+  return { permissions: PERMISSIONS.length, roles: roles.length, skipped: false };
 }
