@@ -14,7 +14,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | | |
 |---|---|
 | Prisma models | 74 |
-| API route modules / endpoints | 39 / 392 |
+| API route modules / endpoints | 40 / 402 |
 | Web pages / portals | 135 / 10 |
 | Android Kotlin files / feature modules | 50 / 8 |
 | Backend unit tests | **none — no framework installed** |
@@ -25,7 +25,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 | # | domain | status | evidence |
 |---|---|---|---|
-| 1 | Identity & access | IN PROGRESS | auth 23, admin-mgmt 21, platform 43 endpoints. RBAC layer added (98 permissions, 83 preset roles) but **no endpoint consumes it yet** |
+| 1 | Identity & access | IN PROGRESS | auth 23, admin-mgmt 21, platform 43, roles 10 endpoints. RBAC layer live: 98 permissions, 83 preset roles, role administration API with 28 HTTP checks. **The other 392 endpoints still gate on requireRole** |
 | 2 | Organization & facility config | IN PROGRESS | org 8, setup 3, doctor-chambers 5. Departments/wards exist; multi-branch not modelled |
 | 3 | Patient registry | IN PROGRESS | patients 19, me 23. No merge/duplicate-detection workflow |
 | 4 | Scheduling & queues | COMPLETE | appointments 17, queue 9, availability 7, checkin 4 |
@@ -47,13 +47,16 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 ## Cross-cutting gaps
 
-- **No backend test framework.** 392 endpoints, one e2e spec. The spec's
+- **No backend test framework.** 402 endpoints, one e2e spec. The spec's
   unit/integration/security test strategy cannot be met until a runner exists.
-  RBAC ships with `backend/scripts/check-rbac.ts` (24 invariant checks) in the
-  style of the existing `check-hospital-invariant.sh`, which is a stopgap.
+  RBAC ships with `check-rbac.ts` (26 invariant checks) and
+  `check-roles-api.ts` (28 HTTP checks via Fastify `inject`, covering
+  cross-tenant denial and audit coverage), in the style of the existing
+  `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
 - **Authorization is role-based, not permission-based, at every call site.**
-  All 392 endpoints still use `requireRole`. The permission layer exists and
-  resolves correctly but gates nothing yet.
+  The 392 pre-existing endpoints still use `requireRole`. Only the 10 role
+  administration endpoints use `requirePermission`. Migrating the rest is the
+  open work; the permission layer resolves correctly for all of them already.
 - **Production schema drift.** 10 foreign keys missing, four stray `updatedAt`
   defaults, a `User.passwordPlain` column no code reads, a stray
   `_drug_import_chunks` table. See `project_vercel_deploy` notes.
@@ -64,7 +67,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 ## Next, in dependency order
 
-1. Role administration API + UI, so grants can be made at all.
+1. ~~Role administration API~~ — done. A UI for it is not built.
 2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
 3. A backend test framework, then security tests proving cross-tenant denial.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
