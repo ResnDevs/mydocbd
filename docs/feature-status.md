@@ -36,7 +36,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | 8 | Radiology & imaging | NOT STARTED | no models, no routes |
 | 9 | Pharmacy | BARELY STARTED | pharmacy 2, drugs 9. No batch/expiry/FEFO, no dispensing ledger |
 | 10 | Inventory & procurement | BARELY STARTED | inventory 4. No requisition, PO, goods receipt, or stock ledger |
-| 11 | Billing & payments | IN PROGRESS | billing 10, payments 11. No cashier shifts, reconciliation, or credit notes |
+| 11 | Billing & payments | IN PROGRESS | billing 10 (guards migrated to permissions), payments 11 (SaaS subscription, deliberately left on role guards). No cashier shifts, reconciliation, or credit notes |
 | 12 | Accounting & finance | NOT STARTED | no chart of accounts, journals, or fiscal periods |
 | 13 | Human resources & payroll | NOT STARTED | nothing |
 | 14 | Equipment & facility ops | NOT STARTED | nothing |
@@ -54,14 +54,25 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   `check-roles-api.ts` (28 HTTP checks via Fastify `inject`, covering
   cross-tenant denial and audit coverage), in the style of the existing
   `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
-- **Authorization is mid-migration.** 35 endpoints use `requirePermission`
-  (10 role administration + 14 hospital + 11 lab); 228 `requireRole` call sites
-  remain. Each domain migrates behind two checks: `check-guard-parity.ts`
+- **Authorization is mid-migration.** 45 endpoints use `requirePermission`
+  (10 role administration + 14 hospital + 11 lab + 10 billing); 218
+  `requireRole` call sites remain. Each domain migrates behind two checks: `check-guard-parity.ts`
   compares the mapping against the seeded presets before any code changes, and
   `check-route-guards.ts` drives the real guards over HTTP for all 7 identity
-  roles. Between them they have caught 5 mappings that would have revoked
-  access, 1 that would have widened it, and a duplicate in-handler role check
+  roles. Between them they have caught 14 mappings that would have revoked
+  access, 2 that would have widened it — one of which would have exposed every
+  patient's invoices to every patient — and a duplicate in-handler role check
   that made delegation impossible.
+
+  The two checks are not redundant. Parity compares against what roles already
+  held, so it can only see **narrowing**; the per-role HTTP check is the only
+  thing that catches **widening**. Both widening bugs were found by the latter.
+- **A patient preset must hold nothing.** The permission vocabulary has no
+  notion of "my own record", so a read permission in a patient preset is always
+  facility-wide. `invoice:read` there (meaning "read my invoices") would have
+  turned `GET /invoices` into the whole facility's billing list for every
+  patient. Patient access is identity-scoped via `/me` routes; `check-rbac.ts`
+  now asserts the preset stays empty.
 - **Watch for authorization inside handlers.** `lab.ts` carried a `canVerify(role)`
   enum check in the verify handler, independent of its guard. Migrating the
   guard alone would have left the Pathologist and Lab Verifier presets
@@ -79,7 +90,9 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 1. ~~Role administration API~~ — done. A UI for it is not built.
 2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
-   Hospital (14) and lab (11) done. Next by value: billing, then patients.
+   Hospital (14), lab (11) and billing (10) done. Next: patients, then scheduling.
+   Note scheduling needs self-service handling first — `appointment:create` on a
+   patient would otherwise let them book for anyone.
 3. A backend test framework, then security tests proving cross-tenant denial.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
 5. Procurement, then accounting, then HR.

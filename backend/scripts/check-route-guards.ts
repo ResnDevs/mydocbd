@@ -17,6 +17,7 @@ import { PrismaClient } from '@prisma/client';
 import { seedRbac } from '@connected-care/db';
 import { hospitalRoutes } from '../apps/api/src/routes/hospital.js';
 import { labRoutes } from '../apps/api/src/routes/lab.js';
+import { billingRoutes } from '../apps/api/src/routes/billing.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -43,6 +44,8 @@ const ALL = ['org_owner', 'admin', 'assistant', 'doctor', 'lab_tech', 'backend_a
 const CATALOGUE = withSuperuser(['lab_tech', 'admin', 'doctor', 'assistant']);
 const ORDERING = withSuperuser(['doctor', 'assistant', 'admin']);
 const BENCH = withSuperuser(['lab_tech', 'admin']);
+const BILLING = withSuperuser(['assistant', 'admin', 'doctor', 'lab_tech', 'org_owner']);
+const BILLING_ADMIN = withSuperuser(['admin', 'org_owner']);
 
 /** Reads only — a write would need valid bodies and would mutate state. */
 const READS: Array<[string, string[]]> = [
@@ -53,6 +56,10 @@ const READS: Array<[string, string[]]> = [
   ['/org/hospital/admissions', FLOOR_READ],
   ['/lab/tests', CATALOGUE],
   ['/lab/worklist', BENCH],
+  ['/billing/services', BILLING],
+  ['/invoices', BILLING],
+  ['/billing/dues', BILLING],
+  ['/billing/day-end', BILLING],
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -67,6 +74,10 @@ const WRITES: Array<[string, string, string[]]> = [
   ['POST', '/lab/orders/00000000-0000-0000-0000-000000000000/specimen', BENCH],
   ['PUT', '/lab/orders/00000000-0000-0000-0000-000000000000/results', BENCH],
   ['POST', '/lab/orders/00000000-0000-0000-0000-000000000000/verify', ['lab_tech', 'admin', 'doctor']],
+  ['POST', '/billing/services', BILLING_ADMIN],
+  ['POST', '/invoices', BILLING],
+  ['POST', '/invoices/00000000-0000-0000-0000-000000000000/payments', BILLING],
+  ['POST', '/invoices/00000000-0000-0000-0000-000000000000/void', BILLING_ADMIN],
 ];
 
 function check(name: string, ok: boolean, detail = '') {
@@ -83,6 +94,7 @@ async function main() {
     async (api) => {
       await hospitalRoutes(api);
       await labRoutes(api);
+      await billingRoutes(api);
     },
     { prefix: '/api/v1' },
   );

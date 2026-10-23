@@ -116,6 +116,7 @@ export const PERMISSIONS: PermissionDef[] = [
   p('discount:approve', 'Billing', 'Approve a discount beyond the limit', true),
   p('cashiershift:operate', 'Billing', 'Open and close a cashier shift'),
   p('cashiershift:reconcile', 'Billing', 'Reconcile a cashier shift', true),
+  p('pricelist:read', 'Billing', 'View the service catalogue and prices'),
   p('pricelist:administer', 'Billing', 'Maintain price lists', true),
   p('ledger:read', 'Finance', 'View the general ledger'),
   p('ledger:post', 'Finance', 'Post a journal entry', true),

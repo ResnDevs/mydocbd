@@ -60,7 +60,24 @@ const LAB: Row[] = [
   ['PATCH /lab-orders/:id', withSuperuser(['doctor', 'assistant', 'admin']), 'laborder:update'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB];
+/** billing.ts — candidate mapping, not yet migrated. */
+const BILLING = withSuperuser(['assistant', 'admin', 'doctor', 'lab_tech', 'org_owner']);
+const BILLING_ADMIN = withSuperuser(['admin', 'org_owner']);
+
+const BILLING_ROWS: Row[] = [
+  ['GET /billing/services', BILLING, 'pricelist:read'],
+  ['POST /billing/services', BILLING_ADMIN, 'pricelist:administer'],
+  ['POST /invoices', BILLING, 'invoice:create'],
+  ['POST /invoices/from-lab-order/:id', BILLING, 'invoice:create'],
+  ['GET /invoices', BILLING, 'invoice:read'],
+  ['GET /invoices/:id', BILLING, 'invoice:read'],
+  ['POST /invoices/:id/payments', BILLING, 'payment:record'],
+  ['POST /invoices/:id/void', BILLING_ADMIN, 'invoice:void'],
+  ['GET /billing/day-end', BILLING, 'report:read'],
+  ['GET /billing/dues', BILLING, 'invoice:read'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {

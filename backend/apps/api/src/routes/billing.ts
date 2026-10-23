@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { acceptablePayment, computeInvoice, dueOf, formatInvoiceNumber, statusFor } from '../lib/invoice-math.js';
 
 /**
@@ -16,7 +16,16 @@ import { acceptablePayment, computeInvoice, dueOf, formatInvoiceNumber, statusFo
 // Everyone who touches money. org_owner is included because a clinic owner who
 // may void an invoice must obviously be able to see one first — omitting them
 // made the void route unreachable for the only role allowed to use it.
-const BILLING = ['assistant', 'admin', 'doctor', 'lab_tech', 'org_owner'] as const;
+/**
+ * Billing is reached from every direction — the desk invoices a visit, a doctor
+ * bills a consultation, the bench bills a test — which is why the old tier was
+ * so wide. As permissions the breadth stays, but voiding an invoice and taking
+ * a payment are no longer the same authority as reading one, so a facility can
+ * give a cashier payment:record without invoice:void.
+ */
+const PRICES_READ = requirePermission('pricelist:read');
+const INVOICE_READ = requirePermission('invoice:read');
+const INVOICE_CREATE = requirePermission('invoice:create');
 
 /** Recompute the denormalised paid total and status from the payment rows. */
 async function resyncInvoice(invoiceId: string) {
@@ -72,7 +81,7 @@ function serialize(inv: {
 export async function billingRoutes(app: FastifyInstance) {
   /* ── Price list ────────────────────────────────────────────────────────── */
 
-  app.get('/billing/services', { preHandler: requireRole(...BILLING) }, async (request) => {
+  app.get('/billing/services', { preHandler: PRICES_READ }, async (request) => {
     const items = await prisma.serviceItem.findMany({
       where: { organizationId: request.user.orgId, active: true },
       orderBy: [{ category: 'asc' }, { name: 'asc' }],
@@ -80,7 +89,7 @@ export async function billingRoutes(app: FastifyInstance) {
     return items.map((i) => ({ id: i.id, code: i.code, name: i.name, category: i.category, priceBdt: i.priceBdt }));
   });
 
-  app.post('/billing/services', { preHandler: requireRole('admin', 'org_owner') }, async (request, reply) => {
+  app.post('/billing/services', { preHandler: requirePermission('pricelist:administer') }, async (request, reply) => {
     const body = z
       .object({
         code: z.string().trim().min(1).max(24),
@@ -117,7 +126,7 @@ export async function billingRoutes(app: FastifyInstance) {
       .min(1),
   });
 
-  app.post('/invoices', { preHandler: requireRole(...BILLING) }, async (request, reply) => {
+  app.post('/invoices', { preHandler: INVOICE_CREATE }, async (request, reply) => {
     const body = createSchema.parse(request.body);
     const patient = await prisma.patient.findFirst({
       where: { id: body.patientId, organizationId: request.user.orgId },
@@ -179,7 +188,7 @@ export async function billingRoutes(app: FastifyInstance) {
    * Bill a verified lab order from its own items, so a diagnostic centre does
    * not retype prices that are already in the catalogue.
    */
-  app.post('/invoices/from-lab-order/:id', { preHandler: requireRole(...BILLING) }, async (request, reply) => {
+  app.post('/invoices/from-lab-order/:id', { preHandler: INVOICE_CREATE }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const order = await prisma.labOrder.findFirst({
       where: { id, organizationId: request.user.orgId },
@@ -229,7 +238,7 @@ export async function billingRoutes(app: FastifyInstance) {
     return serialize(invoice);
   });
 
-  app.get('/invoices', { preHandler: requireRole(...BILLING) }, async (request) => {
+  app.get('/invoices', { preHandler: INVOICE_READ }, async (request) => {
     const { status, patientId, from, to } = request.query as {
       status?: string; patientId?: string; from?: string; to?: string;
     };
@@ -249,7 +258,7 @@ export async function billingRoutes(app: FastifyInstance) {
     return invoices.map(serialize);
   });
 
-  app.get('/invoices/:id', { preHandler: requireRole(...BILLING) }, async (request, reply) => {
+  app.get('/invoices/:id', { preHandler: INVOICE_READ }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const inv = await prisma.invoice.findFirst({
       where: { id, organizationId: request.user.orgId },
@@ -261,7 +270,7 @@ export async function billingRoutes(app: FastifyInstance) {
 
   /* ── Payments ──────────────────────────────────────────────────────────── */
 
-  app.post('/invoices/:id/payments', { preHandler: requireRole(...BILLING) }, async (request, reply) => {
+  app.post('/invoices/:id/payments', { preHandler: requirePermission('payment:record') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z
       .object({
@@ -312,7 +321,7 @@ export async function billingRoutes(app: FastifyInstance) {
    * Void rather than delete. A cancelled bill that vanishes is a hole in the
    * day's reconciliation; a voided one still shows, with its reason.
    */
-  app.post('/invoices/:id/void', { preHandler: requireRole('admin', 'org_owner') }, async (request, reply) => {
+  app.post('/invoices/:id/void', { preHandler: requirePermission('invoice:void') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z.object({ reason: z.string().trim().min(3).max(200) }).parse(request.body);
     const inv = await prisma.invoice.findFirst({ where: { id, organizationId: request.user.orgId } });
@@ -345,7 +354,7 @@ export async function billingRoutes(app: FastifyInstance) {
   /* ── Reconciliation and dues ───────────────────────────────────────────── */
 
   /** What was taken today, split by method — the figure a counter balances against. */
-  app.get('/billing/day-end', { preHandler: requireRole(...BILLING) }, async (request) => {
+  app.get('/billing/day-end', { preHandler: requirePermission('report:read') }, async (request) => {
     const { date } = request.query as { date?: string };
     const start = date ? new Date(date) : new Date();
     start.setHours(0, 0, 0, 0);
@@ -380,7 +389,7 @@ export async function billingRoutes(app: FastifyInstance) {
    * Outstanding balances. The audit called this out as missing entirely, and it
    * is the number that pays for the software: money already earned, uncollected.
    */
-  app.get('/billing/dues', { preHandler: requireRole(...BILLING) }, async (request) => {
+  app.get('/billing/dues', { preHandler: INVOICE_READ }, async (request) => {
     const invoices = await prisma.invoice.findMany({
       where: { organizationId: request.user.orgId, status: { in: ['issued', 'partly_paid'] } },
       include: { patient: { select: { id: true, name: true, phone: true } } },

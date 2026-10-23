@@ -135,6 +135,14 @@ async function main() {
   const unknown = await prisma.permission.findFirst({ where: { key: 'nonexistent:action' } });
   check('an unknown permission key does not exist', unknown === null);
 
+  // A patient identity preset must hold nothing: the permission vocabulary has
+  // no notion of "my own record", so any read permission here is facility-wide.
+  const patientPreset = await prisma.accessRole.findFirst({
+    where: { preset: true, slug: 'legacy_patient' },
+    include: { _count: { select: { permissions: true } } },
+  });
+  check('the patient identity preset holds no permissions', patientPreset?._count.permissions === 0, `${patientPreset?._count.permissions} held`);
+
   // Separation of duties: nobody but the platform superuser holds everything.
   const sensitive = PERMISSIONS.filter((p) => p.sensitive).map((p) => p.key);
   const broad = await prisma.accessRole.findMany({
