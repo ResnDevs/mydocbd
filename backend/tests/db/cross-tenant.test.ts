@@ -17,6 +17,8 @@ import { adminMgmtRoutes } from '../../apps/api/src/routes/admin-mgmt.js';
 import { appointmentRoutes } from '../../apps/api/src/routes/appointments.js';
 import { assistantRoutes } from '../../apps/api/src/routes/assistants.js';
 import { availabilityRoutes } from '../../apps/api/src/routes/availability.js';
+import { clinicalDocsRoutes } from '../../apps/api/src/routes/clinical-docs.js';
+import { roleRoutes } from '../../apps/api/src/routes/roles.js';
 import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extraction.js';
 
 /**
@@ -53,6 +55,10 @@ type Tenant = {
   shareId: string;
   chamberId: string;
   doctorId: string;
+  referralId: string;
+  certificateId: string;
+  grantId: string;
+  assistantUserId: string;
   tokens: Record<'admin' | 'doctor' | 'platform' | 'assistant' | 'patient', string>;
 };
 
@@ -214,6 +220,23 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
     },
   });
 
+  const referral = await prisma.referralLetter.create({
+    data: {
+      organizationId: org.id,
+      patientId: patient.id,
+      doctorId: doctor.id,
+      doctorName: `${tag} Doctor`,
+      toSpecialist: `${tag} Cardiology`,
+      reason: `${tag} referral reason`,
+    },
+  });
+  const certificate = await prisma.medicalCertificate.create({
+    data: { organizationId: org.id, patientId: patient.id, doctorId: doctor.id, doctorName: `${tag} Doctor` },
+  });
+  // A real grant on the tenant's assistant, so revoking it is observable.
+  const presetRole = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'pharmacist' } });
+  const grant = await prisma.userAccessRole.create({ data: { userId: assistantUser.id, roleId: presetRole.id } });
+
   const sign = (u: { id: string; name: string }, role: string) =>
     app.jwt.sign({ sub: u.id, orgId: org.id, role: role as never, name: u.name });
 
@@ -229,6 +252,10 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
     shareId: share.id,
     chamberId: chamber.id,
     doctorId: doctor.id,
+    referralId: referral.id,
+    certificateId: certificate.id,
+    grantId: grant.id,
+    assistantUserId: assistantUser.id,
     tokens: {
       admin: sign(admin, 'admin'),
       doctor: sign(doctorUser, 'doctor'),
@@ -277,6 +304,8 @@ beforeAll(async () => {
       await appointmentRoutes(api);
       await assistantRoutes(api);
       await availabilityRoutes(api);
+      await clinicalDocsRoutes(api);
+      await roleRoutes(api);
       await reportExtractionRoutes(api);
     },
     { prefix: '/api/v1' },
@@ -704,5 +733,57 @@ describe("a verified record cannot carry the other organisation's doctor or cham
     expect(chamber.statusCode).toBe(200);
     const order = await call('POST', '/lab-orders', 'admin', { patientId: ids.patientId, tests: ['CBC'], chamberId: ids.chamberId });
     expect([200, 201]).toContain(order.statusCode);
+  });
+});
+
+describe('nested resources check the child as well as the parent', () => {
+  // Two identifiers in one path invite a handler to check one and trust the
+  // other. The mismatch cases are the sharp ones: the caller's *own* patient,
+  // or own user, paired with the other organisation's child id. A handler that
+  // checks only the parent passes that check and hands over the child.
+  it('a referral receipt for the far patient discloses nothing', async () => {
+    const res = await call('GET', `/patients/${far.patientId}/referrals/${far.referralId}/receipt`, 'doctor');
+    expect([403, 404]).toContain(res.statusCode);
+    expect(res.body).not.toContain(MARKER);
+  });
+
+  it('own patient + the far referral id discloses nothing', async () => {
+    const res = await call('GET', `/patients/${near.patientId}/referrals/${far.referralId}/receipt`, 'doctor');
+    expect([403, 404]).toContain(res.statusCode);
+    expect(res.body).not.toContain(MARKER);
+  });
+
+  it('a certificate receipt for the far patient discloses nothing', async () => {
+    const res = await call('GET', `/patients/${far.patientId}/certificates/${far.certificateId}/receipt`, 'doctor');
+    expect([403, 404]).toContain(res.statusCode);
+    expect(res.body).not.toContain(MARKER);
+  });
+
+  it('own patient + the far certificate id discloses nothing', async () => {
+    const res = await call('GET', `/patients/${near.patientId}/certificates/${far.certificateId}/receipt`, 'doctor');
+    expect([403, 404]).toContain(res.statusCode);
+    expect(res.body).not.toContain(MARKER);
+  });
+
+  it('own user + the far grant id revokes nothing', async () => {
+    const res = await call('DELETE', `/admin/users/${near.assistantUserId}/roles/${far.grantId}`, 'admin');
+    expect([403, 404]).toContain(res.statusCode);
+    expect(await prisma.userAccessRole.count({ where: { id: far.grantId } })).toBe(1);
+  });
+
+  it('the far user + the far grant id revokes nothing', async () => {
+    const res = await call('DELETE', `/admin/users/${far.assistantUserId}/roles/${far.grantId}`, 'admin');
+    expect([403, 404]).toContain(res.statusCode);
+    expect(await prisma.userAccessRole.count({ where: { id: far.grantId } })).toBe(1);
+  });
+
+  it("still serves the caller's own receipt and revokes the caller's own grant", async () => {
+    // Without these, a handler that refused everything would pass every case above.
+    const receipt = await call('GET', `/patients/${near.patientId}/referrals/${near.referralId}/receipt`, 'doctor');
+    expect(receipt.statusCode).toBe(200);
+    expect(receipt.body).toContain('OWN');
+    const revoke = await call('DELETE', `/admin/users/${near.assistantUserId}/roles/${near.grantId}`, 'admin');
+    expect(revoke.statusCode).toBe(200);
+    expect(await prisma.userAccessRole.count({ where: { id: near.grantId } })).toBe(0);
   });
 });

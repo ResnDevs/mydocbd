@@ -37,8 +37,8 @@ deterministic reader of the route sources, not by hand:
 | PLATFORM_GLOBAL | 43 | no: cross-organisation by design |
 | PUBLIC_OR_TOKEN | 33 | no: unauthenticated by design |
 
-**232 endpoints are in scope. 53 have automated cross-tenant proof** —
-roughly 23%. The remaining 179 are read as scoped by the inventory, which is a
+**232 endpoints are in scope. 56 have automated cross-tenant proof** —
+roughly 24%. The remaining 176 are read as scoped by the inventory, which is a
 reading of the code, **not** a test. They must not be described as verified.
 
 The inventory's own first draft reported 127 unauthenticated endpoints. That was
@@ -52,7 +52,7 @@ the three key-gated setup endpoints).
 
 ## The two-organisation harness
 
-`backend/tests/db/cross-tenant.test.ts` — 63 tests.
+`backend/tests/db/cross-tenant.test.ts` — 70 tests.
 
 The harness mirrors the application's error handler. Without it a handler that
 *throws* a 404 surfaces as 500, and a status assertion tests the harness rather
@@ -74,6 +74,7 @@ body**, so a leak through a nested `include` fails too.
 | query and body ids | 9 | the queue module, whose identifiers never appear in the path |
 | foreign-parent creates | 6 | lab order, appointment slot, prescription, invoice and appointment request naming the far tenant's patient, chamber or doctor; plus a row-count invariant |
 | secondary references | 10 | a verified record carrying the far tenant's doctor or chamber, across 8 routes; a non-string id; and the near tenant's own references still accepted |
+| nested resources | 7 | referral and certificate receipts, role-grant revocation: the far parent, the **mismatch** (own parent + far child), and the own pair still served |
 | platform mirror | 3 | platform staff **do** still reach across tenants |
 
 Status codes are accepted as a set rather than a single value, because the
@@ -89,6 +90,10 @@ observed, and the guard was restored:
 - `isPlatformAdminUser` reverted → 3 failures (read, write, and the invariant).
 - `assertChamberInOrg` removed → 9 failures (3 reads, 4 writes, check-in, invariant).
 - `assertRefsInOrg` removed → 8 failures, one per route.
+- The three nested handlers mutated to look up the child id alone → 4 failures:
+  both mismatch cases and both grant cases. The two far-parent cases survive
+  that mutation, correctly — the parent check refuses them first, so they are
+  the test of the parent layer and the mismatch cases are the test of the child.
 
 Two of the queue cases initially passed while unguarded. They were running as
 `admin`, and `queue:pause` and `queue:checkin` are held by `doctor` alone, so
@@ -190,7 +195,7 @@ was proving anything:
 
 ## Not yet verified
 
-- **179 in-scope endpoints** without automated cross-tenant proof.
+- **176 in-scope endpoints** without automated cross-tenant proof.
 ### Same-organisation record ownership
 
 The 4 resource-level `MIXED_SELF_OR_STAFF` routes are now covered by
