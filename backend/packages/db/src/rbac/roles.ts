@@ -65,6 +65,41 @@ const ORG_ADMIN = [
   'audit:read', 'audit:export', 'report:read', 'report:export',
 ];
 
+/**
+ * Authority the platform superuser is deliberately denied.
+ *
+ * backend_admin holds everything the platform can do, but operating the
+ * platform is not the same as operating a clinic. Each of these was enforced
+ * before by a route whose role tier simply omitted 'admin', so the superuser
+ * clause in requireRole never admitted backend_admin; moving to permissions
+ * would have granted them silently.
+ */
+const PLATFORM_WITHHELD = new Set([
+  'result:verify', // signing out a patient's result is clinical authority
+  'queue:checkin', // checking a patient in is the desk's job
+  'queue:pause', // a doctor pauses their own queue
+  // Prescribing is doctor authority. These three routes were requireRole
+  // ('doctor') — no 'admin' in the tier, so the superuser clause never admitted
+  // the platform account. void and resend are not listed: their tiers did
+  // include 'admin', and the handler's own DoctorProfile lookup refuses the
+  // platform account there anyway.
+  'prescription:create',
+  'prescription:update',
+  'prescription:issue',
+]);
+
+/**
+ * What a platform account holds: everything except the clinical acts above.
+ * Both the backend_admin identity and the System Owner job preset use this, so
+ * the withholding cannot be undone by granting the job role -- which it could,
+ * until this was shared: System Owner spread PERMISSION_KEYS whole and handed
+ * out prescribing and result verification that backend_admin withholds.
+ */
+const PLATFORM_SUPERUSER = [
+  'platform:administer',
+  ...PERMISSION_KEYS.filter((k) => k !== 'platform:administer' && !PLATFORM_WITHHELD.has(k)),
+];
+
 const r = (
   slug: string,
   name: string,
@@ -77,7 +112,7 @@ const r = (
 
 export const PRESET_ROLES: RoleDef[] = [
   // Executive and system administration
-  r('system_owner', 'System Owner', 'backend_admin', 'Platform operator across all tenants.', ['platform:administer', ...PERMISSION_KEYS]),
+  r('system_owner', 'System Owner', 'backend_admin', 'Platform operator across all tenants.', PLATFORM_SUPERUSER),
   r('hospital_director', 'Hospital Director', 'org_owner', 'Accountable for the facility.', [...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS, 'ward:read', 'admission:read']),
   r('ceo', 'CEO', 'org_owner', 'Executive oversight, reporting only.', [...FINANCE_VIEW, 'org:read', 'report:read', 'report:export']),
   r('medical_director', 'Medical Director', 'admin', 'Clinical governance.', [...CLINICIAN, 'note:amend', 'result:verify', 'incident:review', 'audit:read']),
@@ -144,7 +179,7 @@ export const PRESET_ROLES: RoleDef[] = [
   r('inventory_manager', 'Inventory Manager', 'assistant', 'Owns stock accuracy.', [...STORES, 'inventory:adjust', 'inventory:administer', 'stockcount:approve', 'requisition:create']),
   r('storekeeper', 'Storekeeper', 'assistant', 'Runs a store location.', [...STORES, 'goodsreceipt:create']),
   r('stock_controller', 'Stock Controller', 'assistant', 'Counts and reconciles stock.', [...STORES, 'stockcount:submit']),
-  r('warehouse_officer', 'Warehouse Officer', 'assistant', 'Central warehouse.', [...STORES, 'goodsreceipt:create', 'inventory:transfer']),
+  r('warehouse_officer', 'Warehouse Officer', 'assistant', 'Central warehouse.', [...STORES, 'goodsreceipt:create']),
   r('procurement_manager', 'Procurement Manager', 'admin', 'Owns purchasing.', ['requisition:create', 'requisition:approve', 'purchaseorder:create', 'supplier:administer', 'inventory:read', 'report:read']),
   r('purchase_officer', 'Purchase Officer', 'assistant', 'Raises and chases orders.', ['requisition:create', 'purchaseorder:create', 'goodsreceipt:create', 'inventory:read']),
   r('supplier_manager', 'Supplier Manager', 'assistant', 'Supplier relationships.', ['supplier:administer', 'inventory:read', 'report:read']),
@@ -178,28 +213,6 @@ export const PRESET_ROLES: RoleDef[] = [
   r('patient_portal_user', 'Patient Portal User', 'patient', 'A patient using their own portal; access is identity-scoped, not permission-based.', []),
 ];
 
-/**
- * Authority the platform superuser is deliberately denied.
- *
- * backend_admin holds everything the platform can do, but operating the
- * platform is not the same as operating a clinic. Each of these was enforced
- * before by a route whose role tier simply omitted 'admin', so the superuser
- * clause in requireRole never admitted backend_admin; moving to permissions
- * would have granted them silently.
- */
-const PLATFORM_WITHHELD = new Set([
-  'result:verify', // signing out a patient's result is clinical authority
-  'queue:checkin', // checking a patient in is the desk's job
-  'queue:pause', // a doctor pauses their own queue
-  // Prescribing is doctor authority. These three routes were requireRole
-  // ('doctor') — no 'admin' in the tier, so the superuser clause never admitted
-  // the platform account. void and resend are not listed: their tiers did
-  // include 'admin', and the handler's own DoctorProfile lookup refuses the
-  // platform account there anyway.
-  'prescription:create',
-  'prescription:update',
-  'prescription:issue',
-]);
 
 /**
  * The seven identity roles the codebase already has. Seeded so that a legacy
@@ -213,10 +226,7 @@ export const LEGACY_ROLE_PRESETS: Record<string, string[]> = {
   // made a granted Pathologist role unusable. Removing that check moved the
   // decision here, where it belongs: operating the platform is not authority to
   // sign out a patient's result.
-  backend_admin: [
-    'platform:administer',
-    ...PERMISSION_KEYS.filter((k) => !PLATFORM_WITHHELD.has(k)),
-  ],
+  backend_admin: PLATFORM_SUPERUSER,
   org_owner: ['pricelist:read', 'pricelist:administer', 'invoice:void', 'inventory:read', 'inventory:adjust', 'inventory:administer', ...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', ...FRONT_DESK],
   admin: [ 'recordshare:read', 'recordshare:create', 'recordshare:revoke', 'recordshare:lookup', 'recordshare:import', 'intake:read', 'intake:review', 'vaccination:read', 'extraction:read', 'extraction:run', 'extraction:correct', 'message:read', 'message:reply', 'review:read', 'review:moderate', 'content:read', 'content:administer', 'blood:read', 'blood:administer', 'chamber:read', 'chamber:administer', 'patient:export', 'medicine:administer','prescription:void', 'prescription:resend',  'slot:administer', 'checkin:administer', 'patient:delete', 'patient:purge','pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust', 'inventory:administer', 'assistant:read', 'assistant:administer'],
   doctor: [ 'chamber:read', 'recordshare:read', 'recordshare:create', 'recordshare:revoke', 'recordshare:lookup', 'recordshare:import', 'intake:read', 'intake:review', 'vaccination:read', 'extraction:read', 'extraction:run', 'extraction:correct', 'message:read', 'message:reply', 'pharmacy:read', 'pharmacy:dispense', 'assistant:read', 'assistant:administer', 'audit:read', 'audit:export', 'inventory:read', 'inventory:adjust', 'inventory:administer',...PRESCRIBING,  'appointment:create', 'appointment:update', 'appointment:cancel', 'slot:administer', 'availability:manage', 'checkin:administer', 'queue:checkin', 'queue:pause','pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],

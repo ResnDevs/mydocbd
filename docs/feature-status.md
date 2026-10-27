@@ -48,12 +48,19 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 ## Cross-cutting gaps
 
-- **No backend test framework.** 402 endpoints, one e2e spec. The spec's
-  unit/integration/security test strategy cannot be met until a runner exists.
-  RBAC ships with `check-rbac.ts` (26 invariant checks) and
-  `check-roles-api.ts` (28 HTTP checks via Fastify `inject`, covering
-  cross-tenant denial and audit coverage), in the style of the existing
-  `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
+- **Backend test coverage is thin, but the runner now exists.** vitest, at
+  `backend/vitest.config.ts`: `npm test` for the 25 tests that need no database,
+  `npm run test:db` for the 4 that do. 402 endpoints and one e2e spec, so this
+  is a floor, not coverage.
+
+  It was added for a specific reason rather than for completeness. The check
+  scripts prove who gets past a guard; they cannot see a pure function, an
+  invariant over the permission data, or what a handler writes *after* the guard
+  said yes. All three of the first tests' findings were in that blind spot: the
+  System Owner job preset handed back the six clinical permissions that
+  `backend_admin` withholds, `backend_admin` listed `platform:administer` twice,
+  and the record-share audit trail recorded the wrong actor. 168 parity mappings
+  and 663 per-role probes saw none of them.
 - **Authorization is mid-migration, and part of it is already finished by
   design.** 155 guard call sites use `requirePermission` — call sites, not
   endpoints: `integrations.ts` reaches 16 endpoints through one shared guard
@@ -214,7 +221,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
    and blood-support (9) done. The identity-scoped files are finished by design.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
-3. A backend test framework, then security tests proving cross-tenant denial.
+3. Widen the vitest suites: service-level tests per domain, and security tests proving cross-tenant denial on every list endpoint.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
 5. Procurement, then accounting, then HR.
 6. Radiology, OT/ICU, blood bank rework.

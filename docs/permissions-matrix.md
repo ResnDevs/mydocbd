@@ -269,7 +269,7 @@ Technician both work the bench and differ by `result:verify`.
 
 | role | portal | permissions | description |
 |---|---|---:|---|
-| System Owner | `backend_admin` | 142 | Platform operator across all tenants. |
+| System Owner | `backend_admin` | 136 | Platform operator across all tenants. |
 | Hospital Director | `org_owner` | 18 | Accountable for the facility. |
 | CEO | `org_owner` | 5 | Executive oversight, reporting only. |
 | Medical Director | `admin` | 34 | Clinical governance. |
