@@ -19,6 +19,9 @@ import { hospitalRoutes } from '../apps/api/src/routes/hospital.js';
 import { labRoutes } from '../apps/api/src/routes/lab.js';
 import { billingRoutes } from '../apps/api/src/routes/billing.js';
 import { patientRoutes } from '../apps/api/src/routes/patients.js';
+import { appointmentRoutes } from '../apps/api/src/routes/appointments.js';
+import { queueRoutes } from '../apps/api/src/routes/queue.js';
+import { checkinRoutes } from '../apps/api/src/routes/checkin.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -49,6 +52,8 @@ const BILLING = withSuperuser(['assistant', 'admin', 'doctor', 'lab_tech', 'org_
 const BILLING_ADMIN = withSuperuser(['admin', 'org_owner']);
 const CLINIC_STAFF = withSuperuser(['doctor', 'assistant', 'admin']);
 const ADMIN_ONLY = withSuperuser(['admin']);
+const DESK = withSuperuser(['assistant', 'doctor']);
+const CONSULT_ROOM = withSuperuser(['doctor', 'admin']);
 
 /** Reads only — a write would need valid bodies and would mutate state. */
 const READS: Array<[string, string[]]> = [
@@ -64,6 +69,8 @@ const READS: Array<[string, string[]]> = [
   ['/billing/dues', BILLING],
   ['/billing/day-end', BILLING],
   ['/vitals/alerts', CLINIC_STAFF],
+  ['/appointments/requests', CLINIC_STAFF],
+  ['/chambers/00000000-0000-0000-0000-000000000000/checkin-code', CONSULT_ROOM],
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -87,6 +94,12 @@ const WRITES: Array<[string, string, string[]]> = [
   ['POST', '/patients/00000000-0000-0000-0000-000000000000/vitals', CLINIC_STAFF],
   ['DELETE', '/patients/00000000-0000-0000-0000-000000000000', ADMIN_ONLY],
   ['POST', '/patients/00000000-0000-0000-0000-000000000000/purge', ADMIN_ONLY],
+  ['POST', '/appointments/requests', CLINIC_STAFF],
+  ['POST', '/appointments/00000000-0000-0000-0000-000000000000/cancel', CLINIC_STAFF],
+  ['POST', '/queue/check-in', DESK],
+  ['POST', '/queue/call-next', CONSULT_ROOM],
+  ['POST', '/queue/pause', ['doctor']],
+  ['DELETE', '/appointment-slots/00000000-0000-0000-0000-000000000000', CONSULT_ROOM],
 ];
 
 /**
@@ -108,6 +121,24 @@ const ACCEPTED_WIDENINGS: Array<{ role: string; method: string; url: string; why
     method: 'PATCH',
     url: '/patients/:id',
     why: 'Same bundle, same reasoning as POST /patients.',
+  },
+  {
+    role: 'org_owner',
+    method: 'GET',
+    url: '/appointments/requests',
+    why: 'appointment:read arrives via the front-desk bundle. The old tier (doctor, assistant, admin) left the owner out incidentally; they already read every patient and run the facility, so reading its appointment book follows.',
+  },
+  {
+    role: 'org_owner',
+    method: 'POST',
+    url: '/appointments/requests',
+    why: 'Same bundle and reasoning as the read.',
+  },
+  {
+    role: 'org_owner',
+    method: 'POST',
+    url: '/appointments/:id/cancel',
+    why: 'Same bundle and reasoning as the read.',
   },
 ];
 
@@ -132,6 +163,9 @@ async function main() {
       await labRoutes(api);
       await billingRoutes(api);
       await patientRoutes(api);
+      await appointmentRoutes(api);
+      await queueRoutes(api);
+      await checkinRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -159,9 +193,10 @@ async function main() {
   for (const [url, allowed] of READS) {
     for (const role of ALL) {
       const code = await status('GET', url, role);
-      const shouldPass = allowed.includes(role);
+      const shouldPass = allowed.includes(role) || accepted(role, 'GET', url);
+      const note = !allowed.includes(role) && accepted(role, 'GET', url) ? ' (accepted widening)' : '';
       check(
-        `${role.padEnd(14)} GET ${url}`,
+        `${role.padEnd(14)} GET ${url.replace(/0{8}-[0-9a-f-]+/, ':id')}${note}`,
         shouldPass ? code !== 403 : code === 403,
         shouldPass ? `expected not 403, got ${code}` : `expected 403, got ${code}`,
       );

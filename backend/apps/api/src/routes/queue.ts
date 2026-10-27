@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { checkInSchema, chamberActionSchema, queueDiagnosisSchema } from '@connected-care/backend-shared';
 import { prisma } from '@connected-care/db';
-import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { requireAuth } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import {
   broadcastQueue,
   callNext,
@@ -39,7 +40,7 @@ export async function queueRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/queue/check-in', { preHandler: requireRole('assistant', 'doctor') }, async (request) => {
+  app.post('/queue/check-in', { preHandler: requirePermission('queue:checkin') }, async (request) => {
     const body = checkInSchema.parse(request.body);
     return checkInPatient(request.user.orgId, body.chamberId, body.patientId, {
       vitals: body.vitals,
@@ -47,13 +48,13 @@ export async function queueRoutes(app: FastifyInstance) {
     });
   });
 
-  app.patch('/queue/entries/:id/diagnosis', { preHandler: requireRole('assistant', 'doctor') }, async (request) => {
+  app.patch('/queue/entries/:id/diagnosis', { preHandler: requirePermission('queue:checkin') }, async (request) => {
     const { id } = request.params as { id: string };
     const body = queueDiagnosisSchema.parse(request.body);
     return updateQueueDiagnosis(request.user.orgId, id, body.initialDiagnosis);
   });
 
-  app.post('/queue/call-next', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
+  app.post('/queue/call-next', { preHandler: requirePermission('queue:update') }, async (request) => {
     const body = chamberActionSchema.parse(request.body);
     const entry = await callNext(body.chamberId);
     if (!entry) return { ok: false };
@@ -66,19 +67,19 @@ export async function queueRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/queue/complete', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
+  app.post('/queue/complete', { preHandler: requirePermission('queue:update') }, async (request) => {
     const body = chamberActionSchema.parse(request.body);
     await completeCurrent(body.chamberId);
     return { ok: true };
   });
 
-  app.post('/queue/skip', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
+  app.post('/queue/skip', { preHandler: requirePermission('queue:update') }, async (request) => {
     const body = chamberActionSchema.parse(request.body);
     await skipCurrent(body.chamberId);
     return { ok: true };
   });
 
-  app.post('/queue/pause', { preHandler: requireRole('doctor') }, async (request) => {
+  app.post('/queue/pause', { preHandler: requirePermission('queue:pause') }, async (request) => {
     const { chamberId, paused } = request.body as { chamberId: string; paused: boolean };
     await prisma.queueState.update({ where: { chamberId }, data: { paused } });
     await broadcastQueue(chamberId);

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { computeAvailability, isTimeBookable } from '../lib/availability.js';
 import { notifyUser } from '../services/push.js';
 import { dispatchWebhook } from '../services/webhooks.js';
@@ -24,7 +25,7 @@ async function actingDoctorId(userId: string, role: string): Promise<string | nu
 
 export async function availabilityRoutes(app: FastifyInstance) {
   // ---- Doctor/assistant: recurring weekly windows ----
-  app.get('/me/availability', { preHandler: requireRole('doctor', 'assistant') }, async (request, reply) => {
+  app.get('/me/availability', { preHandler: requirePermission('availability:manage') }, async (request, reply) => {
     const doctorId = await actingDoctorId(request.user.sub, request.user.role);
     if (!doctorId) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'No doctor context' } });
     const { chamberId } = request.query as { chamberId?: string };
@@ -44,7 +45,7 @@ export async function availabilityRoutes(app: FastifyInstance) {
   });
 
   /** Replace all recurring windows for a chamber in one call. */
-  app.put('/me/availability', { preHandler: requireRole('doctor', 'assistant') }, async (request, reply) => {
+  app.put('/me/availability', { preHandler: requirePermission('availability:manage') }, async (request, reply) => {
     const body = z
       .object({
         chamberId: z.string(),
@@ -78,7 +79,7 @@ export async function availabilityRoutes(app: FastifyInstance) {
   });
 
   // ---- Doctor/assistant: per-date overrides (leave / holiday / special) ----
-  app.get('/me/day-overrides', { preHandler: requireRole('doctor', 'assistant') }, async (request, reply) => {
+  app.get('/me/day-overrides', { preHandler: requirePermission('availability:manage') }, async (request, reply) => {
     const doctorId = await actingDoctorId(request.user.sub, request.user.role);
     if (!doctorId) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'No doctor context' } });
     const { from, to } = request.query as { from?: string; to?: string };
@@ -98,7 +99,7 @@ export async function availabilityRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.put('/me/day-overrides', { preHandler: requireRole('doctor', 'assistant') }, async (request, reply) => {
+  app.put('/me/day-overrides', { preHandler: requirePermission('availability:manage') }, async (request, reply) => {
     const body = z
       .object({
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -130,7 +131,7 @@ export async function availabilityRoutes(app: FastifyInstance) {
     return reply.status(200).send({ id: row.id });
   });
 
-  app.delete('/me/day-overrides/:id', { preHandler: requireRole('doctor', 'assistant') }, async (request, reply) => {
+  app.delete('/me/day-overrides/:id', { preHandler: requirePermission('availability:manage') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const doctorId = await actingDoctorId(request.user.sub, request.user.role);
     const existing = await prisma.doctorDayOverride.findFirst({ where: { id, doctorId: doctorId ?? '__none__' } });

@@ -101,7 +101,49 @@ const PATIENT_ROWS: Row[] = [
   ['GET /patients/:id/history', withSuperuser(['doctor', 'admin']), 'encounter:read'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS];
+/**
+ * Scheduling — appointments.ts, queue.ts, availability.ts, checkin.ts.
+ *
+ * Patient-facing routes are all /me/... under requireRole('patient') and stay
+ * that way: they resolve the caller's own record, and the patient preset is
+ * deliberately empty.
+ *
+ * The queue tiers differ per endpoint and are not flattened. Checking a patient
+ * in (desk work), calling the next patient (the doctor's own queue) and pausing
+ * it are three authorities, not one — mapping them all to queue:update would
+ * hand an assistant call-next and an admin pause.
+ */
+const DESK = withSuperuser(['assistant', 'doctor']);
+const CONSULT_ROOM = withSuperuser(['doctor', 'admin']);
+const OWN_HOURS = withSuperuser(['doctor', 'assistant']);
+
+const SCHEDULING_ROWS: Row[] = [
+  ['GET /appointments/requests', CLINIC_STAFF, 'appointment:read'],
+  ['POST /appointments/requests', CLINIC_STAFF, 'appointment:create'],
+  ['POST /appointments/requests/:id/approve', CLINIC_STAFF, 'appointment:update'],
+  ['POST /appointments/requests/:id/decline', CLINIC_STAFF, 'appointment:update'],
+  ['POST /appointments/:id/cancel', CLINIC_STAFF, 'appointment:cancel'],
+  ['POST /appointments/:id/complete', CLINIC_STAFF, 'appointment:update'],
+  ['POST /appointments/:id/no-show', CLINIC_STAFF, 'appointment:update'],
+  ['POST /appointments/:id/reschedule', CLINIC_STAFF, 'appointment:update'],
+  ['POST /appointment-slots', CONSULT_ROOM, 'slot:administer'],
+  ['DELETE /appointment-slots/:id', CONSULT_ROOM, 'slot:administer'],
+  ['POST /queue/check-in', DESK, 'queue:checkin'],
+  ['PATCH /queue/entries/:id/diagnosis', DESK, 'queue:checkin'],
+  ['POST /queue/call-next', CONSULT_ROOM, 'queue:update'],
+  ['POST /queue/complete', CONSULT_ROOM, 'queue:update'],
+  ['POST /queue/skip', CONSULT_ROOM, 'queue:update'],
+  ['POST /queue/pause', ['doctor'], 'queue:pause'],
+  ['GET /me/availability', OWN_HOURS, 'availability:manage'],
+  ['PUT /me/availability', OWN_HOURS, 'availability:manage'],
+  ['GET /me/day-overrides', OWN_HOURS, 'availability:manage'],
+  ['PUT /me/day-overrides', OWN_HOURS, 'availability:manage'],
+  ['DELETE /me/day-overrides/:id', OWN_HOURS, 'availability:manage'],
+  ['GET /chambers/:id/checkin-code', CONSULT_ROOM, 'checkin:administer'],
+  ['POST /chambers/:id/checkin-code', CONSULT_ROOM, 'checkin:administer'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {
@@ -122,7 +164,7 @@ for (const [endpoint, before, after] of ROWS) {
  * excluded here must be listed, so the exclusion is a decision on the record
  * rather than a gap nobody noticed.
  */
-const DELIBERATELY_WITHHELD_FROM_PLATFORM = new Set(['result:verify']);
+const DELIBERATELY_WITHHELD_FROM_PLATFORM = new Set(['result:verify', 'queue:checkin', 'queue:pause']);
 
 const superuser = new Set(LEGACY_ROLE_PRESETS.backend_admin ?? []);
 const unheld = [...new Set(ROWS.map((r) => r[2]))].filter(

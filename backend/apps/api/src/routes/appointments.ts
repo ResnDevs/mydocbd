@@ -6,6 +6,7 @@ import {
 } from '@connected-care/backend-shared';
 import { prisma } from '@connected-care/db';
 import { requireAuth, requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { getTeleconsultRoom } from '../services/teleconsult.js';
 import { notifyUser } from '../services/push.js';
 import { dispatchWebhook } from '../services/webhooks.js';
@@ -54,7 +55,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     return paginatedResponse(items, total, limit, offset);
   });
 
-  app.get('/appointments/requests', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request) => {
+  app.get('/appointments/requests', { preHandler: requirePermission('appointment:read') }, async (request) => {
     const reqs = await prisma.appointmentRequest.findMany({
       where: { patient: { organizationId: request.user.orgId }, status: 'pending' },
       include: { patient: true },
@@ -77,7 +78,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.post('/appointments/requests', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/appointments/requests', { preHandler: requirePermission('appointment:create') }, async (request, reply) => {
     const body = staffAppointmentRequestSchema.parse(request.body);
     const patient = await prisma.patient.findFirst({
       where: { id: body.patientId, organizationId: request.user.orgId },
@@ -99,7 +100,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     return { id: req.id, status: 'pending' };
   });
 
-  app.post('/appointments/requests/:id/approve', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/appointments/requests/:id/approve', { preHandler: requirePermission('appointment:update') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const req = await prisma.appointmentRequest.findFirst({
       where: { id, patient: { organizationId: request.user.orgId } },
@@ -170,7 +171,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post('/appointments/requests/:id/decline', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/appointments/requests/:id/decline', { preHandler: requirePermission('appointment:update') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const req = await prisma.appointmentRequest.findFirst({
       where: { id, patient: { organizationId: request.user.orgId } },
@@ -180,7 +181,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post('/appointments/:id/cancel', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/appointments/:id/cancel', { preHandler: requirePermission('appointment:cancel') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const appt = await prisma.appointment.findFirst({
       where: { id, patient: { organizationId: request.user.orgId }, status: { not: 'cancelled' } },
@@ -232,7 +233,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post('/appointments/:id/complete', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/appointments/:id/complete', { preHandler: requirePermission('appointment:update') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const appt = await prisma.appointment.findFirst({
       where: { id, patient: { organizationId: request.user.orgId }, status: { in: ['confirmed', 'pending'] } },
@@ -242,7 +243,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     return { ok: true, status: 'completed' };
   });
 
-  app.post('/appointments/:id/no-show', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/appointments/:id/no-show', { preHandler: requirePermission('appointment:update') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const appt = await prisma.appointment.findFirst({
       where: { id, patient: { organizationId: request.user.orgId }, status: { in: ['confirmed', 'pending'] } },
@@ -264,7 +265,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     return { ok: true, status: 'no_show' };
   });
 
-  app.post('/appointments/:id/reschedule', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/appointments/:id/reschedule', { preHandler: requirePermission('appointment:update') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z
       .object({
@@ -444,7 +445,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.post('/appointment-slots', { preHandler: [requireRole('doctor', 'admin'), requireActiveSubscription] }, async (request, reply) => {
+  app.post('/appointment-slots', { preHandler: [requirePermission('slot:administer'), requireActiveSubscription] }, async (request, reply) => {
     const body = z
       .object({
         doctorId: z.string(),
@@ -479,7 +480,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
     return reply.status(201).send({ count: created.length, ids: created.map((s) => s.id) });
   });
 
-  app.delete('/appointment-slots/:id', { preHandler: requireRole('doctor', 'admin') }, async (request, reply) => {
+  app.delete('/appointment-slots/:id', { preHandler: requirePermission('slot:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const slot = await prisma.appointmentSlot.findFirst({
       where: { id, organizationId: request.user.orgId, booked: false },

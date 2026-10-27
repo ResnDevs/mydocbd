@@ -43,6 +43,13 @@ export const PERMISSIONS: PermissionDef[] = [
   p('appointment:update', 'Scheduling', 'Reschedule an appointment'),
   p('appointment:cancel', 'Scheduling', 'Cancel an appointment'),
   p('queue:read', 'Scheduling', 'View the queue'),
+  p('queue:checkin', 'Scheduling', 'Check a patient into the queue'),
+  p('queue:pause', 'Scheduling', 'Pause and resume the queue'),
+  p('availability:manage', 'Scheduling', 'Set working hours and day overrides'),
+  p('slot:administer', 'Scheduling', 'Create and remove bookable appointment slots'),
+  // The check-in code is the only credential on a public, unauthenticated
+  // write endpoint, so handing it out is privileged.
+  p('checkin:administer', 'Scheduling', 'Manage a chamber self-check-in code', true),
   p('queue:update', 'Scheduling', 'Call, skip or pause the queue'),
 
   // ── Clinical ──────────────────────────────────────────────────────────────

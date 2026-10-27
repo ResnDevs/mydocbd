@@ -77,10 +77,10 @@ export const PRESET_ROLES: RoleDef[] = [
   r('security_auditor', 'Security Auditor', 'admin', 'Reads the audit trail, changes nothing.', ['audit:read', 'user:read', 'org:read', 'report:read', 'report:export']),
 
   // Patient services
-  r('receptionist', 'Receptionist', 'assistant', 'Front desk registration and booking.', FRONT_DESK),
-  r('registration_officer', 'Registration Officer', 'assistant', 'Patient registration and identity.', [...FRONT_DESK, 'patient:merge']),
-  r('appointment_manager', 'Appointment Manager', 'assistant', 'Owns the appointment book.', ['patient:read', 'appointment:read', 'appointment:create', 'appointment:update', 'appointment:cancel', 'report:read']),
-  r('queue_manager', 'Queue Manager', 'assistant', 'Runs the waiting room.', ['patient:read', 'queue:read', 'queue:update', 'appointment:read']),
+  r('receptionist', 'Receptionist', 'assistant', 'Front desk registration and booking.', [...FRONT_DESK, 'queue:checkin']),
+  r('registration_officer', 'Registration Officer', 'assistant', 'Patient registration and identity.', [...FRONT_DESK, 'patient:merge', 'queue:checkin']),
+  r('appointment_manager', 'Appointment Manager', 'assistant', 'Owns the appointment book.', ['patient:read', 'appointment:read', 'appointment:create', 'appointment:update', 'appointment:cancel', 'slot:administer', 'report:read']),
+  r('queue_manager', 'Queue Manager', 'assistant', 'Runs the waiting room.', ['patient:read', 'queue:read', 'queue:update', 'queue:checkin', 'appointment:read']),
   r('call_center_operator', 'Call Centre Operator', 'assistant', 'Telephone booking and enquiries.', ['patient:read', 'patient:create', 'appointment:read', 'appointment:create', 'appointment:cancel']),
   r('patient_relations_officer', 'Patient Relations Officer', 'assistant', 'Complaints and feedback.', ['patient:read', 'incident:create', 'report:read']),
   r('medical_records_officer', 'Medical Records Officer', 'assistant', 'Custodian of the record.', [...VIEW_PATIENTS, 'patient:update', 'patient:merge', 'patient:export', 'audit:read']),
@@ -168,6 +168,21 @@ export const PRESET_ROLES: RoleDef[] = [
 ];
 
 /**
+ * Authority the platform superuser is deliberately denied.
+ *
+ * backend_admin holds everything the platform can do, but operating the
+ * platform is not the same as operating a clinic. Each of these was enforced
+ * before by a route whose role tier simply omitted 'admin', so the superuser
+ * clause in requireRole never admitted backend_admin; moving to permissions
+ * would have granted them silently.
+ */
+const PLATFORM_WITHHELD = new Set([
+  'result:verify', // signing out a patient's result is clinical authority
+  'queue:checkin', // checking a patient in is the desk's job
+  'queue:pause', // a doctor pauses their own queue
+]);
+
+/**
  * The seven identity roles the codebase already has. Seeded so that a legacy
  * login resolves to a permission set even before any grant exists, and kept
  * deliberately wide: these must be a superset of what requireRole allows today,
@@ -179,11 +194,14 @@ export const LEGACY_ROLE_PRESETS: Record<string, string[]> = {
   // made a granted Pathologist role unusable. Removing that check moved the
   // decision here, where it belongs: operating the platform is not authority to
   // sign out a patient's result.
-  backend_admin: ['platform:administer', ...PERMISSION_KEYS.filter((k) => k !== 'result:verify')],
+  backend_admin: [
+    'platform:administer',
+    ...PERMISSION_KEYS.filter((k) => !PLATFORM_WITHHELD.has(k)),
+  ],
   org_owner: ['pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', ...FRONT_DESK],
-  admin: [ 'patient:delete', 'patient:purge','pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
-  doctor: ['pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
-  assistant: [ 'vitals:read','pricelist:read', ...FRONT_DESK, ...NURSING, 'blood:read', 'blood:administer', 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
+  admin: [ 'slot:administer', 'checkin:administer', 'patient:delete', 'patient:purge','pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
+  doctor: [ 'appointment:create', 'appointment:update', 'appointment:cancel', 'slot:administer', 'availability:manage', 'checkin:administer', 'queue:checkin', 'queue:pause','pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
+  assistant: [ 'queue:checkin', 'availability:manage', 'vitals:read','pricelist:read', ...FRONT_DESK, ...NURSING, 'blood:read', 'blood:administer', 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
   lab_tech: ['pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...BENCH, 'blood:read', 'result:verify', 'result:release', 'result:amend', 'labtest:administer', 'ward:read', 'admission:read'],
   /**
    * Deliberately empty. A patient's access is identity-scoped: every route they

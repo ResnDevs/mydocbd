@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { checkInPatient } from '../services/queue.js';
 import { generatePatientId } from '../lib/patient-id.js';
 
@@ -164,7 +164,7 @@ export async function checkinRoutes(app: FastifyInstance) {
   );
 
   // ── Doctor: manage the code for a chamber ─────────────────────────────────
-  app.get('/chambers/:id/checkin-code', { preHandler: requireRole('doctor', 'admin') }, async (request, reply) => {
+  app.get('/chambers/:id/checkin-code', { preHandler: requirePermission('checkin:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const chamber = await prisma.chamber.findFirst({
       where: { id, organizationId: request.user.orgId },
@@ -178,7 +178,7 @@ export async function checkinRoutes(app: FastifyInstance) {
   });
 
   /** Turn self-check-in on (minting a token if needed), rotate it, or turn it off. */
-  app.post('/chambers/:id/checkin-code', { preHandler: requireRole('doctor', 'admin') }, async (request, reply) => {
+  app.post('/chambers/:id/checkin-code', { preHandler: requirePermission('checkin:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z.object({ enabled: z.boolean(), rotate: z.boolean().optional() }).parse(request.body);
 
