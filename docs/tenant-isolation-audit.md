@@ -37,8 +37,8 @@ deterministic reader of the route sources, not by hand:
 | PLATFORM_GLOBAL | 43 | no: cross-organisation by design |
 | PUBLIC_OR_TOKEN | 33 | no: unauthenticated by design |
 
-**232 endpoints are in scope. 56 have automated cross-tenant proof** —
-roughly 24%. The remaining 176 are read as scoped by the inventory, which is a
+**232 endpoints are in scope. 81 have automated cross-tenant proof** —
+roughly 35%. The remaining 151 are read as scoped by the inventory, which is a
 reading of the code, **not** a test. They must not be described as verified.
 
 The inventory's own first draft reported 127 unauthenticated endpoints. That was
@@ -52,7 +52,7 @@ the three key-gated setup endpoints).
 
 ## The two-organisation harness
 
-`backend/tests/db/cross-tenant.test.ts` — 70 tests.
+`backend/tests/db/cross-tenant.test.ts` — 96 tests.
 
 The harness mirrors the application's error handler. Without it a handler that
 *throws* a 404 surfaces as 500, and a status assertion tests the harness rather
@@ -75,11 +75,27 @@ body**, so a leak through a nested `include` fails too.
 | foreign-parent creates | 6 | lab order, appointment slot, prescription, invoice and appointment request naming the far tenant's patient, chamber or doctor; plus a row-count invariant |
 | secondary references | 10 | a verified record carrying the far tenant's doctor or chamber, across 8 routes; a non-string id; and the near tenant's own references still accepted |
 | nested resources | 7 | referral and certificate receipts, role-grant revocation: the far parent, the **mismatch** (own parent + far child), and the own pair still served |
+| exports, reports, aggregates | 26 | 25 routes — every CSV export, the audit trail, day-end and billing reports, all four dashboards, the hospital overview and the owner console — plus an exact patient-count check |
 | platform mirror | 3 | platform staff **do** still reach across tenants |
 
 Status codes are accepted as a set rather than a single value, because the
 codebase deliberately answers 404 where naming another tenant's record should
 not be distinguishable from naming one that does not exist.
+
+### Aggregates leak through numbers
+
+An export leak is a whole register rather than one record, and an aggregate can
+leak through a **count** that no marker string will ever match. So each of the 25
+aggregate cases asserts both no marker and a 200 (or 402 behind the subscription
+guard): a 400 or 403 would mean the case never reached the data and would pass
+for the wrong reason. `/dashboard/admin` additionally asserts its Patients KPI
+equals the near tenant's exact patient count — the numeric leak that existed
+before `isPlatformAdminUser` was corrected.
+
+Two of the 25 are mutation-proven: unscoping the patient export, and reverting
+the platform predicate, each fail the cases built for them. The other 23 assert
+no-marker and reached-data, which proves the row-level property but not that
+every one would catch a pure count leak.
 
 ### Every test was proved against the defect it guards
 
@@ -101,6 +117,13 @@ they were passing on a 403 from the *permission* guard with the tenant hole wide
 open underneath. Each case now runs as a role that actually holds the
 permission. This is recorded because it is the failure mode that makes a
 security suite decorative.
+
+The opposite mistake happened once too. A first mutation of the patient export
+appeared to show its case was weak — the case still passed with the export
+unscoped. The mutation had been applied **by line number**, and that line was a
+different `organizationId` query in the same file. Anchored on the export query
+itself, the case fails as it should. Mutations need the same text anchoring as
+code edits; a line number says nothing about which query it lands on.
 
 ## Defects found
 
@@ -195,7 +218,7 @@ was proving anything:
 
 ## Not yet verified
 
-- **176 in-scope endpoints** without automated cross-tenant proof.
+- **151 in-scope endpoints** without automated cross-tenant proof.
 ### Same-organisation record ownership
 
 The 4 resource-level `MIXED_SELF_OR_STAFF` routes are now covered by
