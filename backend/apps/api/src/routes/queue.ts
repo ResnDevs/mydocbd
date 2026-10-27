@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { checkInSchema, chamberActionSchema, queueDiagnosisSchema } from '@connected-care/backend-shared';
+import { checkInSchema, chamberActionSchema, queueDiagnosisSchema, queuePauseSchema } from '@connected-care/backend-shared';
 import { prisma } from '@connected-care/db';
 import { requireAuth } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
@@ -79,10 +79,18 @@ export async function queueRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post('/queue/pause', { preHandler: requirePermission('queue:pause') }, async (request) => {
-    const { chamberId, paused } = request.body as { chamberId: string; paused: boolean };
-    await prisma.queueState.update({ where: { chamberId }, data: { paused } });
-    await broadcastQueue(chamberId);
+  app.post('/queue/pause', { preHandler: requirePermission('queue:pause') }, async (request, reply) => {
+    // This was the one route in the file reading request.body through an
+    // unchecked cast. An empty or malformed body left chamberId undefined,
+    // Prisma threw, and the caller got a 500 where every sibling route returns
+    // a 400 — found by probing it with {} during the permission migration.
+    const body = queuePauseSchema.parse(request.body);
+    const state = await prisma.queueState.findUnique({ where: { chamberId: body.chamberId } });
+    if (!state) {
+      return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'No queue for that chamber.' } });
+    }
+    await prisma.queueState.update({ where: { chamberId: body.chamberId }, data: { paused: body.paused } });
+    await broadcastQueue(body.chamberId);
     return { ok: true };
   });
 }

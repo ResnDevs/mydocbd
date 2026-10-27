@@ -188,6 +188,12 @@ export const chamberActionSchema = z.object({
   chamberId: z.string(),
 });
 
+/** Pausing takes the chamber plus the state to set. */
+export const queuePauseSchema = z.object({
+  chamberId: z.string().trim().min(1),
+  paused: z.boolean(),
+});
+
 export const appointmentRequestSchema = z.object({
   doctorId: z.string(),
   chamberId: z.string().optional(),
