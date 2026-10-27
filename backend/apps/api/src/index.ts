@@ -230,6 +230,12 @@ app.get('/health', async () => {
     db,
     redis,
     version: 'v1',
+    // Which revision is actually serving. Vercel injects VERCEL_GIT_COMMIT_SHA
+    // at build time; without it a release could only be confirmed by observing
+    // a behaviour change, which says nothing about the commits in between.
+    // Seven characters: enough to match a commit, not enough to be a fingerprint
+    // worth hiding.
+    revision: (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA ?? 'unknown').slice(0, 7),
     uptimeSec: Math.floor(process.uptime()),
     counts: { patients, users, prescriptions, drugs },
     catalog: { connected: drugs > 0, globalCount: drugs },
