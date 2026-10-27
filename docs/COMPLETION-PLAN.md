@@ -3,7 +3,7 @@
 Persistent checklist for finishing the Hospital/Clinic Management System.
 Updated 2026-10-27.
 
-**Last verified commit:** `bd87e5e` (`git rev-parse HEAD`), branch `main`,
+**Last verified commit:** `c1690cd` (`git rev-parse HEAD`), branch `main`,
 in sync with `resndevs/main` (0 ahead, 0 behind). Working tree clean apart from
 the untracked `graphify-out/` directories.
 
@@ -31,7 +31,7 @@ answer `403 SETUP_DISABLED`, and the clinic admin's dashboard reads
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
 | 3b | Role administration UI | API only (10 endpoints) | a usable console | `check-roles-api.ts` 28 | NOT STARTED | — |
-| 4 | Specification documents | 2 of 4 present | 4 documents describing the real system | n/a | PARTIALLY IMPLEMENTED | architecture + schema docs outstanding |
+| 4 | Specification documents | 6 of 10 present | the 4 the repo names as missing | n/a | PARTIALLY IMPLEMENTED | `backup-and-recovery.md` and `decisions/` outstanding |
 | 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
 | 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | none | NOT STARTED | scope: each is a module, not a task |
 | 6b | Pharmacy & inventory depth | 6 endpoints, permission-gated | batch, expiry, FEFO, ledger | guard + body-validation only | PARTIALLY IMPLEMENTED | — |
@@ -40,7 +40,7 @@ answer `403 SETUP_DISABLED`, and the clinic admin's dashboard reads
 | 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
 | 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant only | NOT STARTED | — |
 | 9 | Test and build matrix | 5 check scripts, no runner | runner plus a recorded matrix | see below | PARTIALLY IMPLEMENTED | no CI wiring (Actions minutes limited by the user) |
-| 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | PARTIALLY IMPLEMENTED | `/health` does not report a sha |
+| 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | IMPLEMENTED, TESTS INCOMPLETE | `/health` now reports `revision`; no automated smoke suite |
 
 ## Verification, as actually executed
 
@@ -92,6 +92,20 @@ no automated proof. Order by blast radius:
 
 Then: the role-administration UI (Phase 3b), the architecture and database
 specification documents (Phase 4), and README reconciliation (Phase 7).
+
+## Specification documents
+
+The brief asked for four. `docs/feature-status.md` names which four the repo is
+actually missing, and two of its earlier claims were wrong: `architecture.md`
+and `database-schema.md` **exist** as `backend/docs/01-architecture.md` and
+`02-domain-model.md`. Writing new ones would have duplicated them.
+
+| document | status |
+|---|---|
+| `CLAUDE.md` | **written** — conventions and traps, repo root |
+| `docs/integrations.md` | **written** — configuration surfaces, readiness, open risks |
+| `docs/backup-and-recovery.md` | outstanding; needs facts about the Supabase backup configuration this session cannot read |
+| `docs/decisions/` | outstanding; the decisions exist in commit messages and want collecting |
 
 ## Open risks
 
