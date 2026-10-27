@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ZipArchive } from 'archiver';
 import { prisma, UserRole } from '@connected-care/db';
-import { loadEnv } from '@connected-care/backend-shared';
+import { loadEnv, planCreateSchema } from '@connected-care/backend-shared';
 import { z } from 'zod';
 import { requireRole } from '../plugins/auth-guard.js';
 import { adminResetUserPassword, buildPasswordFields } from '../services/auth.js';
@@ -1311,7 +1311,7 @@ export async function platformRoutes(app: FastifyInstance) {
   });
 
   app.post('/platform/plans', { preHandler: platformGuard }, async (request, reply) => {
-    const body = request.body as { name: string; priceBdt: number; features?: string[]; active?: boolean };
+    const body = planCreateSchema.parse(request.body);
     const plan = await prisma.subscriptionPlan.create({
       data: {
         name: body.name,

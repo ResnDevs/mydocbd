@@ -3,12 +3,7 @@ import { buildPasswordFields } from '../services/auth.js';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma, UserRole } from '@connected-care/db';
-import {
-  adminCreateDoctorSchema,
-  adminCreateStaffSchema,
-  adminInviteAssistantSchema,
-  loadEnv,
-} from '@connected-care/backend-shared';
+import { adminCreateDoctorSchema, adminCreateStaffSchema, adminInviteAssistantSchema, chamberCreateSchema, drugCreateSchema, loadEnv } from '@connected-care/backend-shared';
 import { requireRole } from '../plugins/auth-guard.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
@@ -377,13 +372,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
   });
 
   app.post('/admin/chambers', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
-    const body = request.body as {
-      name: string;
-      city: string;
-      address: string;
-      schedule: string;
-      doctorId?: string;
-    };
+    const body = chamberCreateSchema.parse(request.body);
     const chamber = await prisma.chamber.create({
       data: {
         organizationId: request.user.orgId,
@@ -470,14 +459,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
   });
 
   app.post('/admin/drugs', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
-    const body = request.body as {
-      name: string;
-      generic: string;
-      strength: string;
-      form: string;
-      manufacturer: string;
-      priceBdt?: number;
-    };
+    const body = drugCreateSchema.parse(request.body);
     const drug = await prisma.drug.create({
       data: {
         organizationId: request.user.orgId,

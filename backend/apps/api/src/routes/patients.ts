@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { vitalsReadingSchema } from '@connected-care/backend-shared';
+import { patientCreateSchema, vitalsReadingSchema } from '@connected-care/backend-shared';
 import { z } from 'zod';
 import { prisma, Prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
@@ -138,14 +138,7 @@ export async function patientRoutes(app: FastifyInstance) {
   });
 
   app.post('/patients', { preHandler: requirePermission('patient:create') }, async (request, reply) => {
-    const body = request.body as {
-      name: string;
-      nameBn?: string;
-      age: number;
-      sex: string;
-      blood: string;
-      phone: string;
-    };
+    const body = patientCreateSchema.parse(request.body);
     const id = await generatePatientId();
     const patient = await prisma.patient.create({
       data: {

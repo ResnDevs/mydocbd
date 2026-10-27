@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { prescriptionCreateSchema } from '@connected-care/backend-shared';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { requireAuth, requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
@@ -120,14 +121,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
   });
 
   app.post('/prescriptions', { preHandler: requireRole('doctor') }, async (request, reply) => {
-    const body = request.body as {
-      patientId: string;
-      dx?: string;
-      advice?: string[];
-      clinicalNote?: string;
-      lines?: RxLine[];
-      chamberId?: string;
-    };
+    const body = prescriptionCreateSchema.parse(request.body);
 
     const patient = await prisma.patient.findFirst({
       where: { id: body.patientId, organizationId: request.user.orgId },

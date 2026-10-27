@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { contentQuerySchema, contentUpdateSchema, settingsUpdateSchema, themeUpdateSchema } from '@connected-care/backend-shared';
+import { cmsRevertSchema, contentQuerySchema, contentUpdateSchema, featureFlagsSchema, settingsUpdateSchema, themeUpdateSchema } from '@connected-care/backend-shared';
 import { prisma, type Prisma } from '@connected-care/db';
 import { resolveContent, resolveTheme } from '../services/cms.js';
 import { requireRole } from '../plugins/auth-guard.js';
@@ -89,7 +89,7 @@ export async function cmsRoutes(app: FastifyInstance) {
 
   app.post('/admin/content/:key/revert', { preHandler: requireRole('admin') }, async (request) => {
     const { key } = request.params as { key: string };
-    const { locale = 'en', version } = request.body as { locale?: string; version: number };
+    const { locale, version } = cmsRevertSchema.parse(request.body);
     const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
     const settings = (org?.settings ?? {}) as Record<string, unknown>;
     const histKey = `cmsHistory:${locale}:${key}`;
@@ -139,7 +139,7 @@ export async function cmsRoutes(app: FastifyInstance) {
   });
 
   app.put('/admin/feature-flags', { preHandler: requireRole('admin') }, async (request) => {
-    const { flags } = request.body as { flags: Record<string, unknown> };
+    const { flags } = featureFlagsSchema.parse(request.body);
     const org = await prisma.organization.update({
       where: { id: request.user.orgId },
       data: { featureFlags: flags as Prisma.InputJsonValue },

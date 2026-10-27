@@ -77,6 +77,17 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   superuser clause never admitted `backend_admin`. Moving to permissions would
   have granted all three silently. Operating the platform is not authority to
   sign out a result or run a clinic's queue.
+- **Unchecked `request.body` casts.** 8 of 31 were fixed: those declaring
+  *required* fields whose values reached Prisma. A TS cast is erased at runtime,
+  so a missing field arrived as `undefined` and took one of two paths, both
+  verified against Postgres: into `create()` for a NOT NULL column it raised
+  `PrismaClientValidationError` (a 500 where 400 belongs); into a `findFirst()`
+  where-clause Prisma **dropped the condition entirely**, so
+  `where: { id: undefined, organizationId }` matched an arbitrary row. That is
+  how `POST /prescriptions` without `patientId` attached a prescription to
+  whichever patient came first in the organisation — silent, not a crash.
+  `check-body-validation.ts` covers the fixed routes. The remaining 23 casts
+  declare optional fields and guard afterwards, which is safe.
 - **A patient preset must hold nothing.** The permission vocabulary has no
   notion of "my own record", so a read permission in a patient preset is always
   facility-wide. `invoice:read` there (meaning "read my invoices") would have
@@ -91,10 +102,31 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 - **Production schema drift.** 10 foreign keys missing, four stray `updatedAt`
   defaults, a `User.passwordPlain` column no code reads, a stray
   `_drug_import_chunks` table. See `project_vercel_deploy` notes.
-- **Docs the spec requires and that do not exist:** `architecture.md`,
-  `database-schema.md`, `workflows.md`, `deployment.md`,
-  `backup-and-recovery.md`, `integrations.md`, `testing.md`, `decisions/`.
-  Only `permissions-matrix.md` and this file exist.
+- **Docs the spec requires — corrected inventory.** An earlier version of this
+  file claimed eight were missing. That was wrong: it only ever looked at the
+  top-level `docs/`, and most of them live under `backend/docs/` under different
+  names.
+
+  | spec document | status |
+  |---|---|
+  | `README.md` | exists (repo root) |
+  | `architecture.md` | exists as `backend/docs/01-architecture.md` |
+  | `database-schema.md` | exists as `backend/docs/02-domain-model.md` |
+  | `workflows.md` | exists as `backend/docs/04-flows.md` |
+  | `deployment.md` | exists as `backend/docs/DEPLOYMENT.md` |
+  | `permissions-matrix.md` | exists (`docs/`, generated) |
+  | `CLAUDE.md` | **missing** |
+  | `integrations.md` | **missing** |
+  | `testing.md` | **missing** |
+  | `backup-and-recovery.md` | **missing** |
+  | `decisions/` (ADRs) | **missing** |
+
+  Also present and not required by the spec: `backend/docs/03-api-contract.md`,
+  `05-cms-and-i18n.md`, `06-migration-from-mock.md`,
+  `07-content-key-registry.md`, `PRODUCTION-ENV-CHECKLIST.md`.
+
+  So five are genuinely missing, not eight. The spec asks for them at `docs/`;
+  these sit at `backend/docs/`, which is why a top-level listing missed them.
 
 ## Next, in dependency order
 

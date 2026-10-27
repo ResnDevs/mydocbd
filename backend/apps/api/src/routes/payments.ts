@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
-import { paymentInitSchema } from '@connected-care/backend-shared';
+import { demoCompleteSchema, paymentInitSchema } from '@connected-care/backend-shared';
 import { loadEnv } from '@connected-care/backend-shared';
 import { prisma, type Prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
@@ -287,7 +287,7 @@ export async function paymentRoutes(app: FastifyInstance) {
   });
 
   app.post('/billing/demo-complete', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
-    const { tranId } = request.body as { tranId: string };
+    const { tranId } = demoCompleteSchema.parse(request.body);
     return confirmBillingPayment({
       tranId,
       orgId: request.user.orgId,

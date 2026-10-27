@@ -358,3 +358,89 @@ export const bloodContactSchema = z.object({
 });
 
 export const bloodRequestStatusSchema = z.enum(['pending', 'approved', 'fulfilled', 'cancelled']);
+
+/* ──────────────────────────────────────────────────────────────────────────────
+ * Schemas for handlers that previously read request.body through an unchecked
+ * TypeScript cast. A cast is erased at runtime, so a missing field arrived as
+ * undefined and took one of two paths, both verified against Postgres:
+ *
+ *   - into a create() for a NOT NULL column -> PrismaClientValidationError,
+ *     surfacing as a 500 where a 400 belongs;
+ *   - into a findFirst() where-clause -> Prisma DROPS an undefined condition,
+ *     so `where: { id: undefined, organizationId }` matched an ARBITRARY row.
+ *     That is how a prescription could attach to the wrong patient.
+ *
+ * These enforce exactly what each cast already declared as required — nothing
+ * more — and coerce numbers, so a client sending "30" for an age still works
+ * where it previously reached Prisma as a string. Unknown keys are stripped by
+ * zod rather than rejected, so no existing caller starts failing.
+ * ────────────────────────────────────────────────────────────────────────────*/
+
+export const chamberCreateSchema = z.object({
+  name: z.string().trim().min(1),
+  city: z.string().trim().min(1),
+  address: z.string().trim().min(1),
+  schedule: z.string().trim().min(1),
+  doctorId: z.string().trim().min(1).optional(),
+});
+
+export const drugCreateSchema = z.object({
+  name: z.string().trim().min(1),
+  generic: z.string().trim().min(1),
+  strength: z.string().trim().min(1),
+  form: z.string().trim().min(1),
+  manufacturer: z.string().trim().min(1),
+  priceBdt: z.coerce.number().min(0).optional(),
+});
+
+export const cmsRevertSchema = z.object({
+  locale: z.string().trim().min(1).default('en'),
+  version: z.coerce.number().int(),
+});
+
+export const featureFlagsSchema = z.object({
+  // An undefined here was worse than a crash: Prisma reads undefined as "leave
+  // this column alone", so the update silently did nothing and returned the
+  // unchanged flags as though it had saved.
+  flags: z.record(z.string(), z.unknown()),
+});
+
+export const patientCreateSchema = z.object({
+  name: z.string().trim().min(1),
+  nameBn: z.string().trim().optional(),
+  age: z.coerce.number().int().min(0).max(130),
+  sex: z.string().trim().min(1),
+  blood: z.string().trim().min(1),
+  phone: z.string().trim().min(1),
+});
+
+export const demoCompleteSchema = z.object({
+  tranId: z.string().trim().min(1),
+});
+
+export const planCreateSchema = z.object({
+  name: z.string().trim().min(1),
+  priceBdt: z.coerce.number().min(0),
+  features: z.array(z.string()).optional(),
+  active: z.boolean().optional(),
+});
+
+export const prescriptionCreateSchema = z.object({
+  patientId: z.string().trim().min(1),
+  dx: z.string().optional(),
+  advice: z.array(z.string()).optional(),
+  clinicalNote: z.string().optional(),
+  lines: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1),
+        generic: z.string().optional(),
+        dose: z.string(),
+        timing: z.string(),
+        duration: z.string(),
+        drugId: z.string().optional(),
+      }),
+    )
+    .optional(),
+  chamberId: z.string().trim().min(1).optional(),
+});
