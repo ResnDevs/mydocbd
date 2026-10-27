@@ -19,6 +19,13 @@ import { assistantRoutes } from '../../apps/api/src/routes/assistants.js';
 import { availabilityRoutes } from '../../apps/api/src/routes/availability.js';
 import { clinicalDocsRoutes } from '../../apps/api/src/routes/clinical-docs.js';
 import { roleRoutes } from '../../apps/api/src/routes/roles.js';
+import { orgRoutes } from '../../apps/api/src/routes/org.js';
+import { dashboardRoutes } from '../../apps/api/src/routes/dashboard.js';
+import { deskRoutes } from '../../apps/api/src/routes/desk.js';
+import { drugRoutes } from '../../apps/api/src/routes/drugs.js';
+import { paymentRoutes } from '../../apps/api/src/routes/payments.js';
+import { hospitalRoutes } from '../../apps/api/src/routes/hospital.js';
+import { bloodSupportRoutes } from '../../apps/api/src/routes/blood-support.js';
 import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extraction.js';
 
 /**
@@ -59,7 +66,7 @@ type Tenant = {
   certificateId: string;
   grantId: string;
   assistantUserId: string;
-  tokens: Record<'admin' | 'doctor' | 'platform' | 'assistant' | 'patient', string>;
+  tokens: Record<'admin' | 'doctor' | 'platform' | 'assistant' | 'patient' | 'owner', string>;
 };
 
 let app: FastifyInstance;
@@ -96,6 +103,14 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
       phone: `0196${stamp.slice(-7)}`,
       role: 'patient' as never,
       name: `${tag} Portal`,
+    },
+  });
+  const ownerUser = await prisma.user.create({
+    data: {
+      organizationId: org.id,
+      phone: `0197${stamp.slice(-7)}`,
+      role: 'org_owner' as never,
+      name: `${tag} Owner`,
     },
   });
   const platformUser = await prisma.user.create({
@@ -262,6 +277,7 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
       platform: sign(platformUser, 'backend_admin'),
       assistant: sign(assistantUser, 'assistant'),
       patient: sign(portalUser, 'patient'),
+      owner: sign(ownerUser, 'org_owner'),
     },
   };
 }
@@ -306,6 +322,13 @@ beforeAll(async () => {
       await availabilityRoutes(api);
       await clinicalDocsRoutes(api);
       await roleRoutes(api);
+      await orgRoutes(api);
+      await dashboardRoutes(api);
+      await deskRoutes(api);
+      await drugRoutes(api);
+      await paymentRoutes(api);
+      await hospitalRoutes(api);
+      await bloodSupportRoutes(api);
       await reportExtractionRoutes(api);
     },
     { prefix: '/api/v1' },
@@ -327,7 +350,7 @@ afterAll(async () => {
 const call = (
   method: string,
   url: string,
-  role: 'admin' | 'doctor' | 'platform' | 'assistant' | 'patient',
+  role: 'admin' | 'doctor' | 'platform' | 'assistant' | 'patient' | 'owner',
   payload?: unknown,
 ) => {
   const opts: InjectOptions = {
@@ -785,5 +808,60 @@ describe('nested resources check the child as well as the parent', () => {
     const revoke = await call('DELETE', `/admin/users/${near.assistantUserId}/roles/${near.grantId}`, 'admin');
     expect(revoke.statusCode).toBe(200);
     expect(await prisma.userAccessRole.count({ where: { id: near.grantId } })).toBe(0);
+  });
+});
+
+describe('exports, reports and aggregates', () => {
+  // An export leak is the whole register rather than one record, and an
+  // aggregate can leak through a *number* that no marker string will ever
+  // match. So each case asserts two things: no marker anywhere in the body, and
+  // a status that proves the data was actually reached -- a 400 or 403 here
+  // would mean the case never got past validation or the guard, and would pass
+  // for the wrong reason. Each runs as a role that holds the route's
+  // permission.
+  const cases: Array<[string, 'admin' | 'doctor' | 'assistant' | 'owner']> = [
+    ['/admin/blood/donors/export', 'admin'],
+    ['/admin/export/patients.csv', 'admin'],
+    ['/admin/export/prescriptions.csv', 'admin'],
+    ['/audit', 'admin'],
+    ['/audit/export.csv', 'admin'],
+    ['/billing/day-end', 'admin'],
+    ['/billing/gateway', 'admin'],
+    ['/billing/payments', 'admin'],
+    ['/billing/services', 'admin'],
+    ['/billing/subscription', 'admin'],
+    ['/dashboard/admin', 'admin'],
+    ['/dashboard/admin/analytics', 'admin'],
+    ['/dashboard/assistant', 'assistant'],
+    ['/dashboard/doctor', 'doctor'],
+    ['/desk/billing', 'admin'],
+    ['/desk/billing/day-end', 'admin'],
+    ['/org/activity', 'owner'],
+    ['/org/billing', 'owner'],
+    ['/org/doctors', 'owner'],
+    ['/org/hospital/admissions', 'admin'],
+    ['/org/hospital/beds', 'admin'],
+    ['/org/hospital/departments', 'admin'],
+    ['/org/hospital/overview', 'admin'],
+    ['/org/hospital/wards', 'admin'],
+    ['/org/overview', 'owner'],
+  ];
+
+  for (const [url, role] of cases) {
+    it(`GET ${url} contains nothing of the far tenant's`, async () => {
+      const res = await call('GET', url, role);
+      expect([200, 402], `${url} answered ${res.statusCode}: ${res.body.slice(0, 160)}`).toContain(res.statusCode);
+      expect(res.body, `${url} included the far tenant's data`).not.toContain(MARKER);
+    });
+  }
+
+  it('GET /dashboard/admin counts only the caller\'s own patients', async () => {
+    // The numeric leak a marker cannot see: before isPlatformAdminUser was
+    // corrected, this KPI counted every patient on the platform.
+    const res = await call('GET', '/dashboard/admin', 'admin');
+    expect(res.statusCode).toBe(200);
+    const kpi = (res.json().kpis as Array<{ label: string; value: number }>).find((k) => k.label === 'Patients');
+    const own = await prisma.patient.count({ where: { organizationId: near.orgId } });
+    expect(kpi?.value).toBe(own);
   });
 });
