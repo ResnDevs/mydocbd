@@ -18,6 +18,7 @@ import { seedRbac } from '@connected-care/db';
 import { hospitalRoutes } from '../apps/api/src/routes/hospital.js';
 import { labRoutes } from '../apps/api/src/routes/lab.js';
 import { billingRoutes } from '../apps/api/src/routes/billing.js';
+import { patientRoutes } from '../apps/api/src/routes/patients.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -46,6 +47,8 @@ const ORDERING = withSuperuser(['doctor', 'assistant', 'admin']);
 const BENCH = withSuperuser(['lab_tech', 'admin']);
 const BILLING = withSuperuser(['assistant', 'admin', 'doctor', 'lab_tech', 'org_owner']);
 const BILLING_ADMIN = withSuperuser(['admin', 'org_owner']);
+const CLINIC_STAFF = withSuperuser(['doctor', 'assistant', 'admin']);
+const ADMIN_ONLY = withSuperuser(['admin']);
 
 /** Reads only — a write would need valid bodies and would mutate state. */
 const READS: Array<[string, string[]]> = [
@@ -60,6 +63,7 @@ const READS: Array<[string, string[]]> = [
   ['/invoices', BILLING],
   ['/billing/dues', BILLING],
   ['/billing/day-end', BILLING],
+  ['/vitals/alerts', CLINIC_STAFF],
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -78,7 +82,39 @@ const WRITES: Array<[string, string, string[]]> = [
   ['POST', '/invoices', BILLING],
   ['POST', '/invoices/00000000-0000-0000-0000-000000000000/payments', BILLING],
   ['POST', '/invoices/00000000-0000-0000-0000-000000000000/void', BILLING_ADMIN],
+  ['POST', '/patients', CLINIC_STAFF],
+  ['PATCH', '/patients/00000000-0000-0000-0000-000000000000', CLINIC_STAFF],
+  ['POST', '/patients/00000000-0000-0000-0000-000000000000/vitals', CLINIC_STAFF],
+  ['DELETE', '/patients/00000000-0000-0000-0000-000000000000', ADMIN_ONLY],
+  ['POST', '/patients/00000000-0000-0000-0000-000000000000/purge', ADMIN_ONLY],
 ];
+
+/**
+ * Widenings that were reviewed and accepted, rather than silently shipped.
+ *
+ * A migration can grant access the role tier did not, and the parity check
+ * cannot see it — it only asks whether anyone lost access. Anything listed here
+ * is a deliberate decision with a reason; anything not listed is a failure.
+ */
+const ACCEPTED_WIDENINGS: Array<{ role: string; method: string; url: string; why: string }> = [
+  {
+    role: 'org_owner',
+    method: 'POST',
+    url: '/patients',
+    why: 'patient:create arrives via the front-desk bundle the owner needs for billing. The old tier (assistant, doctor, admin) excluded the owner incidentally, not deliberately: they already read every patient and administer the organisation.',
+  },
+  {
+    role: 'org_owner',
+    method: 'PATCH',
+    url: '/patients/:id',
+    why: 'Same bundle, same reasoning as POST /patients.',
+  },
+];
+
+const accepted = (role: string, method: string, url: string) =>
+  ACCEPTED_WIDENINGS.some(
+    (w) => w.role === role && w.method === method && w.url === url.replace(/0{8}-[0-9a-f-]+/, ':id'),
+  );
 
 function check(name: string, ok: boolean, detail = '') {
   if (!ok) failures++;
@@ -95,6 +131,7 @@ async function main() {
       await hospitalRoutes(api);
       await labRoutes(api);
       await billingRoutes(api);
+      await patientRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -135,9 +172,10 @@ async function main() {
   for (const [method, url, allowed] of WRITES) {
     for (const role of ALL) {
       const code = await status(method, url, role);
-      const shouldPass = allowed.includes(role);
+      const shouldPass = allowed.includes(role) || accepted(role, method, url);
+      const note = !allowed.includes(role) && accepted(role, method, url) ? ' (accepted widening)' : '';
       check(
-        `${role.padEnd(14)} ${method} ${url.replace(/0{8}-[0-9a-f-]+/, ':id')}`,
+        `${role.padEnd(14)} ${method} ${url.replace(/0{8}-[0-9a-f-]+/, ':id')}${note}`,
         shouldPass ? code !== 403 : code === 403,
         shouldPass ? `expected not 403, got ${code}` : `expected 403, got ${code}`,
       );

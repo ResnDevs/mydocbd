@@ -14,7 +14,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | | |
 |---|---|
 | Prisma models | 74 |
-| Permissions in catalogue | 100 |
+| Permissions in catalogue | 104 |
 | API route modules / endpoints | 40 / 402 |
 | Web pages / portals | 135 / 10 |
 | Android Kotlin files / feature modules | 50 / 8 |
@@ -28,7 +28,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 |---|---|---|---|
 | 1 | Identity & access | IN PROGRESS | auth 23, admin-mgmt 21, platform 43, roles 10 endpoints. RBAC layer live: 98 permissions, 83 preset roles, role administration API with 28 HTTP checks. **The other 392 endpoints still gate on requireRole** |
 | 2 | Organization & facility config | IN PROGRESS | org 8, setup 3, doctor-chambers 5. Departments/wards exist; multi-branch not modelled |
-| 3 | Patient registry | IN PROGRESS | patients 19, me 23. No merge/duplicate-detection workflow |
+| 3 | Patient registry | IN PROGRESS | patients 19 (8 tiered routes migrated to permissions; the `requireAuth` ones intentionally left, they scope inside the handler), me 23. No merge/duplicate-detection workflow |
 | 4 | Scheduling & queues | COMPLETE | appointments 17, queue 9, availability 7, checkin 4 |
 | 5 | Clinical records & encounters | IN PROGRESS | prescriptions 12, clinical-docs 8, patient-health 9, intake 4. No draft/signed/amended state machine |
 | 6 | Admissions & beds | COMPLETE | hospital 15; one-admission-per-bed and per-patient enforced by partial unique indexes; guards migrated to permissions with per-role HTTP parity checks |
@@ -54,9 +54,11 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   `check-roles-api.ts` (28 HTTP checks via Fastify `inject`, covering
   cross-tenant denial and audit coverage), in the style of the existing
   `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
-- **Authorization is mid-migration.** 45 endpoints use `requirePermission`
-  (10 role administration + 14 hospital + 11 lab + 10 billing); 218
-  `requireRole` call sites remain. Each domain migrates behind two checks: `check-guard-parity.ts`
+- **Authorization is mid-migration.** 53 endpoints use `requirePermission`
+  (10 role administration + 14 hospital + 11 lab + 10 billing + 8 patients);
+  210 `requireRole` call sites remain. Two files are partly migrated on purpose:
+  `patients.ts` (routes on bare `requireAuth` authorize by scoping inside the
+  handler) and `lab-orders.ts` (`/me/*` is identity-scoped). Each domain migrates behind two checks: `check-guard-parity.ts`
   compares the mapping against the seeded presets before any code changes, and
   `check-route-guards.ts` drives the real guards over HTTP for all 7 identity
   roles. Between them they have caught 14 mappings that would have revoked
@@ -66,7 +68,9 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
   The two checks are not redundant. Parity compares against what roles already
   held, so it can only see **narrowing**; the per-role HTTP check is the only
-  thing that catches **widening**. Both widening bugs were found by the latter.
+  thing that catches **widening**. All three widenings were found by the latter.
+  Deliberate widenings are listed in `ACCEPTED_WIDENINGS` in
+  `check-route-guards.ts` with a reason each, so one can never ship unnoticed.
 - **A patient preset must hold nothing.** The permission vocabulary has no
   notion of "my own record", so a read permission in a patient preset is always
   facility-wide. `invoice:read` there (meaning "read my invoices") would have
@@ -90,7 +94,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 1. ~~Role administration API~~ — done. A UI for it is not built.
 2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
-   Hospital (14), lab (11) and billing (10) done. Next: patients, then scheduling.
+   Hospital (14), lab (11), billing (10) and patients (8) done. Next: scheduling.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
 3. A backend test framework, then security tests proving cross-tenant denial.

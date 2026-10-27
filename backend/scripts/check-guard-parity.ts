@@ -77,7 +77,31 @@ const BILLING_ROWS: Row[] = [
   ['GET /billing/dues', BILLING, 'invoice:read'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS];
+/**
+ * patients.ts — only the routes with a genuine role tier that excludes
+ * patients. The rest of that file is deliberately left alone:
+ *
+ *   - Routes on bare requireAuth do their authorization inside the handler by
+ *     scoping to the caller (a patient reads their own record, a doctor reads
+ *     their org's). Replacing the guard with a permission would lock patients
+ *     out of their own data, which is the narrowing this check exists to stop.
+ *   - POST /patients/:id/avatar and /reports include 'patient' in their tier,
+ *     so they need self-scoped authority the vocabulary cannot express yet.
+ */
+const CLINIC_STAFF = withSuperuser(['doctor', 'assistant', 'admin']);
+
+const PATIENT_ROWS: Row[] = [
+  ['GET /patients/:id/family', CLINIC_STAFF, 'patient:read'],
+  ['POST /patients', CLINIC_STAFF, 'patient:create'],
+  ['PATCH /patients/:id', CLINIC_STAFF, 'patient:update'],
+  ['GET /vitals/alerts', CLINIC_STAFF, 'vitals:read'],
+  ['POST /patients/:id/vitals', CLINIC_STAFF, 'vitals:create'],
+  ['DELETE /patients/:id', withSuperuser(['admin']), 'patient:delete'],
+  ['POST /patients/:id/purge', withSuperuser(['admin']), 'patient:purge'],
+  ['GET /patients/:id/history', withSuperuser(['doctor', 'admin']), 'encounter:read'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {

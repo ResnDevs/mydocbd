@@ -33,6 +33,8 @@ export const PERMISSIONS: PermissionDef[] = [
   p('patient:create', 'Patient registry', 'Register a patient'),
   p('patient:update', 'Patient registry', 'Correct patient details'),
   p('patient:merge', 'Patient registry', 'Merge duplicate patients', true),
+  p('patient:delete', 'Patient registry', 'Delete a patient record', true),
+  p('patient:purge', 'Patient registry', 'Permanently purge a patient and their data', true),
   p('patient:export', 'Patient registry', 'Export patient data', true),
 
   // ── Scheduling ────────────────────────────────────────────────────────────
@@ -52,6 +54,7 @@ export const PERMISSIONS: PermissionDef[] = [
   p('note:amend', 'Clinical', 'Amend a signed note', true),
   p('prescription:read', 'Clinical', 'View prescriptions'),
   p('prescription:create', 'Clinical', 'Issue a prescription', true),
+  p('vitals:read', 'Clinical', 'View vital signs and alerts'),
   p('vitals:create', 'Clinical', 'Record vital signs'),
   p('referral:create', 'Clinical', 'Write a referral letter'),
   p('certificate:create', 'Clinical', 'Issue a medical certificate', true),

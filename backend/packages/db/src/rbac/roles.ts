@@ -28,7 +28,7 @@ const FRONT_DESK = [
   'appointment:read', 'appointment:create', 'appointment:update', 'appointment:cancel',
   'queue:read', 'invoice:read', 'invoice:create', 'payment:record',
 ];
-const CLINICIAN = [
+const CLINICIAN = [ 'patient:create', 'patient:update', 'vitals:read',
   ...VIEW_PATIENTS,
   'encounter:create', 'note:create', 'note:sign', 'vitals:create',
   'prescription:create', 'referral:create', 'certificate:create',
@@ -181,9 +181,9 @@ export const LEGACY_ROLE_PRESETS: Record<string, string[]> = {
   // sign out a patient's result.
   backend_admin: ['platform:administer', ...PERMISSION_KEYS.filter((k) => k !== 'result:verify')],
   org_owner: ['pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', ...FRONT_DESK],
-  admin: ['pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
+  admin: [ 'patient:delete', 'patient:purge','pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
   doctor: ['pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
-  assistant: ['pricelist:read', ...FRONT_DESK, ...NURSING, 'blood:read', 'blood:administer', 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
+  assistant: [ 'vitals:read','pricelist:read', ...FRONT_DESK, ...NURSING, 'blood:read', 'blood:administer', 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
   lab_tech: ['pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...BENCH, 'blood:read', 'result:verify', 'result:release', 'result:amend', 'labtest:administer', 'ward:read', 'admission:read'],
   /**
    * Deliberately empty. A patient's access is identity-scoped: every route they

@@ -3,6 +3,7 @@ import { vitalsReadingSchema } from '@connected-care/backend-shared';
 import { z } from 'zod';
 import { prisma, Prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { generatePatientId } from '../lib/patient-id.js';
 import {
   buildDiagnosisProblems,
@@ -26,6 +27,23 @@ const patientPatchSchema = z.object({
   vitals: z.record(z.unknown()).optional(),
 });
 
+/**
+ * Partly migrated, deliberately.
+ *
+ * The routes with a role tier that excludes patients now gate on permissions.
+ * The rest do not, and should not be converted mechanically:
+ *
+ *   - Routes on bare requireAuth authorize inside the handler by scoping to the
+ *     caller — a patient reads their own record, staff read their org's. A
+ *     permission guard here would lock patients out of their own data, because
+ *     the vocabulary has no way to say "mine".
+ *   - POST /patients/:id/avatar and /reports admit 'patient' alongside staff for
+ *     the same reason, and need self-scoped authority that does not exist yet.
+ *
+ * Adding `patient:read` to the patient preset is the tempting fix and the wrong
+ * one: it would make every such route facility-wide for every patient. The
+ * billing migration shipped that bug and the per-role HTTP check caught it.
+ */
 export async function patientRoutes(app: FastifyInstance) {
   app.get('/patients', { preHandler: requireAuth }, async (request) => {
     const { limit, offset } = parsePagination(request.query as { page?: string; limit?: string; offset?: string });
@@ -107,7 +125,7 @@ export async function patientRoutes(app: FastifyInstance) {
     };
   });
 
-  app.get('/patients/:id/family', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.get('/patients/:id/family', { preHandler: requirePermission('patient:read') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const patient = await prisma.patient.findFirst({
       where: { id, organizationId: request.user.orgId },
@@ -119,7 +137,7 @@ export async function patientRoutes(app: FastifyInstance) {
     return Array.isArray(members) ? members : [];
   });
 
-  app.post('/patients', { preHandler: requireRole('assistant', 'doctor', 'admin') }, async (request, reply) => {
+  app.post('/patients', { preHandler: requirePermission('patient:create') }, async (request, reply) => {
     const body = request.body as {
       name: string;
       nameBn?: string;
@@ -145,7 +163,7 @@ export async function patientRoutes(app: FastifyInstance) {
     return reply.status(201).send(patient);
   });
 
-  app.patch('/patients/:id', { preHandler: requireRole('doctor', 'admin', 'assistant') }, async (request, reply) => {
+  app.patch('/patients/:id', { preHandler: requirePermission('patient:update') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = patientPatchSchema.parse(request.body);
     const existing = await prisma.patient.findFirst({
@@ -171,7 +189,7 @@ export async function patientRoutes(app: FastifyInstance) {
 
   /** Recent patient-self-reported readings in a clinically urgent band — for the
    *  clinician dashboard "Critical readings" triage card. */
-  app.get('/vitals/alerts', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request) => {
+  app.get('/vitals/alerts', { preHandler: requirePermission('vitals:read') }, async (request) => {
     try {
       const since = new Date(Date.now() - 7 * 86400000);
       const rows = await prisma.vitalReading.findMany({
@@ -246,7 +264,7 @@ export async function patientRoutes(app: FastifyInstance) {
     return { current, history };
   });
 
-  app.post('/patients/:id/vitals', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/patients/:id/vitals', { preHandler: requirePermission('vitals:create') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = vitalsReadingSchema.parse(request.body);
     const p = await prisma.patient.findFirst({ where: { id, organizationId: request.user.orgId } });
@@ -315,7 +333,7 @@ export async function patientRoutes(app: FastifyInstance) {
     return { ok: true, avatarUrl: `/api/v1/avatars/${encodeURIComponent(storageKey)}` };
   });
 
-  app.delete('/patients/:id', { preHandler: requireRole('admin') }, async (request, reply) => {
+  app.delete('/patients/:id', { preHandler: requirePermission('patient:delete') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const existing = await prisma.patient.findFirst({
       where: await patientWhereById(request, id),
@@ -337,7 +355,7 @@ export async function patientRoutes(app: FastifyInstance) {
   });
 
   /** GDPR-style erasure: delete portal login, all medical records, and org settings keys. */
-  app.post('/patients/:id/purge', { preHandler: requireRole('admin') }, async (request, reply) => {
+  app.post('/patients/:id/purge', { preHandler: requirePermission('patient:purge') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const { confirm } = (request.body ?? {}) as { confirm?: string };
     const existing = await prisma.patient.findFirst({
@@ -570,7 +588,7 @@ export async function patientRoutes(app: FastifyInstance) {
     return paginatedResponse(items, total, limit, offset);
   });
 
-  app.get('/patients/:id/history', { preHandler: requireRole('doctor', 'admin') }, async (request, reply) => {
+  app.get('/patients/:id/history', { preHandler: requirePermission('encounter:read') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const patient = await prisma.patient.findFirst({
       where: { id, organizationId: request.user.orgId },
