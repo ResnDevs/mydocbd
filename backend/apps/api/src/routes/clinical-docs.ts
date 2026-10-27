@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { referralLetterHtml } from '../lib/referral-html.js';
 
 const referralSchema = z.object({
@@ -27,7 +28,18 @@ const certificateSchema = z.object({
   remarks: z.string().max(2000).optional().nullable(),
 });
 
-const clinicalGuard = [requireAuth, requireRole('doctor', 'admin')];
+/**
+ * One guard per authority rather than one tier for the file. Reading a referral
+ * and issuing a medical certificate were the same role list, which said nothing
+ * about them being the same act — a certificate is a legal document a clinic
+ * may well want to restrict more tightly than a referral it already wrote.
+ */
+const REFERRAL_READ = [requireAuth, requirePermission('referral:read')];
+const REFERRAL_WRITE = [requireAuth, requirePermission('referral:create')];
+const CONSENT_READ = [requireAuth, requirePermission('consent:read')];
+const CONSENT_WRITE = [requireAuth, requirePermission('consent:create')];
+const CERTIFICATE_READ = [requireAuth, requirePermission('certificate:read')];
+const CERTIFICATE_WRITE = [requireAuth, requirePermission('certificate:create')];
 
 function certTypeLabel(t: string) {
   if (t === 'sick_leave') return 'Sick leave / medical leave';
@@ -101,7 +113,7 @@ async function assertPatient(orgId: string, patientId: string) {
 }
 
 export async function clinicalDocsRoutes(app: FastifyInstance) {
-  app.get('/patients/:id/referrals', { preHandler: clinicalGuard }, async (request) => {
+  app.get('/patients/:id/referrals', { preHandler: REFERRAL_READ }, async (request) => {
     const { id } = request.params as { id: string };
     await assertPatient(request.user.orgId, id);
     const rows = await prisma.referralLetter.findMany({
@@ -121,7 +133,7 @@ export async function clinicalDocsRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.post('/patients/:id/referrals', { preHandler: clinicalGuard }, async (request, reply) => {
+  app.post('/patients/:id/referrals', { preHandler: REFERRAL_WRITE }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const patient = await assertPatient(request.user.orgId, id);
     const body = referralSchema.parse(request.body);
@@ -164,7 +176,7 @@ export async function clinicalDocsRoutes(app: FastifyInstance) {
     return reply.status(201).send({ id: row.id });
   });
 
-  app.get('/patients/:id/referrals/:referralId/receipt', { preHandler: clinicalGuard }, async (request, reply) => {
+  app.get('/patients/:id/referrals/:referralId/receipt', { preHandler: REFERRAL_READ }, async (request, reply) => {
     const { id, referralId } = request.params as { id: string; referralId: string };
     const patient = await assertPatient(request.user.orgId, id);
     const referral = await prisma.referralLetter.findFirst({
@@ -189,7 +201,7 @@ export async function clinicalDocsRoutes(app: FastifyInstance) {
     reply.type('text/html').send(html);
   });
 
-  app.get('/patients/:id/consents', { preHandler: clinicalGuard }, async (request) => {
+  app.get('/patients/:id/consents', { preHandler: CONSENT_READ }, async (request) => {
     const { id } = request.params as { id: string };
     await assertPatient(request.user.orgId, id);
     const rows = await prisma.consentLog.findMany({
@@ -207,7 +219,7 @@ export async function clinicalDocsRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.post('/patients/:id/consents', { preHandler: clinicalGuard }, async (request, reply) => {
+  app.post('/patients/:id/consents', { preHandler: CONSENT_WRITE }, async (request, reply) => {
     const { id } = request.params as { id: string };
     await assertPatient(request.user.orgId, id);
     const body = consentSchema.parse(request.body);
@@ -228,7 +240,7 @@ export async function clinicalDocsRoutes(app: FastifyInstance) {
     return reply.status(201).send({ id: row.id });
   });
 
-  app.get('/patients/:id/certificates', { preHandler: clinicalGuard }, async (request) => {
+  app.get('/patients/:id/certificates', { preHandler: CERTIFICATE_READ }, async (request) => {
     const { id } = request.params as { id: string };
     await assertPatient(request.user.orgId, id);
     const rows = await prisma.medicalCertificate.findMany({
@@ -249,7 +261,7 @@ export async function clinicalDocsRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.post('/patients/:id/certificates', { preHandler: clinicalGuard }, async (request, reply) => {
+  app.post('/patients/:id/certificates', { preHandler: CERTIFICATE_WRITE }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const patient = await assertPatient(request.user.orgId, id);
     const body = certificateSchema.parse(request.body);
@@ -282,7 +294,7 @@ export async function clinicalDocsRoutes(app: FastifyInstance) {
     return reply.status(201).send({ id: row.id });
   });
 
-  app.get('/patients/:id/certificates/:certId/receipt', { preHandler: clinicalGuard }, async (request, reply) => {
+  app.get('/patients/:id/certificates/:certId/receipt', { preHandler: CERTIFICATE_READ }, async (request, reply) => {
     const { id, certId } = request.params as { id: string; certId: string };
     const patient = await assertPatient(request.user.orgId, id);
     const cert = await prisma.medicalCertificate.findFirst({

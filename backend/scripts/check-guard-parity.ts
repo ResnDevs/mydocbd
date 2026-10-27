@@ -143,7 +143,42 @@ const SCHEDULING_ROWS: Row[] = [
   ['POST /chambers/:id/checkin-code', CONSULT_ROOM, 'checkin:administer'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS];
+/**
+ * prescriptions.ts and clinical-docs.ts — candidate mapping.
+ *
+ * GET /prescriptions/:id stays on requireAuth: it serves a patient their own
+ * prescription and staff the org's, scoped inside the handler.
+ *
+ * The void handler keeps its `request.user.role === 'admin'` check, which is
+ * identity scoping rather than authority — a doctor voids only their own
+ * prescriptions, an admin any in the organisation. A grant alone therefore
+ * cannot make a non-doctor void one, and that is correct: owning a
+ * prescription requires a doctor profile.
+ */
+const DOCTOR_ONLY = withSuperuser(['doctor']);
+const DOCTOR_ADMIN = withSuperuser(['doctor', 'admin']);
+
+const CLINICAL_ROWS: Row[] = [
+  ['POST /prescriptions', DOCTOR_ONLY, 'prescription:create'],
+  ['PUT /prescriptions/:id', DOCTOR_ONLY, 'prescription:update'],
+  ['POST /prescriptions/:id/issue', DOCTOR_ONLY, 'prescription:issue'],
+  ['POST /prescriptions/:id/void', DOCTOR_ADMIN, 'prescription:void'],
+  ['POST /prescriptions/:id/resend-sms', DOCTOR_ADMIN, 'prescription:resend'],
+  ['GET /patients/:patientId/prescriptions/draft', DOCTOR_ONLY, 'prescription:read'],
+  ['GET /refills', CLINIC_STAFF, 'refill:read'],
+  ['POST /refills/:id/approve', CLINIC_STAFF, 'refill:approve'],
+  ['POST /refills/:id/decline', CLINIC_STAFF, 'refill:approve'],
+  ['GET /patients/:id/referrals', DOCTOR_ADMIN, 'referral:read'],
+  ['POST /patients/:id/referrals', DOCTOR_ADMIN, 'referral:create'],
+  ['GET /patients/:id/referrals/:referralId/receipt', DOCTOR_ADMIN, 'referral:read'],
+  ['GET /patients/:id/consents', DOCTOR_ADMIN, 'consent:read'],
+  ['POST /patients/:id/consents', DOCTOR_ADMIN, 'consent:create'],
+  ['GET /patients/:id/certificates', DOCTOR_ADMIN, 'certificate:read'],
+  ['POST /patients/:id/certificates', DOCTOR_ADMIN, 'certificate:create'],
+  ['GET /patients/:id/certificates/:certId/receipt', DOCTOR_ADMIN, 'certificate:read'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {
@@ -164,7 +199,10 @@ for (const [endpoint, before, after] of ROWS) {
  * excluded here must be listed, so the exclusion is a decision on the record
  * rather than a gap nobody noticed.
  */
-const DELIBERATELY_WITHHELD_FROM_PLATFORM = new Set(['result:verify', 'queue:checkin', 'queue:pause']);
+const DELIBERATELY_WITHHELD_FROM_PLATFORM = new Set([
+  'result:verify', 'queue:checkin', 'queue:pause',
+  'prescription:create', 'prescription:update', 'prescription:issue',
+]);
 
 const superuser = new Set(LEGACY_ROLE_PRESETS.backend_admin ?? []);
 const unheld = [...new Set(ROWS.map((r) => r[2]))].filter(

@@ -22,6 +22,8 @@ import { patientRoutes } from '../apps/api/src/routes/patients.js';
 import { appointmentRoutes } from '../apps/api/src/routes/appointments.js';
 import { queueRoutes } from '../apps/api/src/routes/queue.js';
 import { checkinRoutes } from '../apps/api/src/routes/checkin.js';
+import { prescriptionRoutes } from '../apps/api/src/routes/prescriptions.js';
+import { clinicalDocsRoutes } from '../apps/api/src/routes/clinical-docs.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -54,6 +56,7 @@ const CLINIC_STAFF = withSuperuser(['doctor', 'assistant', 'admin']);
 const ADMIN_ONLY = withSuperuser(['admin']);
 const DESK = withSuperuser(['assistant', 'doctor']);
 const CONSULT_ROOM = withSuperuser(['doctor', 'admin']);
+const DOCTOR_ONLY = withSuperuser(['doctor']);
 
 /** Reads only — a write would need valid bodies and would mutate state. */
 const READS: Array<[string, string[]]> = [
@@ -71,6 +74,10 @@ const READS: Array<[string, string[]]> = [
   ['/vitals/alerts', CLINIC_STAFF],
   ['/appointments/requests', CLINIC_STAFF],
   ['/chambers/00000000-0000-0000-0000-000000000000/checkin-code', CONSULT_ROOM],
+  ['/refills', CLINIC_STAFF],
+  ['/patients/00000000-0000-0000-0000-000000000000/referrals', CONSULT_ROOM],
+  ['/patients/00000000-0000-0000-0000-000000000000/consents', CONSULT_ROOM],
+  ['/patients/00000000-0000-0000-0000-000000000000/certificates', CONSULT_ROOM],
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -100,6 +107,14 @@ const WRITES: Array<[string, string, string[]]> = [
   ['POST', '/queue/call-next', CONSULT_ROOM],
   ['POST', '/queue/pause', ['doctor']],
   ['DELETE', '/appointment-slots/00000000-0000-0000-0000-000000000000', CONSULT_ROOM],
+  ['POST', '/prescriptions', DOCTOR_ONLY],
+  ['PUT', '/prescriptions/00000000-0000-0000-0000-000000000000', DOCTOR_ONLY],
+  // Not withSuperuser: the handler's isAdmin check is `role === 'admin'`, so
+  // backend_admin falls through to a DoctorProfile lookup and is refused —
+  // unchanged from before the migration.
+  ['POST', '/prescriptions/00000000-0000-0000-0000-000000000000/void', ['doctor', 'admin']],
+  ['POST', '/refills/00000000-0000-0000-0000-000000000000/approve', CLINIC_STAFF],
+  ['POST', '/patients/00000000-0000-0000-0000-000000000000/consents', CONSULT_ROOM],
 ];
 
 /**
@@ -166,6 +181,8 @@ async function main() {
       await appointmentRoutes(api);
       await queueRoutes(api);
       await checkinRoutes(api);
+      await prescriptionRoutes(api);
+      await clinicalDocsRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -182,6 +199,11 @@ async function main() {
       data: { organizationId: org.id, phone: `019${stamp % 100000}${i}`, role: role as never, name: `${role} user` },
     });
     tokens[role] = app.jwt.sign({ sub: u.id, orgId: org.id, role, name: u.name });
+    if (role === 'doctor') {
+      await prisma.doctorProfile.create({
+        data: { userId: u.id, spec: 'General', init: 'DU', grad: 'none' },
+      });
+    }
   }
 
   const status = (method: string, url: string, role: string) =>

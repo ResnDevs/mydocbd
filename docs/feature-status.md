@@ -14,7 +14,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | | |
 |---|---|
 | Prisma models | 74 |
-| Permissions in catalogue | 109 |
+| Permissions in catalogue | 119 |
 | API route modules / endpoints | 40 / 402 |
 | Web pages / portals | 135 / 10 |
 | Android Kotlin files / feature modules | 50 / 8 |
@@ -54,9 +54,9 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   `check-roles-api.ts` (28 HTTP checks via Fastify `inject`, covering
   cross-tenant denial and audit coverage), in the style of the existing
   `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
-- **Authorization is mid-migration.** 75 endpoints use `requirePermission`
+- **Authorization is mid-migration.** 93 endpoints use `requirePermission`
   (10 role administration + 14 hospital + 11 lab + 10 billing + 8 patients +
-  22 scheduling); 187 `requireRole` call sites remain. Two files are partly migrated on purpose:
+  22 scheduling + 18 clinical); 177 `requireRole` call sites remain. Two files are partly migrated on purpose:
   `patients.ts` (routes on bare `requireAuth` authorize by scoping inside the
   handler) and `lab-orders.ts` (`/me/*` is identity-scoped). Each domain migrates behind two checks: `check-guard-parity.ts`
   compares the mapping against the seeded presets before any code changes, and
@@ -71,8 +71,9 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   thing that catches **widening**. All three widenings were found by the latter.
   Deliberate widenings are listed in `ACCEPTED_WIDENINGS` in
   `check-route-guards.ts` with a reason each, so one can never ship unnoticed.
-- **The platform superuser is denied three permissions** (`PLATFORM_WITHHELD`
-  in `roles.ts`): `result:verify`, `queue:checkin`, `queue:pause`. Each was
+- **The platform superuser is denied six permissions** (`PLATFORM_WITHHELD`
+  in `roles.ts`): `result:verify`, `queue:checkin`, `queue:pause`,
+  `prescription:create`, `prescription:update`, `prescription:issue`. Each was
   enforced before by a route tier that simply omitted `'admin'`, so the old
   superuser clause never admitted `backend_admin`. Moving to permissions would
   have granted all three silently. Operating the platform is not authority to
@@ -132,8 +133,9 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 1. ~~Role administration API~~ — done. A UI for it is not built.
 2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
-   Hospital (14), lab (11), billing (10), patients (8) and scheduling (22) done.
-   Next: prescriptions, clinical-docs, then the admin/platform surface.
+   Hospital (14), lab (11), billing (10), patients (8), scheduling (22) and
+   clinical (18) done. Next: the admin/platform surface (admin-mgmt, platform,
+   org), then integrations.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
 3. A backend test framework, then security tests proving cross-tenant denial.

@@ -28,10 +28,21 @@ const FRONT_DESK = [
   'appointment:read', 'appointment:create', 'appointment:update', 'appointment:cancel',
   'queue:read', 'invoice:read', 'invoice:create', 'payment:record',
 ];
-const CLINICIAN = [ 'patient:create', 'patient:update', 'vitals:read',
+/**
+ * Writing a prescription is doctor authority, not administrative authority, so
+ * it is a separate bundle rather than part of CLINICIAN — which admin inherits.
+ * Voiding and re-sending are shared with admin, matching the tiers the routes
+ * had before: create/update/issue were doctor-only, void/resend were not.
+ */
+const PRESCRIBING = [
+  'prescription:create', 'prescription:update', 'prescription:issue',
+  'prescription:void', 'prescription:resend',
+];
+
+const CLINICIAN = [ 'refill:read', 'refill:approve', 'referral:read', 'consent:read', 'consent:create', 'certificate:read', 'patient:create', 'patient:update', 'vitals:read',
   ...VIEW_PATIENTS,
   'encounter:create', 'note:create', 'note:sign', 'vitals:create',
-  'prescription:create', 'referral:create', 'certificate:create',
+  'referral:create', 'certificate:create',
   'laborder:read', 'laborder:create', 'laborder:update', 'labtest:read',
   'imaging:read', 'imaging:create',
   'appointment:read', 'queue:read', 'queue:update', 'report:read',
@@ -88,15 +99,15 @@ export const PRESET_ROLES: RoleDef[] = [
   // Clinical care
   r('physician', 'Physician', 'doctor', 'Outpatient and inpatient care.', CLINICIAN),
   r('specialist', 'Specialist', 'doctor', 'Specialty consultation.', CLINICIAN),
-  r('consultant', 'Consultant', 'doctor', 'Senior consultation and sign-off.', [...CLINICIAN, 'note:amend']),
-  r('surgeon', 'Surgeon', 'doctor', 'Operative care.', [...CLINICIAN, 'admission:create', 'admission:discharge']),
-  r('medical_officer', 'Medical Officer', 'doctor', 'Ward and clinic duties.', [...CLINICIAN, 'admission:read']),
-  r('duty_doctor', 'Duty Doctor', 'doctor', 'On-shift cover.', [...CLINICIAN, 'admission:read', 'admission:create']),
+  r('consultant', 'Consultant', 'doctor', 'Senior consultation and sign-off.', [...PRESCRIBING, ...CLINICIAN, 'note:amend']),
+  r('surgeon', 'Surgeon', 'doctor', 'Operative care.', [...PRESCRIBING, ...CLINICIAN, 'admission:create', 'admission:discharge']),
+  r('medical_officer', 'Medical Officer', 'doctor', 'Ward and clinic duties.', [...PRESCRIBING, ...CLINICIAN, 'admission:read']),
+  r('duty_doctor', 'Duty Doctor', 'doctor', 'On-shift cover.', [...PRESCRIBING, ...CLINICIAN, 'admission:read', 'admission:create']),
   r('head_nurse', 'Head Nurse', 'assistant', 'Leads the nursing team.', [...NURSING, 'admission:create', 'admission:transfer', 'leave:approve']),
   r('nurse_supervisor', 'Nurse Supervisor', 'assistant', 'Supervises a shift.', [...NURSING, 'admission:transfer', 'attendance:read']),
   r('ward_nurse', 'Ward Nurse', 'assistant', 'Bedside care.', NURSING),
   r('nursing_assistant', 'Nursing Assistant', 'assistant', 'Supports nursing care.', ['patient:read', 'vitals:create', 'ward:read', 'admission:read']),
-  r('emergency_physician', 'Emergency Physician', 'doctor', 'Emergency assessment and orders.', [...CLINICIAN, 'admission:create', 'admission:discharge']),
+  r('emergency_physician', 'Emergency Physician', 'doctor', 'Emergency assessment and orders.', [...PRESCRIBING, ...CLINICIAN, 'admission:create', 'admission:discharge']),
   r('emergency_nurse', 'Emergency Nurse', 'assistant', 'Triage and emergency nursing.', [...NURSING, 'admission:create']),
   r('icu_staff', 'ICU Staff', 'assistant', 'Intensive care observations.', [...NURSING, 'admission:transfer']),
 
@@ -180,6 +191,14 @@ const PLATFORM_WITHHELD = new Set([
   'result:verify', // signing out a patient's result is clinical authority
   'queue:checkin', // checking a patient in is the desk's job
   'queue:pause', // a doctor pauses their own queue
+  // Prescribing is doctor authority. These three routes were requireRole
+  // ('doctor') — no 'admin' in the tier, so the superuser clause never admitted
+  // the platform account. void and resend are not listed: their tiers did
+  // include 'admin', and the handler's own DoctorProfile lookup refuses the
+  // platform account there anyway.
+  'prescription:create',
+  'prescription:update',
+  'prescription:issue',
 ]);
 
 /**
@@ -199,9 +218,9 @@ export const LEGACY_ROLE_PRESETS: Record<string, string[]> = {
     ...PERMISSION_KEYS.filter((k) => !PLATFORM_WITHHELD.has(k)),
   ],
   org_owner: ['pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', ...FRONT_DESK],
-  admin: [ 'slot:administer', 'checkin:administer', 'patient:delete', 'patient:purge','pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
-  doctor: [ 'appointment:create', 'appointment:update', 'appointment:cancel', 'slot:administer', 'availability:manage', 'checkin:administer', 'queue:checkin', 'queue:pause','pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
-  assistant: [ 'queue:checkin', 'availability:manage', 'vitals:read','pricelist:read', ...FRONT_DESK, ...NURSING, 'blood:read', 'blood:administer', 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
+  admin: ['prescription:void', 'prescription:resend',  'slot:administer', 'checkin:administer', 'patient:delete', 'patient:purge','pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
+  doctor: [...PRESCRIBING,  'appointment:create', 'appointment:update', 'appointment:cancel', 'slot:administer', 'availability:manage', 'checkin:administer', 'queue:checkin', 'queue:pause','pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
+  assistant: [ 'refill:read', 'refill:approve', 'queue:checkin', 'availability:manage', 'vitals:read','pricelist:read', ...FRONT_DESK, ...NURSING, 'blood:read', 'blood:administer', 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
   lab_tech: ['pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...BENCH, 'blood:read', 'result:verify', 'result:release', 'result:amend', 'labtest:administer', 'ward:read', 'admission:read'],
   /**
    * Deliberately empty. A patient's access is identity-scoped: every route they

@@ -3,6 +3,7 @@ import { prescriptionCreateSchema } from '@connected-care/backend-shared';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { requireAuth, requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { isPlatformAdminUser } from '../lib/platform-admin.js';
 import { sendPrescriptionEmail } from '../services/email.js';
 import { dispatchWebhook } from '../services/webhooks.js';
@@ -120,7 +121,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     return reply.header('Content-Type', mimeFromName(key)).header('Cache-Control', 'private, max-age=300').send(buffer);
   });
 
-  app.post('/prescriptions', { preHandler: requireRole('doctor') }, async (request, reply) => {
+  app.post('/prescriptions', { preHandler: requirePermission('prescription:create') }, async (request, reply) => {
     const body = prescriptionCreateSchema.parse(request.body);
 
     const patient = await prisma.patient.findFirst({
@@ -156,7 +157,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     return reply.status(201).send(serializeRx(rx));
   });
 
-  app.put('/prescriptions/:id', { preHandler: requireRole('doctor') }, async (request, reply) => {
+  app.put('/prescriptions/:id', { preHandler: requirePermission('prescription:update') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as { dx?: string; advice?: string[]; clinicalNote?: string; lines?: RxLine[] };
 
@@ -198,7 +199,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     return serializeRx(rx);
   });
 
-  app.post('/prescriptions/:id/issue', { preHandler: [requireRole('doctor'), requireActiveSubscription] }, async (request, reply) => {
+  app.post('/prescriptions/:id/issue', { preHandler: [requirePermission('prescription:issue'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const { clinicalNote, advice: bodyAdvice, dx: bodyDx } = (request.body ?? {}) as {
       clinicalNote?: string;
@@ -373,7 +374,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/prescriptions/:id/void', { preHandler: requireRole('doctor', 'admin') }, async (request, reply) => {
+  app.post('/prescriptions/:id/void', { preHandler: requirePermission('prescription:void') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const platformAdmin = await isPlatformAdminUser(request);
     const isAdmin = request.user.role === 'admin';
@@ -411,7 +412,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     return { ok: true, status: rx.status };
   });
 
-  app.post('/prescriptions/:id/resend-sms', { preHandler: requireRole('doctor', 'admin') }, async (request, reply) => {
+  app.post('/prescriptions/:id/resend-sms', { preHandler: requirePermission('prescription:resend') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const platformAdmin = await isPlatformAdminUser(request);
     const existing = await prisma.prescription.findFirst({
@@ -431,7 +432,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     return { ok: true, shareUrl, phone: existing.patient.phone };
   });
 
-  app.get('/patients/:patientId/prescriptions/draft', { preHandler: requireRole('doctor') }, async (request, reply) => {
+  app.get('/patients/:patientId/prescriptions/draft', { preHandler: requirePermission('prescription:read') }, async (request, reply) => {
     const { patientId } = request.params as { patientId: string };
     const patient = await prisma.patient.findFirst({
       where: { id: patientId, organizationId: request.user.orgId },
@@ -485,7 +486,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
   });
 
   // ---------------------------------------------------- Refill requests (clinic side)
-  app.get('/refills', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request) => {
+  app.get('/refills', { preHandler: requirePermission('refill:read') }, async (request) => {
     const rows = await prisma.refillRequest.findMany({
       where: { organizationId: request.user.orgId, status: 'pending' },
       orderBy: { createdAt: 'desc' },
@@ -506,7 +507,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
 
   /** Approve a refill: clone the referenced prescription into a fresh draft the doctor
    *  can review and issue, mark the request approved, and notify the patient. */
-  app.post('/refills/:id/approve', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/refills/:id/approve', { preHandler: requirePermission('refill:approve') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const refill = await prisma.refillRequest.findFirst({
       where: { id, organizationId: request.user.orgId, status: 'pending' },
@@ -563,7 +564,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     return { ok: true, draftPrescriptionId: draftId };
   });
 
-  app.post('/refills/:id/decline', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.post('/refills/:id/decline', { preHandler: requirePermission('refill:approve') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const refill = await prisma.refillRequest.findFirst({
       where: { id, organizationId: request.user.orgId, status: 'pending' },
