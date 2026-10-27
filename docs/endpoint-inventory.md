@@ -10,7 +10,7 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**402 endpoints** across 40 route files.
+**403 endpoints** across 41 route files.
 
 | classification | count | meaning |
 |---|---:|---|
@@ -18,7 +18,7 @@ is, because only it runs two organisations against the real handlers.
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 87 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 43 | platform administration, cross-organisation by design |
-| PUBLIC_OR_TOKEN | 33 | no session guard: public, or authorized by a token in the URL |
+| PUBLIC_OR_TOKEN | 34 | no session guard: public, or authorized by a token in the URL |
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
@@ -399,7 +399,7 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/platform/users/:id` | `requirePermission('platform:administer')` + assertBackendIpAllowlist | params, body | user | organizationId | [platform.ts:1022](../backend/apps/api/src/routes/platform.ts#L1022) |
 | POST | `/api/v1/platform/users/:id/reset-password` | `requirePermission('platform:administer')` + assertBackendIpAllowlist | params, body | user, auditLog | organizationId | [platform.ts:1093](../backend/apps/api/src/routes/platform.ts#L1093) |
 
-## PUBLIC_OR_TOKEN (33)
+## PUBLIC_OR_TOKEN (34)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -427,6 +427,7 @@ is, because only it runs two organisations against the real handlers.
 | POST | `/api/v1/blood/requests` | `none` | body | bloodRequest | organizationId | [blood-support.ts:76](../backend/apps/api/src/routes/blood-support.ts#L76) |
 | GET | `/api/v1/blood/stats` | `none` | query | bloodDonor | organizationId | [blood-support.ts:42](../backend/apps/api/src/routes/blood-support.ts#L42) |
 | GET | `/api/v1/content` | `none` | query | — | — | [cms.ts:8](../backend/apps/api/src/routes/cms.ts#L8) |
+| GET | `/api/v1/internal/cron/reminders` | `none` | — | — | — | [cron.ts:35](../backend/apps/api/src/routes/cron.ts#L35) |
 | GET | `/api/v1/public/checkin/:token` | `none` | params | chamber | — | [checkin.ts:55](../backend/apps/api/src/routes/checkin.ts#L55) |
 | POST | `/api/v1/public/checkin/:token` | `none` | params, body | chamber, patient, queueEntry, auditLog | organizationId | [checkin.ts:78](../backend/apps/api/src/routes/checkin.ts#L78) |
 | GET | `/api/v1/push/config` | `none` | — | organization | — | [push.ts:7](../backend/apps/api/src/routes/push.ts#L7) |

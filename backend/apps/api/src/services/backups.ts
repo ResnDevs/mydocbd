@@ -29,6 +29,22 @@ export async function runPlatformBackup(opts: {
   triggeredByName?: string;
   source?: 'manual' | 'scheduled';
 }) {
+  // This export writes to UPLOAD_DIR and shells out to pg_dump. On Vercel the
+  // first is a read-only filesystem whose /tmp vanishes between invocations,
+  // and the second does not exist. A run there either crashed into an opaque
+  // 500 or, had it reached /tmp, would have been recorded `completed` for a file
+  // that was already gone. Refuse with the reason instead. Production's backups
+  // are the database provider's: see docs/backup-and-recovery.md.
+  if (process.env.VERCEL) {
+    throw Object.assign(
+      new Error(
+        'Application-level backups cannot run on a serverless host: there is no durable disk and no pg_dump. ' +
+          'Production relies on the database provider\'s backups — see docs/backup-and-recovery.md.',
+      ),
+      { statusCode: 503 },
+    );
+  }
+
   const orgFilter = opts.organizationId ? { organizationId: opts.organizationId } : {};
   const rxFilter = opts.organizationId ? { patient: { organizationId: opts.organizationId } } : {};
   const [patientCount, prescriptionCount, userCount, auditCount] = await Promise.all([

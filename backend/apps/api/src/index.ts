@@ -44,6 +44,7 @@ import { inventoryRoutes } from './routes/inventory.js';
 import { pharmacyRoutes } from './routes/pharmacy.js';
 import { vaccinationRoutes } from './routes/vaccinations.js';
 import { setupRoutes } from './routes/setup.js';
+import { cronRoutes } from './routes/cron.js';
 import { checkinRoutes } from './routes/checkin.js';
 import { reportExtractionRoutes } from './routes/report-extraction.js';
 import { labRoutes } from './routes/lab.js';
@@ -51,6 +52,7 @@ import { billingRoutes } from './routes/billing.js';
 import { jitsiJwtConfigured } from './lib/jitsi-jwt.js';
 import { assessProductionSecurity, logProductionWarnings } from './lib/production-security.js';
 import { getIntegrationSettings, getPlatformOrgId } from './services/integrations.js';
+import { storageUsableHere } from './services/storage.js';
 import { runAppointmentReminders, runMedicineReminders } from './services/reminders.js';
 import { runPlatformBackup, shouldRunScheduledBackup } from './services/backups.js';
 import { requireAuth } from './plugins/auth-guard.js';
@@ -210,7 +212,7 @@ app.get('/health', async () => {
         sms: s.sms.configured,
         email: s.email.configured,
         payment: s.payment.configured,
-        storage: s.storage.configured,
+        storage: storageUsableHere(s.storage),
         push: s.push.configured,
         bkash: s.bkash.configured,
         nagad: s.nagad.configured,
@@ -300,6 +302,7 @@ await app.register(
     await inventoryRoutes(api);
     await pharmacyRoutes(api);
     await vaccinationRoutes(api);
+    await cronRoutes(api);
 
     api.get('/ws/queue', { websocket: true }, async (socket, request) => {
       const { chamberId, token } = request.query as { chamberId?: string; token?: string };

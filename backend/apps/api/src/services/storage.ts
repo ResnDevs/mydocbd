@@ -56,6 +56,21 @@ async function readFromS3(key: string, config: Awaited<ReturnType<typeof getStor
   }
 }
 
+/**
+ * Whether an upload would actually succeed in this environment.
+ *
+ * `getIntegrationSettings` calls storage "configured" when the provider is
+ * local, which is true on a laptop and false on Vercel: there the filesystem is
+ * read-only outside /tmp and /tmp does not survive between invocations, so
+ * saveUpload refuses with 503. /health reported `storage: true` regardless, so
+ * an operator reading it would believe uploads worked while every one failed.
+ */
+export function storageUsableHere(config: { provider?: string; bucket?: string }): boolean {
+  const remote = (config.provider ?? 'local') !== 'local' && Boolean(config.bucket);
+  if (remote) return true;
+  return !process.env.VERCEL;
+}
+
 export async function saveUpload(buffer: Buffer, originalName: string): Promise<string> {
   const safe = originalName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
   const key = `${Date.now()}-${randomBytes(8).toString('hex')}-${safe}`;

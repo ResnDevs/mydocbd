@@ -12,7 +12,7 @@ contract: `03-api-contract.md`, flows: `04-flows.md`).
 ## Layout
 
 ```
-backend/apps/api            Fastify 5 API, 402 endpoints in 40 route files
+backend/apps/api            Fastify 5 API, 403 endpoints in 41 route files
 backend/packages/db         Prisma schema, migrations, RBAC catalogue and seed
 backend/packages/shared     zod schemas, env parsing
 backend/scripts             check-*.ts suites, inventory, migration helpers
@@ -140,6 +140,13 @@ the `res-ndevs` team, deployed by git integration from `main` on push to the
 
 `GET /health` reports `revision`, the seven-character commit sha, so a release
 can be confirmed rather than inferred.
+
+There is **no long-running process** on Vercel. Anything scheduled runs only
+when something calls `GET /api/v1/internal/cron/reminders` with
+`Authorization: Bearer $CRON_SECRET`, and nothing does yet. The team is on the
+Hobby plan, so an hourly cron in `vercel.json` fails the deployment — do not add
+one. `docs/backup-and-recovery.md` covers the options, and what a "backup" in
+this codebase does and does not protect.
 
 Migrations run during the API build through `backend/scripts/migrate-deploy.sh`,
 which probes for a connection Prisma can actually migrate over: the Supabase

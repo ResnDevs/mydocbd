@@ -35,7 +35,8 @@ what the `revision` field makes visible.
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
 | 3b | Role administration UI | API only (10 endpoints) | a usable console | `check-roles-api.ts` 28 | NOT STARTED | — |
-| 4 | Specification documents | 6 of 10 present | the 4 the repo names as missing | n/a | PARTIALLY IMPLEMENTED | `backup-and-recovery.md` and `decisions/` outstanding |
+| 4 | Specification documents | 6 of 10 present | the 4 the repo names as missing | n/a | PARTIALLY IMPLEMENTED | `decisions/` outstanding |
+| 4b | Backups and scheduled jobs | assumed working | the real state, documented and made honest | 9 guard tests, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Supabase plan/PITR unverifiable from here; scheduler and `CRON_SECRET` are the user's decision |
 | 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
 | 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | none | NOT STARTED | scope: each is a module, not a task |
 | 6b | Pharmacy & inventory depth | 6 endpoints, permission-gated | batch, expiry, FEFO, ledger | guard + body-validation only | PARTIALLY IMPLEMENTED | — |
@@ -53,7 +54,7 @@ Commands and results from this session, against a scratch database
 
 | command | result |
 |---|---|
-| `npm test` | 25 passed |
+| `npm test` | 38 passed |
 | `npm run test:db` | 118 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
@@ -137,8 +138,23 @@ and `database-schema.md` **exist** as `backend/docs/01-architecture.md` and
 |---|---|
 | `CLAUDE.md` | **written** — conventions and traps, repo root |
 | `docs/integrations.md` | **written** — configuration surfaces, readiness, open risks |
-| `docs/backup-and-recovery.md` | outstanding; needs facts about the Supabase backup configuration this session cannot read |
+| `docs/backup-and-recovery.md` | **written** — with the Supabase facts this session cannot read marked unverified |
 | `docs/decisions/` | outstanding; the decisions exist in commit messages and want collecting |
+
+## Found while writing the backup document
+
+- **No application-level backup has ever run in production** — zero recorded
+  runs. It cannot: it needs a durable disk and `pg_dump`, and a Vercel function
+  has neither. It now refuses with a 503 that says so, instead of an opaque 500.
+- **Appointment and medicine reminders have never been sent in production.**
+  They ran from an in-process loop that is correctly skipped on Vercel, and no
+  cron was ever configured to replace it. `GET /api/v1/internal/cron/reminders`
+  now exists, closed unless `CRON_SECRET` is set. It is not wired to a schedule:
+  the team is on the Vercel Hobby plan, where an hourly cron fails every
+  deployment and a daily one misses most reminders. The choice is the user's.
+- **`/health` reported `storage: true` while every production upload would be
+  refused**, because local storage counted as configured. It now reports what an
+  upload would actually do on the host answering.
 
 ## Open risks
 
