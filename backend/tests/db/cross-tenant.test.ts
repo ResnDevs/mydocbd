@@ -12,6 +12,7 @@ import { inventoryRoutes } from '../../apps/api/src/routes/inventory.js';
 import { intakeRoutes } from '../../apps/api/src/routes/intake.js';
 import { messageRoutes } from '../../apps/api/src/routes/messages.js';
 import { recordShareRoutes } from '../../apps/api/src/routes/record-share.js';
+import { queueRoutes } from '../../apps/api/src/routes/queue.js';
 import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extraction.js';
 
 /**
@@ -46,6 +47,7 @@ type Tenant = {
   intakeId: string;
   reportId: string;
   shareId: string;
+  chamberId: string;
   tokens: Record<'admin' | 'doctor' | 'platform', string>;
 };
 
@@ -157,6 +159,26 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
     },
   });
 
+  const chamber = await prisma.chamber.create({
+    data: {
+      organizationId: org.id,
+      name: `${tag} Chamber`,
+      city: `${tag} City`,
+      address: `${tag} Road 1`,
+      schedule: 'Sat-Thu 9-5',
+    },
+  });
+  await prisma.queueState.create({ data: { chamberId: chamber.id, nextTokenNumber: 7, paused: false } });
+  await prisma.queueEntry.create({
+    data: {
+      chamberId: chamber.id,
+      patientId: patient.id,
+      token: 'A-1',
+      meta: `${tag} 44F O+`,
+      status: 'waiting' as never,
+    },
+  });
+
   const share = await prisma.patientRecordShare.create({
     data: {
       sourceOrgId: org.id,
@@ -181,6 +203,7 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
     intakeId: intake.id,
     reportId: report.id,
     shareId: share.id,
+    chamberId: chamber.id,
     tokens: {
       admin: sign(admin, 'admin'),
       doctor: sign(doctorUser, 'doctor'),
@@ -205,6 +228,7 @@ beforeAll(async () => {
       await intakeRoutes(api);
       await messageRoutes(api);
       await recordShareRoutes(api);
+      await queueRoutes(api);
       await reportExtractionRoutes(api);
     },
     { prefix: '/api/v1' },
@@ -369,5 +393,74 @@ describe('platform staff, by contrast, do reach across organisations', () => {
     expect(LEGACY_ROLE_PRESETS.backend_admin).toContain('platform:administer');
     expect(LEGACY_ROLE_PRESETS.admin).not.toContain('platform:administer');
     expect(LEGACY_ROLE_PRESETS.org_owner).not.toContain('platform:administer');
+  });
+});
+
+describe('identifiers taken from a query string or a request body', () => {
+  // The queue module read chamberId straight from the query or the body and
+  // handed it to a service with no organisation parameter at all. The read
+  // routes carry only requireAuth, so any signed-in account -- a patient
+  // included -- could name another clinic's chamber and receive its waiting
+  // list with the patient records attached, or advance, skip and pause that
+  // clinic's queue. An inventory sweep put this route in the UNRESOLVED column;
+  // reading it is what found it.
+  //
+  // Routes whose identifiers arrive outside the path are the gap a `:id` sweep
+  // cannot see, which is why they have a section of their own.
+  const reads = ['/queue', '/queue/state', '/queue/stats'];
+
+  for (const url of reads) {
+    it(`GET ${url}?chamberId=<far> discloses nothing`, async () => {
+      const res = await call('GET', `${url}?chamberId=${far.chamberId}`, 'admin');
+      expect(res.body, `${url} returned the far tenant's queue`).not.toContain(MARKER);
+      expect([400, 403, 404]).toContain(res.statusCode);
+    });
+  }
+
+  // The role matters. queue:pause and queue:checkin are held by `doctor`
+  // alone, so running those two as `admin` passed on a 403 from the permission
+  // guard while the tenant hole was wide open underneath -- a test that proved
+  // nothing. Each case runs as a role that actually holds the permission.
+  const writes: Array<[string, string, 'admin' | 'doctor', unknown]> = [
+    ['POST', '/queue/pause', 'doctor', { chamberId: 'FAR', paused: true }],
+    ['POST', '/queue/call-next', 'admin', { chamberId: 'FAR' }],
+    ['POST', '/queue/complete', 'admin', { chamberId: 'FAR' }],
+    ['POST', '/queue/skip', 'admin', { chamberId: 'FAR' }],
+  ];
+
+  for (const [method, url, role, template] of writes) {
+    it(`${method} ${url} with the far chamberId changes nothing`, async () => {
+      const payload = JSON.parse(JSON.stringify(template).replace('"FAR"', JSON.stringify(far.chamberId)));
+      const res = await call(method, url, role, payload);
+      expect(res.body).not.toContain(MARKER);
+      expect([400, 403, 404]).toContain(res.statusCode);
+    });
+  }
+
+  it('cannot check its own patient into the far tenant\'s queue', async () => {
+    // queue:checkin is a doctor/assistant permission, not an admin one.
+    const res = await call('POST', '/queue/check-in', 'doctor', {
+      chamberId: far.chamberId,
+      patientId: near.patientId,
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+  });
+
+  it('leaves the far queue exactly as it was', async () => {
+    const state = await prisma.queueState.findUniqueOrThrow({ where: { chamberId: far.chamberId } });
+    expect(state.paused).toBe(false);
+    expect(state.currentEntryId).toBeNull();
+    expect(state.nextTokenNumber).toBe(7);
+
+    const entries = await prisma.queueEntry.findMany({ where: { chamberId: far.chamberId } });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.status).toBe('waiting');
+  });
+
+  it('still serves the caller its own queue', async () => {
+    // The guard must refuse the far chamber without breaking the near one.
+    const res = await call('GET', `/queue?chamberId=${near.chamberId}`, 'admin');
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('OWN');
   });
 });

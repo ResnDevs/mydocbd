@@ -1,0 +1,107 @@
+# Completion plan
+
+Persistent checklist for finishing the Hospital/Clinic Management System.
+Updated 2026-10-27.
+
+**Last verified commit:** `bd87e5e` (`git rev-parse HEAD`), branch `main`,
+in sync with `resndevs/main` (0 ahead, 0 behind). Working tree clean apart from
+the untracked `graphify-out/` directories.
+
+**Production:** `https://mydocbd-api.resndevs.com/health` answers
+`{"ok":true,"db":"up"}` with `security.production: true`. The API does **not**
+report its commit sha, so the deployed revision can only be confirmed
+behaviourally. Two behaviours were confirmed this session: the setup endpoints
+answer `403 SETUP_DISABLED`, and the clinic admin's dashboard reads
+"Organization overview" — both introduced by commits after `c0b18bb`.
+*Reporting the sha from `/health` is an open task; see Phase 10.*
+
+## Status legend
+
+`COMPLETE AND VERIFIED` · `IMPLEMENTED, TESTS INCOMPLETE` ·
+`PARTIALLY IMPLEMENTED` · `BLOCKED` · `NOT STARTED`
+
+## Workstreams
+
+| # | Workstream | Initial state | Required result | Tests | Status | Blockers |
+|---|---|---|---|---|---|---|
+| 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
+| 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 47 tests, 41 endpoints | PARTIALLY IMPLEMENTED | 191 in-scope endpoints unproved |
+| 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | none yet | NOT STARTED | — |
+| 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
+| 3b | Role administration UI | API only (10 endpoints) | a usable console | `check-roles-api.ts` 28 | NOT STARTED | — |
+| 4 | Specification documents | 2 of 4 present | 4 documents describing the real system | n/a | PARTIALLY IMPLEMENTED | architecture + schema docs outstanding |
+| 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
+| 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | none | NOT STARTED | scope: each is a module, not a task |
+| 6b | Pharmacy & inventory depth | 6 endpoints, permission-gated | batch, expiry, FEFO, ledger | guard + body-validation only | PARTIALLY IMPLEMENTED | — |
+| 7 | README contradictions | stale claims | matches the repository | n/a | NOT STARTED | — |
+| 7b | `graphify-out/` decision | untracked, undecided | ignored or tracked, with a reason | n/a | BLOCKED | user's call |
+| 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
+| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant only | NOT STARTED | — |
+| 9 | Test and build matrix | 5 check scripts, no runner | runner plus a recorded matrix | see below | PARTIALLY IMPLEMENTED | no CI wiring (Actions minutes limited by the user) |
+| 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | PARTIALLY IMPLEMENTED | `/health` does not report a sha |
+
+## Verification, as actually executed
+
+Commands and results from this session, against a scratch database
+(`cc_check` on the local docker Postgres, never production):
+
+| command | result |
+|---|---|
+| `npm test` | 25 passed |
+| `npm run test:db` | 51 passed |
+| `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
+| `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
+| `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
+| `npx tsx scripts/check-guard-parity.ts` | all 168 mappings preserve access |
+| `npx tsx scripts/check-body-validation.ts` | all checks passed (12) |
+| `./scripts/check-hospital-invariant.sh` | PASS |
+| `cd backend/apps/api && npx tsc --noEmit` | exit 0 |
+| scripts + tests typecheck (see `docs/testing.md`) | clean |
+
+Not executed this session: `npm run build:all`, `npm run e2e`, lint (no lint
+script exists), Android tests.
+
+## What was fixed, with proof
+
+| defect | where | proved by |
+|---|---|---|
+| Clinic admin could read and rename other clinics' patients, download their reports, void their prescriptions, read platform-wide counts | `isPlatformAdminUser` | reverted the fix, watched 3 tests fail, restored |
+| Any authenticated account could read another clinic's queue (patient records included) and advance, skip, pause or check into it | `routes/queue.ts` + `services/queue.ts` | removed the guard, watched 9 tests fail, restored |
+| Unauthenticated `/setup/*` write endpoints in production | `routes/setup.ts` | 13 tests; production returns `403 SETUP_DISABLED` |
+| `System Owner` preset handed back the 6 withheld clinical permissions | `rbac/roles.ts` | catalogue invariant test |
+| Record-share audit recorded the wrong actor; revocation unaudited | `services/record-share.ts` | reverted, watched 2 tests fail, restored |
+
+## Next task, precisely
+
+Phase 2: the four resource-level `MIXED_SELF_OR_STAFF` routes.
+
+1. `GET /api/v1/appointments/:id/teleconsult` — `routes/appointments.ts:306`
+2. `POST /api/v1/patients/:id/avatar` — `routes/patients.ts:313`
+3. `POST /api/v1/patients/:id/reports` — `routes/patients.ts:421`
+4. `PATCH /api/v1/vaccinations/:id` — `routes/vaccinations.ts:136`
+
+Each carries one `requireRole` admitting staff **or** `patient`. Build an
+ownership helper that resolves the caller's patient profile server-side,
+compares it with the record's patient, and otherwise requires the staff
+permission — never trusting a client-supplied `patientId`. Then add the nine
+ownership cases listed in the mission brief, and extend
+`cross-tenant.test.ts` with these four routes.
+
+After that, in order: extend the harness toward the 191 unproved in-scope
+endpoints (bulk and nested first), then the role-administration UI, then the
+architecture and database specification documents, then README reconciliation.
+
+## Open risks
+
+1. **191 in-scope endpoints have no cross-tenant test.** Two defects were found
+   in the first 41. The prior is not favourable.
+2. **`User.passwordPlain` may still hold plaintext credentials in production.**
+   Unverified this session; needs a connection the session does not hold.
+3. **10 reported missing foreign keys** are unverified against the live schema.
+4. **No CI.** Every suite is manual, and a commit that breaks them is accepted.
+   The user has limited GitHub Actions minutes, so this needs their decision.
+5. **Six functional modules do not exist.** Radiology, accounting/GL, HR/payroll,
+   equipment, OT/ICU and the blood bank workflow. The blood bank in particular
+   must not be described as clinically usable without specialist and regulatory
+   review.
