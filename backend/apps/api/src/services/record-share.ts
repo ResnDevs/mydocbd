@@ -74,6 +74,7 @@ export async function createPatientRecordShare(opts: {
   orgId: string;
   userId: string;
   userName: string;
+  userRole: string;
   daysValid?: number;
 }) {
   if (!(await isCrossClinicSharingEnabled())) {
@@ -110,7 +111,7 @@ export async function createPatientRecordShare(opts: {
       organizationId: opts.orgId,
       actorId: opts.userId,
       actorName: opts.userName,
-      actorRole: 'doctor',
+      actorRole: opts.userRole,
       action: 'record_share.created',
       target: opts.patientId,
       detail: shareCode,
@@ -216,11 +217,30 @@ export async function importSharedRecord(opts: {
   return { patientId: patient.id, created, snapshot };
 }
 
-export async function revokePatientRecordShare(patientId: string, orgId: string, shareId: string) {
+export async function revokePatientRecordShare(
+  patientId: string,
+  orgId: string,
+  shareId: string,
+  actor: { userId: string; userName: string; userRole: string },
+) {
   const share = await prisma.patientRecordShare.findFirst({
     where: { id: shareId, sourcePatientId: patientId, sourceOrgId: orgId, revokedAt: null },
   });
   if (!share) throw Object.assign(new Error('Share not found'), { statusCode: 404 });
   await prisma.patientRecordShare.update({ where: { id: shareId }, data: { revokedAt: new Date() } });
+
+  // Issuing a share was audited and revoking one was not, which left the trail
+  // showing codes that appear to still be live.
+  await prisma.auditLog.create({
+    data: {
+      organizationId: orgId,
+      actorId: actor.userId,
+      actorName: actor.userName,
+      actorRole: actor.userRole,
+      action: 'record_share.revoked',
+      target: patientId,
+      detail: share.shareCode,
+    },
+  });
   return { ok: true };
 }

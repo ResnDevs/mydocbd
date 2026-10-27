@@ -39,6 +39,9 @@ export async function recordShareRoutes(app: FastifyInstance) {
       orgId: request.user.orgId,
       userId: request.user.sub,
       userName: doctor?.name ?? 'Doctor',
+      // Was hardcoded to 'doctor'. An administrator, and now any role granted
+      // recordshare:create, issues shares too, and the audit row said doctor.
+      userRole: request.user.role,
       daysValid: body.daysValid,
     });
     return reply.status(201).send({
@@ -50,7 +53,12 @@ export async function recordShareRoutes(app: FastifyInstance) {
 
   app.delete('/patients/:id/record-shares/:shareId', { preHandler: requirePermission('recordshare:revoke') }, async (request) => {
     const { id, shareId } = request.params as { id: string; shareId: string };
-    return revokePatientRecordShare(id, request.user.orgId, shareId);
+    const actor = await prisma.user.findUnique({ where: { id: request.user.sub } });
+    return revokePatientRecordShare(id, request.user.orgId, shareId, {
+      userId: request.user.sub,
+      userName: actor?.name ?? request.user.name,
+      userRole: request.user.role,
+    });
   });
 
   app.get('/record-shares/lookup', { preHandler: requirePermission('recordshare:lookup') }, async (request) => {
@@ -92,6 +100,7 @@ export async function recordShareRoutes(app: FastifyInstance) {
       orgId: request.user.orgId,
       userId: request.user.sub,
       userName: user?.name ?? 'Patient',
+      userRole: request.user.role,
       daysValid: body.daysValid,
     });
     return reply.status(201).send({
@@ -105,7 +114,12 @@ export async function recordShareRoutes(app: FastifyInstance) {
     const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
     if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Profile not found' } });
     const { shareId } = request.params as { shareId: string };
-    return revokePatientRecordShare(profile.patientId, request.user.orgId, shareId);
+    const user = await prisma.user.findUnique({ where: { id: request.user.sub } });
+    return revokePatientRecordShare(profile.patientId, request.user.orgId, shareId, {
+      userId: request.user.sub,
+      userName: user?.name ?? request.user.name,
+      userRole: request.user.role,
+    });
   });
 
   app.post('/record-shares/import', { preHandler: requirePermission('recordshare:import') }, async (request) => {

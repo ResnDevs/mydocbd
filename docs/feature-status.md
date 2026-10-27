@@ -126,6 +126,13 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
     included. The patient branch cannot be a permission, so the route still
     carries `requireAuth` and the staff path now demands
     `message:read` / `message:reply` inside the handler.
+  - `createPatientRecordShare` wrote `actorRole: 'doctor'` into the audit row as
+    a literal, so a share issued by an administrator — or now by any role
+    granted `recordshare:create` — was recorded as issued by a doctor. The
+    actual role is passed in. Revoking a share wrote no audit row at all, which
+    left the trail showing codes that look live after they were withdrawn; it
+    now writes `record_share.revoked`. The required `userRole` field is what
+    surfaced the two patient-side callers of the same service.
   - That same POST parsed its body *before* authorizing, so an unauthorized
     caller with a malformed body got a validation error instead of a 403 — and
     the per-role check could not see the guard at all. Authorization now runs
