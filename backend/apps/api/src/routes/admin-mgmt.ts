@@ -3,10 +3,12 @@ import { buildPasswordFields } from '../services/auth.js';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma, UserRole } from '@connected-care/db';
-import { adminCreateDoctorSchema, adminCreateStaffSchema, adminInviteAssistantSchema, chamberCreateSchema, drugCreateSchema, loadEnv } from '@connected-care/backend-shared';
+import { adminCreateDoctorSchema, adminCreateStaffSchema, adminInviteAssistantSchema, chamberCreateSchema,
+  chamberPatchSchema, drugCreateSchema, loadEnv } from '@connected-care/backend-shared';
 import { requirePermission } from '../plugins/permissions.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
+import { assertRefsInOrg } from '../lib/chamber-scope.js';
 
 export async function adminMgmtRoutes(app: FastifyInstance) {
   app.get('/admin/organization', { preHandler: requirePermission('org:read') }, async (request) => {
@@ -373,6 +375,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
 
   app.post('/admin/chambers', { preHandler: requirePermission('chamber:administer') }, async (request, reply) => {
     const body = chamberCreateSchema.parse(request.body);
+    await assertRefsInOrg(request.user.orgId, { doctorId: body.doctorId });
     const chamber = await prisma.chamber.create({
       data: {
         organizationId: request.user.orgId,
@@ -389,17 +392,15 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
 
   app.patch('/admin/chambers/:id', { preHandler: requirePermission('chamber:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const body = request.body as {
-      name?: string;
-      city?: string;
-      address?: string;
-      schedule?: string;
-      doctorId?: string | null;
-    };
+    // Was an unchecked `request.body as {...}` cast: a numeric or object doctorId
+    // reached the database layer, and nothing confirmed the doctor's tenant.
+    const body = chamberPatchSchema.parse(request.body);
     const existing = await prisma.chamber.findFirst({
       where: { id, organizationId: request.user.orgId },
     });
     if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Chamber not found' } });
+    // The chamber was checked; the doctor it is being assigned to was not.
+    await assertRefsInOrg(request.user.orgId, { doctorId: body.doctorId });
     const chamber = await prisma.chamber.update({
       where: { id },
       data: {

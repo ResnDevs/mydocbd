@@ -28,3 +28,40 @@ export async function assertChamberInOrg(orgId: string, chamberId: string | unde
   }
   return chamber.id;
 }
+
+/** A doctor inside the caller's organisation, or refuse. 404 for the same reason. */
+export async function assertDoctorInOrg(orgId: string, doctorId: string | undefined | null) {
+  const id = doctorId?.trim();
+  if (!id) {
+    throw Object.assign(new Error('doctorId is required'), { statusCode: 400 });
+  }
+  const doctor = await prisma.doctorProfile.findFirst({
+    where: { id, user: { organizationId: orgId } },
+    select: { id: true },
+  });
+  if (!doctor) {
+    throw Object.assign(new Error('Doctor not found'), { statusCode: 404 });
+  }
+  return doctor.id;
+}
+
+/**
+ * Verify every *optional* reference a request names before it is written.
+ *
+ * The recurring shape this exists for: a handler verifies its primary record --
+ * the patient on an appointment request, the chamber on a PATCH -- and then
+ * writes a secondary `doctorId` or `chamberId` straight from the body. Eight
+ * routes did that. Each one let a record in this organisation be linked to
+ * another organisation's doctor or chamber, which corrupts both sides and
+ * outlives the request.
+ *
+ * `null` and `undefined` are passed through untouched: they mean "clear it" and
+ * "leave it alone", and neither names a foreign record.
+ */
+export async function assertRefsInOrg(
+  orgId: string,
+  refs: { doctorId?: string | null; chamberId?: string | null },
+) {
+  if (refs.doctorId) await assertDoctorInOrg(orgId, refs.doctorId);
+  if (refs.chamberId) await assertChamberInOrg(orgId, refs.chamberId);
+}

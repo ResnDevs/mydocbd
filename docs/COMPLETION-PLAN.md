@@ -30,7 +30,7 @@ what the `revision` field makes visible.
 |---|---|---|---|---|---|---|
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
-| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 53 tests, 46 endpoints | PARTIALLY IMPLEMENTED | 186 in-scope endpoints unproved |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 63 tests, 53 endpoints | PARTIALLY IMPLEMENTED | 179 in-scope endpoints unproved |
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
@@ -54,7 +54,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 25 passed |
-| `npm run test:db` | 75 passed |
+| `npm run test:db` | 85 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -106,6 +106,7 @@ reuse the token.
 | Record-share audit recorded the wrong actor; revocation unaudited | `services/record-share.ts` | reverted, watched 2 tests fail, restored |
 | A patient could open **any** appointment in their clinic — another patient's name, chamber and video join URL | `routes/appointments.ts` teleconsult | removed the narrowing, watched 1 test fail, restored |
 | A patient could replace **any** patient's avatar in their clinic | `routes/patients.ts` avatar | removed the check, watched 5 tests fail, restored |
+| Eight routes linked a verified record to another clinic's doctor or chamber | `lib/chamber-scope.ts` `assertRefsInOrg` | removed the guard, watched 8 tests fail, restored |
 
 ## Next task, precisely
 

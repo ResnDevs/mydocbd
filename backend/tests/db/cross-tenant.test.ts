@@ -13,6 +13,10 @@ import { intakeRoutes } from '../../apps/api/src/routes/intake.js';
 import { messageRoutes } from '../../apps/api/src/routes/messages.js';
 import { recordShareRoutes } from '../../apps/api/src/routes/record-share.js';
 import { queueRoutes } from '../../apps/api/src/routes/queue.js';
+import { adminMgmtRoutes } from '../../apps/api/src/routes/admin-mgmt.js';
+import { appointmentRoutes } from '../../apps/api/src/routes/appointments.js';
+import { assistantRoutes } from '../../apps/api/src/routes/assistants.js';
+import { availabilityRoutes } from '../../apps/api/src/routes/availability.js';
 import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extraction.js';
 
 /**
@@ -49,7 +53,7 @@ type Tenant = {
   shareId: string;
   chamberId: string;
   doctorId: string;
-  tokens: Record<'admin' | 'doctor' | 'platform', string>;
+  tokens: Record<'admin' | 'doctor' | 'platform' | 'assistant' | 'patient', string>;
 };
 
 let app: FastifyInstance;
@@ -69,6 +73,23 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
       phone: `0191${stamp.slice(-7)}`,
       role: 'admin' as never,
       name: `${tag} Admin`,
+    },
+  });
+  const assistantUser = await prisma.user.create({
+    data: {
+      organizationId: org.id,
+      phone: `0195${stamp.slice(-7)}`,
+      role: 'assistant' as never,
+      name: `${tag} Assistant`,
+    },
+  });
+  await prisma.assistantProfile.create({ data: { userId: assistantUser.id, init: tag, grad: 'none' } });
+  const portalUser = await prisma.user.create({
+    data: {
+      organizationId: org.id,
+      phone: `0196${stamp.slice(-7)}`,
+      role: 'patient' as never,
+      name: `${tag} Portal`,
     },
   });
   const platformUser = await prisma.user.create({
@@ -103,6 +124,8 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
       phone: `0193${stamp.slice(-7)}`,
     },
   });
+
+  await prisma.patientProfile.create({ data: { userId: portalUser.id, patientId: patient.id } });
 
   const prescription = await prisma.prescription.create({
     data: { patientId: patient.id, doctorId: doctor.id, advice: `${tag} advice` },
@@ -210,6 +233,8 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
       admin: sign(admin, 'admin'),
       doctor: sign(doctorUser, 'doctor'),
       platform: sign(platformUser, 'backend_admin'),
+      assistant: sign(assistantUser, 'assistant'),
+      patient: sign(portalUser, 'patient'),
     },
   };
 }
@@ -248,6 +273,10 @@ beforeAll(async () => {
       await messageRoutes(api);
       await recordShareRoutes(api);
       await queueRoutes(api);
+      await adminMgmtRoutes(api);
+      await appointmentRoutes(api);
+      await assistantRoutes(api);
+      await availabilityRoutes(api);
       await reportExtractionRoutes(api);
     },
     { prefix: '/api/v1' },
@@ -269,7 +298,7 @@ afterAll(async () => {
 const call = (
   method: string,
   url: string,
-  role: 'admin' | 'doctor' | 'platform',
+  role: 'admin' | 'doctor' | 'platform' | 'assistant' | 'patient',
   payload?: unknown,
 ) => {
   const opts: InjectOptions = {
@@ -524,7 +553,7 @@ describe('creates that name a parent in the other organisation', () => {
   it("POST /prescriptions cannot prescribe for the far tenant's patient", async () => {
     const res = await call('POST', '/prescriptions', 'doctor', {
       patientId: far.patientId,
-      lines: [{ name: 'Paracetamol', dose: '500mg', freq: '1+0+1', days: 3 }],
+      lines: [{ name: 'Paracetamol', dose: '500mg', timing: '1+0+1', duration: '3 days' }],
     });
     expect([400, 403, 404]).toContain(res.statusCode);
     expect(await prisma.prescription.count({ where: { patientId: far.patientId } })).toBe(before.prescription);
@@ -558,5 +587,122 @@ describe('creates that name a parent in the other organisation', () => {
     ]);
     expect(nearOrders).toBe(0);
     expect(nearInvoices).toBe(0);
+  });
+});
+
+describe("a verified record cannot carry the other organisation's doctor or chamber", () => {
+  // The shape these cases exist for: the handler checks its *primary* record --
+  // the patient on an appointment request, the chamber on a PATCH -- and then
+  // writes a *secondary* doctorId or chamberId straight from the body. Eight
+  // routes did that. Each let a record in this organisation reference another
+  // organisation's doctor or chamber.
+  //
+  // Every case runs as a role that holds the route's permission, so a refusal
+  // here is the tenant check and not a 403 from the wrong guard.
+  const nearIds = () => ({ patientId: near.patientId, chamberId: near.chamberId, doctorId: near.doctorId });
+
+  it('POST /admin/chambers cannot assign the far doctor', async () => {
+    const res = await call('POST', '/admin/chambers', 'admin', {
+      name: 'Outsider Room', city: 'Dhaka', address: 'Road 2', schedule: 'Sat-Thu',
+      doctorId: far.doctorId,
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.chamber.count({ where: { doctorId: far.doctorId, organizationId: near.orgId } })).toBe(0);
+  });
+
+  it('PATCH /admin/chambers/:id cannot assign the far doctor', async () => {
+    const res = await call('PATCH', `/admin/chambers/${near.chamberId}`, 'admin', { doctorId: far.doctorId });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    const chamber = await prisma.chamber.findUniqueOrThrow({ where: { id: near.chamberId } });
+    expect(chamber.doctorId).not.toBe(far.doctorId);
+  });
+
+  it('PATCH /admin/chambers/:id rejects a non-string doctorId rather than passing it to the database', async () => {
+    const res = await call('PATCH', `/admin/chambers/${near.chamberId}`, 'admin', { doctorId: { $ne: null } });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('POST /appointments/requests cannot name the far doctor or chamber for its own patient', async () => {
+    const res = await call('POST', '/appointments/requests', 'admin', {
+      patientId: near.patientId,
+      doctorId: far.doctorId,
+      chamberId: far.chamberId,
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.appointmentRequest.count({ where: { patientId: near.patientId, doctorId: far.doctorId } })).toBe(0);
+  });
+
+  it("PUT /assistants/context cannot point the assistant at the far doctor's chamber", async () => {
+    const res = await call('PUT', '/assistants/context', 'assistant', {
+      doctorId: far.doctorId,
+      chamberId: far.chamberId,
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.assistantContext.count({ where: { doctorId: far.doctorId } })).toBe(0);
+  });
+
+  it('POST /me/appointments/book-time cannot book the far doctor at the patient\'s own chamber', async () => {
+    // Without availability for that doctor at that chamber the route refuses
+    // with 409 SLOT_TAKEN for a business reason, and the case would pass with
+    // the tenant guard removed -- it did, the first time. Give the far doctor
+    // bookable time at the near chamber so the guard is the only thing left to
+    // refuse it. 06:00 UTC is 12:00 in Dhaka, the same calendar day in both,
+    // and on a 20-minute slot boundary from 00:00.
+    const startsAt = new Date(Date.now() + 3 * 86_400_000);
+    startsAt.setUTCHours(6, 0, 0, 0);
+    await prisma.doctorAvailability.create({
+      data: {
+        organizationId: near.orgId,
+        doctorId: far.doctorId,
+        chamberId: near.chamberId,
+        weekday: startsAt.getUTCDay(),
+        startTime: '00:00',
+        endTime: '23:59',
+      },
+    });
+    const res = await call('POST', '/me/appointments/book-time', 'patient', {
+      doctorId: far.doctorId,
+      chamberId: near.chamberId,
+      startsAt: startsAt.toISOString(),
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.appointment.count({ where: { doctorId: far.doctorId, chamberId: near.chamberId } })).toBe(0);
+  });
+
+  it('POST /inventory cannot pin a stock item to the far chamber', async () => {
+    const res = await call('POST', '/inventory', 'admin', { name: 'Outsider Gauze', chamberId: far.chamberId });
+    expect([400, 402, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.inventoryItem.count({ where: { chamberId: far.chamberId, organizationId: near.orgId } })).toBe(0);
+  });
+
+  it('POST /lab-orders cannot order from the far chamber for its own patient', async () => {
+    const res = await call('POST', '/lab-orders', 'admin', {
+      patientId: near.patientId,
+      tests: ['CBC'],
+      chamberId: far.chamberId,
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.labOrder.count({ where: { chamberId: far.chamberId, organizationId: near.orgId } })).toBe(0);
+  });
+
+  it('POST /prescriptions cannot issue from the far chamber for its own patient', async () => {
+    const res = await call('POST', '/prescriptions', 'doctor', {
+      patientId: near.patientId,
+      chamberId: far.chamberId,
+      lines: [{ name: 'Paracetamol', dose: '500mg', timing: '1+0+1', duration: '3 days' }],
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.prescription.count({ where: { chamberId: far.chamberId, patientId: near.patientId } })).toBe(0);
+  });
+
+  it('still lets every one of those routes name its own organisation\'s doctor and chamber', async () => {
+    // The guard must refuse the far reference without breaking the near one.
+    const ids = nearIds();
+    const ctx = await call('PUT', '/assistants/context', 'assistant', { doctorId: ids.doctorId, chamberId: ids.chamberId });
+    expect(ctx.statusCode).toBe(200);
+    const chamber = await call('PATCH', `/admin/chambers/${ids.chamberId}`, 'admin', { doctorId: ids.doctorId });
+    expect(chamber.statusCode).toBe(200);
+    const order = await call('POST', '/lab-orders', 'admin', { patientId: ids.patientId, tests: ['CBC'], chamberId: ids.chamberId });
+    expect([200, 201]).toContain(order.statusCode);
   });
 });

@@ -384,6 +384,11 @@ export const chamberCreateSchema = z.object({
   doctorId: z.string().trim().min(1).optional(),
 });
 
+/** PATCH: every field optional, and doctorId may be null to unassign. */
+export const chamberPatchSchema = chamberCreateSchema.partial().extend({
+  doctorId: z.string().trim().min(1).nullable().optional(),
+});
+
 export const drugCreateSchema = z.object({
   name: z.string().trim().min(1),
   generic: z.string().trim().min(1),

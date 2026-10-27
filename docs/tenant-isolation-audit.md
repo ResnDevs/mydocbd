@@ -37,8 +37,8 @@ deterministic reader of the route sources, not by hand:
 | PLATFORM_GLOBAL | 43 | no: cross-organisation by design |
 | PUBLIC_OR_TOKEN | 33 | no: unauthenticated by design |
 
-**232 endpoints are in scope. 46 have automated cross-tenant proof** —
-roughly 20%. The remaining 186 are read as scoped by the inventory, which is a
+**232 endpoints are in scope. 53 have automated cross-tenant proof** —
+roughly 23%. The remaining 179 are read as scoped by the inventory, which is a
 reading of the code, **not** a test. They must not be described as verified.
 
 The inventory's own first draft reported 127 unauthenticated endpoints. That was
@@ -52,7 +52,7 @@ the three key-gated setup endpoints).
 
 ## The two-organisation harness
 
-`backend/tests/db/cross-tenant.test.ts` — 53 tests.
+`backend/tests/db/cross-tenant.test.ts` — 63 tests.
 
 The harness mirrors the application's error handler. Without it a handler that
 *throws* a 404 surfaces as 500, and a status assertion tests the harness rather
@@ -73,6 +73,7 @@ body**, so a leak through a nested `include` fails too.
 | list and search | 9 | no marker in any list, search, or day-end total |
 | query and body ids | 9 | the queue module, whose identifiers never appear in the path |
 | foreign-parent creates | 6 | lab order, appointment slot, prescription, invoice and appointment request naming the far tenant's patient, chamber or doctor; plus a row-count invariant |
+| secondary references | 10 | a verified record carrying the far tenant's doctor or chamber, across 8 routes; a non-string id; and the near tenant's own references still accepted |
 | platform mirror | 3 | platform staff **do** still reach across tenants |
 
 Status codes are accepted as a set rather than a single value, because the
@@ -87,6 +88,7 @@ observed, and the guard was restored:
 
 - `isPlatformAdminUser` reverted → 3 failures (read, write, and the invariant).
 - `assertChamberInOrg` removed → 9 failures (3 reads, 4 writes, check-in, invariant).
+- `assertRefsInOrg` removed → 8 failures, one per route.
 
 Two of the queue cases initially passed while unguarded. They were running as
 `admin`, and `queue:pause` and `queue:checkin` are held by `doctor` alone, so
@@ -133,6 +135,47 @@ This route was in the inventory's **UNRESOLVED** column. It was found by reading
 the three endpoints the classifier refused to decide, which is the argument for
 keeping an unresolved column rather than defaulting to "probably fine".
 
+### 3. Eight routes linked a verified record to another clinic's doctor or chamber
+
+Each handler checked its **primary** record and then wrote a **secondary**
+`doctorId` or `chamberId` straight from the body:
+
+| route | checked | written unchecked |
+|---|---|---|
+| `POST /admin/chambers` | — | `doctorId` |
+| `PATCH /admin/chambers/:id` | the chamber | `doctorId` (and the body was an unvalidated cast) |
+| `POST /appointments/requests` | the patient | `doctorId`, `chamberId` |
+| `PUT /assistants/context` | — | `doctorId`, `chamberId` |
+| `POST /me/appointments/book-time` | the chamber | `doctorId` |
+| `POST /inventory` | — | `chamberId` |
+| `POST /lab-orders` | the patient | `chamberId` |
+| `POST /prescriptions` | the patient | `chamberId` |
+
+So a chamber in one clinic could be assigned another clinic's doctor, an
+appointment request could name another clinic's doctor and chamber, and a lab
+order or prescription could be issued from another clinic's chamber. None of
+these discloses data in the response; all of them corrupt both tenants and
+outlive the request. Fixed by `assertRefsInOrg` in
+`backend/apps/api/src/lib/chamber-scope.ts`; `null` and `undefined` pass
+through, because they mean "clear it" and "leave it alone".
+
+Found by a static pass over every handler for identifiers read from the body,
+after the queue defect showed that a check on the primary record says nothing
+about the others.
+
+Two of the eight tests initially passed with the guard removed, and neither
+was proving anything:
+
+- `POST /prescriptions` used the wrong line shape (`freq`/`days` rather than
+  `dose`/`timing`/`duration`), so it bounced on schema validation and never
+  reached the tenant check. **The same wrong body was in the earlier
+  foreign-parent prescription case**, which therefore had been asserting a 400
+  where it believed it was asserting a tenant refusal. Both are corrected.
+- `POST /me/appointments/book-time` was refused with 409 because the far doctor
+  had no availability at the near chamber — a business rule, not the guard. The
+  test now gives that doctor bookable time, so the guard is the only thing left
+  to refuse it.
+
 ## Intentionally excluded
 
 - **94 IDENTITY endpoints** resolve their subject from `request.user.sub` or the
@@ -147,7 +190,7 @@ keeping an unresolved column rather than defaulting to "probably fine".
 
 ## Not yet verified
 
-- **186 in-scope endpoints** without automated cross-tenant proof.
+- **179 in-scope endpoints** without automated cross-tenant proof.
 ### Same-organisation record ownership
 
 The 4 resource-level `MIXED_SELF_OR_STAFF` routes are now covered by

@@ -3,6 +3,7 @@ import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
+import { assertRefsInOrg } from '../lib/chamber-scope.js';
 
 export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/inventory', { preHandler: [requirePermission('inventory:read'), requireActiveSubscription] }, async (request) => {
@@ -58,6 +59,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
         chamberId: z.string().optional().nullable(),
       })
       .parse(request.body);
+    await assertRefsInOrg(request.user.orgId, { chamberId: body.chamberId });
 
     const item = await prisma.inventoryItem.create({
       data: {

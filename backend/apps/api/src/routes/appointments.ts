@@ -12,6 +12,7 @@ import { getTeleconsultRoom } from '../services/teleconsult.js';
 import { notifyUser } from '../services/push.js';
 import { dispatchWebhook } from '../services/webhooks.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
+import { assertRefsInOrg } from '../lib/chamber-scope.js';
 
 async function notifyClinicStaff(opts: { orgId: string; doctorId: string; title: string; body: string }) {
   const doctor = await prisma.doctorProfile.findUnique({ where: { id: opts.doctorId }, select: { userId: true } });
@@ -85,6 +86,7 @@ export async function appointmentRoutes(app: FastifyInstance) {
       where: { id: body.patientId, organizationId: request.user.orgId },
     });
     if (!patient) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Patient not found' } });
+    await assertRefsInOrg(request.user.orgId, { doctorId: body.doctorId, chamberId: body.chamberId });
 
     const req = await prisma.appointmentRequest.create({
       data: {

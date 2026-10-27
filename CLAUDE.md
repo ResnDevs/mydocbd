@@ -100,7 +100,8 @@ because three different shapes keep recurring:
 - `lib/platform-admin.ts` — `isPlatformAdminUser` (asks for
   `platform:administer`) and `patientWhereById`.
 - `lib/chamber-scope.ts` — `assertChamberInOrg`, for identifiers that arrive in
-  a query string or request body.
+  a query string or request body; `assertRefsInOrg`, for the *secondary*
+  `doctorId` / `chamberId` a handler writes after checking its primary record.
 - `lib/record-access.ts` — `ownPatientNarrowing` and `assertOwnPatientOrStaff`,
   for the routes that admit staff **or** the patient the record belongs to.
 

@@ -12,6 +12,7 @@ import { getPatientQueueInitialDiagnosis } from '../services/queue.js';
 import { readUpload, mimeFromName } from '../services/storage.js';
 import { notifyUser } from '../services/push.js';
 import { enqueuePharmacyOrder } from './pharmacy.js';
+import { assertRefsInOrg } from '../lib/chamber-scope.js';
 
 type RxLine = { name: string; generic?: string; dose: string; timing: string; duration: string; drugId?: string };
 
@@ -123,6 +124,9 @@ export async function prescriptionRoutes(app: FastifyInstance) {
 
   app.post('/prescriptions', { preHandler: requirePermission('prescription:create') }, async (request, reply) => {
     const body = prescriptionCreateSchema.parse(request.body);
+    // The patient is checked below; the chamber the prescription is issued from
+    // was written straight from the body.
+    await assertRefsInOrg(request.user.orgId, { chamberId: body.chamberId });
 
     const patient = await prisma.patient.findFirst({
       where: { id: body.patientId, organizationId: request.user.orgId },

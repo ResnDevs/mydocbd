@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requirePermission } from '../plugins/permissions.js';
 import { requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
 import { notifyUser } from '../services/push.js';
+import { assertRefsInOrg } from '../lib/chamber-scope.js';
 
 const LAB_STATUSES = ['requested', 'scheduled', 'sample_collected', 'completed', 'cancelled'] as const;
 
@@ -84,6 +85,7 @@ export async function labOrderRoutes(app: FastifyInstance) {
       select: { id: true, name: true },
     });
     if (!patient) return reply.code(404).send({ error: { message: 'Patient not found' } });
+    await assertRefsInOrg(request.user.orgId, { chamberId: body.chamberId });
 
     const doctorId = request.user.role === 'doctor' ? await resolveDoctorProfileId(request.user.sub) : null;
 

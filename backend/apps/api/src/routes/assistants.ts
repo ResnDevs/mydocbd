@@ -6,6 +6,7 @@ import { requirePermission, hasPermission } from '../plugins/permissions.js';
 import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
 import { parsePagination } from '../lib/pagination.js';
+import { assertRefsInOrg } from '../lib/chamber-scope.js';
 
 export async function assistantRoutes(app: FastifyInstance) {
   app.get('/chambers', { preHandler: requireAuth }, async (request) => {
@@ -127,6 +128,7 @@ export async function assistantRoutes(app: FastifyInstance) {
     const body = assistantContextSchema.parse(request.body);
     const profile = await prisma.assistantProfile.findUnique({ where: { userId: request.user.sub } });
     if (!profile) throw Object.assign(new Error('Assistant profile not found'), { statusCode: 404 });
+    await assertRefsInOrg(request.user.orgId, { doctorId: body.doctorId, chamberId: body.chamberId });
 
     const ctx = await prisma.assistantContext.upsert({
       where: { assistantId: profile.id },

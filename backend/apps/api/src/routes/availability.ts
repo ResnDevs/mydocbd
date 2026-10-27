@@ -6,6 +6,7 @@ import { requirePermission } from '../plugins/permissions.js';
 import { computeAvailability, isTimeBookable } from '../lib/availability.js';
 import { notifyUser } from '../services/push.js';
 import { dispatchWebhook } from '../services/webhooks.js';
+import { assertRefsInOrg } from '../lib/chamber-scope.js';
 
 const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
 
@@ -172,6 +173,7 @@ export async function availabilityRoutes(app: FastifyInstance) {
 
     const chamber = await prisma.chamber.findFirst({ where: { id: body.chamberId, organizationId: request.user.orgId } });
     if (!chamber) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Chamber not found' } });
+    await assertRefsInOrg(request.user.orgId, { doctorId: body.doctorId });
 
     const startsAt = new Date(body.startsAt);
     if (!(await isTimeBookable({ doctorId: body.doctorId, chamberId: body.chamberId, startsAt }))) {
