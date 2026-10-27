@@ -37,8 +37,8 @@ deterministic reader of the route sources, not by hand:
 | PLATFORM_GLOBAL | 43 | no: cross-organisation by design |
 | PUBLIC_OR_TOKEN | 33 | no: unauthenticated by design |
 
-**232 endpoints are in scope. 41 have automated cross-tenant proof** —
-roughly 18%. The remaining 191 are read as scoped by the inventory, which is a
+**232 endpoints are in scope. 46 have automated cross-tenant proof** —
+roughly 20%. The remaining 186 are read as scoped by the inventory, which is a
 reading of the code, **not** a test. They must not be described as verified.
 
 The inventory's own first draft reported 127 unauthenticated endpoints. That was
@@ -52,7 +52,11 @@ the three key-gated setup endpoints).
 
 ## The two-organisation harness
 
-`backend/tests/db/cross-tenant.test.ts` — 47 tests.
+`backend/tests/db/cross-tenant.test.ts` — 53 tests.
+
+The harness mirrors the application's error handler. Without it a handler that
+*throws* a 404 surfaces as 500, and a status assertion tests the harness rather
+than the route; two of the create cases below read 500 until it was added.
 
 Two organisations are created with identically shaped data: admin, doctor and
 platform users, a patient, prescription, invoice, lab order, inventory item,
@@ -68,6 +72,7 @@ body**, so a leak through a nested `include` fails too.
 | write invariants | 1 | all seven far records re-read and unchanged, far thread still one message |
 | list and search | 9 | no marker in any list, search, or day-end total |
 | query and body ids | 9 | the queue module, whose identifiers never appear in the path |
+| foreign-parent creates | 6 | lab order, appointment slot, prescription, invoice and appointment request naming the far tenant's patient, chamber or doctor; plus a row-count invariant |
 | platform mirror | 3 | platform staff **do** still reach across tenants |
 
 Status codes are accepted as a set rather than a single value, because the
@@ -142,13 +147,26 @@ keeping an unresolved column rather than defaulting to "probably fine".
 
 ## Not yet verified
 
-- **191 in-scope endpoints** without automated cross-tenant proof.
-- The 4 resource-level `MIXED_SELF_OR_STAFF` routes —
-  `GET /appointments/:id/teleconsult`, `POST /patients/:id/avatar`,
-  `POST /patients/:id/reports`, `PATCH /vaccinations/:id` — admit staff **or**
-  the patient in one guard. (The other 6 in that class enumerate roles but
-  resolve the subject from the session, so they are identity routes wearing a
-  wide guard.)
+- **186 in-scope endpoints** without automated cross-tenant proof.
+### Same-organisation record ownership
+
+The 4 resource-level `MIXED_SELF_OR_STAFF` routes are now covered by
+`backend/tests/db/record-ownership.test.ts` (18 tests). Two of them were scoped
+by organisation alone, which between patients inside one clinic is no
+restriction at all:
+
+- `GET /appointments/:id/teleconsult` returned **any** appointment in the clinic
+  to **any** patient — another patient's name, chamber, slot and video join URL.
+- `POST /patients/:id/avatar` let any patient replace any patient's avatar.
+
+`POST /patients/:id/reports` and `PATCH /vaccinations/:id` already compared the
+caller's profile by hand. All four now share
+`backend/apps/api/src/lib/record-access.ts`, which resolves the caller's patient
+identity from `request.user.sub` through the database; two tests assert that a
+`patientId` forged in the body or query changes nothing.
+
+The other 6 endpoints in that class enumerate roles but resolve their subject
+from the session, so they are identity routes wearing a wide guard.
 - Bulk endpoints, background jobs and notification fan-out are not covered.
 - `GET /blood/donors/search` and the IPN signature path, as above.
 - Transaction rollback under a mid-operation authorization failure.

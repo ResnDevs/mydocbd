@@ -48,6 +48,7 @@ type Tenant = {
   reportId: string;
   shareId: string;
   chamberId: string;
+  doctorId: string;
   tokens: Record<'admin' | 'doctor' | 'platform', string>;
 };
 
@@ -204,6 +205,7 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
     reportId: report.id,
     shareId: share.id,
     chamberId: chamber.id,
+    doctorId: doctor.id,
     tokens: {
       admin: sign(admin, 'admin'),
       doctor: sign(doctorUser, 'doctor'),
@@ -217,6 +219,23 @@ beforeAll(async () => {
 
   app = Fastify({ logger: false });
   await app.register(jwt, { secret: process.env.JWT_SECRET ?? 'check-secret', sign: { expiresIn: '7d' } });
+  // Mirror the application's error handler (apps/api/src/index.ts). Without it
+  // a handler that *throws* a 404 surfaces as 500 here, and a status assertion
+  // would be testing the harness rather than the route. Duck-type on `issues`
+  // rather than `instanceof ZodError`: the monorepo resolves two copies of zod.
+  app.setErrorHandler((err, _request, reply) => {
+    const issues = (err as { issues?: Array<{ path: Array<string | number>; message: string }> }).issues;
+    if (issues) {
+      return reply.status(400).send({
+        error: 'Invalid input',
+        message: issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      });
+    }
+    if (typeof err.statusCode === 'number') {
+      return reply.status(err.statusCode).send({ error: err.name ?? 'Error', message: err.message });
+    }
+    return reply.status(500).send({ error: 'Internal Server Error', message: 'Something went wrong.' });
+  });
   await app.register(
     async (api) => {
       await patientRoutes(api);
@@ -462,5 +481,82 @@ describe('identifiers taken from a query string or a request body', () => {
     const res = await call('GET', `/queue?chamberId=${near.chamberId}`, 'admin');
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('OWN');
+  });
+});
+
+describe('creates that name a parent in the other organisation', () => {
+  // The sharpest case, and the one a read-only audit cannot reach: not "can I
+  // see your record" but "can I attach mine to yours". A missing check here
+  // links two tenants' data, which is worse than a disclosure because it
+  // corrupts both sides and outlives the request.
+  //
+  // Each case asserts the database invariant as well as the status, because a
+  // 400 from schema validation means the authorization check was never reached
+  // and is weaker evidence than the invariant itself.
+  const before: Record<string, number> = {};
+
+  beforeAll(async () => {
+    before.labOrder = await prisma.labOrder.count({ where: { patientId: far.patientId } });
+    before.prescription = await prisma.prescription.count({ where: { patientId: far.patientId } });
+    before.invoice = await prisma.invoice.count({ where: { patientId: far.patientId } });
+    before.slot = await prisma.appointmentSlot.count({ where: { chamberId: far.chamberId } });
+    before.appointment = await prisma.appointment.count({ where: { patientId: far.patientId } });
+  });
+
+  it("POST /lab-orders cannot order against the far tenant's patient", async () => {
+    const res = await call('POST', '/lab-orders', 'admin', { patientId: far.patientId, tests: ['CBC'] });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.labOrder.count({ where: { patientId: far.patientId } })).toBe(before.labOrder);
+  });
+
+  it("POST /appointment-slots cannot publish slots in the far tenant's chamber", async () => {
+    const res = await call('POST', '/appointment-slots', 'admin', {
+      doctorId: far.doctorId,
+      chamberId: far.chamberId,
+      slots: [new Date(Date.now() + 86_400_000).toISOString()],
+      startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+      endsAt: new Date(Date.now() + 90_000_000).toISOString(),
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.appointmentSlot.count({ where: { chamberId: far.chamberId } })).toBe(before.slot);
+  });
+
+  it("POST /prescriptions cannot prescribe for the far tenant's patient", async () => {
+    const res = await call('POST', '/prescriptions', 'doctor', {
+      patientId: far.patientId,
+      lines: [{ name: 'Paracetamol', dose: '500mg', freq: '1+0+1', days: 3 }],
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.prescription.count({ where: { patientId: far.patientId } })).toBe(before.prescription);
+  });
+
+  it("POST /invoices cannot bill the far tenant's patient", async () => {
+    const res = await call('POST', '/invoices', 'admin', {
+      patientId: far.patientId,
+      lines: [{ description: 'Consultation', amountBdt: 500, qty: 1 }],
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.invoice.count({ where: { patientId: far.patientId } })).toBe(before.invoice);
+  });
+
+  it("POST /appointments/requests cannot book for the far tenant's patient", async () => {
+    const res = await call('POST', '/appointments/requests', 'admin', {
+      patientId: far.patientId,
+      doctorId: far.doctorId,
+      chamberId: far.chamberId,
+      slotAt: new Date(Date.now() + 86_400_000).toISOString(),
+      type: 'in_person',
+    });
+    expect([400, 403, 404]).toContain(res.statusCode);
+    expect(await prisma.appointment.count({ where: { patientId: far.patientId } })).toBe(before.appointment);
+  });
+
+  it('left no row in either organisation linking the two', async () => {
+    const [nearOrders, nearInvoices] = await Promise.all([
+      prisma.labOrder.count({ where: { organizationId: near.orgId, patientId: far.patientId } }),
+      prisma.invoice.count({ where: { organizationId: near.orgId, patientId: far.patientId } }),
+    ]);
+    expect(nearOrders).toBe(0);
+    expect(nearInvoices).toBe(0);
   });
 });
