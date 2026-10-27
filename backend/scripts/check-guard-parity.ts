@@ -204,7 +204,35 @@ const PLATFORM_ROWS: Row[] = [
   ['PATCH /org/doctors/:id/active', OWNER_ONLY, 'user:administer'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS];
+/** admin-mgmt.ts — the clinic admin console. */
+const CLINIC_ADMIN = withSuperuser(['admin', 'backend_admin']);
+const ADMIN_OR_DOCTOR = withSuperuser(['admin', 'doctor']);
+
+const ADMIN_MGMT_ROWS: Row[] = [
+  ['GET /admin/organization', CLINIC_ADMIN, 'org:read'],
+  ['PATCH /admin/organization', CLINIC_ADMIN, 'org:administer'],
+  ['POST /admin/doctors', CLINIC_ADMIN, 'user:administer'],
+  ['POST /admin/staff', CLINIC_ADMIN, 'user:administer'],
+  ['POST /admin/staff/invites', CLINIC_ADMIN, 'user:administer'],
+  ['PATCH /admin/doctors/:id', CLINIC_ADMIN, 'user:administer'],
+  ['DELETE /admin/doctors/:id', CLINIC_ADMIN, 'user:administer'],
+  ['GET /admin/doctors', CLINIC_ADMIN, 'user:read'],
+  ['PATCH /admin/doctors/:id/subscription', CLINIC_ADMIN, 'org:administer'],
+  ['PATCH /admin/users/:id', CLINIC_ADMIN, 'user:administer'],
+  ['GET /admin/prescriptions', ADMIN_OR_DOCTOR, 'prescription:read'],
+  ['GET /admin/chambers', ADMIN_OR_DOCTOR, 'chamber:read'],
+  ['POST /admin/chambers', CLINIC_ADMIN, 'chamber:administer'],
+  ['PATCH /admin/chambers/:id', CLINIC_ADMIN, 'chamber:administer'],
+  ['DELETE /admin/chambers/:id', CLINIC_ADMIN, 'chamber:administer'],
+  ['GET /admin/export/patients.csv', CLINIC_ADMIN, 'patient:export'],
+  ['GET /admin/export/prescriptions.csv', CLINIC_ADMIN, 'report:export'],
+  ['POST /admin/drugs', CLINIC_ADMIN, 'medicine:administer'],
+  ['PATCH /admin/drugs/:id', CLINIC_ADMIN, 'medicine:administer'],
+  ['DELETE /admin/drugs/:id', CLINIC_ADMIN, 'medicine:administer'],
+  ['GET /admin/api-map', CLINIC_ADMIN, 'org:read'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS, ...ADMIN_MGMT_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {

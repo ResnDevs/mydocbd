@@ -165,6 +165,10 @@ export const PERMISSIONS: PermissionDef[] = [
 
   // ── Platform and administration ───────────────────────────────────────────
   p('org:read', 'Administration', 'View organisation settings'),
+  // A chamber is a doctor's consulting room — facility structure, but not a
+  // ward, so it is not ward:administer.
+  p('chamber:read', 'Administration', 'View chambers'),
+  p('chamber:administer', 'Administration', 'Create and remove chambers'),
   p('org:administer', 'Administration', 'Change organisation settings', true),
   p('user:read', 'Administration', 'View users'),
   p('user:administer', 'Administration', 'Create and disable users', true),

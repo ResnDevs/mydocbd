@@ -25,6 +25,7 @@ import { checkinRoutes } from '../apps/api/src/routes/checkin.js';
 import { prescriptionRoutes } from '../apps/api/src/routes/prescriptions.js';
 import { clinicalDocsRoutes } from '../apps/api/src/routes/clinical-docs.js';
 import { orgRoutes } from '../apps/api/src/routes/org.js';
+import { adminMgmtRoutes } from '../apps/api/src/routes/admin-mgmt.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -60,6 +61,8 @@ const CONSULT_ROOM = withSuperuser(['doctor', 'admin']);
 const DOCTOR_ONLY = withSuperuser(['doctor']);
 // org.ts was org_owner-only; no superuser clause applied, its tier had no 'admin'.
 const OWNER_ONLY = ['org_owner'];
+const CLINIC_ADMIN = withSuperuser(['admin', 'backend_admin']);
+const ADMIN_OR_DOCTOR = withSuperuser(['admin', 'doctor']);
 
 /** Reads only — a write would need valid bodies and would mutate state. */
 const READS: Array<[string, string[]]> = [
@@ -84,6 +87,10 @@ const READS: Array<[string, string[]]> = [
   ['/org/overview', OWNER_ONLY],
   ['/org/billing', OWNER_ONLY],
   ['/org/doctors', OWNER_ONLY],
+  ['/admin/organization', CLINIC_ADMIN],
+  ['/admin/doctors', CLINIC_ADMIN],
+  ['/admin/chambers', ADMIN_OR_DOCTOR],
+  ['/admin/export/patients.csv', CLINIC_ADMIN],
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -123,6 +130,9 @@ const WRITES: Array<[string, string, string[]]> = [
   ['POST', '/patients/00000000-0000-0000-0000-000000000000/consents', CONSULT_ROOM],
   ['POST', '/org/announcements', OWNER_ONLY],
   ['POST', '/org/doctors', OWNER_ONLY],
+  ['POST', '/admin/doctors', CLINIC_ADMIN],
+  ['POST', '/admin/chambers', CLINIC_ADMIN],
+  ['POST', '/admin/drugs', CLINIC_ADMIN],
 ];
 
 /**
@@ -217,6 +227,24 @@ const ACCEPTED_WIDENINGS: Array<{ role: string; method: string; url: string; why
     url: '/org/billing',
     why: 'Holds ledger:read as the platform superuser. The old tier was org_owner-only with no admin in it, so the superuser clause did not apply; this is accepted rather than withheld because reading a financial summary is not an act on a patient, unlike the six permissions in PLATFORM_WITHHELD.',
   },
+  {
+    role: 'org_owner',
+    method: 'GET',
+    url: '/admin/organization',
+    why: 'The mirror of the org_owner entries above, and the same reasoning in reverse: the two consoles split by portal, not authority. org_owner holds org:read / user:read / user:administer and already does this through /org/*, so reaching the admin-console equivalent grants nothing new. It still lacks chamber:read and patient:export, so the admin console is not wholly open to it.',
+  },
+  {
+    role: 'org_owner',
+    method: 'GET',
+    url: '/admin/doctors',
+    why: 'The mirror of the org_owner entries above, and the same reasoning in reverse: the two consoles split by portal, not authority. org_owner holds org:read / user:read / user:administer and already does this through /org/*, so reaching the admin-console equivalent grants nothing new. It still lacks chamber:read and patient:export, so the admin console is not wholly open to it.',
+  },
+  {
+    role: 'org_owner',
+    method: 'POST',
+    url: '/admin/doctors',
+    why: 'The mirror of the org_owner entries above, and the same reasoning in reverse: the two consoles split by portal, not authority. org_owner holds org:read / user:read / user:administer and already does this through /org/*, so reaching the admin-console equivalent grants nothing new. It still lacks chamber:read and patient:export, so the admin console is not wholly open to it.',
+  },
 ];
 
 const accepted = (role: string, method: string, url: string) =>
@@ -246,6 +274,7 @@ async function main() {
       await prescriptionRoutes(api);
       await clinicalDocsRoutes(api);
       await orgRoutes(api);
+      await adminMgmtRoutes(api);
     },
     { prefix: '/api/v1' },
   );

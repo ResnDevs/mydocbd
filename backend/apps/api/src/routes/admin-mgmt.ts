@@ -4,12 +4,12 @@ import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma, UserRole } from '@connected-care/db';
 import { adminCreateDoctorSchema, adminCreateStaffSchema, adminInviteAssistantSchema, chamberCreateSchema, drugCreateSchema, loadEnv } from '@connected-care/backend-shared';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
 
 export async function adminMgmtRoutes(app: FastifyInstance) {
-  app.get('/admin/organization', { preHandler: requireRole('admin', 'backend_admin') }, async (request) => {
+  app.get('/admin/organization', { preHandler: requirePermission('org:read') }, async (request) => {
     const org = await prisma.organization.findUnique({
       where: { id: request.user.orgId },
       include: { subscription: true, _count: { select: { users: true, patients: true, chambers: true } } },
@@ -29,7 +29,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     };
   });
 
-  app.patch('/admin/organization', { preHandler: requireRole('admin', 'backend_admin') }, async (request) => {
+  app.patch('/admin/organization', { preHandler: requirePermission('org:administer') }, async (request) => {
     const body = request.body as {
       name?: string;
       supportPhone?: string;
@@ -47,7 +47,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return org;
   });
 
-  app.post('/admin/doctors', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.post('/admin/doctors', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const body = adminCreateDoctorSchema.parse(request.body);
     const existing = await prisma.user.findFirst({
       where: { organizationId: request.user.orgId, phone: body.phone, role: UserRole.doctor },
@@ -106,7 +106,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     });
   });
 
-  app.post('/admin/staff', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.post('/admin/staff', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const body = adminCreateStaffSchema.parse(request.body);
     const existing = await prisma.user.findFirst({
       where: { organizationId: request.user.orgId, phone: body.phone, role: UserRole.admin },
@@ -142,7 +142,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return reply.status(201).send({ id: user.id, name: user.name, phone: user.phone, role: user.role });
   });
 
-  app.post('/admin/staff/invites', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.post('/admin/staff/invites', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const body = adminInviteAssistantSchema.parse(request.body);
     const doctor = await prisma.doctorProfile.findFirst({
       where: { id: body.doctorId, user: { organizationId: request.user.orgId } },
@@ -167,7 +167,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     );
   });
 
-  app.patch('/admin/doctors/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.patch('/admin/doctors/:id', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as { name?: string; spec?: string; bmdc?: string; active?: boolean };
     const doctor = await prisma.doctorProfile.findFirst({
@@ -204,7 +204,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     };
   });
 
-  app.delete('/admin/doctors/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.delete('/admin/doctors/:id', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const doctor = await prisma.doctorProfile.findFirst({
       where: { id, user: { organizationId: request.user.orgId } },
@@ -214,7 +214,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return reply.status(204).send();
   });
 
-  app.get('/admin/doctors', { preHandler: requireRole('admin', 'backend_admin') }, async (request) => {
+  app.get('/admin/doctors', { preHandler: requirePermission('user:read') }, async (request) => {
     const doctors = await prisma.doctorProfile.findMany({
       where: { user: { organizationId: request.user.orgId } },
       include: {
@@ -248,7 +248,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.patch('/admin/doctors/:id/subscription', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.patch('/admin/doctors/:id/subscription', { preHandler: requirePermission('org:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z
       .object({
@@ -305,7 +305,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return { ok: true, status: sub.status };
   });
 
-  app.get('/admin/prescriptions', { preHandler: requireRole('admin', 'doctor') }, async (request) => {
+  app.get('/admin/prescriptions', { preHandler: requirePermission('prescription:read') }, async (request) => {
     const { limit, offset } = parsePagination(request.query as { page?: string; limit?: string; offset?: string });
     const where = { patient: { organizationId: request.user.orgId } };
     const [rx, total] = await Promise.all([
@@ -336,7 +336,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return paginatedResponse(items, total, limit, offset);
   });
 
-  app.patch('/admin/users/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.patch('/admin/users/:id', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as { name?: string; email?: string; active?: boolean };
     const user = await prisma.user.findFirst({
@@ -354,7 +354,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return { id: updated.id, name: updated.name, email: updated.email, role: updated.role, active: updated.active };
   });
 
-  app.get('/admin/chambers', { preHandler: requireRole('admin', 'doctor') }, async (request) => {
+  app.get('/admin/chambers', { preHandler: requirePermission('chamber:read') }, async (request) => {
     const chambers = await prisma.chamber.findMany({
       where: { organizationId: request.user.orgId },
       include: { doctor: { include: { user: { select: { name: true } } } } },
@@ -371,7 +371,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.post('/admin/chambers', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.post('/admin/chambers', { preHandler: requirePermission('chamber:administer') }, async (request, reply) => {
     const body = chamberCreateSchema.parse(request.body);
     const chamber = await prisma.chamber.create({
       data: {
@@ -387,7 +387,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return reply.status(201).send(chamber);
   });
 
-  app.patch('/admin/chambers/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.patch('/admin/chambers/:id', { preHandler: requirePermission('chamber:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as {
       name?: string;
@@ -413,7 +413,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return chamber;
   });
 
-  app.delete('/admin/chambers/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.delete('/admin/chambers/:id', { preHandler: requirePermission('chamber:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const existing = await prisma.chamber.findFirst({
       where: { id, organizationId: request.user.orgId },
@@ -434,7 +434,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get('/admin/export/patients.csv', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.get('/admin/export/patients.csv', { preHandler: requirePermission('patient:export') }, async (request, reply) => {
     const patients = await prisma.patient.findMany({
       where: { organizationId: request.user.orgId },
       orderBy: { name: 'asc' },
@@ -444,7 +444,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return reply.header('Content-Type', 'text/csv').header('Content-Disposition', 'attachment; filename=patients.csv').send(header + rows);
   });
 
-  app.get('/admin/export/prescriptions.csv', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.get('/admin/export/prescriptions.csv', { preHandler: requirePermission('report:export') }, async (request, reply) => {
     const rx = await prisma.prescription.findMany({
       where: { patient: { organizationId: request.user.orgId } },
       include: { patient: { select: { name: true } }, lines: true },
@@ -458,7 +458,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return reply.header('Content-Type', 'text/csv').header('Content-Disposition', 'attachment; filename=prescriptions.csv').send(header + rows);
   });
 
-  app.post('/admin/drugs', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.post('/admin/drugs', { preHandler: requirePermission('medicine:administer') }, async (request, reply) => {
     const body = drugCreateSchema.parse(request.body);
     const drug = await prisma.drug.create({
       data: {
@@ -474,7 +474,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return reply.status(201).send(drug);
   });
 
-  app.patch('/admin/drugs/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.patch('/admin/drugs/:id', { preHandler: requirePermission('medicine:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as Partial<{
       name: string;
@@ -492,7 +492,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return drug;
   });
 
-  app.delete('/admin/drugs/:id', { preHandler: requireRole('admin', 'backend_admin') }, async (request, reply) => {
+  app.delete('/admin/drugs/:id', { preHandler: requirePermission('medicine:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const existing = await prisma.drug.findFirst({
       where: { id, organizationId: request.user.orgId },
@@ -513,7 +513,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get('/admin/api-map', { preHandler: requireRole('admin', 'backend_admin') }, async () => ({
+  app.get('/admin/api-map', { preHandler: requirePermission('org:read') }, async () => ({
     groups: [
       {
         name: 'Auth & security',

@@ -14,7 +14,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | | |
 |---|---|
 | Prisma models | 74 |
-| Permissions in catalogue | 119 |
+| Permissions in catalogue | 121 |
 | API route modules / endpoints | 40 / 402 |
 | Web pages / portals | 135 / 10 |
 | Android Kotlin files / feature modules | 50 / 8 |
@@ -54,11 +54,13 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   `check-roles-api.ts` (28 HTTP checks via Fastify `inject`, covering
   cross-tenant denial and audit coverage), in the style of the existing
   `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
-- **Authorization is mid-migration.** 144 endpoints use `requirePermission`
-  (10 role administration + 14 hospital + 11 lab + 10 billing + 8 patients +
-  22 scheduling + 18 clinical + 43 platform + 8 org); 168 `requireRole` call
-  sites remain, concentrated in `admin-mgmt.ts`, `auth.ts`, `me.ts`,
-  `integrations.ts` and `assistants.ts`. Two files are partly migrated on purpose:
+- **Authorization is mid-migration.** 165 endpoints use `requirePermission`
+  across 11 route files; 147 `requireRole` call sites remain across 25 files.
+  The large, uniformly-tiered files are done. What is left is mostly
+  self-scoped (`me.ts`, `patient-health.ts`, `record-share.ts`), auth flows
+  (`auth.ts`), and smaller surfaces (`integrations.ts`, `desk.ts`,
+  `dashboard.ts`, `inventory.ts`, `pharmacy.ts`, `reviews.ts`,
+  `vaccinations.ts`, `messages.ts`). Two files are partly migrated on purpose:
   `patients.ts` (routes on bare `requireAuth` authorize by scoping inside the
   handler) and `lab-orders.ts` (`/me/*` is identity-scoped). Each domain migrates behind two checks: `check-guard-parity.ts`
   compares the mapping against the seeded presets before any code changes, and
@@ -136,8 +138,9 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 1. ~~Role administration API~~ — done. A UI for it is not built.
 2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
    Hospital (14), lab (11), billing (10), patients (8), scheduling (22) and
-   clinical (18), platform (43) and org (8) done. Next: admin-mgmt (needs
-   chamber:read / chamber:administer added), then integrations, me, assistants.
+   clinical (18), platform (43), org (8) and admin-mgmt (21) done. Next:
+   integrations, desk, dashboard, then the self-scoped files, which need a
+   way to express "my own record" before their guards can move.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
 3. A backend test framework, then security tests proving cross-tenant denial.
