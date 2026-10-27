@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
+import { ownPatientNarrowing } from '../lib/record-access.js';
 import { requirePermission } from '../plugins/permissions.js';
 
 /** Bangladesh EPI childhood schedule offsets from DOB (days). */
@@ -142,20 +143,10 @@ export async function vaccinationRoutes(app: FastifyInstance) {
       })
       .parse(request.body);
 
-    let where: { id: string; organizationId: string; patientId?: string } = {
-      id,
-      organizationId: request.user.orgId,
-    };
-    if (request.user.role === 'patient') {
-      const profile = await prisma.patientProfile.findFirst({
-        where: { userId: request.user.sub },
-        select: { patientId: true },
-      });
-      if (!profile?.patientId) return reply.code(404).send({ error: { message: 'Not found' } });
-      where = { ...where, patientId: profile.patientId };
-    }
-
-    const existing = await prisma.vaccinationRecord.findFirst({ where });
+    const own = await ownPatientNarrowing(request);
+    const existing = await prisma.vaccinationRecord.findFirst({
+      where: { id, organizationId: request.user.orgId, ...(own ? { patientId: own } : {}) },
+    });
     if (!existing) return reply.code(404).send({ error: { message: 'Record not found' } });
 
     const updated = await prisma.vaccinationRecord.update({

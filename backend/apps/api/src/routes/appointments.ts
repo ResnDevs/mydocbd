@@ -6,6 +6,7 @@ import {
 } from '@connected-care/backend-shared';
 import { prisma } from '@connected-care/db';
 import { requireAuth, requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
+import { ownPatientNarrowing } from '../lib/record-access.js';
 import { requirePermission } from '../plugins/permissions.js';
 import { getTeleconsultRoom } from '../services/teleconsult.js';
 import { notifyUser } from '../services/push.js';
@@ -305,8 +306,15 @@ export async function appointmentRoutes(app: FastifyInstance) {
 
   app.get('/appointments/:id/teleconsult', { preHandler: requireRole('doctor', 'patient', 'assistant') }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    // Organisation scope alone let a patient open any appointment in the
+    // clinic -- another patient's name, chamber and video join URL included.
+    const own = await ownPatientNarrowing(request);
     const appt = await prisma.appointment.findFirst({
-      where: { id, patient: { organizationId: request.user.orgId } },
+      where: {
+        id,
+        patient: { organizationId: request.user.orgId },
+        ...(own ? { patientId: own } : {}),
+      },
       include: { patient: true, chamber: true },
     });
     if (!appt) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Appointment not found' } });

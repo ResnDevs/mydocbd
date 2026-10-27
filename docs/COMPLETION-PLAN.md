@@ -27,7 +27,8 @@ answer `403 SETUP_DISABLED`, and the clinic admin's dashboard reads
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
 | 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 47 tests, 41 endpoints | PARTIALLY IMPLEMENTED | 191 in-scope endpoints unproved |
-| 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | none yet | NOT STARTED | — |
+| 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
+| 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
 | 3b | Role administration UI | API only (10 endpoints) | a usable console | `check-roles-api.ts` 28 | NOT STARTED | — |
 | 4 | Specification documents | 2 of 4 present | 4 documents describing the real system | n/a | PARTIALLY IMPLEMENTED | architecture + schema docs outstanding |
@@ -49,7 +50,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 25 passed |
-| `npm run test:db` | 51 passed |
+| `npm run test:db` | 69 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -71,26 +72,26 @@ script exists), Android tests.
 | Unauthenticated `/setup/*` write endpoints in production | `routes/setup.ts` | 13 tests; production returns `403 SETUP_DISABLED` |
 | `System Owner` preset handed back the 6 withheld clinical permissions | `rbac/roles.ts` | catalogue invariant test |
 | Record-share audit recorded the wrong actor; revocation unaudited | `services/record-share.ts` | reverted, watched 2 tests fail, restored |
+| A patient could open **any** appointment in their clinic — another patient's name, chamber and video join URL | `routes/appointments.ts` teleconsult | removed the narrowing, watched 1 test fail, restored |
+| A patient could replace **any** patient's avatar in their clinic | `routes/patients.ts` avatar | removed the check, watched 5 tests fail, restored |
 
 ## Next task, precisely
 
-Phase 2: the four resource-level `MIXED_SELF_OR_STAFF` routes.
+Phase 1b: extend `cross-tenant.test.ts` toward the 191 in-scope endpoints with
+no automated proof. Order by blast radius:
 
-1. `GET /api/v1/appointments/:id/teleconsult` — `routes/appointments.ts:306`
-2. `POST /api/v1/patients/:id/avatar` — `routes/patients.ts:313`
-3. `POST /api/v1/patients/:id/reports` — `routes/patients.ts:421`
-4. `PATCH /api/v1/vaccinations/:id` — `routes/vaccinations.ts:136`
+1. Routes taking identifiers in a **query string or body** — the queue module
+   was the first one examined and it was wide open. Candidates from
+   `docs/endpoint-inventory.md`: every row whose "ids from" column lists
+   `query` or `body` without `params`.
+2. **Nested** resources, where the parent is checked and the child is not.
+3. **List and aggregate** endpoints not yet in the harness, especially
+   `/dashboard/*`, `/org/*` and the report exports.
+4. Bulk endpoints and anything that fans out to notifications or background
+   work, which no test currently touches.
 
-Each carries one `requireRole` admitting staff **or** `patient`. Build an
-ownership helper that resolves the caller's patient profile server-side,
-compares it with the record's patient, and otherwise requires the staff
-permission — never trusting a client-supplied `patientId`. Then add the nine
-ownership cases listed in the mission brief, and extend
-`cross-tenant.test.ts` with these four routes.
-
-After that, in order: extend the harness toward the 191 unproved in-scope
-endpoints (bulk and nested first), then the role-administration UI, then the
-architecture and database specification documents, then README reconciliation.
+Then: the role-administration UI (Phase 3b), the architecture and database
+specification documents (Phase 4), and README reconciliation (Phase 7).
 
 ## Open risks
 

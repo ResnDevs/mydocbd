@@ -11,6 +11,7 @@ import {
   serializeDoctorHistoryEvent,
   serializePatientPrescription,
 } from '../lib/patient-medical.js';
+import { assertOwnPatientOrStaff } from '../lib/record-access.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { isPlatformAdminUser, patientWhereById } from '../lib/platform-admin.js';
 import { mimeFromName, readUpload, saveUpload } from '../services/storage.js';
@@ -312,6 +313,8 @@ export async function patientRoutes(app: FastifyInstance) {
 
   app.post('/patients/:id/avatar', { preHandler: requireRole('doctor', 'assistant', 'admin', 'patient') }, async (request, reply) => {
     const { id } = request.params as { id: string };
+    // Organisation scope alone let a patient replace any patient's avatar.
+    await assertOwnPatientOrStaff(request, id);
     const p = await prisma.patient.findFirst({ where: { id, organizationId: request.user.orgId } });
     if (!p) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Patient not found' } });
 
@@ -420,12 +423,7 @@ export async function patientRoutes(app: FastifyInstance) {
 
   app.post('/patients/:id/reports', { preHandler: requireRole('assistant', 'doctor', 'admin', 'patient') }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    if (request.user.role === 'patient') {
-      const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
-      if (profile?.patientId !== id) {
-        return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Cannot upload to another patient record' } });
-      }
-    }
+    await assertOwnPatientOrStaff(request, id);
     const patient = await prisma.patient.findFirst({
       where: { id, organizationId: request.user.orgId },
     });
