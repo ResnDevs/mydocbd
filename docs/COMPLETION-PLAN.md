@@ -7,13 +7,17 @@ Updated 2026-10-27.
 in sync with `resndevs/main` (0 ahead, 0 behind). Working tree clean apart from
 the untracked `graphify-out/` directories.
 
-**Production:** `https://mydocbd-api.resndevs.com/health` answers
-`{"ok":true,"db":"up"}` with `security.production: true`. The API does **not**
-report its commit sha, so the deployed revision can only be confirmed
-behaviourally. Two behaviours were confirmed this session: the setup endpoints
-answer `403 SETUP_DISABLED`, and the clinic admin's dashboard reads
-"Organization overview" — both introduced by commits after `c0b18bb`.
-*Reporting the sha from `/health` is an open task; see Phase 10.*
+**Production:** `GET https://mydocbd-api.resndevs.com/health` reports
+`revision: d7a716d`, matching `git rev-parse --short HEAD`, with `ok: true` and
+`db: up`.
+
+Worth knowing before trusting a single probe: during a rollout **two revisions
+serve concurrently**. Five probes a few minutes after a push returned
+`956a19b` once and `d7a716d` four times, and a probe taken before that returned
+no `revision` field at all because it reached an instance still running the
+previous build. Confirming a release by observing one behaviour change is
+therefore unreliable — the probe may land on either revision. This is exactly
+what the `revision` field makes visible.
 
 ## Status legend
 
@@ -62,6 +66,29 @@ Commands and results from this session, against a scratch database
 
 Not executed this session: `npm run build:all`, `npm run e2e`, lint (no lint
 script exists), Android tests.
+
+### Production smoke pass
+
+Non-destructive, against `revision d7a716d`, using the demo accounts:
+
+| check | result |
+|---|---|
+| `/health` revision matches HEAD | `d7a716d` |
+| `POST /setup/{seed,seed-drugs,ensure-drugs}` | 403, 403, 403 |
+| `GET /dashboard/admin` as clinic admin | "Organization overview" |
+| `GET /dashboard/admin` as platform account | "Platform overview" |
+| patient → `/audit`, `/inventory` | 403, 403 |
+
+A cross-tenant queue probe was **not** run in production: it needs a chamber id
+belonging to a clinic other than the caller's, and finding one means reading
+another clinic's data. The queue fix rests on the nine local cases, each
+confirmed to fail with the guard removed.
+
+One trap for the next person: four logins in quick succession trip the auth rate
+limiter (`Rate limit exceeded, retry in 1 minute`). The failed login yields an
+empty token, every subsequent request answers 401, and that reads exactly like
+an authorization regression. It is the rate limiter working. Log in once and
+reuse the token.
 
 ## What was fixed, with proof
 
