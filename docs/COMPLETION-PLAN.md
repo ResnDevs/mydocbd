@@ -35,7 +35,7 @@ what the `revision` field makes visible.
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
 | 3b | Role administration UI | API only (10 endpoints) | a usable console | `check-roles-api.ts` 28 | NOT STARTED | — |
-| 4 | Specification documents | 6 of 10 present | the 4 the repo names as missing | n/a | PARTIALLY IMPLEMENTED | `decisions/` outstanding |
+| 4 | Specification documents | 6 of 10 present | the 4 the repo names as missing | n/a | COMPLETE | all four written; they describe the code, so they are reviewed rather than tested |
 | 4b | Backups and scheduled jobs | assumed working | the real state, documented and made honest | 9 guard tests, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Supabase plan/PITR unverifiable from here; scheduler and `CRON_SECRET` are the user's decision |
 | 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
 | 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | none | NOT STARTED | scope: each is a module, not a task |
@@ -139,7 +139,7 @@ and `database-schema.md` **exist** as `backend/docs/01-architecture.md` and
 | `CLAUDE.md` | **written** — conventions and traps, repo root |
 | `docs/integrations.md` | **written** — configuration surfaces, readiness, open risks |
 | `docs/backup-and-recovery.md` | **written** — with the Supabase facts this session cannot read marked unverified |
-| `docs/decisions/` | outstanding; the decisions exist in commit messages and want collecting |
+| `docs/decisions/` | **written** — nine records, each tied to the commit that made the decision |
 
 ## Found while writing the backup document
 
