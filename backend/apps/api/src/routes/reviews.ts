@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 
 const submitSchema = z.object({
   doctorId: z.string().min(1),
@@ -140,7 +141,7 @@ export async function reviewRoutes(app: FastifyInstance) {
   });
 
   /** Admin moderation: list all reviews and hide/publish. */
-  app.get('/admin/reviews', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/reviews', { preHandler: requirePermission('review:read') }, async (request) => {
     const reviews = await prisma.doctorReview.findMany({
       where: { organizationId: request.user.orgId },
       orderBy: { createdAt: 'desc' },
@@ -160,7 +161,7 @@ export async function reviewRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.patch('/admin/reviews/:id', { preHandler: requireRole('admin') }, async (request, reply) => {
+  app.patch('/admin/reviews/:id', { preHandler: requirePermission('review:moderate') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const { status } = z.object({ status: z.enum(['published', 'hidden']) }).parse(request.body);
     const existing = await prisma.doctorReview.findFirst({ where: { id, organizationId: request.user.orgId } });

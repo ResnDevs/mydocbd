@@ -1,14 +1,16 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { requirePermission, hasPermission } from '../plugins/permissions.js';
 import { notifyUser } from '../services/push.js';
 
 const messageSchema = z.object({ body: z.string().min(1).max(2000) });
 
 async function assertPatientThreadAccess(
-  request: { user: { sub: string; orgId: string; role: string; name: string } },
+  request: FastifyRequest,
   patientId: string,
+  needed: 'message:read' | 'message:reply',
 ) {
   if (request.user.role === 'patient') {
     const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
@@ -16,6 +18,15 @@ async function assertPatientThreadAccess(
       throw Object.assign(new Error('Forbidden'), { statusCode: 403 });
     }
     return prisma.patient.findUniqueOrThrow({ where: { id: patientId } });
+  }
+  // The route itself can only carry requireAuth, because the branch above --
+  // "or the patient this thread belongs to" -- is not expressible as a
+  // permission and the patient preset holds nothing. Everyone else needs the
+  // permission named here. Until this check existed, any signed-in staff member
+  // could read and post into any patient's thread in the organisation,
+  // a laboratory technician and the clinic owner included.
+  if (!(await hasPermission(request, needed))) {
+    throw Object.assign(new Error('Forbidden'), { statusCode: 403 });
   }
   const patient = await prisma.patient.findFirst({
     where: { id: patientId, organizationId: request.user.orgId },
@@ -43,7 +54,7 @@ function mapMessage(m: {
 
 export async function messageRoutes(app: FastifyInstance) {
   /** Inbox of patient threads for clinic staff (doctor / assistant / admin). */
-  app.get('/messages/inbox', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request) => {
+  app.get('/messages/inbox', { preHandler: requirePermission('message:read') }, async (request) => {
     const rows = await prisma.directMessage.findMany({
       where: { organizationId: request.user.orgId },
       orderBy: { createdAt: 'desc' },
@@ -81,7 +92,7 @@ export async function messageRoutes(app: FastifyInstance) {
 
   app.get('/patients/:patientId/messages', { preHandler: requireAuth }, async (request) => {
     const { patientId } = request.params as { patientId: string };
-    await assertPatientThreadAccess(request, patientId);
+    await assertPatientThreadAccess(request, patientId, 'message:read');
 
     const rows = await prisma.directMessage.findMany({
       where: { patientId },
@@ -97,8 +108,11 @@ export async function messageRoutes(app: FastifyInstance) {
 
   app.post('/patients/:patientId/messages', { preHandler: requireAuth }, async (request) => {
     const { patientId } = request.params as { patientId: string };
+    // Authorize before validating. With the body parsed first, an unauthorized
+    // caller sending a malformed body got a validation error instead of a 403,
+    // which also hid the guard from the per-role route check.
+    const patient = await assertPatientThreadAccess(request, patientId, 'message:reply');
     const body = messageSchema.parse(request.body);
-    const patient = await assertPatientThreadAccess(request, patientId);
 
     const msg = await prisma.directMessage.create({
       data: {

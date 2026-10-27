@@ -4,6 +4,7 @@ import { demoCompleteSchema, paymentInitSchema } from '@connected-care/backend-s
 import { loadEnv } from '@connected-care/backend-shared';
 import { prisma, type Prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { paymentReceiptHtml } from '../lib/receipt-html.js';
 import { initSslCommerzPayment, sslCommerzConfigured, validateSslCommerzPayment } from '../services/sslcommerz.js';
 import { initBkashPayment, bkashConfigured } from '../services/bkash.js';
@@ -112,7 +113,10 @@ export async function paymentRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.get('/billing/gateway', { preHandler: requireRole('admin') }, async (request) => {
+  // Reads Organization.settings and the gateway's configured state, so it is
+  // organisation settings rather than subscription identity -- the one route
+  // in this file that is not about whose subscription applies.
+  app.get('/billing/gateway', { preHandler: requirePermission('org:read') }, async (request) => {
     const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
     const settings = (org?.settings as Record<string, unknown>) ?? {};
     return {

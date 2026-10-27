@@ -302,7 +302,39 @@ const STAFF_STOCK_ROWS: Row[] = [
   ['* /integrations/* (16 endpoints)', ['admin', 'backend_admin'], 'integration:administer'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS, ...ADMIN_MGMT_ROWS, ...DESK_ROWS, ...CMS_BLOOD_ROWS, ...STAFF_STOCK_ROWS];
+/** report-extraction.ts, intake.ts, reviews.ts, vaccinations.ts, messages.ts
+ *  — migrated 2026-10-27. */
+const CAPTURE_ROWS: Row[] = [
+  ['GET /reports/:id/extraction', CLINIC_STAFF, 'extraction:read'],
+  ['POST /reports/:id/extraction', CLINIC_STAFF, 'extraction:run'],
+  ['PATCH /reports/:id/extraction', CLINIC_STAFF, 'extraction:correct'],
+  ['GET /patients/:id/report-values', CLINIC_STAFF, 'extraction:read'],
+  ['GET /patients/:id/intake', CLINIC_STAFF, 'intake:read'],
+  ['PATCH /patients/:id/intake/:id/reviewed', CLINIC_STAFF, 'intake:review'],
+  ['GET /vaccinations', CLINIC_STAFF, 'vaccination:read'],
+  ['GET /messages/inbox', CLINIC_STAFF, 'message:read'],
+  ['GET /admin/reviews', ADMIN_TIER, 'review:read'],
+  ['PATCH /admin/reviews/:id', ADMIN_TIER, 'review:moderate'],
+  // Not a migration: GET and POST /patients/:id/messages carried requireAuth
+  // alone, so the rows below record a deliberate NARROWING. Any signed-in
+  // staff member could read and post into any patient's thread; the staff
+  // path now needs the permission, and the patient path is unchanged. Parity
+  // holds for the roles the feature is for, and lab_tech and org_owner lose
+  // an access nobody intended them to have.
+  ['GET /patients/:id/messages (staff path)', CLINIC_STAFF, 'message:read'],
+  ['POST /patients/:id/messages (staff path)', CLINIC_STAFF, 'message:reply'],
+  // record-share.ts: one shared `doctorGuard` became five permissions.
+  ['GET /patients/:id/record-shares', ADMIN_OR_DOCTOR, 'recordshare:read'],
+  ['POST /patients/:id/record-shares', ADMIN_OR_DOCTOR, 'recordshare:create'],
+  ['DELETE /patients/:id/record-shares/:shareId', ADMIN_OR_DOCTOR, 'recordshare:revoke'],
+  ['GET /record-shares/lookup', ADMIN_OR_DOCTOR, 'recordshare:lookup'],
+  ['POST /record-shares/import', ADMIN_OR_DOCTOR, 'recordshare:import'],
+  // The one route in payments.ts that is about the organisation rather than
+  // about whose subscription applies.
+  ['GET /billing/gateway', ADMIN_TIER, 'org:read'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS, ...ADMIN_MGMT_ROWS, ...DESK_ROWS, ...CMS_BLOOD_ROWS, ...STAFF_STOCK_ROWS, ...CAPTURE_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {

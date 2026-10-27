@@ -32,6 +32,13 @@ import { bloodSupportRoutes } from '../apps/api/src/routes/blood-support.js';
 import { assistantRoutes } from '../apps/api/src/routes/assistants.js';
 import { inventoryRoutes } from '../apps/api/src/routes/inventory.js';
 import { pharmacyRoutes } from '../apps/api/src/routes/pharmacy.js';
+import { reportExtractionRoutes } from '../apps/api/src/routes/report-extraction.js';
+import { intakeRoutes } from '../apps/api/src/routes/intake.js';
+import { reviewRoutes } from '../apps/api/src/routes/reviews.js';
+import { vaccinationRoutes } from '../apps/api/src/routes/vaccinations.js';
+import { messageRoutes } from '../apps/api/src/routes/messages.js';
+import { recordShareRoutes } from '../apps/api/src/routes/record-share.js';
+import { paymentRoutes } from '../apps/api/src/routes/payments.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -113,6 +120,21 @@ const READS: Array<[string, string[]]> = [
   // role on an unsubscribed fixture org gets 402 — still not 403.
   ['/inventory', STOCK],
   ['/pharmacy/orders', CLINIC_STAFF],
+  ['/reports/00000000-0000-0000-0000-000000000000/extraction', CLINIC_STAFF],
+  ['/patients/00000000-0000-0000-0000-000000000000/report-values', CLINIC_STAFF],
+  ['/patients/00000000-0000-0000-0000-000000000000/intake', CLINIC_STAFF],
+  ['/vaccinations', CLINIC_STAFF],
+  ['/messages/inbox', CLINIC_STAFF],
+  ['/admin/reviews', ADMIN_ONLY],
+  // Narrowed, not migrated: this route still carries requireAuth and the
+  // permission is checked inside the handler, so lab_tech and org_owner are
+  // expected to be refused where they were formerly admitted. The patient
+  // branch is not proven here — the fixture patient has no PatientProfile,
+  // so they are refused for want of ownership rather than permission.
+  ['/patients/00000000-0000-0000-0000-000000000000/messages', CLINIC_STAFF],
+  ['/patients/00000000-0000-0000-0000-000000000000/record-shares', ADMIN_OR_DOCTOR],
+  ['/record-shares/lookup', ADMIN_OR_DOCTOR],
+  ['/billing/gateway', ADMIN_ONLY],
   // integrations.ts is not probed here: its guard chain also asserts a
   // backend IP allowlist and a platform-org check, so a 403 would not tell
   // you which of the three refused. Its one permission claim is in
@@ -166,6 +188,14 @@ const WRITES: Array<[string, string, string[]]> = [
   ['PATCH', '/inventory/00000000-0000-0000-0000-000000000000', STOCK],
   ['DELETE', '/inventory/00000000-0000-0000-0000-000000000000', STOCK],
   ['PATCH', '/pharmacy/orders/00000000-0000-0000-0000-000000000000', CLINIC_STAFF],
+  ['POST', '/reports/00000000-0000-0000-0000-000000000000/extraction', CLINIC_STAFF],
+  ['PATCH', '/reports/00000000-0000-0000-0000-000000000000/extraction', CLINIC_STAFF],
+  ['PATCH', '/patients/00000000-0000-0000-0000-000000000000/intake/00000000-0000-0000-0000-000000000000/reviewed', CLINIC_STAFF],
+  ['PATCH', '/admin/reviews/00000000-0000-0000-0000-000000000000', ADMIN_ONLY],
+  ['POST', '/patients/00000000-0000-0000-0000-000000000000/messages', CLINIC_STAFF],
+  ['POST', '/patients/00000000-0000-0000-0000-000000000000/record-shares', ADMIN_OR_DOCTOR],
+  ['DELETE', '/patients/00000000-0000-0000-0000-000000000000/record-shares/00000000-0000-0000-0000-000000000000', ADMIN_OR_DOCTOR],
+  ['POST', '/record-shares/import', ADMIN_OR_DOCTOR],
 ];
 
 /**
@@ -338,6 +368,12 @@ const ACCEPTED_WIDENINGS: Array<{ role: string; method: string; url: string; why
     url: '/assistants/:id/revoke',
     why: 'Same as admin: platform staff hold assistant:administer but have no DoctorProfile in the tenant, so the handler 404s.',
   },
+  {
+    role: 'org_owner',
+    method: 'GET',
+    url: '/billing/gateway',
+    why: 'org:read arrives via the ORG_ADMIN bundle. The route reads Organization.settings and whether the gateway is configured; the old guard was admin-only, which left the owner unable to see the payment configuration of the clinic they own.',
+  },
 ];
 
 const accepted = (role: string, method: string, url: string) =>
@@ -374,6 +410,13 @@ async function main() {
       await assistantRoutes(api);
       await inventoryRoutes(api);
       await pharmacyRoutes(api);
+      await reportExtractionRoutes(api);
+      await intakeRoutes(api);
+      await reviewRoutes(api);
+      await vaccinationRoutes(api);
+      await messageRoutes(api);
+      await recordShareRoutes(api);
+      await paymentRoutes(api);
     },
     { prefix: '/api/v1' },
   );

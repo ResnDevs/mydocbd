@@ -55,16 +55,25 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   cross-tenant denial and audit coverage), in the style of the existing
   `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
 - **Authorization is mid-migration, and part of it is already finished by
-  design.** 139 guard call sites use `requirePermission` — call sites, not
+  design.** 155 guard call sites use `requirePermission` — call sites, not
   endpoints: `integrations.ts` reaches 16 endpoints through one shared guard
-  object, so counting endpoints inflates the figure. Of the 110 remaining
-  `requireRole` call sites, across 19 files:
+  object, so counting endpoints inflates the figure. Of the 98 remaining
+  `requireRole` call sites, across 18 files:
 
   | | count | status |
   |---|---:|---|
-  | identity-scoped (subject resolved from the session) | 96 | **correctly role-gated — not pending** |
-  | genuinely pending migration | 10 | `report-extraction.ts` 4, `reviews.ts` 2 (moderation), `intake.ts` 2, `messages.ts` 1 (inbox), `vaccinations.ts` 1 |
+  | identity-scoped (subject resolved from the session) | 94 | **correctly role-gated — not pending** |
+  | genuinely pending migration | 0 | — |
   | blocked by shape | 4 | one guard admitting staff **or** the patient themselves |
+
+  **No authority guard is left on `requireRole`.** That claim is checked, not
+  asserted: `check-guard-parity.ts` holds 168 mappings and
+  `check-route-guards.ts` drives 663 per-role probes over the migrated routes.
+  The last two were found by auditing the remaining call sites one by one rather
+  than trusting the previous revision of this table, which had counted
+  `record-share.ts`'s shared `doctorGuard` (5 endpoints) as identity because its
+  sibling routes are `/me/...`, and had missed `GET /billing/gateway` in the
+  middle of a file that is otherwise all subscription identity.
 
   The four blocked ones — `POST /patients/:id/avatar`, `POST
   /patients/:id/reports`, `PATCH /vaccinations/:id`, `GET
@@ -98,18 +107,29 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   every patient could read. So `requireRole('patient')` is the right guard for
   these and stays.
 
-  Pending, largest first: `report-extraction.ts` 4, `reviews.ts` 2,
-  `intake.ts` 2, `messages.ts` 1, `vaccinations.ts` 1. None of these domains
-  has a permission in the catalogue yet, so each needs keys added before its
-  guards can move.
+  Nothing is pending. What remains on `requireRole` is `payments.ts` (8, whose
+  handlers branch on role to decide *whose* subscription applies), `auth.ts` (4,
+  own two-factor settings — a permission for "may log in" is meaningless),
+  `dashboard.ts` (14, the `/doctor/*` self-service pages plus the
+  `/dashboard/<role>` portal entry points, where the route *is* the portal),
+  `assistants.ts` (8) and `doctor-chambers.ts` (5, own profile and own
+  chambers), `ai.ts` (3, the doctor's own dictation), `reviews.ts` (1, a
+  doctor's own reviews), `me.ts` (1, own push token), and 50 patient-only
+  routes. All identity, none authority.
 
-  `payments.ts` (9), `auth.ts` (4) and `dashboard.ts` (14) were on this list in
-  an earlier revision and are not pending. `payments.ts` governs the clinic's
-  own subscription to the platform and branches on role to decide *whose*
-  subscription applies; `auth.ts` would need a permission for "may log in";
-  `dashboard.ts` is the `/doctor/*` self-service pages plus the
-  `/dashboard/<role>` portal entry points, where the route *is* the portal. All
-  three are identity, not authority.
+  Two deliberate **narrowings** came out of this, neither of which parity can
+  see — parity only asks whether the former roles kept access:
+
+  - `GET` and `POST /patients/:id/messages` carried `requireAuth` alone, with
+    org-scoping inside the handler. Any signed-in staff member could read and
+    post into any patient's thread, a laboratory technician and the clinic owner
+    included. The patient branch cannot be a permission, so the route still
+    carries `requireAuth` and the staff path now demands
+    `message:read` / `message:reply` inside the handler.
+  - That same POST parsed its body *before* authorizing, so an unauthorized
+    caller with a malformed body got a validation error instead of a 403 — and
+    the per-role check could not see the guard at all. Authorization now runs
+    first.
 
   Staff delegation, the audit trail, stock, pharmacy fulfilment and the
   integrations console migrated on 2026-10-27. Four findings worth keeping:

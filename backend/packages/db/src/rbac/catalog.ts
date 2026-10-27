@@ -36,6 +36,16 @@ export const PERMISSIONS: PermissionDef[] = [
   p('patient:delete', 'Patient registry', 'Delete a patient record', true),
   p('patient:purge', 'Patient registry', 'Permanently purge a patient and their data', true),
   p('patient:export', 'Patient registry', 'Export patient data', true),
+  // A record share is a code that lets another facility pull one patient's
+  // record in. Issuing, reading and revoking a share are facility-side acts;
+  // lookup and import act on a record that belongs to someone else, so they
+  // are separated from each other too: a desk can verify a code without
+  // being able to write the foreign record into this organisation.
+  p('recordshare:read', 'Patient registry', 'List the shares issued for a patient'),
+  p('recordshare:create', 'Patient registry', 'Issue a record share code', true),
+  p('recordshare:revoke', 'Patient registry', 'Revoke a record share'),
+  p('recordshare:lookup', 'Patient registry', "Read another facility's shared record", true),
+  p('recordshare:import', 'Patient registry', 'Import a shared record into this facility', true),
 
   // ── Scheduling ────────────────────────────────────────────────────────────
   p('appointment:read', 'Scheduling', 'View appointments'),
@@ -181,11 +191,25 @@ export const PERMISSIONS: PermissionDef[] = [
   p('role:administer', 'Administration', 'Change roles and permissions', true),
   p('assistant:read', 'Administration', "View a clinician's linked assistants"),
   p('assistant:administer', 'Administration', 'Invite and revoke assistants', true),
+  p('review:read', 'Administration', 'View patient reviews awaiting moderation'),
+  p('review:moderate', 'Administration', 'Publish, hide or reply to a review', true),
   p('audit:read', 'Administration', 'Read the audit trail', true),
   // Separate from report:export: a compliance reviewer may be allowed to
   // read the trail in place without being allowed to extract it, and the
   // roles that export financial reports are not the roles that export this.
   p('audit:export', 'Administration', 'Export the audit trail', true),
+  p('intake:read', 'Clinical', 'Read a patient-submitted intake form'),
+  p('intake:review', 'Clinical', 'Mark an intake form reviewed'),
+  p('vaccination:read', 'Clinical', 'View the immunisation register'),
+  // Extraction turns an uploaded report image into clinical values. Running
+  // the model is separated from reading the result because each run is a
+  // vision inference over a full page, and from correcting it because a
+  // corrected value becomes the clinical record.
+  p('extraction:read', 'Clinical', 'Read values extracted from a report'),
+  p('extraction:run', 'Clinical', 'Run extraction over a report'),
+  p('extraction:correct', 'Clinical', 'Correct an extracted value', true),
+  p('message:read', 'Operations', 'Read patient message threads', true),
+  p('message:reply', 'Operations', 'Reply in a patient message thread', true),
   p('report:read', 'Reporting', 'View dashboards and reports'),
   p('report:export', 'Reporting', 'Export reports', true),
   p('integration:administer', 'Integrations', 'Configure integrations', true),

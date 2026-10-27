@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 
 /** Bangladesh EPI childhood schedule offsets from DOB (days). */
 export const EPI_SCHEDULE: Array<{ vaccine: string; offsetDays: number }> = [
@@ -95,7 +96,7 @@ export async function vaccinationRoutes(app: FastifyInstance) {
     return { ok: true, count: EPI_SCHEDULE.length };
   });
 
-  app.get('/vaccinations', { preHandler: [requireRole('doctor', 'assistant', 'admin'), requireActiveSubscription] }, async (request) => {
+  app.get('/vaccinations', { preHandler: [requirePermission('vaccination:read'), requireActiveSubscription] }, async (request) => {
     const q = z
       .object({
         dueDays: z.coerce.number().int().min(1).max(90).optional(),

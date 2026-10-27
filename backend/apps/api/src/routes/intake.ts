@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 
 const intakeSchema = z.object({
   appointmentId: z.string().optional(),
@@ -73,7 +74,7 @@ export async function intakeRoutes(app: FastifyInstance) {
   });
 
   /** Clinic staff view a patient's intake forms (org-scoped). */
-  app.get('/patients/:patientId/intake', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.get('/patients/:patientId/intake', { preHandler: requirePermission('intake:read') }, async (request, reply) => {
     const { patientId } = request.params as { patientId: string };
     const patient = await prisma.patient.findFirst({ where: { id: patientId, organizationId: request.user.orgId } });
     if (!patient) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Patient not found' } });
@@ -86,7 +87,7 @@ export async function intakeRoutes(app: FastifyInstance) {
   });
 
   /** Doctor/assistant marks an intake form as reviewed. */
-  app.patch('/patients/:patientId/intake/:id/reviewed', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.patch('/patients/:patientId/intake/:id/reviewed', { preHandler: requirePermission('intake:review') }, async (request, reply) => {
     const { patientId, id } = request.params as { patientId: string; id: string };
     const existing = await prisma.intakeForm.findFirst({ where: { id, patientId, organizationId: request.user.orgId } });
     if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Intake form not found' } });

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { extractReport } from '../services/report-extraction.js';
 import { flagAbnormal, parseNumeric, parseRefRange } from '../lib/report-values.js';
 
@@ -15,7 +15,7 @@ async function reportInOrg(reportId: string, orgId: string) {
 
 export async function reportExtractionRoutes(app: FastifyInstance) {
   /** Read the current extraction, if any. */
-  app.get('/reports/:id/extraction', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.get('/reports/:id/extraction', { preHandler: requirePermission('extraction:read') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const report = await reportInOrg(id, request.user.orgId);
     if (!report) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Report not found' } });
@@ -48,7 +48,7 @@ export async function reportExtractionRoutes(app: FastifyInstance) {
   app.post(
     '/reports/:id/extraction',
     {
-      preHandler: requireRole('doctor', 'assistant', 'admin'),
+      preHandler: requirePermission('extraction:run'),
       config: { rateLimit: { max: 20, timeWindow: '5 minutes' } },
     },
     async (request, reply) => {
@@ -104,7 +104,7 @@ export async function reportExtractionRoutes(app: FastifyInstance) {
    * at least one row has been ticked, and corrections keep the model's original
    * reading alongside so the audit trail survives.
    */
-  app.patch('/reports/:id/extraction', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.patch('/reports/:id/extraction', { preHandler: requirePermission('extraction:correct') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = reviewSchema.parse(request.body);
     const report = await reportInOrg(id, request.user.orgId);
@@ -173,7 +173,7 @@ export async function reportExtractionRoutes(app: FastifyInstance) {
    * Unconfirmed readings are deliberately excluded — an unreviewed model output
    * must never reach a chart a clinician reads as fact.
    */
-  app.get('/patients/:id/report-values', { preHandler: requireRole('doctor', 'assistant', 'admin') }, async (request, reply) => {
+  app.get('/patients/:id/report-values', { preHandler: requirePermission('extraction:read') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const patient = await prisma.patient.findFirst({ where: { id, organizationId: request.user.orgId } });
     if (!patient) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Patient not found' } });

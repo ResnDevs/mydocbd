@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@connected-care/db';
-import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import {
   createPatientRecordShare,
   importSharedRecord,
@@ -9,10 +10,8 @@ import {
   revokePatientRecordShare,
 } from '../services/record-share.js';
 
-const doctorGuard = [requireAuth, requireRole('doctor', 'admin')];
-
 export async function recordShareRoutes(app: FastifyInstance) {
-  app.get('/patients/:id/record-shares', { preHandler: doctorGuard }, async (request) => {
+  app.get('/patients/:id/record-shares', { preHandler: requirePermission('recordshare:read') }, async (request) => {
     const { id } = request.params as { id: string };
     const rows = await prisma.patientRecordShare.findMany({
       where: { sourcePatientId: id, sourceOrgId: request.user.orgId },
@@ -31,7 +30,7 @@ export async function recordShareRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.post('/patients/:id/record-shares', { preHandler: doctorGuard }, async (request, reply) => {
+  app.post('/patients/:id/record-shares', { preHandler: requirePermission('recordshare:create') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z.object({ daysValid: z.number().min(1).max(30).default(7) }).parse(request.body ?? {});
     const doctor = await prisma.user.findUnique({ where: { id: request.user.sub } });
@@ -49,12 +48,12 @@ export async function recordShareRoutes(app: FastifyInstance) {
     });
   });
 
-  app.delete('/patients/:id/record-shares/:shareId', { preHandler: doctorGuard }, async (request) => {
+  app.delete('/patients/:id/record-shares/:shareId', { preHandler: requirePermission('recordshare:revoke') }, async (request) => {
     const { id, shareId } = request.params as { id: string; shareId: string };
     return revokePatientRecordShare(id, request.user.orgId, shareId);
   });
 
-  app.get('/record-shares/lookup', { preHandler: doctorGuard }, async (request) => {
+  app.get('/record-shares/lookup', { preHandler: requirePermission('recordshare:lookup') }, async (request) => {
     const { code } = request.query as { code?: string };
     if (!code?.trim()) throw Object.assign(new Error('Share code required'), { statusCode: 400 });
     const { share, snapshot } = await lookupRecordShareByCode(code);
@@ -109,7 +108,7 @@ export async function recordShareRoutes(app: FastifyInstance) {
     return revokePatientRecordShare(profile.patientId, request.user.orgId, shareId);
   });
 
-  app.post('/record-shares/import', { preHandler: doctorGuard }, async (request) => {
+  app.post('/record-shares/import', { preHandler: requirePermission('recordshare:import') }, async (request) => {
     const body = z.object({ code: z.string().min(4) }).parse(request.body);
     const doctor = await prisma.user.findUnique({ where: { id: request.user.sub } });
     const result = await importSharedRecord({

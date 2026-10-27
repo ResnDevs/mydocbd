@@ -12,7 +12,7 @@ Effective permissions for a caller are the union of the preset matching their
 because they must be a superset of what `requireRole` already allows - narrowing
 them would revoke access that works today.
 
-## Catalogue — 127 permissions across 18 domains
+## Catalogue — 142 permissions across 18 domains
 
 Permissions marked † carry clinical or financial authority and are subject to
 separation of duties.
@@ -31,6 +31,8 @@ separation of duties.
 | `content:read` | View CMS content and its history |
 | `org:administer` † | Change organisation settings |
 | `org:read` | View organisation settings |
+| `review:moderate` † | Publish, hide or reply to a review |
+| `review:read` | View patient reviews awaiting moderation |
 | `role:administer` † | Change roles and permissions |
 | `user:administer` † | Create and disable users |
 | `user:read` | View users |
@@ -80,6 +82,11 @@ separation of duties.
 | `consent:read` | View consent records |
 | `encounter:create` | Open an encounter |
 | `encounter:read` | View encounters |
+| `extraction:correct` † | Correct an extracted value |
+| `extraction:read` | Read values extracted from a report |
+| `extraction:run` | Run extraction over a report |
+| `intake:read` | Read a patient-submitted intake form |
+| `intake:review` | Mark an intake form reviewed |
 | `note:amend` † | Amend a signed note |
 | `note:create` | Write a clinical note |
 | `note:read` | Read clinical notes |
@@ -94,6 +101,7 @@ separation of duties.
 | `referral:read` | View referral letters |
 | `refill:approve` † | Approve or decline a refill |
 | `refill:read` | View refill requests |
+| `vaccination:read` | View the immunisation register |
 | `vitals:create` | Record vital signs |
 | `vitals:read` | View vital signs and alerts |
 
@@ -163,6 +171,8 @@ separation of duties.
 | `equipment:read` | View equipment and assets |
 | `incident:create` | Report an incident |
 | `incident:review` † | Review an incident |
+| `message:read` † | Read patient message threads |
+| `message:reply` † | Reply in a patient message thread |
 
 ### Patient registry
 
@@ -175,6 +185,11 @@ separation of duties.
 | `patient:purge` † | Permanently purge a patient and their data |
 | `patient:read` | View patient records |
 | `patient:update` | Correct patient details |
+| `recordshare:create` † | Issue a record share code |
+| `recordshare:import` † | Import a shared record into this facility |
+| `recordshare:lookup` † | Read another facility's shared record |
+| `recordshare:read` | List the shares issued for a patient |
+| `recordshare:revoke` | Revoke a record share |
 
 ### Pharmacy
 
@@ -238,11 +253,11 @@ separation of duties.
 
 | UserRole | permissions |
 |---|---:|
-| `backend_admin` | 121 |
+| `backend_admin` | 136 |
 | `org_owner` | 38 |
-| `admin` | 88 |
-| `doctor` | 62 |
-| `assistant` | 40 |
+| `admin` | 103 |
+| `doctor` | 77 |
+| `assistant` | 49 |
 | `lab_tech` | 20 |
 | `patient` | 0 |
 
@@ -254,7 +269,7 @@ Technician both work the bench and differ by `result:verify`.
 
 | role | portal | permissions | description |
 |---|---|---:|---|
-| System Owner | `backend_admin` | 127 | Platform operator across all tenants. |
+| System Owner | `backend_admin` | 142 | Platform operator across all tenants. |
 | Hospital Director | `org_owner` | 18 | Accountable for the facility. |
 | CEO | `org_owner` | 5 | Executive oversight, reporting only. |
 | Medical Director | `admin` | 34 | Clinical governance. |
@@ -269,26 +284,26 @@ Technician both work the bench and differ by `result:verify`.
 | Queue Manager | `assistant` | 5 | Runs the waiting room. |
 | Call Centre Operator | `assistant` | 5 | Telephone booking and enquiries. |
 | Patient Relations Officer | `assistant` | 3 | Complaints and feedback. |
-| Medical Records Officer | `assistant` | 9 | Custodian of the record. |
+| Medical Records Officer | `assistant` | 15 | Custodian of the record. |
 | Physician | `doctor` | 30 | Outpatient and inpatient care. |
 | Specialist | `doctor` | 30 | Specialty consultation. |
 | Consultant | `doctor` | 36 | Senior consultation and sign-off. |
 | Surgeon | `doctor` | 37 | Operative care. |
 | Medical Officer | `doctor` | 36 | Ward and clinic duties. |
 | Duty Doctor | `doctor` | 37 | On-shift cover. |
-| Head Nurse | `assistant` | 15 | Leads the nursing team. |
-| Nurse Supervisor | `assistant` | 14 | Supervises a shift. |
-| Ward Nurse | `assistant` | 12 | Bedside care. |
+| Head Nurse | `assistant` | 16 | Leads the nursing team. |
+| Nurse Supervisor | `assistant` | 15 | Supervises a shift. |
+| Ward Nurse | `assistant` | 13 | Bedside care. |
 | Nursing Assistant | `assistant` | 4 | Supports nursing care. |
 | Emergency Physician | `doctor` | 37 | Emergency assessment and orders. |
-| Emergency Nurse | `assistant` | 13 | Triage and emergency nursing. |
-| ICU Staff | `assistant` | 13 | Intensive care observations. |
+| Emergency Nurse | `assistant` | 14 | Triage and emergency nursing. |
+| ICU Staff | `assistant` | 14 | Intensive care observations. |
 | Admission Officer | `assistant` | 5 | Processes admissions. |
 | Discharge Officer | `assistant` | 4 | Processes discharges. |
 | Bed Manager | `assistant` | 4 | Allocates beds. |
 | Ward Manager | `assistant` | 5 | Runs a ward. |
 | Operation Theatre Manager | `assistant` | 4 | Theatre scheduling and resources. |
-| OT Nurse | `assistant` | 13 | Perioperative nursing. |
+| OT Nurse | `assistant` | 14 | Perioperative nursing. |
 | Ambulance Operator | `assistant` | 2 | Transport dispatch. |
 | Housekeeping Supervisor | `assistant` | 2 | Cleaning and bed turnaround. |
 | Maintenance Officer | `assistant` | 3 | Facility maintenance. |
