@@ -27,6 +27,9 @@
     "check:production-ready": "node scripts/check-production-ready.mjs",
     "start:api:ci": "node scripts/ci-start-api.mjs",
     "e2e": "playwright test",
+    "test": "vitest run --root backend tests/unit tests/integration",
+    "test:db": "vitest run --root backend tests/db",
+    "test:watch": "vitest --root backend",
     "verify": "npm run build:all && node scripts/smoke-test.mjs && node scripts/check-production-ready.mjs",
     "ci": "npm run build:all",
     "db:migrate:production": "bash scripts/vercel-db-setup.sh",
@@ -46,6 +49,7 @@
     "concurrently": "^9.1.2",
     "tsx": "^4.19.2",
     "typescript": "^5.4.5",
+    "vitest": "^5.0.5",
     "wait-on": "^8.0.5"
   }
 }

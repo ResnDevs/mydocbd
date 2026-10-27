@@ -5,15 +5,24 @@ covered. Written against the code on 2026-10-27, not against intentions.
 
 ## The honest summary
 
-**There is no backend unit-test framework.** No vitest, no jest, no runner. 402
-API endpoints have no unit or integration tests in the conventional sense.
+There is now a backend test runner — **vitest**, configured at
+`backend/vitest.config.ts` — but it is new and thin: 29 tests over the
+permission catalogue, the setup-route authorization and the record-share audit
+trail. It is not coverage of the 402 API endpoints.
 
-What exists instead is a set of standalone **check scripts** that boot real
-dependencies — a Postgres database and, where needed, a Fastify instance via
-`inject()` — assert invariants, and exit non-zero on failure. They are real
-coverage and they have caught real defects (see below), but they are not a
-substitute for a test suite: they must be invoked by hand, they are not wired
-into CI, and `git` will happily accept a commit that breaks them.
+The bulk of what is actually verified is still the set of standalone **check
+scripts** that boot real dependencies — a Postgres database and, where needed, a
+Fastify instance via `inject()` — assert invariants, and exit non-zero on
+failure. They have caught real defects (see below). Their limits are unchanged:
+they must be invoked by hand, they are not wired into CI, and `git` will happily
+accept a commit that breaks them or the vitest suite.
+
+The two cover different things, deliberately. The check scripts prove **who gets
+past a guard**. The vitest tests prove the things a guard check structurally
+cannot see: pure functions, invariants over the permission data, and **what a
+handler records after the guard has said yes** — which is where the
+record-share audit defect lived, undetected by 168 parity mappings and 663
+per-role probes.
 
 Treat the table below as the ceiling of current confidence.
 
@@ -26,6 +35,9 @@ Treat the table below as the ceiling of current confidence.
 | `backend/scripts/check-route-guards.ts` | 663 | every migrated route driven per identity role, compared against its pre-migration role tier; delegation end-to-end; the accepted-widenings register |
 | `backend/scripts/check-guard-parity.ts` | 168 mappings | that no `requireRole` → `requirePermission` swap revokes access, checked against the seeded presets before any code changes |
 | `backend/scripts/check-body-validation.ts` | 12 | that handlers which once cast `request.body` now reject a malformed body with 400, and that no prescription row is created without a `patientId` |
+| `backend/tests/unit/rbac-catalog.test.ts` | 12 | catalogue invariants: unique keys, key shape, sensitivity on the destructive and high-risk acts, presets referencing only real permissions, the patient preset staying empty, and the clinical withholding applying to platform-tier **job** presets as well as the identity |
+| `backend/tests/integration/setup-routes.test.ts` | 13 | that the three unauthenticated setup endpoints refuse in production without `SETUP_SEED_KEY`, refuse a wrong or repeated key, and that the key comparison is constant-time over unequal lengths |
+| `backend/tests/db/record-share-audit.test.ts` | 4 | that a share records the role that issued it, that revocation is audited at all, and that neither crosses a tenant boundary. Verified to fail against the pre-fix code |
 | `scripts/check-hospital-invariant.sh` | 1 | a bed holds at most one patient, and is reusable after discharge — enforced by a partial unique index, proven by concurrent requests |
 | `scripts/check-production-ready.mjs` | — | pre-release configuration checks |
 | `scripts/smoke-test.mjs` | — | smoke pass against a running deployment |
@@ -33,6 +45,19 @@ Treat the table below as the ceiling of current confidence.
 | Android | 3 Kotlin test files | `JsonTest`, `PortalChromeTest`, `AuthFlowTest` |
 
 ### Running them
+
+The vitest suites split by whether they touch a database, so the fast half runs
+anywhere:
+
+```bash
+npm test                 # unit + HTTP-level: no database, no setup
+DATABASE_URL=... npm run test:db
+npm run test:watch
+```
+
+`npm test` deliberately excludes `backend/tests/db/`. Those write to whatever
+`DATABASE_URL` points at, so they are a separate script you opt into rather than
+something that runs by accident against the wrong connection.
 
 The check scripts need a scratch database. Never point them at production: they
 create and delete organisations, users and patients.
@@ -69,7 +94,7 @@ check them explicitly:
 ```bash
 cd backend && npx tsc --noEmit --strict --target ES2022 --module NodeNext \
   --moduleResolution NodeNext --esModuleInterop --skipLibCheck \
-  scripts/check-*.ts packages/db/src/rbac/*.ts
+  scripts/check-*.ts packages/db/src/rbac/*.ts tests/*/*.ts
 ```
 
 Read only the `scripts/` and `packages/` lines of that output. Pulled in this
