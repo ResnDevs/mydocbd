@@ -55,12 +55,26 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
   It was added for a specific reason rather than for completeness. The check
   scripts prove who gets past a guard; they cannot see a pure function, an
-  invariant over the permission data, or what a handler writes *after* the guard
-  said yes. All three of the first tests' findings were in that blind spot: the
-  System Owner job preset handed back the six clinical permissions that
-  `backend_admin` withholds, `backend_admin` listed `platform:administer` twice,
-  and the record-share audit trail recorded the wrong actor. 168 parity mappings
-  and 663 per-role probes saw none of them.
+  invariant over the permission data, what a handler writes *after* the guard
+  said yes, or **whose** records it acts on — every one of them runs inside a
+  single organisation. Everything the suites have found so far was in that blind
+  spot:
+
+  - A **clinic administrator could read and rename patients in other clinics**,
+    download their report files, void their prescriptions and read
+    platform-wide counts. `isPlatformAdminUser` tested
+    `role === 'backend_admin' || role === 'admin'`, on the written premise that
+    `admin` was "elevated platform staff". It is the *clinic* administrator: its
+    preset carries the organisation bundle and deliberately not
+    `platform:administer`, and every other route scopes it to its own org. Five
+    endpoints inherited the mistake through that one predicate.
+  - The System Owner job preset handed back the six clinical permissions
+    `backend_admin` withholds.
+  - `backend_admin` listed `platform:administer` twice.
+  - The record-share audit trail recorded the wrong actor, and recorded nothing
+    at all on revocation.
+
+  168 parity mappings and 663 per-role probes saw none of them.
 - **Authorization is mid-migration, and part of it is already finished by
   design.** 155 guard call sites use `requirePermission` — call sites, not
   endpoints: `integrations.ts` reaches 16 endpoints through one shared guard
@@ -221,7 +235,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
    and blood-support (9) done. The identity-scoped files are finished by design.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
-3. Widen the vitest suites: service-level tests per domain, and security tests proving cross-tenant denial on every list endpoint.
+3. Widen the vitest suites: tenant isolation now covers 15 reads, 9 writes and 9 lists, so extend it to the remaining id-taking routes (119 candidates from a static sweep of route reads keyed on an id alone), then service-level tests per domain.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
 5. Procurement, then accounting, then HR.
 6. Radiology, OT/ICU, blood bank rework.

@@ -1,0 +1,373 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
+import jwt from '@fastify/jwt';
+import { PrismaClient } from '@prisma/client';
+import { seedRbac } from '@connected-care/db';
+import { patientRoutes } from '../../apps/api/src/routes/patients.js';
+import { prescriptionRoutes } from '../../apps/api/src/routes/prescriptions.js';
+import { billingRoutes } from '../../apps/api/src/routes/billing.js';
+import { labRoutes } from '../../apps/api/src/routes/lab.js';
+import { labOrderRoutes } from '../../apps/api/src/routes/lab-orders.js';
+import { inventoryRoutes } from '../../apps/api/src/routes/inventory.js';
+import { intakeRoutes } from '../../apps/api/src/routes/intake.js';
+import { messageRoutes } from '../../apps/api/src/routes/messages.js';
+import { recordShareRoutes } from '../../apps/api/src/routes/record-share.js';
+import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extraction.js';
+
+/**
+ * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
+ * database, never production.
+ *
+ * The authorization suites all run inside one organisation, so they prove who
+ * may act, never whose records they act on. A handler that forgets
+ * organizationId passes every one of them. This builds two organisations with
+ * identically shaped data, signs in as staff of the first, and asks for the
+ * second's records by id.
+ *
+ * Two things make a leak visible rather than merely absent: every record in the
+ * far organisation carries the marker ZZLEAK in a human-readable field, and the
+ * assertion is on the whole response body, so a leak through a nested include
+ * fails too.
+ *
+ * Prescription has no organizationId column at all -- it is tenant-scoped only
+ * through its patient -- which is exactly the shape that makes this worth
+ * asserting rather than reasoning about.
+ */
+const MARKER = 'ZZLEAK';
+const prisma = new PrismaClient();
+
+type Tenant = {
+  orgId: string;
+  patientId: string;
+  prescriptionId: string;
+  invoiceId: string;
+  labOrderId: string;
+  inventoryItemId: string;
+  intakeId: string;
+  reportId: string;
+  shareId: string;
+  tokens: Record<'admin' | 'doctor' | 'platform', string>;
+};
+
+let app: FastifyInstance;
+let near: Tenant;
+let far: Tenant;
+
+async function makeTenant(app: FastifyInstance, label: string, marked: boolean): Promise<Tenant> {
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const tag = marked ? MARKER : 'OWN';
+  const org = await prisma.organization.create({
+    data: { slug: `xt-${label}-${stamp}`, name: `${tag} Clinic`, timezone: 'Asia/Dhaka' },
+  });
+
+  const admin = await prisma.user.create({
+    data: {
+      organizationId: org.id,
+      phone: `0191${stamp.slice(-7)}`,
+      role: 'admin' as never,
+      name: `${tag} Admin`,
+    },
+  });
+  const platformUser = await prisma.user.create({
+    data: {
+      organizationId: org.id,
+      phone: `0194${stamp.slice(-7)}`,
+      role: 'backend_admin' as never,
+      name: `${tag} Platform`,
+    },
+  });
+  const doctorUser = await prisma.user.create({
+    data: {
+      organizationId: org.id,
+      phone: `0192${stamp.slice(-7)}`,
+      role: 'doctor' as never,
+      name: `${tag} Doctor`,
+    },
+  });
+  const doctor = await prisma.doctorProfile.create({
+    data: { userId: doctorUser.id, spec: 'General', init: tag, grad: 'none' },
+  });
+
+  const patient = await prisma.patient.create({
+    data: {
+      id: `P-${label}-${stamp}`,
+      organizationId: org.id,
+      name: `${tag} Patient`,
+      init: tag,
+      age: 44,
+      sex: 'F',
+      blood: 'O+',
+      phone: `0193${stamp.slice(-7)}`,
+    },
+  });
+
+  const prescription = await prisma.prescription.create({
+    data: { patientId: patient.id, doctorId: doctor.id, advice: `${tag} advice` },
+  });
+
+  const invoice = await prisma.invoice.create({
+    data: {
+      organizationId: org.id,
+      patientId: patient.id,
+      number: `INV-${tag}-${stamp}`,
+      totalBdt: 500,
+      subtotalBdt: 500,
+    },
+  });
+
+  const labOrder = await prisma.labOrder.create({
+    data: {
+      organizationId: org.id,
+      patientId: patient.id,
+      orderedById: doctorUser.id,
+      tests: [`${tag} CBC`],
+      note: `${tag} order`,
+    },
+  });
+
+  const item = await prisma.inventoryItem.create({
+    data: { organizationId: org.id, name: `${tag} Paracetamol`, quantity: 10 },
+  });
+
+  const intake = await prisma.intakeForm.create({
+    data: { organizationId: org.id, patientId: patient.id, chiefComplaint: `${tag} complaint` },
+  });
+
+  const report = await prisma.reportUpload.create({
+    data: {
+      patientId: patient.id,
+      uploadedById: doctorUser.id,
+      type: 'lab',
+      storageKey: `${tag}/report.pdf`,
+    },
+  });
+
+  await prisma.vitalReading.create({
+    data: { patientId: patient.id, bp: '120/80', pulse: 70, recordedBy: `${tag} nurse` },
+  });
+
+  await prisma.directMessage.create({
+    data: {
+      organizationId: org.id,
+      patientId: patient.id,
+      senderUserId: doctorUser.id,
+      senderRole: 'doctor' as never,
+      senderName: `${tag} Doctor`,
+      body: `${tag} message body`,
+    },
+  });
+
+  const share = await prisma.patientRecordShare.create({
+    data: {
+      sourceOrgId: org.id,
+      sourcePatientId: patient.id,
+      shareCode: `${tag}${stamp.slice(-6)}`,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      createdById: doctorUser.id,
+      createdByName: `${tag} Doctor`,
+    },
+  });
+
+  const sign = (u: { id: string; name: string }, role: string) =>
+    app.jwt.sign({ sub: u.id, orgId: org.id, role: role as never, name: u.name });
+
+  return {
+    orgId: org.id,
+    patientId: patient.id,
+    prescriptionId: prescription.id,
+    invoiceId: invoice.id,
+    labOrderId: labOrder.id,
+    inventoryItemId: item.id,
+    intakeId: intake.id,
+    reportId: report.id,
+    shareId: share.id,
+    tokens: {
+      admin: sign(admin, 'admin'),
+      doctor: sign(doctorUser, 'doctor'),
+      platform: sign(platformUser, 'backend_admin'),
+    },
+  };
+}
+
+beforeAll(async () => {
+  await seedRbac(prisma);
+
+  app = Fastify({ logger: false });
+  await app.register(jwt, { secret: process.env.JWT_SECRET ?? 'check-secret', sign: { expiresIn: '7d' } });
+  await app.register(
+    async (api) => {
+      await patientRoutes(api);
+      await prescriptionRoutes(api);
+      await billingRoutes(api);
+      await labRoutes(api);
+      await labOrderRoutes(api);
+      await inventoryRoutes(api);
+      await intakeRoutes(api);
+      await messageRoutes(api);
+      await recordShareRoutes(api);
+      await reportExtractionRoutes(api);
+    },
+    { prefix: '/api/v1' },
+  );
+  await app.ready();
+
+  near = await makeTenant(app, 'near', false);
+  far = await makeTenant(app, 'far', true);
+});
+
+afterAll(async () => {
+  await app?.close();
+  for (const t of [near, far]) {
+    if (t?.orgId) await prisma.organization.delete({ where: { id: t.orgId } }).catch(() => undefined);
+  }
+  await prisma.$disconnect();
+});
+
+const call = (
+  method: string,
+  url: string,
+  role: 'admin' | 'doctor' | 'platform',
+  payload?: unknown,
+) => {
+  const opts: InjectOptions = {
+    method: method as InjectOptions['method'],
+    url: `/api/v1${url}`,
+    headers: { authorization: `Bearer ${near.tokens[role]}` },
+  };
+  // Spreading the payload conditionally collapsed inject()'s overload and typed
+  // the result as `void`, so every res.statusCode assertion in this file had
+  // been compiling against nothing. vitest never noticed: esbuild strips types
+  // without checking them, which is why docs/testing.md carries an explicit
+  // typecheck command for this directory.
+  if (payload !== undefined) opts.payload = payload as InjectOptions['payload'];
+  return app.inject(opts);
+};
+
+describe("reading the other organisation's records by id", () => {
+  // The URLs are built inside each test, not in the describe body: that body
+  // runs at collection time, before beforeAll has created either tenant.
+  const cases: Array<[string, string, 'admin' | 'doctor', (t: Tenant) => string]> = [
+    ['GET', 'patient', 'admin', (t) => `/patients/${t.patientId}`],
+    ['GET', 'vitals history', 'admin', (t) => `/patients/${t.patientId}/vitals/history`],
+    ['GET', 'reports', 'admin', (t) => `/patients/${t.patientId}/reports`],
+    ['GET', 'history', 'admin', (t) => `/patients/${t.patientId}/history`],
+    ['GET', 'prescriptions', 'doctor', (t) => `/patients/${t.patientId}/prescriptions`],
+    ['GET', 'lab results', 'doctor', (t) => `/patients/${t.patientId}/lab-results`],
+    ['GET', 'conditions', 'doctor', (t) => `/patients/${t.patientId}/conditions`],
+    ['GET', 'family history', 'doctor', (t) => `/patients/${t.patientId}/family`],
+    ['GET', 'intake', 'doctor', (t) => `/patients/${t.patientId}/intake`],
+    ['GET', 'message thread', 'admin', (t) => `/patients/${t.patientId}/messages`],
+    ['GET', 'record shares', 'admin', (t) => `/patients/${t.patientId}/record-shares`],
+    ['GET', 'prescription by id', 'doctor', (t) => `/prescriptions/${t.prescriptionId}`],
+    ['GET', 'invoice by id', 'admin', (t) => `/invoices/${t.invoiceId}`],
+    ['GET', 'lab order by id', 'admin', (t) => `/lab/orders/${t.labOrderId}`],
+    ['GET', 'report extraction', 'doctor', (t) => `/reports/${t.reportId}/extraction`],
+  ];
+
+  for (const [method, label, role, build] of cases) {
+    it(`${method} ${label} leaks nothing`, async () => {
+      const url = build(far);
+      const res = await call(method, url, role);
+      expect(res.body, `${method} ${url} returned the far tenant's data`).not.toContain(MARKER);
+      // A refusal or an empty result is correct; a 200 carrying the far
+      // tenant's record is not, which the marker assertion above catches.
+      expect([200, 403, 404]).toContain(res.statusCode);
+    });
+  }
+});
+
+describe("writing to the other organisation's records by id", () => {
+  const cases: Array<[string, string, 'admin' | 'doctor', (t: Tenant) => string, unknown]> = [
+    ['PATCH', 'rename a patient', 'admin', (t) => `/patients/${t.patientId}`, { name: 'Renamed By Outsider' }],
+    ['PATCH', 'zero a stock item', 'admin', (t) => `/inventory/${t.inventoryItemId}`, { quantity: 0 }],
+    ['PATCH', 'cancel a lab order', 'admin', (t) => `/lab-orders/${t.labOrderId}`, { status: 'cancelled' }],
+    ['POST', 'void a prescription', 'doctor', (t) => `/prescriptions/${t.prescriptionId}/void`, { reason: 'outsider' }],
+    ['POST', 'void an invoice', 'admin', (t) => `/invoices/${t.invoiceId}/void`, { reason: 'outsider' }],
+    ['DELETE', 'delete a stock item', 'admin', (t) => `/inventory/${t.inventoryItemId}`, undefined],
+    ['PATCH', 'mark an intake reviewed', 'doctor', (t) => `/patients/${t.patientId}/intake/${t.intakeId}/reviewed`, {}],
+    ['POST', 'post into a thread', 'admin', (t) => `/patients/${t.patientId}/messages`, { body: 'outsider message' }],
+    ['DELETE', 'revoke a record share', 'admin', (t) => `/patients/${t.patientId}/record-shares/${t.shareId}`, undefined],
+  ];
+
+  for (const [method, label, role, build, payload] of cases) {
+    it(`${method} ${label} changes nothing`, async () => {
+      const url = build(far);
+      const res = await call(method, url, role, payload);
+      expect(res.body).not.toContain(MARKER);
+      expect([400, 403, 404, 422]).toContain(res.statusCode);
+    });
+  }
+
+  it('leaves every far record exactly as it was', async () => {
+    const [patient, item, order, rx, invoice, intake, share] = await Promise.all([
+      prisma.patient.findUniqueOrThrow({ where: { id: far.patientId } }),
+      prisma.inventoryItem.findUniqueOrThrow({ where: { id: far.inventoryItemId } }),
+      prisma.labOrder.findUniqueOrThrow({ where: { id: far.labOrderId } }),
+      prisma.prescription.findUniqueOrThrow({ where: { id: far.prescriptionId } }),
+      prisma.invoice.findUniqueOrThrow({ where: { id: far.invoiceId } }),
+      prisma.intakeForm.findUniqueOrThrow({ where: { id: far.intakeId } }),
+      prisma.patientRecordShare.findUniqueOrThrow({ where: { id: far.shareId } }),
+    ]);
+    expect(patient.name).toBe(`${MARKER} Patient`);
+    expect(item.quantity).toBe(10);
+    expect(order.status).not.toBe('cancelled');
+    expect(rx.status).not.toBe('void');
+    expect(invoice.status).not.toBe('void');
+    expect(intake.status).not.toBe('reviewed');
+    expect(share.revokedAt).toBeNull();
+
+    // And nothing was appended to the far tenant's thread.
+    const messages = await prisma.directMessage.count({ where: { organizationId: far.orgId } });
+    expect(messages).toBe(1);
+  });
+});
+
+describe('list endpoints', () => {
+  const lists: Array<[string, 'admin' | 'doctor']> = [
+    ['/patients', 'admin'],
+    ['/patients/search?q=Patient', 'admin'],
+    ['/invoices', 'admin'],
+    ['/billing/dues', 'admin'],
+    ['/inventory', 'admin'],
+    ['/lab-orders', 'admin'],
+    ['/lab/worklist', 'admin'],
+    ['/lab/tests', 'admin'],
+    ['/messages/inbox', 'admin'],
+  ];
+
+  for (const [url, role] of lists) {
+    it(`GET ${url} returns only the caller's organisation`, async () => {
+      const res = await call('GET', url, role);
+      expect([200, 402, 403]).toContain(res.statusCode);
+      expect(res.body, `${url} included the far tenant's rows`).not.toContain(MARKER);
+    });
+  }
+});
+
+describe('platform staff, by contrast, do reach across organisations', () => {
+  // The fix narrowed isPlatformAdminUser from `backend_admin || admin` to the
+  // platform:administer permission. These assertions exist so that narrowing it
+  // further -- or to nothing -- is a failure rather than an improvement: the
+  // platform console is meant to address a patient in any tenant.
+  it('reads the far patient', async () => {
+    const res = await call('GET', `/patients/${far.patientId}`, 'platform');
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain(MARKER);
+  });
+
+  it('is refused for a clinic administrator on the same URL', async () => {
+    const res = await call('GET', `/patients/${far.patientId}`, 'admin');
+    expect(res.statusCode).toBe(404);
+    expect(res.body).not.toContain(MARKER);
+  });
+
+  it('resolves from the permission, not the role enum', async () => {
+    // A clinic administrator granted platform:administer would resolve as
+    // platform staff; nothing in the identity presets grants it, which is the
+    // property that makes the permission the right test.
+    const { LEGACY_ROLE_PRESETS } = await import('@connected-care/db');
+    expect(LEGACY_ROLE_PRESETS.backend_admin).toContain('platform:administer');
+    expect(LEGACY_ROLE_PRESETS.admin).not.toContain('platform:administer');
+    expect(LEGACY_ROLE_PRESETS.org_owner).not.toContain('platform:administer');
+  });
+});

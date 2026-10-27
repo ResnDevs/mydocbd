@@ -6,9 +6,9 @@ covered. Written against the code on 2026-10-27, not against intentions.
 ## The honest summary
 
 There is now a backend test runner — **vitest**, configured at
-`backend/vitest.config.ts` — but it is new and thin: 29 tests over the
-permission catalogue, the setup-route authorization and the record-share audit
-trail. It is not coverage of the 402 API endpoints.
+`backend/vitest.config.ts` — but it is new and thin: 66 tests over the
+permission catalogue, the setup-route authorization, tenant isolation and the
+record-share audit trail. It is not coverage of the 402 API endpoints.
 
 The bulk of what is actually verified is still the set of standalone **check
 scripts** that boot real dependencies — a Postgres database and, where needed, a
@@ -19,10 +19,17 @@ accept a commit that breaks them or the vitest suite.
 
 The two cover different things, deliberately. The check scripts prove **who gets
 past a guard**. The vitest tests prove the things a guard check structurally
-cannot see: pure functions, invariants over the permission data, and **what a
-handler records after the guard has said yes** — which is where the
-record-share audit defect lived, undetected by 168 parity mappings and 663
-per-role probes.
+cannot see:
+
+- pure functions and invariants over the permission data;
+- what a handler **records** after the guard has said yes — where the
+  record-share audit defect lived;
+- **whose** records a handler acts on. Every check script runs inside one
+  organisation, so a handler that forgets `organizationId` passes all of them.
+  That blind spot was hiding a clinic administrator's ability to read and rename
+  patients in other clinics.
+
+All of those were invisible to 168 parity mappings and 663 per-role probes.
 
 Treat the table below as the ceiling of current confidence.
 
@@ -37,6 +44,7 @@ Treat the table below as the ceiling of current confidence.
 | `backend/scripts/check-body-validation.ts` | 12 | that handlers which once cast `request.body` now reject a malformed body with 400, and that no prescription row is created without a `patientId` |
 | `backend/tests/unit/rbac-catalog.test.ts` | 12 | catalogue invariants: unique keys, key shape, sensitivity on the destructive and high-risk acts, presets referencing only real permissions, the patient preset staying empty, and the clinical withholding applying to platform-tier **job** presets as well as the identity |
 | `backend/tests/integration/setup-routes.test.ts` | 13 | that the three unauthenticated setup endpoints refuse in production without `SETUP_SEED_KEY`, refuse a wrong or repeated key, and that the key comparison is constant-time over unequal lengths |
+| `backend/tests/db/cross-tenant.test.ts` | 37 | two organisations with identically shaped data: every id-taking read and write is attempted against the far tenant's records, every list endpoint is checked for its rows, and the far records are re-read to prove nothing changed. The far tenant's fields carry a marker string and the assertion is on the whole response body, so a leak through a nested include fails too. Found a clinic administrator reading and renaming patients in other clinics |
 | `backend/tests/db/record-share-audit.test.ts` | 4 | that a share records the role that issued it, that revocation is audited at all, and that neither crosses a tenant boundary. Verified to fail against the pre-fix code |
 | `scripts/check-hospital-invariant.sh` | 1 | a bed holds at most one patient, and is reusable after discharge — enforced by a partial unique index, proven by concurrent requests |
 | `scripts/check-production-ready.mjs` | — | pre-release configuration checks |

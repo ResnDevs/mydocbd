@@ -619,8 +619,11 @@ export async function dashboardRoutes(app: FastifyInstance) {
   });
 
   app.get('/dashboard/admin', { preHandler: requireRole('admin') }, async (request) => {
-    // Admin = platform staff → aggregate across ALL organizations. A future org-scoped
-    // admin would set orgEq to its own org. `undefined` ⇒ no org filter (whole platform).
+    // Only platform staff aggregate across organisations. The clinic
+    // administrator sees its own, which is what the "future org-scoped admin"
+    // this comment used to describe always should have been: `admin` is a
+    // tenant role, so counting every patient on the platform for them was a
+    // cross-tenant disclosure. `undefined` ⇒ no org filter (whole platform).
     const platform = await isPlatformAdminUser(request);
     const orgEq = platform ? undefined : request.user.orgId;
     const patientWhere = orgEq ? { organizationId: orgEq } : {};
