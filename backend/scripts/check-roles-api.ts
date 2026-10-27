@@ -48,7 +48,7 @@ async function main() {
   const adminB = await mk(orgB.id, 'admin', `0193${stamp % 1000000}`);
 
   const tok = (u: { id: string; organizationId: string; role: string; name: string }) =>
-    app.jwt.sign({ sub: u.id, orgId: u.organizationId, role: u.role, name: u.name });
+    app.jwt.sign({ sub: u.id, orgId: u.organizationId, role: u.role as never, name: u.name });
 
   const call = (method: string, url: string, token?: string, payload?: unknown) =>
     app.inject({

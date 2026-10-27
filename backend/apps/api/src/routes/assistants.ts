@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { assistantBloodDonorSchema, assistantContextSchema, inviteAssistantSchema } from '@connected-care/backend-shared';
 import { prisma, Prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
+import { requirePermission, hasPermission } from '../plugins/permissions.js';
 import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
 import { parsePagination } from '../lib/pagination.js';
@@ -228,9 +229,14 @@ export async function assistantRoutes(app: FastifyInstance) {
     };
   });
 
-  app.get('/assistants', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
+  app.get('/assistants', { preHandler: requirePermission('assistant:read') }, async (request) => {
     const doctor = await prisma.doctorProfile.findUnique({ where: { userId: request.user.sub } });
-    if (!doctor && request.user.role !== 'admin') return [];
+    // Without a profile of their own, the caller is asking for every link in
+    // the organisation, which is a wider read than assistant:read grants.
+    // The old `role !== 'admin'` test stood in for exactly that; say it in
+    // permissions so a granted practice manager is not stuck with an empty
+    // list the guard already let them past.
+    if (!doctor && !(await hasPermission(request, 'user:read'))) return [];
 
     const links = await prisma.doctorAssistantLink.findMany({
       where: doctor ? { doctorId: doctor.id } : { doctor: { user: { organizationId: request.user.orgId } } },
@@ -247,10 +253,12 @@ export async function assistantRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.post('/assistants/invites', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
+  app.post('/assistants/invites', { preHandler: requirePermission('assistant:administer') }, async (request) => {
     const body = inviteAssistantSchema.parse(request.body);
     let doctor = await prisma.doctorProfile.findUnique({ where: { userId: request.user.sub } });
-    if (!doctor && request.user.role === 'admin') {
+    // Same reasoning as the list: inviting on behalf of a doctor who is not
+    // the caller is organisation-wide staff administration.
+    if (!doctor && (await hasPermission(request, 'user:administer'))) {
       doctor = await prisma.doctorProfile.findFirst({ where: { user: { organizationId: request.user.orgId } } });
     }
     if (!doctor) throw Object.assign(new Error('Doctor profile not found'), { statusCode: 404 });
@@ -269,7 +277,10 @@ export async function assistantRoutes(app: FastifyInstance) {
     });
   });
 
-  app.post('/assistants/:id/revoke', { preHandler: requireRole('doctor') }, async (request) => {
+  // Still bounded by the caller's own DoctorProfile: an administrator holding
+  // assistant:administer reaches the handler and gets a 404, because revoking
+  // another clinician's assistant is not implemented. See docs/feature-status.
+  app.post('/assistants/:id/revoke', { preHandler: requirePermission('assistant:administer') }, async (request) => {
     const { id } = request.params as { id: string };
     const doctor = await prisma.doctorProfile.findUnique({ where: { userId: request.user.sub } });
     if (!doctor) throw Object.assign(new Error('Doctor profile not found'), { statusCode: 404 });
@@ -283,7 +294,7 @@ export async function assistantRoutes(app: FastifyInstance) {
 
   // Shared with the web Backend Admin console as a bare array -- do NOT wrap
   // this in a paginated object. page/offset are optional and backward-compatible.
-  app.get('/audit', { preHandler: requireRole('admin', 'doctor') }, async (request) => {
+  app.get('/audit', { preHandler: requirePermission('audit:read') }, async (request) => {
     const { action, from, to } = request.query as { action?: string; from?: string; to?: string };
     const { limit, offset } = parsePagination(request.query as { page?: string; limit?: string; offset?: string }, 100);
     const where = {
@@ -311,7 +322,9 @@ export async function assistantRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.get('/audit/export.csv', { preHandler: requireRole('admin', 'doctor') }, async (request, reply) => {
+  // Both: reading the trail in the console and extracting it are separate
+  // decisions, and the extract leaves the system.
+  app.get('/audit/export.csv', { preHandler: requirePermission('audit:read', 'audit:export') }, async (request, reply) => {
     const { action, from, to } = request.query as { action?: string; from?: string; to?: string };
     const logs = await prisma.auditLog.findMany({
       where: {

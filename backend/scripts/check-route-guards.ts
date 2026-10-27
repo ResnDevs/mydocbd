@@ -29,6 +29,9 @@ import { adminMgmtRoutes } from '../apps/api/src/routes/admin-mgmt.js';
 import { deskRoutes } from '../apps/api/src/routes/desk.js';
 import { dashboardRoutes } from '../apps/api/src/routes/dashboard.js';
 import { bloodSupportRoutes } from '../apps/api/src/routes/blood-support.js';
+import { assistantRoutes } from '../apps/api/src/routes/assistants.js';
+import { inventoryRoutes } from '../apps/api/src/routes/inventory.js';
+import { pharmacyRoutes } from '../apps/api/src/routes/pharmacy.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -68,6 +71,8 @@ const CLINIC_ADMIN = withSuperuser(['admin', 'backend_admin']);
 const ADMIN_OR_DOCTOR = withSuperuser(['admin', 'doctor']);
 const DESK_BILLING = withSuperuser(['assistant', 'admin']);
 const DESK_PLUS_DOCTOR = withSuperuser(['assistant', 'admin', 'doctor']);
+const DELEGATION = withSuperuser(['doctor', 'admin']);
+const STOCK = withSuperuser(['doctor', 'assistant', 'admin', 'org_owner']);
 
 /** Reads only — a write would need valid bodies and would mutate state. */
 const READS: Array<[string, string[]]> = [
@@ -101,6 +106,17 @@ const READS: Array<[string, string[]]> = [
   ['/admin/staff', CLINIC_ADMIN],
   ['/admin/blood/donors', withSuperuser(['admin'])],
   ['/admin/blood/requests', withSuperuser(['admin'])],
+  ['/assistants', DELEGATION],
+  ['/audit/export.csv', ADMIN_OR_DOCTOR],
+  ['/audit', ADMIN_OR_DOCTOR],
+  // The subscription guard runs after the permission guard, so an allowed
+  // role on an unsubscribed fixture org gets 402 — still not 403.
+  ['/inventory', STOCK],
+  ['/pharmacy/orders', CLINIC_STAFF],
+  // integrations.ts is not probed here: its guard chain also asserts a
+  // backend IP allowlist and a platform-org check, so a 403 would not tell
+  // you which of the three refused. Its one permission claim is in
+  // check-guard-parity.ts instead.
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -144,6 +160,12 @@ const WRITES: Array<[string, string, string[]]> = [
   ['POST', '/admin/chambers', CLINIC_ADMIN],
   ['POST', '/admin/drugs', CLINIC_ADMIN],
   ['POST', '/admin/blood/donors', withSuperuser(['admin'])],
+  ['POST', '/assistants/invites', DELEGATION],
+  ['POST', '/assistants/00000000-0000-0000-0000-000000000000/revoke', DOCTOR_ONLY],
+  ['POST', '/inventory', STOCK],
+  ['PATCH', '/inventory/00000000-0000-0000-0000-000000000000', STOCK],
+  ['DELETE', '/inventory/00000000-0000-0000-0000-000000000000', STOCK],
+  ['PATCH', '/pharmacy/orders/00000000-0000-0000-0000-000000000000', CLINIC_STAFF],
 ];
 
 /**
@@ -292,6 +314,30 @@ const ACCEPTED_WIDENINGS: Array<{ role: string; method: string; url: string; why
     url: '/admin/staff',
     why: 'Holds user:read via ORG_ADMIN and already lists its own staff through GET /org/doctors. Same portal-not-authority split as the other admin-console entries.',
   },
+  {
+    role: 'org_owner',
+    method: 'GET',
+    url: '/audit',
+    why: 'audit:read arrives via the ORG_ADMIN bundle. The old tier (admin, doctor) left the owner out incidentally: they administer the organisation and its users, so reading its own trail follows. This is the widening parity cannot see, since parity only asks whether the former roles kept access.',
+  },
+  {
+    role: 'org_owner',
+    method: 'GET',
+    url: '/audit/export.csv',
+    why: 'Same bundle and reasoning as the read; audit:export was added to ORG_ADMIN alongside audit:read rather than left to report:export.',
+  },
+  {
+    role: 'admin',
+    method: 'POST',
+    url: '/assistants/:id/revoke',
+    why: 'The old guard was requireRole(\'doctor\') alone. The handler still resolves the caller\'s own DoctorProfile and 404s without one, so an administrator reaches the handler and changes nothing — the guard widened, the effective access did not. Revoking another clinician\'s assistant is unimplemented, not newly permitted.',
+  },
+  {
+    role: 'backend_admin',
+    method: 'POST',
+    url: '/assistants/:id/revoke',
+    why: 'Same as admin: platform staff hold assistant:administer but have no DoctorProfile in the tenant, so the handler 404s.',
+  },
 ];
 
 const accepted = (role: string, method: string, url: string) =>
@@ -325,6 +371,9 @@ async function main() {
       await deskRoutes(api);
       await dashboardRoutes(api);
       await bloodSupportRoutes(api);
+      await assistantRoutes(api);
+      await inventoryRoutes(api);
+      await pharmacyRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -340,7 +389,7 @@ async function main() {
     const u = await prisma.user.create({
       data: { organizationId: org.id, phone: `019${stamp % 100000}${i}`, role: role as never, name: `${role} user` },
     });
-    tokens[role] = app.jwt.sign({ sub: u.id, orgId: org.id, role, name: u.name });
+    tokens[role] = app.jwt.sign({ sub: u.id, orgId: org.id, role: role as never, name: u.name });
     if (role === 'doctor') {
       await prisma.doctorProfile.create({
         data: { userId: u.id, spec: 'General', init: 'DU', grad: 'none' },

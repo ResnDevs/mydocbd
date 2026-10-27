@@ -27,6 +27,8 @@ import { adminMgmtRoutes } from '../apps/api/src/routes/admin-mgmt.js';
 import { cmsRoutes } from '../apps/api/src/routes/cms.js';
 import { patientRoutes } from '../apps/api/src/routes/patients.js';
 import { prescriptionRoutes } from '../apps/api/src/routes/prescriptions.js';
+import { inventoryRoutes } from '../apps/api/src/routes/inventory.js';
+import { assistantRoutes } from '../apps/api/src/routes/assistants.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -44,6 +46,16 @@ const PROBES: Array<[method: string, url: string, role: string]> = [
   ['PUT', '/admin/feature-flags', 'admin'],
   ['POST', '/patients', 'doctor'],
   ['POST', '/prescriptions', 'doctor'],
+  // Migrated to requirePermission on 2026-10-27. Each parses its body with
+  // zod on the first line, so an empty body must be a 400 and not a 500 --
+  // the bare check harness returns 500 for an unhandled throw, which is what
+  // made this worth asserting rather than assuming.
+  ['POST', '/inventory', 'admin'],
+  // PATCH /inventory/:id is deliberately absent: every field in its body is
+  // optional, so {} is a *valid* body and the route answers 404 for the
+  // missing item. An empty-body probe proves nothing there, and reading a
+  // 404 as a validation failure would have been a false pass.
+  ['POST', '/assistants/invites', 'doctor'],
 ];
 
 async function main() {
@@ -75,6 +87,8 @@ async function main() {
       await cmsRoutes(api);
       await patientRoutes(api);
       await prescriptionRoutes(api);
+      await inventoryRoutes(api);
+      await assistantRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -90,7 +104,7 @@ async function main() {
     const u = await prisma.user.create({
       data: { organizationId: org.id, phone: `0195${stamp % 100000}${i}`, role: role as never, name: `${role} user` },
     });
-    tokens[role] = app.jwt.sign({ sub: u.id, orgId: org.id, role, name: u.name });
+    tokens[role] = app.jwt.sign({ sub: u.id, orgId: org.id, role: role as never, name: u.name });
   }
 
   // Two patients, so a dropped where-condition would have something to match.

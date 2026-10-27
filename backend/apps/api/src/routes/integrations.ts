@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@connected-care/db';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import {
   getIntegrationSettings,
   getPlatformOrgId,
@@ -55,7 +55,10 @@ const emailSchema = z.object({
 });
 
 export async function integrationRoutes(app: FastifyInstance) {
-  const guard = { preHandler: [requireRole('admin', 'backend_admin'), assertBackendIpAllowlist, platformOrgGuard] };
+  // One guard for all 16 endpoints in this file, POST /billing/verify among
+  // them. The IP allowlist and the platform-org check stay: a permission says
+  // who may configure integrations, not from where.
+  const guard = { preHandler: [requirePermission('integration:administer'), assertBackendIpAllowlist, platformOrgGuard] };
 
   app.get('/integrations', guard, async (request) => {
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;

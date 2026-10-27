@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
-import { requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
+import { requireActiveSubscription } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 
 export async function inventoryRoutes(app: FastifyInstance) {
-  app.get('/inventory', { preHandler: [requireRole('doctor', 'assistant', 'admin', 'org_owner'), requireActiveSubscription] }, async (request) => {
+  app.get('/inventory', { preHandler: [requirePermission('inventory:read'), requireActiveSubscription] }, async (request) => {
     const q = z
       .object({
         lowOnly: z
@@ -45,7 +46,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/inventory', { preHandler: [requireRole('doctor', 'assistant', 'admin', 'org_owner'), requireActiveSubscription] }, async (request) => {
+  app.post('/inventory', { preHandler: [requirePermission('inventory:administer'), requireActiveSubscription] }, async (request) => {
     const body = z
       .object({
         name: z.string().trim().min(1).max(120),
@@ -81,7 +82,11 @@ export async function inventoryRoutes(app: FastifyInstance) {
     };
   });
 
-  app.patch('/inventory/:id', { preHandler: [requireRole('doctor', 'assistant', 'admin', 'org_owner'), requireActiveSubscription] }, async (request, reply) => {
+  // One body carries both a stock movement (quantity, delta) and catalogue
+  // fields (name, sku, unit, reorderAt). It is gated on the movement, the
+  // reason the route exists; splitting the body by permission is pending
+  // work, not something this guard pretends to do.
+  app.patch('/inventory/:id', { preHandler: [requirePermission('inventory:adjust'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = z
       .object({
@@ -129,7 +134,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     };
   });
 
-  app.delete('/inventory/:id', { preHandler: [requireRole('doctor', 'assistant', 'admin', 'org_owner'), requireActiveSubscription] }, async (request, reply) => {
+  app.delete('/inventory/:id', { preHandler: [requirePermission('inventory:administer'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const existing = await prisma.inventoryItem.findFirst({
       where: { id, organizationId: request.user.orgId },

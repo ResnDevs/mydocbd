@@ -276,7 +276,33 @@ const CMS_BLOOD_ROWS: Row[] = [
   ['GET /admin/blood/donors/export', ADMIN_TIER, 'report:export'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS, ...ADMIN_MGMT_ROWS, ...DESK_ROWS, ...CMS_BLOOD_ROWS];
+/** assistants.ts and inventory.ts — migrated 2026-10-27. */
+const DELEGATION = withSuperuser(['doctor', 'admin']);
+const STOCK = withSuperuser(['doctor', 'assistant', 'admin', 'org_owner']);
+
+const STAFF_STOCK_ROWS: Row[] = [
+  ['GET /assistants', DELEGATION, 'assistant:read'],
+  ['POST /assistants/invites', DELEGATION, 'assistant:administer'],
+  // Doctor-only before: requireRole('doctor') never triggered the superuser
+  // clause, so neither admin nor platform staff reached it.
+  ['POST /assistants/:id/revoke', ['doctor'], 'assistant:administer'],
+  ['GET /audit', ADMIN_OR_DOCTOR, 'audit:read'],
+  // The route requires audit:read as well; the row above is the claim for it.
+  ['GET /audit/export.csv', ADMIN_OR_DOCTOR, 'audit:export'],
+  ['GET /inventory', STOCK, 'inventory:read'],
+  ['POST /inventory', STOCK, 'inventory:administer'],
+  ['PATCH /inventory/:id', STOCK, 'inventory:adjust'],
+  ['DELETE /inventory/:id', STOCK, 'inventory:administer'],
+  ['GET /pharmacy/orders', CLINIC_STAFF, 'pharmacy:read'],
+  // The handler additionally demands inventory:adjust, but only when the
+  // body asks to deduct stock, so it is not a guard claim.
+  ['PATCH /pharmacy/orders/:id', CLINIC_STAFF, 'pharmacy:dispense'],
+  // One shared guard over 16 endpoints in integrations.ts, POST
+  // /billing/verify included. The IP allowlist still applies on top.
+  ['* /integrations/* (16 endpoints)', ['admin', 'backend_admin'], 'integration:administer'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS, ...ADMIN_MGMT_ROWS, ...DESK_ROWS, ...CMS_BLOOD_ROWS, ...STAFF_STOCK_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {

@@ -121,6 +121,10 @@ export const PERMISSIONS: PermissionDef[] = [
   p('inventory:read', 'Inventory', 'View stock'),
   p('inventory:adjust', 'Inventory', 'Adjust stock', true),
   p('inventory:transfer', 'Inventory', 'Transfer stock between locations'),
+  // Adjusting a count is a stock movement; adding or removing the item
+  // itself changes what the facility stocks at all, which a storekeeper
+  // counting shelves has no reason to do.
+  p('inventory:administer', 'Inventory', 'Add and remove stock items', true),
   p('stockcount:submit', 'Inventory', 'Submit a physical count'),
   p('stockcount:approve', 'Inventory', 'Approve a count variance', true),
   p('requisition:create', 'Procurement', 'Raise a purchase requisition'),
@@ -175,7 +179,13 @@ export const PERMISSIONS: PermissionDef[] = [
   p('user:read', 'Administration', 'View users'),
   p('user:administer', 'Administration', 'Create and disable users', true),
   p('role:administer', 'Administration', 'Change roles and permissions', true),
+  p('assistant:read', 'Administration', "View a clinician's linked assistants"),
+  p('assistant:administer', 'Administration', 'Invite and revoke assistants', true),
   p('audit:read', 'Administration', 'Read the audit trail', true),
+  // Separate from report:export: a compliance reviewer may be allowed to
+  // read the trail in place without being allowed to extract it, and the
+  // roles that export financial reports are not the roles that export this.
+  p('audit:export', 'Administration', 'Export the audit trail', true),
   p('report:read', 'Reporting', 'View dashboards and reports'),
   p('report:export', 'Reporting', 'Export reports', true),
   p('integration:administer', 'Integrations', 'Configure integrations', true),

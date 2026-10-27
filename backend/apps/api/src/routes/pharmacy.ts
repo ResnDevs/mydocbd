@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
-import { requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
+import { requireActiveSubscription } from '../plugins/auth-guard.js';
+import { requirePermission, hasPermission } from '../plugins/permissions.js';
 import { notifyUser } from '../services/push.js';
 
 const STATUSES = ['pending', 'preparing', 'ready', 'dispensed', 'cancelled'] as const;
@@ -16,7 +17,7 @@ function asLines(rx: { lines: Array<{ name: string; dose: string; duration: stri
 }
 
 export async function pharmacyRoutes(app: FastifyInstance) {
-  app.get('/pharmacy/orders', { preHandler: [requireRole('doctor', 'assistant', 'admin'), requireActiveSubscription] }, async (request) => {
+  app.get('/pharmacy/orders', { preHandler: [requirePermission('pharmacy:read'), requireActiveSubscription] }, async (request) => {
     const q = z
       .object({
         status: z.enum(STATUSES).optional(),
@@ -63,7 +64,7 @@ export async function pharmacyRoutes(app: FastifyInstance) {
     };
   });
 
-  app.patch('/pharmacy/orders/:id', { preHandler: [requireRole('doctor', 'assistant', 'admin'), requireActiveSubscription] }, async (request, reply) => {
+  app.patch('/pharmacy/orders/:id', { preHandler: [requirePermission('pharmacy:dispense'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = z
       .object({
@@ -78,6 +79,20 @@ export async function pharmacyRoutes(app: FastifyInstance) {
       include: { patient: { select: { id: true, name: true } } },
     });
     if (!existing) return reply.code(404).send({ error: { message: 'Order not found' } });
+
+    // Deducting stock is an inventory movement, not part of dispensing: a
+    // pharmacist may be cleared to hand medicine over without being cleared
+    // to write stock levels. Checked before the order is touched, so a
+    // refusal cannot leave the order dispensed and the shelves unchanged.
+    if (body.deductInventory && !(await hasPermission(request, 'inventory:adjust'))) {
+      return reply.code(403).send({
+        error: {
+          code: 'FORBIDDEN',
+          message: 'You do not have permission to adjust stock.',
+          required: ['inventory:adjust'],
+        },
+      });
+    }
 
     const updated = await prisma.pharmacyOrder.update({
       where: { id },

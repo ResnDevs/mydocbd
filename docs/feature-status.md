@@ -35,14 +35,14 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | 7 | Laboratory & pathology | IN PROGRESS | lab 8, lab-orders 5. Accession → result → verify → release works; guards migrated to permissions and verification is now delegable. **No QC records, no analyzer interface, no report versioning** |
 | 8 | Radiology & imaging | NOT STARTED | no models, no routes |
 | 9 | Pharmacy | BARELY STARTED | pharmacy 2, drugs 9. No batch/expiry/FEFO, no dispensing ledger |
-| 10 | Inventory & procurement | BARELY STARTED | inventory 4. No requisition, PO, goods receipt, or stock ledger |
+| 10 | Inventory & procurement | BARELY STARTED | 4 endpoints, now permission-gated. No requisition, PO, goods receipt, or stock ledger. `PATCH` still mixes a stock movement and catalogue fields in one body, so it is gated on the movement alone |
 | 11 | Billing & payments | IN PROGRESS | billing 10 (guards migrated to permissions), payments 11 (SaaS subscription, deliberately left on role guards). No cashier shifts, reconciliation, or credit notes |
 | 12 | Accounting & finance | NOT STARTED | no chart of accounts, journals, or fiscal periods |
 | 13 | Human resources & payroll | NOT STARTED | nothing |
 | 14 | Equipment & facility ops | NOT STARTED | nothing |
 | 15 | Notifications | IN PROGRESS | notifications 4, push 1, messages 5. No delivery/retry/idempotency guarantees |
 | 16 | Reports & analytics | IN PROGRESS | dashboard 15 |
-| 17 | Audit, security, compliance | IN PROGRESS | `AuditLog` model and writes exist; append-only enforcement unverified |
+| 17 | Audit, security, compliance | IN PROGRESS | `AuditLog` model and writes exist; reading and exporting it are separate permissions; append-only enforcement unverified |
 | 18 | Integrations & background jobs | IN PROGRESS | integrations 17, ai 3. No HL7, ASTM, DICOM or FHIR |
 | 19 | Blood bank | IN PROGRESS | blood-support 14. Generic records, not the donor/component/compatibility/traceability module the spec specifies |
 
@@ -55,13 +55,25 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   cross-tenant denial and audit coverage), in the style of the existing
   `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
 - **Authorization is mid-migration, and part of it is already finished by
-  design.** 165 endpoints use `requirePermission`. Of the 143 remaining
-  `requireRole` route guards:
+  design.** 139 guard call sites use `requirePermission` — call sites, not
+  endpoints: `integrations.ts` reaches 16 endpoints through one shared guard
+  object, so counting endpoints inflates the figure. Of the 110 remaining
+  `requireRole` call sites, across 19 files:
 
   | | count | status |
   |---|---:|---|
-  | identity-scoped (subject resolved from the session) | 78 | **correctly role-gated — not pending** |
-  | genuinely pending migration | 40 | across 13 files |
+  | identity-scoped (subject resolved from the session) | 96 | **correctly role-gated — not pending** |
+  | genuinely pending migration | 10 | `report-extraction.ts` 4, `reviews.ts` 2 (moderation), `intake.ts` 2, `messages.ts` 1 (inbox), `vaccinations.ts` 1 |
+  | blocked by shape | 4 | one guard admitting staff **or** the patient themselves |
+
+  The four blocked ones — `POST /patients/:id/avatar`, `POST
+  /patients/:id/reports`, `PATCH /vaccinations/:id`, `GET
+  /appointments/:id/teleconsult` — list `patient` alongside the clinical roles
+  in a single `requireRole`. A permission cannot express "or the subject of this
+  record", and the patient preset must stay empty, so migrating these means
+  splitting each route in two or adding an ownership test inside the handler.
+  Neither is a guard swap, so they are counted separately rather than hidden in
+  the pending figure.
 
   Two earlier versions of this file got this count wrong — first counting all
   143 as pending, then classifying by URL shape, which missed that
@@ -86,17 +98,46 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   every patient could read. So `requireRole('patient')` is the right guard for
   these and stays.
 
-  Pending, largest first: `payments.ts` 9, `assistants.ts` 4, `auth.ts` 4,
-  `inventory.ts` 4, `dashboard.ts` 5 (the `/dashboard/<role>` portal routes),
-  then eight files with 1–3 each.
+  Pending, largest first: `report-extraction.ts` 4, `reviews.ts` 2,
+  `intake.ts` 2, `messages.ts` 1, `vaccinations.ts` 1. None of these domains
+  has a permission in the catalogue yet, so each needs keys added before its
+  guards can move.
 
-  `payments.ts` is deliberately last: it governs the clinic's own subscription
-  to the platform rather than authority inside the facility, and its handlers
-  branch on role to decide whose subscription applies — a doctor is billed on
-  their own, staff fall back to the organisation's. That is identity scoping,
-  not authority. `auth.ts` is arguably in the
-  same category as the self-scoped routes: a permission for "may log in" is
-  meaningless.
+  `payments.ts` (9), `auth.ts` (4) and `dashboard.ts` (14) were on this list in
+  an earlier revision and are not pending. `payments.ts` governs the clinic's
+  own subscription to the platform and branches on role to decide *whose*
+  subscription applies; `auth.ts` would need a permission for "may log in";
+  `dashboard.ts` is the `/doctor/*` self-service pages plus the
+  `/dashboard/<role>` portal entry points, where the route *is* the portal. All
+  three are identity, not authority.
+
+  Staff delegation, the audit trail, stock, pharmacy fulfilment and the
+  integrations console migrated on 2026-10-27. Four findings worth keeping:
+
+  - The `doctor` preset held **no** audit or inventory permission, yet a doctor
+    reads the audit page and edits the stock cupboard today. Gating those routes
+    on `audit:read` / `inventory:read` without widening the preset first would
+    have locked every doctor out of both.
+  - `GET /assistants` and `POST /assistants/invites` branched on
+    `request.user.role` *inside* the handler to decide between "my own
+    assistants" and "the whole organisation". A granted practice manager would
+    have passed the guard and received an empty list. Both now ask
+    `hasPermission(request, 'user:read' / 'user:administer')`, which is what the
+    role test stood in for.
+  - Audit export is `audit:export`, not `report:export`. Reusing the reporting
+    key would have handed the audit trail to every role that exports financial
+    reports, and the `doctor` preset would have had to gain `report:export` —
+    which also exports the blood donor register.
+  - `PATCH /pharmacy/orders/:id` takes `deductInventory`, and when set it writes
+    `InventoryItem.quantity`. Dispensing medicine and writing stock levels are
+    two different authorities, so the route is gated on `pharmacy:dispense` and
+    the handler demands `inventory:adjust` *before* it touches the order — a
+    refusal after the update would have left the order dispensed and the shelves
+    unchanged. A permission that depends on a body field cannot live in a
+    preHandler.
+
+  Staff delegation, the audit trail, stock, pharmacy fulfilment and the
+  integrations console migrated on 2026-10-27.
 - **A patient preset must hold nothing.** The permission vocabulary has no
   notion of "my own record", so a read permission in a patient preset is always
   facility-wide. `invoice:read` there (meaning "read my invoices") would have

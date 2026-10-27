@@ -21,11 +21,11 @@ Treat the table below as the ceiling of current confidence.
 
 | suite | checks | covers |
 |---|---:|---|
-| `backend/scripts/check-rbac.ts` | 26 | permission catalogue, preset seeding and idempotence, grant expiry in both directions, role deactivation, duplicate-slug rejection at the database, separation of duties, the patient preset staying empty |
+| `backend/scripts/check-rbac.ts` | 30 | permission catalogue, preset seeding and idempotence, grant expiry in both directions, role deactivation, duplicate-slug rejection at the database, separation of duties, the patient preset staying empty |
 | `backend/scripts/check-roles-api.ts` | 28 | the role administration API over HTTP: the authorization boundary, 403 payload naming the permission, duplicate names, unknown permission keys, and four cross-tenant isolation cases |
-| `backend/scripts/check-route-guards.ts` | 9 loops × 7 roles | every migrated route driven per identity role, compared against its pre-migration role tier; delegation end-to-end; the accepted-widenings register |
-| `backend/scripts/check-guard-parity.ts` | 66 mappings | that no `requireRole` → `requirePermission` swap revokes access, checked against the seeded presets before any code changes |
-| `backend/scripts/check-body-validation.ts` | 7 | that handlers which once cast `request.body` now reject a malformed body with 400, and that no prescription row is created without a `patientId` |
+| `backend/scripts/check-route-guards.ts` | 537 | every migrated route driven per identity role, compared against its pre-migration role tier; delegation end-to-end; the accepted-widenings register |
+| `backend/scripts/check-guard-parity.ts` | 150 mappings | that no `requireRole` → `requirePermission` swap revokes access, checked against the seeded presets before any code changes |
+| `backend/scripts/check-body-validation.ts` | 12 | that handlers which once cast `request.body` now reject a malformed body with 400, and that no prescription row is created without a `patientId` |
 | `scripts/check-hospital-invariant.sh` | 1 | a bed holds at most one patient, and is reusable after discharge — enforced by a partial unique index, proven by concurrent requests |
 | `scripts/check-production-ready.mjs` | — | pre-release configuration checks |
 | `scripts/smoke-test.mjs` | — | smoke pass against a running deployment |
@@ -59,6 +59,23 @@ cd backend/apps/api && npx tsc --noEmit
 Piping `tsc` through `head` reports success even when it printed errors —
 `head` exits 0. That mistake nearly shipped a broken build during the
 permission migration.
+
+That command covers `apps/api/src` and nothing else: it is the only tsconfig in
+the backend. `backend/scripts/` and `packages/db/src/` are run by `tsx`, which
+strips types without checking them, so a type error in a check script or in the
+permission catalogue compiles and runs. Until they have a project of their own,
+check them explicitly:
+
+```bash
+cd backend && npx tsc --noEmit --strict --target ES2022 --module NodeNext \
+  --moduleResolution NodeNext --esModuleInterop --skipLibCheck \
+  scripts/check-*.ts packages/db/src/rbac/*.ts
+```
+
+Read only the `scripts/` and `packages/` lines of that output. Pulled in this
+way the API sources lose the ambient plugin types their own tsconfig supplies,
+so `request.file` and `web-push` report errors that the real build does not
+have.
 
 Android: `npm run android:test`. Playwright: see `e2e/`.
 

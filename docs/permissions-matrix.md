@@ -12,7 +12,7 @@ Effective permissions for a caller are the union of the preset matching their
 because they must be a superset of what `requireRole` already allows - narrowing
 them would revoke access that works today.
 
-## Catalogue — 98 permissions across 18 domains
+## Catalogue — 127 permissions across 18 domains
 
 Permissions marked † carry clinical or financial authority and are subject to
 separation of duties.
@@ -21,7 +21,14 @@ separation of duties.
 
 | permission | what it allows |
 |---|---|
+| `assistant:administer` † | Invite and revoke assistants |
+| `assistant:read` | View a clinician's linked assistants |
+| `audit:export` † | Export the audit trail |
 | `audit:read` † | Read the audit trail |
+| `chamber:administer` | Create and remove chambers |
+| `chamber:read` | View chambers |
+| `content:administer` | Edit and revert CMS content |
+| `content:read` | View CMS content and its history |
 | `org:administer` † | Change organisation settings |
 | `org:read` | View organisation settings |
 | `role:administer` † | Change roles and permissions |
@@ -53,6 +60,7 @@ separation of duties.
 | `payment:record` | Take a payment |
 | `payment:refund` † | Refund a payment |
 | `pricelist:administer` † | Maintain price lists |
+| `pricelist:read` | View the service catalogue and prices |
 
 ### Blood bank
 
@@ -67,16 +75,27 @@ separation of duties.
 | permission | what it allows |
 |---|---|
 | `certificate:create` † | Issue a medical certificate |
+| `certificate:read` | View medical certificates |
+| `consent:create` | Record a consent |
+| `consent:read` | View consent records |
 | `encounter:create` | Open an encounter |
 | `encounter:read` | View encounters |
 | `note:amend` † | Amend a signed note |
 | `note:create` | Write a clinical note |
 | `note:read` | Read clinical notes |
 | `note:sign` † | Sign a clinical note |
-| `prescription:create` † | Issue a prescription |
+| `prescription:create` † | Draft a prescription |
+| `prescription:issue` † | Issue a prescription to the patient |
 | `prescription:read` | View prescriptions |
+| `prescription:resend` | Re-send a prescription to the patient |
+| `prescription:update` † | Edit a draft prescription |
+| `prescription:void` † | Void an issued prescription |
 | `referral:create` | Write a referral letter |
+| `referral:read` | View referral letters |
+| `refill:approve` † | Approve or decline a refill |
+| `refill:read` | View refill requests |
 | `vitals:create` | Record vital signs |
+| `vitals:read` | View vital signs and alerts |
 
 ### Finance
 
@@ -110,6 +129,7 @@ separation of duties.
 | permission | what it allows |
 |---|---|
 | `inventory:adjust` † | Adjust stock |
+| `inventory:administer` † | Add and remove stock items |
 | `inventory:read` | View stock |
 | `inventory:transfer` | Transfer stock between locations |
 | `stockcount:approve` † | Approve a count variance |
@@ -121,6 +141,7 @@ separation of duties.
 |---|---|
 | `laborder:create` | Order a test |
 | `laborder:read` | View lab orders |
+| `laborder:update` | Change an order’s status |
 | `labqc:read` | View quality control |
 | `labqc:record` | Record QC, calibration and reagent lots |
 | `labtest:administer` † | Maintain tests and reference ranges |
@@ -132,6 +153,7 @@ separation of duties.
 | `result:verify` † | Technically validate results |
 | `specimen:collect` | Collect and label a specimen |
 | `specimen:receive` | Receive, accept or reject a specimen |
+| `worklist:read` | View the bench worklist |
 
 ### Operations
 
@@ -147,8 +169,10 @@ separation of duties.
 | permission | what it allows |
 |---|---|
 | `patient:create` | Register a patient |
+| `patient:delete` † | Delete a patient record |
 | `patient:export` † | Export patient data |
 | `patient:merge` † | Merge duplicate patients |
+| `patient:purge` † | Permanently purge a patient and their data |
 | `patient:read` | View patient records |
 | `patient:update` | Correct patient details |
 
@@ -202,20 +226,25 @@ separation of duties.
 | `appointment:create` | Book an appointment |
 | `appointment:read` | View appointments |
 | `appointment:update` | Reschedule an appointment |
+| `availability:manage` | Set working hours and day overrides |
+| `checkin:administer` † | Manage a chamber self-check-in code |
+| `queue:checkin` | Check a patient into the queue |
+| `queue:pause` | Pause and resume the queue |
 | `queue:read` | View the queue |
 | `queue:update` | Call, skip or pause the queue |
+| `slot:administer` | Create and remove bookable appointment slots |
 
 ## Identity presets — 7 roles
 
 | UserRole | permissions |
 |---|---:|
-| `backend_admin` | 98 |
-| `org_owner` | 31 |
-| `admin` | 58 |
-| `doctor` | 26 |
-| `assistant` | 32 |
-| `lab_tech` | 16 |
-| `patient` | 5 |
+| `backend_admin` | 121 |
+| `org_owner` | 38 |
+| `admin` | 88 |
+| `doctor` | 62 |
+| `assistant` | 40 |
+| `lab_tech` | 20 |
+| `patient` | 0 |
 
 ## Preset roles — 83 job titles
 
@@ -225,33 +254,33 @@ Technician both work the bench and differ by `result:verify`.
 
 | role | portal | permissions | description |
 |---|---|---:|---|
-| System Owner | `backend_admin` | 98 | Platform operator across all tenants. |
-| Hospital Director | `org_owner` | 17 | Accountable for the facility. |
+| System Owner | `backend_admin` | 127 | Platform operator across all tenants. |
+| Hospital Director | `org_owner` | 18 | Accountable for the facility. |
 | CEO | `org_owner` | 5 | Executive oversight, reporting only. |
-| Medical Director | `admin` | 25 | Clinical governance. |
+| Medical Director | `admin` | 34 | Clinical governance. |
 | Operations Manager | `admin` | 9 | Day-to-day operations. |
-| Super Administrator | `admin` | 21 | Full administrative authority in one facility. |
-| System Administrator | `admin` | 9 | User and configuration administration. |
+| Super Administrator | `admin` | 28 | Full administrative authority in one facility. |
+| System Administrator | `admin` | 12 | User and configuration administration. |
 | IT Support | `admin` | 4 | Technical support without clinical access. |
-| Security Auditor | `admin` | 5 | Reads the audit trail, changes nothing. |
-| Receptionist | `assistant` | 11 | Front desk registration and booking. |
-| Registration Officer | `assistant` | 12 | Patient registration and identity. |
-| Appointment Manager | `assistant` | 6 | Owns the appointment book. |
-| Queue Manager | `assistant` | 4 | Runs the waiting room. |
+| Security Auditor | `admin` | 6 | Reads the audit trail, changes nothing. |
+| Receptionist | `assistant` | 12 | Front desk registration and booking. |
+| Registration Officer | `assistant` | 13 | Patient registration and identity. |
+| Appointment Manager | `assistant` | 7 | Owns the appointment book. |
+| Queue Manager | `assistant` | 5 | Runs the waiting room. |
 | Call Centre Operator | `assistant` | 5 | Telephone booking and enquiries. |
 | Patient Relations Officer | `assistant` | 3 | Complaints and feedback. |
 | Medical Records Officer | `assistant` | 9 | Custodian of the record. |
-| Physician | `doctor` | 21 | Outpatient and inpatient care. |
-| Specialist | `doctor` | 21 | Specialty consultation. |
-| Consultant | `doctor` | 22 | Senior consultation and sign-off. |
-| Surgeon | `doctor` | 23 | Operative care. |
-| Medical Officer | `doctor` | 22 | Ward and clinic duties. |
-| Duty Doctor | `doctor` | 23 | On-shift cover. |
+| Physician | `doctor` | 30 | Outpatient and inpatient care. |
+| Specialist | `doctor` | 30 | Specialty consultation. |
+| Consultant | `doctor` | 36 | Senior consultation and sign-off. |
+| Surgeon | `doctor` | 37 | Operative care. |
+| Medical Officer | `doctor` | 36 | Ward and clinic duties. |
+| Duty Doctor | `doctor` | 37 | On-shift cover. |
 | Head Nurse | `assistant` | 15 | Leads the nursing team. |
 | Nurse Supervisor | `assistant` | 14 | Supervises a shift. |
 | Ward Nurse | `assistant` | 12 | Bedside care. |
 | Nursing Assistant | `assistant` | 4 | Supports nursing care. |
-| Emergency Physician | `doctor` | 23 | Emergency assessment and orders. |
+| Emergency Physician | `doctor` | 37 | Emergency assessment and orders. |
 | Emergency Nurse | `assistant` | 13 | Triage and emergency nursing. |
 | ICU Staff | `assistant` | 13 | Intensive care observations. |
 | Admission Officer | `assistant` | 5 | Processes admissions. |
@@ -263,23 +292,23 @@ Technician both work the bench and differ by `result:verify`.
 | Ambulance Operator | `assistant` | 2 | Transport dispatch. |
 | Housekeeping Supervisor | `assistant` | 2 | Cleaning and bed turnaround. |
 | Maintenance Officer | `assistant` | 3 | Facility maintenance. |
-| Laboratory Director | `lab_tech` | 15 | Accountable for the laboratory. |
-| Pathologist | `lab_tech` | 12 | Clinical verification and sign-out. |
-| Microbiologist | `lab_tech` | 10 | Culture and sensitivity. |
-| Biochemist | `lab_tech` | 10 | Clinical chemistry. |
-| Lab Technologist | `lab_tech` | 9 | Senior bench work. |
-| Lab Technician | `lab_tech` | 9 | Bench work and result entry. |
+| Laboratory Director | `lab_tech` | 16 | Accountable for the laboratory. |
+| Pathologist | `lab_tech` | 13 | Clinical verification and sign-out. |
+| Microbiologist | `lab_tech` | 11 | Culture and sensitivity. |
+| Biochemist | `lab_tech` | 11 | Clinical chemistry. |
+| Lab Technologist | `lab_tech` | 10 | Senior bench work. |
+| Lab Technician | `lab_tech` | 10 | Bench work and result entry. |
 | Phlebotomist | `assistant` | 3 | Draws blood. |
 | Specimen Collector | `assistant` | 3 | Collects and labels specimens. |
 | Lab Receptionist | `assistant` | 13 | Laboratory front desk. |
-| Lab Verifier | `lab_tech` | 11 | Holds verification authority only. |
+| Lab Verifier | `lab_tech` | 12 | Holds verification authority only. |
 | Radiologist | `doctor` | 5 | Reports and signs imaging. |
 | Radiology Technician | `assistant` | 3 | Performs studies. |
-| Chief Pharmacist | `assistant` | 7 | Leads the pharmacy. |
+| Chief Pharmacist | `assistant` | 8 | Leads the pharmacy. |
 | Pharmacist | `assistant` | 4 | Reviews and dispenses. |
 | Pharmacy Assistant | `assistant` | 3 | Supports dispensing. |
 | Dispenser | `assistant` | 2 | Hands out dispensed medicine. |
-| Inventory Manager | `assistant` | 7 | Owns stock accuracy. |
+| Inventory Manager | `assistant` | 8 | Owns stock accuracy. |
 | Storekeeper | `assistant` | 5 | Runs a store location. |
 | Stock Controller | `assistant` | 4 | Counts and reconciles stock. |
 | Warehouse Officer | `assistant` | 5 | Central warehouse. |
@@ -300,11 +329,11 @@ Technician both work the bench and differ by `result:verify`.
 | Attendance Manager | `assistant` | 3 | Rosters and attendance. |
 | Quality Manager | `admin` | 5 | Quality assurance. |
 | Infection Control Officer | `admin` | 5 | Infection prevention. |
-| Internal Auditor | `admin` | 6 | Independent assurance. |
+| Internal Auditor | `admin` | 7 | Independent assurance. |
 | Blood Bank Officer | `assistant` | 5 | Runs the blood bank: donors, components, storage. |
 | Blood Bank Technician | `lab_tech` | 6 | Grouping, screening and compatibility testing. |
 | Transfusion Officer | `doctor` | 4 | Authorises release of a unit for transfusion. |
 | Referring Physician | `doctor` | 4 | Sees only their referred patients results. |
 | Corporate Client | `patient` | 2 | Corporate account holder. |
 | Insurance Officer | `patient` | 3 | Claims and pre-authorisation. |
-| Patient Portal User | `patient` | 5 | A patient using their own portal. |
+| Patient Portal User | `patient` | 0 | A patient using their own portal; access is identity-scoped, not permission-based. |

@@ -62,7 +62,7 @@ const CASHIER = ['invoice:read', 'invoice:create', 'payment:record', 'cashiershi
 const FINANCE_VIEW = ['invoice:read', 'ledger:read', 'report:read', 'report:export'];
 const ORG_ADMIN = [
   'org:read', 'org:administer', 'user:read', 'user:administer', 'role:administer',
-  'audit:read', 'report:read', 'report:export',
+  'audit:read', 'audit:export', 'report:read', 'report:export',
 ];
 
 const r = (
@@ -82,10 +82,10 @@ export const PRESET_ROLES: RoleDef[] = [
   r('ceo', 'CEO', 'org_owner', 'Executive oversight, reporting only.', [...FINANCE_VIEW, 'org:read', 'report:read', 'report:export']),
   r('medical_director', 'Medical Director', 'admin', 'Clinical governance.', [...CLINICIAN, 'note:amend', 'result:verify', 'incident:review', 'audit:read']),
   r('operations_manager', 'Operations Manager', 'admin', 'Day-to-day operations.', ['ward:read', 'ward:administer', 'admission:read', ...STORES, 'equipment:administer', 'report:read']),
-  r('super_administrator', 'Super Administrator', 'admin', 'Full administrative authority in one facility.', [...ORG_ADMIN, ...FRONT_DESK, 'ward:administer', 'chamber:read', 'chamber:administer', 'content:read', 'content:administer', 'integration:administer']),
-  r('system_administrator', 'System Administrator', 'admin', 'User and configuration administration.', [...ORG_ADMIN, 'integration:administer']),
+  r('super_administrator', 'Super Administrator', 'admin', 'Full administrative authority in one facility.', [...ORG_ADMIN, ...FRONT_DESK, 'assistant:read', 'assistant:administer', 'ward:administer', 'chamber:read', 'chamber:administer', 'content:read', 'content:administer', 'integration:administer']),
+  r('system_administrator', 'System Administrator', 'admin', 'User and configuration administration.', [...ORG_ADMIN, 'integration:administer', 'assistant:read', 'assistant:administer']),
   r('it_support', 'IT Support', 'admin', 'Technical support without clinical access.', ['user:read', 'org:read', 'integration:administer', 'report:read']),
-  r('security_auditor', 'Security Auditor', 'admin', 'Reads the audit trail, changes nothing.', ['audit:read', 'user:read', 'org:read', 'report:read', 'report:export']),
+  r('security_auditor', 'Security Auditor', 'admin', 'Reads the audit trail, changes nothing.', ['audit:read', 'audit:export', 'user:read', 'org:read', 'report:read', 'report:export']),
 
   // Patient services
   r('receptionist', 'Receptionist', 'assistant', 'Front desk registration and booking.', [...FRONT_DESK, 'queue:checkin']),
@@ -137,11 +137,11 @@ export const PRESET_ROLES: RoleDef[] = [
   r('radiology_technician', 'Radiology Technician', 'assistant', 'Performs studies.', ['patient:read', 'imaging:read', 'imaging:perform']),
 
   // Pharmacy and supply chain
-  r('chief_pharmacist', 'Chief Pharmacist', 'assistant', 'Leads the pharmacy.', ['pharmacy:read', 'pharmacy:dispense', 'medicine:administer', 'inventory:read', 'inventory:adjust', 'requisition:create', 'report:read']),
+  r('chief_pharmacist', 'Chief Pharmacist', 'assistant', 'Leads the pharmacy.', ['pharmacy:read', 'pharmacy:dispense', 'medicine:administer', 'inventory:read', 'inventory:adjust', 'inventory:administer', 'requisition:create', 'report:read']),
   r('pharmacist', 'Pharmacist', 'assistant', 'Reviews and dispenses.', ['pharmacy:read', 'pharmacy:dispense', 'prescription:read', 'inventory:read']),
   r('pharmacy_assistant', 'Pharmacy Assistant', 'assistant', 'Supports dispensing.', ['pharmacy:read', 'prescription:read', 'inventory:read']),
   r('dispenser', 'Dispenser', 'assistant', 'Hands out dispensed medicine.', ['pharmacy:read', 'pharmacy:dispense']),
-  r('inventory_manager', 'Inventory Manager', 'assistant', 'Owns stock accuracy.', [...STORES, 'inventory:adjust', 'stockcount:approve', 'requisition:create']),
+  r('inventory_manager', 'Inventory Manager', 'assistant', 'Owns stock accuracy.', [...STORES, 'inventory:adjust', 'inventory:administer', 'stockcount:approve', 'requisition:create']),
   r('storekeeper', 'Storekeeper', 'assistant', 'Runs a store location.', [...STORES, 'goodsreceipt:create']),
   r('stock_controller', 'Stock Controller', 'assistant', 'Counts and reconciles stock.', [...STORES, 'stockcount:submit']),
   r('warehouse_officer', 'Warehouse Officer', 'assistant', 'Central warehouse.', [...STORES, 'goodsreceipt:create', 'inventory:transfer']),
@@ -164,7 +164,7 @@ export const PRESET_ROLES: RoleDef[] = [
   r('attendance_manager', 'Attendance Manager', 'assistant', 'Rosters and attendance.', ['attendance:read', 'attendance:update', 'employee:read']),
   r('quality_manager', 'Quality Manager', 'admin', 'Quality assurance.', ['labqc:read', 'incident:review', 'audit:read', 'report:read', 'report:export']),
   r('infection_control_officer', 'Infection Control Officer', 'admin', 'Infection prevention.', ['ward:read', 'admission:read', 'incident:create', 'incident:review', 'report:read']),
-  r('internal_auditor', 'Internal Auditor', 'admin', 'Independent assurance.', ['audit:read', ...FINANCE_VIEW, 'inventory:read']),
+  r('internal_auditor', 'Internal Auditor', 'admin', 'Independent assurance.', ['audit:read', 'audit:export', ...FINANCE_VIEW, 'inventory:read']),
 
   // Blood bank - safety-critical, so release authority is separate from handling
   r('blood_bank_officer', 'Blood Bank Officer', 'assistant', 'Runs the blood bank: donors, components, storage.', ['patient:read', 'blood:read', 'blood:administer', 'inventory:read', 'report:read']),
@@ -217,10 +217,10 @@ export const LEGACY_ROLE_PRESETS: Record<string, string[]> = {
     'platform:administer',
     ...PERMISSION_KEYS.filter((k) => !PLATFORM_WITHHELD.has(k)),
   ],
-  org_owner: ['pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', ...FRONT_DESK],
-  admin: [ 'content:read', 'content:administer', 'blood:read', 'blood:administer', 'chamber:read', 'chamber:administer', 'patient:export', 'medicine:administer','prescription:void', 'prescription:resend',  'slot:administer', 'checkin:administer', 'patient:delete', 'patient:purge','pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust'],
-  doctor: [ 'chamber:read',...PRESCRIBING,  'appointment:create', 'appointment:update', 'appointment:cancel', 'slot:administer', 'availability:manage', 'checkin:administer', 'queue:checkin', 'queue:pause','pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
-  assistant: [ 'refill:read', 'refill:approve', 'queue:checkin', 'availability:manage', 'vitals:read','pricelist:read', ...FRONT_DESK, ...NURSING, 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'inventory:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
+  org_owner: ['pricelist:read', 'pricelist:administer', 'invoice:void', 'inventory:read', 'inventory:adjust', 'inventory:administer', ...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', ...FRONT_DESK],
+  admin: [ 'content:read', 'content:administer', 'blood:read', 'blood:administer', 'chamber:read', 'chamber:administer', 'patient:export', 'medicine:administer','prescription:void', 'prescription:resend',  'slot:administer', 'checkin:administer', 'patient:delete', 'patient:purge','pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust', 'inventory:administer', 'assistant:read', 'assistant:administer'],
+  doctor: [ 'chamber:read', 'pharmacy:read', 'pharmacy:dispense', 'assistant:read', 'assistant:administer', 'audit:read', 'audit:export', 'inventory:read', 'inventory:adjust', 'inventory:administer',...PRESCRIBING,  'appointment:create', 'appointment:update', 'appointment:cancel', 'slot:administer', 'availability:manage', 'checkin:administer', 'queue:checkin', 'queue:pause','pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
+  assistant: [ 'refill:read', 'refill:approve', 'queue:checkin', 'availability:manage', 'vitals:read','pricelist:read', ...FRONT_DESK, ...NURSING, 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'pharmacy:dispense', 'inventory:read', 'inventory:adjust', 'inventory:administer', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],
   lab_tech: ['pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...BENCH, 'result:verify', 'result:release', 'result:amend', 'labtest:administer', 'ward:read', 'admission:read'],
   /**
    * Deliberately empty. A patient's access is identity-scoped: every route they
