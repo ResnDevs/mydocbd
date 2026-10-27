@@ -3,7 +3,7 @@ import { ZipArchive } from 'archiver';
 import { prisma, UserRole } from '@connected-care/db';
 import { loadEnv, planCreateSchema } from '@connected-care/backend-shared';
 import { z } from 'zod';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { adminResetUserPassword, buildPasswordFields } from '../services/auth.js';
 import { sslCommerzConfigured } from '../services/sslcommerz.js';
 import { runPlatformBackup } from '../services/backups.js';
@@ -16,7 +16,12 @@ import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 
 // Backend console = platform OWNER only. The `backend_admin` role is the owner;
 // the platform-staff `admin` role is intentionally excluded here (it uses /admin/*).
-const platformGuard = [requireRole('backend_admin'), assertBackendIpAllowlist];
+// Backend console = platform OWNER only. platform:administer is held by the
+// backend_admin identity preset and the System Owner job role, and by nothing
+// else — the platform-staff `admin` role is still excluded on purpose, it uses
+// /admin/*. The IP allowlist stays alongside: it is a network control, not an
+// authority, and a permission cannot replace it.
+const platformGuard = [requirePermission('platform:administer'), assertBackendIpAllowlist];
 
 export async function platformRoutes(app: FastifyInstance) {
   app.get('/platform/overview', { preHandler: platformGuard }, async () => {

@@ -24,6 +24,7 @@ import { queueRoutes } from '../apps/api/src/routes/queue.js';
 import { checkinRoutes } from '../apps/api/src/routes/checkin.js';
 import { prescriptionRoutes } from '../apps/api/src/routes/prescriptions.js';
 import { clinicalDocsRoutes } from '../apps/api/src/routes/clinical-docs.js';
+import { orgRoutes } from '../apps/api/src/routes/org.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -57,6 +58,8 @@ const ADMIN_ONLY = withSuperuser(['admin']);
 const DESK = withSuperuser(['assistant', 'doctor']);
 const CONSULT_ROOM = withSuperuser(['doctor', 'admin']);
 const DOCTOR_ONLY = withSuperuser(['doctor']);
+// org.ts was org_owner-only; no superuser clause applied, its tier had no 'admin'.
+const OWNER_ONLY = ['org_owner'];
 
 /** Reads only — a write would need valid bodies and would mutate state. */
 const READS: Array<[string, string[]]> = [
@@ -78,6 +81,9 @@ const READS: Array<[string, string[]]> = [
   ['/patients/00000000-0000-0000-0000-000000000000/referrals', CONSULT_ROOM],
   ['/patients/00000000-0000-0000-0000-000000000000/consents', CONSULT_ROOM],
   ['/patients/00000000-0000-0000-0000-000000000000/certificates', CONSULT_ROOM],
+  ['/org/overview', OWNER_ONLY],
+  ['/org/billing', OWNER_ONLY],
+  ['/org/doctors', OWNER_ONLY],
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -115,6 +121,8 @@ const WRITES: Array<[string, string, string[]]> = [
   ['POST', '/prescriptions/00000000-0000-0000-0000-000000000000/void', ['doctor', 'admin']],
   ['POST', '/refills/00000000-0000-0000-0000-000000000000/approve', CLINIC_STAFF],
   ['POST', '/patients/00000000-0000-0000-0000-000000000000/consents', CONSULT_ROOM],
+  ['POST', '/org/announcements', OWNER_ONLY],
+  ['POST', '/org/doctors', OWNER_ONLY],
 ];
 
 /**
@@ -155,6 +163,60 @@ const ACCEPTED_WIDENINGS: Array<{ role: string; method: string; url: string; why
     url: '/appointments/:id/cancel',
     why: 'Same bundle and reasoning as the read.',
   },
+  {
+    role: 'admin',
+    method: 'GET',
+    url: '/org/overview',
+    why: 'org.ts and admin-mgmt.ts split by PORTAL, not by authority: the owner console and the admin console expose the same acts. admin already holds org:read / user:read / user:administer through /admin/organization and /admin/doctors, so reaching the owner-console equivalent grants nothing new in substance.',
+  },
+  {
+    role: 'admin',
+    method: 'GET',
+    url: '/org/doctors',
+    why: 'org.ts and admin-mgmt.ts split by PORTAL, not by authority: the owner console and the admin console expose the same acts. admin already holds org:read / user:read / user:administer through /admin/organization and /admin/doctors, so reaching the owner-console equivalent grants nothing new in substance.',
+  },
+  {
+    role: 'admin',
+    method: 'POST',
+    url: '/org/announcements',
+    why: 'org.ts and admin-mgmt.ts split by PORTAL, not by authority: the owner console and the admin console expose the same acts. admin already holds org:read / user:read / user:administer through /admin/organization and /admin/doctors, so reaching the owner-console equivalent grants nothing new in substance.',
+  },
+  {
+    role: 'admin',
+    method: 'POST',
+    url: '/org/doctors',
+    why: 'org.ts and admin-mgmt.ts split by PORTAL, not by authority: the owner console and the admin console expose the same acts. admin already holds org:read / user:read / user:administer through /admin/organization and /admin/doctors, so reaching the owner-console equivalent grants nothing new in substance.',
+  },
+  {
+    role: 'backend_admin',
+    method: 'GET',
+    url: '/org/overview',
+    why: 'org.ts and admin-mgmt.ts split by PORTAL, not by authority: the owner console and the admin console expose the same acts. backend_admin already holds org:read / user:read / user:administer through /admin/organization and /admin/doctors, so reaching the owner-console equivalent grants nothing new in substance.',
+  },
+  {
+    role: 'backend_admin',
+    method: 'GET',
+    url: '/org/doctors',
+    why: 'org.ts and admin-mgmt.ts split by PORTAL, not by authority: the owner console and the admin console expose the same acts. backend_admin already holds org:read / user:read / user:administer through /admin/organization and /admin/doctors, so reaching the owner-console equivalent grants nothing new in substance.',
+  },
+  {
+    role: 'backend_admin',
+    method: 'POST',
+    url: '/org/announcements',
+    why: 'org.ts and admin-mgmt.ts split by PORTAL, not by authority: the owner console and the admin console expose the same acts. backend_admin already holds org:read / user:read / user:administer through /admin/organization and /admin/doctors, so reaching the owner-console equivalent grants nothing new in substance.',
+  },
+  {
+    role: 'backend_admin',
+    method: 'POST',
+    url: '/org/doctors',
+    why: 'org.ts and admin-mgmt.ts split by PORTAL, not by authority: the owner console and the admin console expose the same acts. backend_admin already holds org:read / user:read / user:administer through /admin/organization and /admin/doctors, so reaching the owner-console equivalent grants nothing new in substance.',
+  },
+  {
+    role: 'backend_admin',
+    method: 'GET',
+    url: '/org/billing',
+    why: 'Holds ledger:read as the platform superuser. The old tier was org_owner-only with no admin in it, so the superuser clause did not apply; this is accepted rather than withheld because reading a financial summary is not an act on a patient, unlike the six permissions in PLATFORM_WITHHELD.',
+  },
 ];
 
 const accepted = (role: string, method: string, url: string) =>
@@ -183,6 +245,7 @@ async function main() {
       await checkinRoutes(api);
       await prescriptionRoutes(api);
       await clinicalDocsRoutes(api);
+      await orgRoutes(api);
     },
     { prefix: '/api/v1' },
   );

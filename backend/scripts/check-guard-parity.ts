@@ -178,7 +178,33 @@ const CLINICAL_ROWS: Row[] = [
   ['GET /patients/:id/certificates/:certId/receipt', DOCTOR_ADMIN, 'certificate:read'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS];
+/**
+ * platform.ts and org.ts.
+ *
+ * platform.ts is uniform: every route sits behind
+ * [requireRole('backend_admin'), assertBackendIpAllowlist]. The file's own
+ * comment is explicit that the platform-staff `admin` role is excluded on
+ * purpose — it uses /admin/* instead — so this maps to platform:administer,
+ * which only the backend_admin identity preset and the System Owner job role
+ * hold. The IP allowlist stays alongside the permission; it is a network
+ * control, not an authority.
+ */
+const PLATFORM_ONLY = ['backend_admin'];
+const OWNER_ONLY = ['org_owner'];
+
+const PLATFORM_ROWS: Row[] = [
+  ['ALL /platform/* (43 routes)', PLATFORM_ONLY, 'platform:administer'],
+  ['GET /org/overview', OWNER_ONLY, 'org:read'],
+  ['GET /org/activity', OWNER_ONLY, 'report:read'],
+  ['POST /org/announcements', OWNER_ONLY, 'org:administer'],
+  ['POST /org/logo', OWNER_ONLY, 'org:administer'],
+  ['GET /org/billing', OWNER_ONLY, 'ledger:read'],
+  ['GET /org/doctors', OWNER_ONLY, 'user:read'],
+  ['POST /org/doctors', OWNER_ONLY, 'user:administer'],
+  ['PATCH /org/doctors/:id/active', OWNER_ONLY, 'user:administer'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {

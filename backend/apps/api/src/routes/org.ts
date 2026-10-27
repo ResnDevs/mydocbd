@@ -2,7 +2,7 @@ import { buildPasswordFields } from '../services/auth.js';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma, Prisma, UserRole } from '@connected-care/db';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { getOrgSubscriptionState } from '../lib/subscription.js';
 import { saveUpload } from '../services/storage.js';
 import { notifyUser } from '../services/push.js';
@@ -53,7 +53,7 @@ async function orgBill(orgId: string) {
 
 /** Organization-owner portal. Scoped strictly to the caller's own organization. */
 export async function orgRoutes(app: FastifyInstance) {
-  app.get('/org/overview', { preHandler: requireRole('org_owner') }, async (request) => {
+  app.get('/org/overview', { preHandler: requirePermission('org:read') }, async (request) => {
     const bill = await orgBill(request.user.orgId);
     const doctors = await prisma.user.count({ where: { organizationId: request.user.orgId, role: UserRole.doctor } });
     const patients = await prisma.patient.count({ where: { organizationId: request.user.orgId } });
@@ -67,7 +67,7 @@ export async function orgRoutes(app: FastifyInstance) {
     };
   });
 
-  app.get('/org/activity', { preHandler: requireRole('org_owner') }, async (request) => {
+  app.get('/org/activity', { preHandler: requirePermission('report:read') }, async (request) => {
     const orgId = request.user.orgId;
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
@@ -170,7 +170,7 @@ export async function orgRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/org/announcements', { preHandler: requireRole('org_owner') }, async (request, reply) => {
+  app.post('/org/announcements', { preHandler: requirePermission('org:administer') }, async (request, reply) => {
     const body = z
       .object({
         title: z.string().trim().min(2).max(120),
@@ -203,7 +203,7 @@ export async function orgRoutes(app: FastifyInstance) {
   });
 
   // Organization logo — shown on prescriptions issued by its doctors.
-  app.post('/org/logo', { preHandler: requireRole('org_owner') }, async (request, reply) => {
+  app.post('/org/logo', { preHandler: requirePermission('org:administer') }, async (request, reply) => {
     const data = await request.file();
     if (!data) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Logo image required' } });
     const storageKey = await saveUpload(await data.toBuffer(), data.filename);
@@ -214,11 +214,11 @@ export async function orgRoutes(app: FastifyInstance) {
     return { ok: true, logoUrl: `/api/v1/avatars/${encodeURIComponent(storageKey)}` };
   });
 
-  app.get('/org/billing', { preHandler: requireRole('org_owner') }, async (request) => {
+  app.get('/org/billing', { preHandler: requirePermission('ledger:read') }, async (request) => {
     return orgBill(request.user.orgId);
   });
 
-  app.get('/org/doctors', { preHandler: requireRole('org_owner') }, async (request) => {
+  app.get('/org/doctors', { preHandler: requirePermission('user:read') }, async (request) => {
     const orgId = request.user.orgId;
     // Membership is by chamber: every doctor who runs a chamber in this org, including
     // doctors whose primary account lives elsewhere (added as an extra chamber).
@@ -268,7 +268,7 @@ export async function orgRoutes(app: FastifyInstance) {
     return [...byDoctor.values()];
   });
 
-  app.post('/org/doctors', { preHandler: requireRole('org_owner') }, async (request, reply) => {
+  app.post('/org/doctors', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const body = createOrgDoctorSchema.parse(request.body);
     const bill = await orgBill(request.user.orgId);
     if (bill.activeDoctors >= bill.seatLimit) {
@@ -389,7 +389,7 @@ export async function orgRoutes(app: FastifyInstance) {
   // Suspend / reactivate a doctor's seat in THIS org — flips their chambers here on/off.
   // Soft: keeps history, frees a billed seat, and never disables the doctor's global
   // account (they may practise in another org).
-  app.patch('/org/doctors/:id/active', { preHandler: requireRole('org_owner') }, async (request, reply) => {
+  app.patch('/org/doctors/:id/active', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const orgId = request.user.orgId;
     const { id } = request.params as { id: string };
     const active = Boolean((request.body as { active?: boolean }).active);
