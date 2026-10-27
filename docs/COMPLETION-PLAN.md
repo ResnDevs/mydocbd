@@ -78,11 +78,16 @@ Non-destructive, against `revision d7a716d`, using the demo accounts:
 | `GET /dashboard/admin` as clinic admin | "Organization overview" |
 | `GET /dashboard/admin` as platform account | "Platform overview" |
 | patient → `/audit`, `/inventory` | 403, 403 |
+| doctor → `/audit`, `/inventory`, `/pharmacy/orders` | 200, 200, 200 |
+| doctor → `/queue?chamberId=does-not-exist` | **404** — the new chamber guard answering, route intact |
 
-A cross-tenant queue probe was **not** run in production: it needs a chamber id
-belonging to a clinic other than the caller's, and finding one means reading
-another clinic's data. The queue fix rests on the nine local cases, each
-confirmed to fail with the guard removed.
+A *cross-tenant* queue probe was **not** run in production: it needs a chamber
+id belonging to a clinic other than the caller's, and finding one means reading
+another clinic's data. What production does confirm is that the guard is live
+and the route still works — an unknown chamber answers 404 rather than falling
+through to the tenant-blind service, and a doctor's other routes are unaffected.
+The isolation claim itself rests on the nine local cases, each confirmed to fail
+with the guard removed.
 
 One trap for the next person: four logins in quick succession trip the auth rate
 limiter (`Rate limit exceeded, retry in 1 minute`). The failed login yields an
