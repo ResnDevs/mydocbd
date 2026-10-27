@@ -117,7 +117,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   | `permissions-matrix.md` | exists (`docs/`, generated) |
   | `CLAUDE.md` | **missing** |
   | `integrations.md` | **missing** |
-  | `testing.md` | **missing** |
+  | `testing.md` | exists (`docs/`) |
   | `backup-and-recovery.md` | **missing** |
   | `decisions/` (ADRs) | **missing** |
 
@@ -125,7 +125,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   `05-cms-and-i18n.md`, `06-migration-from-mock.md`,
   `07-content-key-registry.md`, `PRODUCTION-ENV-CHECKLIST.md`.
 
-  So five are genuinely missing, not eight. The spec asks for them at `docs/`;
+  Four are now genuinely missing (`testing.md` was written 2026-10-27), not eight. The spec asks for them at `docs/`;
   these sit at `backend/docs/`, which is why a top-level listing missed them.
 
 ## Next, in dependency order

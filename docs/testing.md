@@ -1,0 +1,109 @@
+# Testing
+
+What is actually verified in this repository, how to run it, and what is not
+covered. Written against the code on 2026-10-27, not against intentions.
+
+## The honest summary
+
+**There is no backend unit-test framework.** No vitest, no jest, no runner. 402
+API endpoints have no unit or integration tests in the conventional sense.
+
+What exists instead is a set of standalone **check scripts** that boot real
+dependencies — a Postgres database and, where needed, a Fastify instance via
+`inject()` — assert invariants, and exit non-zero on failure. They are real
+coverage and they have caught real defects (see below), but they are not a
+substitute for a test suite: they must be invoked by hand, they are not wired
+into CI, and `git` will happily accept a commit that breaks them.
+
+Treat the table below as the ceiling of current confidence.
+
+## What runs
+
+| suite | checks | covers |
+|---|---:|---|
+| `backend/scripts/check-rbac.ts` | 26 | permission catalogue, preset seeding and idempotence, grant expiry in both directions, role deactivation, duplicate-slug rejection at the database, separation of duties, the patient preset staying empty |
+| `backend/scripts/check-roles-api.ts` | 28 | the role administration API over HTTP: the authorization boundary, 403 payload naming the permission, duplicate names, unknown permission keys, and four cross-tenant isolation cases |
+| `backend/scripts/check-route-guards.ts` | 9 loops × 7 roles | every migrated route driven per identity role, compared against its pre-migration role tier; delegation end-to-end; the accepted-widenings register |
+| `backend/scripts/check-guard-parity.ts` | 66 mappings | that no `requireRole` → `requirePermission` swap revokes access, checked against the seeded presets before any code changes |
+| `backend/scripts/check-body-validation.ts` | 7 | that handlers which once cast `request.body` now reject a malformed body with 400, and that no prescription row is created without a `patientId` |
+| `scripts/check-hospital-invariant.sh` | 1 | a bed holds at most one patient, and is reusable after discharge — enforced by a partial unique index, proven by concurrent requests |
+| `scripts/check-production-ready.mjs` | — | pre-release configuration checks |
+| `scripts/smoke-test.mjs` | — | smoke pass against a running deployment |
+| `e2e/critical-path.spec.ts` | 1 spec, 55 lines | Playwright, one critical path |
+| Android | 3 Kotlin test files | `JsonTest`, `PortalChromeTest`, `AuthFlowTest` |
+
+### Running them
+
+The check scripts need a scratch database. Never point them at production: they
+create and delete organisations, users and patients.
+
+```bash
+createdb mydocbd_rbac
+cd backend
+export DATABASE_URL="postgresql://$(whoami)@localhost:5432/mydocbd_rbac"
+export JWT_SECRET=check-secret
+npx prisma migrate deploy --schema packages/db/prisma/schema.prisma
+npx tsx scripts/seed-rbac.ts
+
+for s in check-rbac check-roles-api check-route-guards check-guard-parity check-body-validation; do
+  npx tsx "scripts/$s.ts" || echo "FAILED: $s"
+done
+```
+
+Typecheck separately, and check the **exit code** rather than the output:
+
+```bash
+cd backend/apps/api && npx tsc --noEmit
+```
+
+Piping `tsc` through `head` reports success even when it printed errors —
+`head` exits 0. That mistake nearly shipped a broken build during the
+permission migration.
+
+Android: `npm run android:test`. Playwright: see `e2e/`.
+
+## Why these particular checks exist
+
+Each was written because something was wrong, and each found something its
+author did not expect:
+
+- **`check-guard-parity`** caught 19 permission mappings that would have revoked
+  access — including one that locked every clinic admin out of the bed board.
+- **`check-route-guards`** caught the three *widenings* parity structurally
+  cannot see: the bench worklist opening to every doctor, and `invoice:read`
+  turning the staff invoice list into something every patient could read.
+- **`check-rbac`** asserts the patient identity preset holds nothing, because a
+  read permission there is always facility-wide — the vocabulary has no way to
+  say "my own record".
+- **`check-body-validation`** exists because `POST /prescriptions` with no
+  `patientId` did not fail: Prisma drops an undefined where-condition, so it
+  matched an arbitrary patient and wrote a prescription onto their record.
+
+The pattern worth keeping: a check that compares against *previous behaviour*
+only catches narrowing. Catching widening needs a check that drives the real
+thing and asserts who is refused.
+
+## What is not covered
+
+- **No unit tests.** Pricing, discounts, payment allocation, stock movements,
+  appointment conflict detection and report state transitions are unverified.
+- **No integration tests** for invoice/payment/refund transactions, stock
+  receipt and reversal, or notification retry.
+- **Only one e2e path.** No patient, pharmacy, inventory or financial journey.
+- **No security test suite.** Cross-tenant denial is asserted for the role
+  administration API only; the other 390 endpoints are untested for it.
+- **No CI gate.** Nothing runs these on push. `[skip ci]` is used deliberately
+  because GitHub Actions minutes are limited, so the checks are manual.
+- **The 23 remaining `request.body` casts** are classified safe by inspection,
+  not by test.
+- **Teleconsult video** has never been verified on a real device.
+- **No load, accessibility, or backup-restore testing.**
+
+## If you add a framework
+
+The check scripts are the shape the tests want to be: real database, real
+Fastify, assert behaviour not implementation. Porting them to vitest would
+mostly mean replacing `check()` with `expect()` and the manual loop with a
+runner. Do that before adding the next domain, not after — the authorization
+migration has 187 `requireRole` call sites left, and each one is a chance to
+make the same two classes of mistake.
