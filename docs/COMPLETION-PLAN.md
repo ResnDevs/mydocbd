@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 118 passed |
+| `npm run test:db` | 132 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -108,6 +108,8 @@ reuse the token.
 | A patient could open **any** appointment in their clinic — another patient's name, chamber and video join URL | `routes/appointments.ts` teleconsult | removed the narrowing, watched 1 test fail, restored |
 | A patient could replace **any** patient's avatar in their clinic | `routes/patients.ts` avatar | removed the check, watched 5 tests fail, restored |
 | Eight routes linked a verified record to another clinic's doctor or chamber | `lib/chamber-scope.ts` `assertRefsInOrg` | removed the guard, watched 8 tests fail, restored |
+| **Any clinic administrator could make themselves platform staff** by granting the System Owner preset, or a role they created with `platform:administer` | `routes/roles.ts` `assertDelegable`; `plugins/permissions.ts` | four layers, each mutation-proven separately (1, 6, 1 and 1 failures) |
+| A key held unscoped by the preset *and* ward-scoped by a grant was treated as ward-scoped | `plugins/permissions.ts` | mutation-proven |
 
 ## Next task, precisely
 

@@ -81,8 +81,12 @@ Rules that have each been learned the hard way:
   `GET /invoices` into the whole facility's invoice list.
 - **`admin` is the *clinic* administrator, not platform staff.** Platform
   authority is the `platform:administer` permission and the `backend_admin`
-  identity. Treating `admin` as platform staff let a clinic administrator read
-  and rename patients in other clinics.
+  identity — both. Treating `admin` as platform staff let a clinic administrator
+  read and rename patients in other clinics; letting the permission alone
+  suffice let any clinic administrator grant themselves the System Owner preset.
+- **`role:administer` staffs the facility; it cannot escalate.** Nothing under
+  `platform:` is ever conferred by a tenant, and nobody raises their own
+  authority (`docs/decisions/0010`).
 - Before migrating a guard, add the mapping to
   `backend/scripts/check-guard-parity.ts` and run it. It compares the new
   permission against what the old role tier held and refuses to let you revoke

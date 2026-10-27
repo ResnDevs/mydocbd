@@ -5,9 +5,18 @@ reach across tenants for them. `isPlatformAdminUser` decided who, by testing
 `role === 'backend_admin' || role === 'admin'`, on the written premise that
 `admin` was "elevated platform staff".
 
-**Decision.** Platform authority is the `platform:administer` permission, held
-by the `backend_admin` identity and nothing an organisation can grant itself.
-`isPlatformAdminUser` asks for it.
+**Decision.** Platform authority is the `platform:administer` permission
+**and** the `backend_admin` identity. `isPlatformAdminUser` asks for the
+permission; `effectivePermissions` only lets the platform identity hold it.
+
+> **Correction, 2026-10-28.** The first version of this record said the
+> permission was "nothing an organisation can grant itself". The code did not
+> enforce that: any clinic administrator could grant the System Owner preset,
+> which carries it. Moving `isPlatformAdminUser` from the role name to the
+> permission (`bd87e5e`) was right, but it meant a *grant* could now confer
+> platform status, extending the hole to the patient routes. The identity
+> requirement and the delegation rules in [0010](0010-delegation-cannot-escalate.md)
+> close it.
 
 **Why.** `admin` is the *clinic* administrator. Its preset carries the
 organisation bundle and deliberately not `platform:administer`, and every other

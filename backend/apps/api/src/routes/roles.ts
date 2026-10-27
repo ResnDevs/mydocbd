@@ -13,7 +13,7 @@
  *     because "who could do this, and since when" is the question asked after
  *     an incident.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { prisma, PERMISSIONS } from '@connected-care/db';
 import { requireAuth } from '../plugins/auth-guard.js';
@@ -56,6 +56,61 @@ async function audit(
 }
 
 /** Catalogue ids for the given keys, rejecting anything not in the catalogue. */
+/**
+ * What role:administer may and may not confer.
+ *
+ * It is authority to staff the facility: an administrator assigning a nurse,
+ * a cashier or a pathologist their role is the point of it, and those roles
+ * carry permissions the administrator need not hold. A rule of "only what you
+ * hold" was tried first and would have blocked 49 of the 83 job presets for a
+ * clinic administrator and 68 for an owner -- closing the hole by making the
+ * role system unusable.
+ *
+ * What it must never be is a way to *escalate*, and two lines hold that:
+ *
+ *  1. Nothing under `platform:` is conferred by anyone without platform
+ *     authority. Before this, a clinic administrator could grant the System
+ *     Owner preset, or a role they had just created with platform:administer,
+ *     and reach every tenant. (effectivePermissions also refuses platform:*
+ *     to anyone without the platform identity, so even a grant made before
+ *     this check cannot be used.)
+ *  2. Nobody raises their *own* authority. Granting a role to yourself, or
+ *     editing a role you already hold, may only confer what you already hold
+ *     unscoped -- a ward-confined result:verify cannot be widened to the whole
+ *     facility by granting it to oneself.
+ *
+ * Two administrators granting each other what neither holds is not stopped
+ * here. Every grant is audited with its grantor; see docs/decisions/0010.
+ */
+async function assertDelegable(request: FastifyRequest, keys: string[], opts: { toSelf: boolean }) {
+  const { permissions, scopes } = await effectivePermissions(request);
+  const platformKeys = keys.filter((k) => k.startsWith('platform:'));
+  if (platformKeys.length && !permissions.has('platform:administer')) {
+    throw Object.assign(
+      new Error(`Platform permissions cannot be conferred by a facility: ${platformKeys.join(', ')}`),
+      { statusCode: 403, code: 'NOT_DELEGABLE' },
+    );
+  }
+  if (opts.toSelf) {
+    const notHeld = keys.filter((k) => !permissions.has(k) || (scopes.get(k)?.length ?? 0) > 0);
+    if (notHeld.length) {
+      throw Object.assign(
+        new Error(`You cannot raise your own permissions: ${notHeld.join(', ')}`),
+        { statusCode: 403, code: 'NOT_DELEGABLE' },
+      );
+    }
+  }
+}
+
+/** Whether the caller currently holds this role through a grant. */
+async function callerHoldsRole(request: FastifyRequest, roleId: string) {
+  const grant = await prisma.userAccessRole.findFirst({
+    where: { userId: request.user.sub, roleId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    select: { id: true },
+  });
+  return Boolean(grant);
+}
+
 async function resolveKeys(keys: string[]): Promise<{ ids: string[]; unknown: string[] }> {
   const wanted = [...new Set(keys)];
   const rows = await prisma.permission.findMany({
@@ -134,6 +189,9 @@ export async function roleRoutes(app: FastifyInstance) {
         error: { code: 'UNKNOWN_PERMISSION', message: `Not in the catalogue: ${unknown.join(', ')}`, unknown },
       });
     }
+    // A new role has no holders yet, so only the platform rule applies here;
+    // granting it is where self-escalation is checked.
+    await assertDelegable(request, body.permissions, { toSelf: false });
 
     try {
       const role = await prisma.accessRole.create({
@@ -173,6 +231,9 @@ export async function roleRoutes(app: FastifyInstance) {
           error: { code: 'UNKNOWN_PERMISSION', message: `Not in the catalogue: ${unknown.join(', ')}`, unknown },
         });
       }
+      // Editing a role changes what every holder already has. If the caller is
+      // one of them, adding a key is raising their own authority.
+      await assertDelegable(request, body.permissions, { toSelf: await callerHoldsRole(request, id) });
       await prisma.$transaction([
         prisma.accessRolePermission.deleteMany({ where: { roleId: id } }),
         prisma.accessRolePermission.createMany({
@@ -259,8 +320,15 @@ export async function roleRoutes(app: FastifyInstance) {
 
     const role = await prisma.accessRole.findFirst({
       where: { id: body.roleId, OR: [{ preset: true }, { organizationId: request.user.orgId }] },
+      include: { permissions: { select: { permission: { select: { key: true } } } } },
     });
     if (!role) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Role not found' } });
+    // Presets are grantable by every facility, which is what made System Owner
+    // -- platform:administer and the whole catalogue -- one request away from
+    // any clinic administrator.
+    await assertDelegable(request, role.permissions.map((p) => p.permission.key), {
+      toSelf: userId === request.user.sub,
+    });
 
     // An identity preset describes what a UserRole already implies; granting it
     // explicitly would be misleading, since it is applied automatically.

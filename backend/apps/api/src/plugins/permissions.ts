@@ -38,7 +38,17 @@ export async function effectivePermissions(request: FastifyRequest): Promise<Sco
     where: { preset: true, slug: `legacy_${request.user.role}` },
     select: { permissions: { select: { permission: { select: { key: true } } } } },
   });
-  for (const rp of legacy?.permissions ?? []) permissions.add(rp.permission.key);
+  // Keys held without any ward or department narrowing, from the preset or from
+  // an unscoped grant. A key held unscoped anywhere applies everywhere, so its
+  // scoped entries are discarded at the end. Before this set existed, a key
+  // held unscoped by the preset *and* ward-scoped by a grant was treated as
+  // ward-scoped -- permittedHere narrowed a user below what their own identity
+  // already gave them.
+  const unscoped = new Set<string>();
+  for (const rp of legacy?.permissions ?? []) {
+    permissions.add(rp.permission.key);
+    unscoped.add(rp.permission.key);
+  }
 
   const grants = await prisma.userAccessRole.findMany({
     where: {
@@ -61,6 +71,27 @@ export async function effectivePermissions(request: FastifyRequest): Promise<Sco
         const list = scopes.get(key) ?? [];
         list.push({ departmentId: g.departmentId, wardId: g.wardId });
         scopes.set(key, list);
+      } else {
+        unscoped.add(key);
+      }
+    }
+  }
+  for (const key of unscoped) scopes.delete(key);
+
+  // Platform authority needs the platform *identity* as well as the permission.
+  // The identity role is the one thing a tenant cannot give itself -- clinic
+  // user management writes only name, email and active -- while a permission
+  // arrives through grants, which role:administer controls. Without this, a
+  // clinic administrator could grant themselves the System Owner preset, or a
+  // facility role containing platform:administer, and reach every tenant: the
+  // platform console, the database export, other clinics' patients. Dropping
+  // platform:* here, at the point of use, also neutralises any such grant made
+  // before the grant path was fixed.
+  if (request.user.role !== 'backend_admin') {
+    for (const key of [...permissions]) {
+      if (key.startsWith('platform:')) {
+        permissions.delete(key);
+        scopes.delete(key);
       }
     }
   }
