@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { deskInvoiceSchema } from '@connected-care/backend-shared';
 import { prisma } from '@connected-care/db';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { deskInvoiceReceiptHtml } from '../lib/receipt-html.js';
 
 type InvoiceMeta = {
@@ -27,7 +27,7 @@ function formatInvoiceId(seq: number) {
 }
 
 export async function deskRoutes(app: FastifyInstance) {
-  app.get('/desk/billing', { preHandler: requireRole('assistant', 'admin') }, async (request) => {
+  app.get('/desk/billing', { preHandler: requirePermission('invoice:read') }, async (request) => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);
@@ -81,7 +81,7 @@ export async function deskRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post('/desk/billing', { preHandler: requireRole('assistant', 'admin') }, async (request, reply) => {
+  app.post('/desk/billing', { preHandler: requirePermission('invoice:create') }, async (request, reply) => {
     const body = deskInvoiceSchema.parse(request.body);
     const patient = await prisma.patient.findFirst({
       where: { id: body.patientId, organizationId: request.user.orgId },
@@ -146,7 +146,7 @@ export async function deskRoutes(app: FastifyInstance) {
     };
   });
 
-  app.patch('/desk/billing/:appointmentId', { preHandler: requireRole('assistant', 'admin') }, async (request, reply) => {
+  app.patch('/desk/billing/:appointmentId', { preHandler: requirePermission('payment:record') }, async (request, reply) => {
     const { appointmentId } = request.params as { appointmentId: string };
     const appt = await prisma.appointment.findFirst({
       where: { id: appointmentId, patient: { organizationId: request.user.orgId } },
@@ -164,7 +164,7 @@ export async function deskRoutes(app: FastifyInstance) {
     return { ok: true, status: 'Paid' };
   });
 
-  app.get('/desk/billing/:appointmentId/receipt', { preHandler: requireRole('assistant', 'admin', 'doctor') }, async (request, reply) => {
+  app.get('/desk/billing/:appointmentId/receipt', { preHandler: requirePermission('invoice:read') }, async (request, reply) => {
     const { appointmentId } = request.params as { appointmentId: string };
     const appt = await prisma.appointment.findFirst({
       where: { id: appointmentId, patient: { organizationId: request.user.orgId } },
@@ -187,7 +187,7 @@ export async function deskRoutes(app: FastifyInstance) {
     return reply.header('Content-Type', 'text/html; charset=utf-8').send(html);
   });
 
-  app.get('/desk/billing/day-end', { preHandler: requireRole('assistant', 'admin', 'doctor') }, async (request, reply) => {
+  app.get('/desk/billing/day-end', { preHandler: requirePermission('report:read') }, async (request, reply) => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);

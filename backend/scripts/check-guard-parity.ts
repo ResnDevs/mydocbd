@@ -232,7 +232,20 @@ const ADMIN_MGMT_ROWS: Row[] = [
   ['GET /admin/api-map', CLINIC_ADMIN, 'org:read'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS, ...ADMIN_MGMT_ROWS];
+/** desk.ts and the org-wide route in dashboard.ts. */
+const DESK_BILLING = withSuperuser(['assistant', 'admin']);
+const DESK_PLUS_DOCTOR = withSuperuser(['assistant', 'admin', 'doctor']);
+
+const DESK_ROWS: Row[] = [
+  ['GET /desk/billing', DESK_BILLING, 'invoice:read'],
+  ['POST /desk/billing', DESK_BILLING, 'invoice:create'],
+  ['PATCH /desk/billing/:appointmentId', DESK_BILLING, 'payment:record'],
+  ['GET /desk/billing/:appointmentId/receipt', DESK_PLUS_DOCTOR, 'invoice:read'],
+  ['GET /desk/billing/day-end', DESK_PLUS_DOCTOR, 'report:read'],
+  ['GET /admin/staff', withSuperuser(['admin']), 'user:read'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS, ...ADMIN_MGMT_ROWS, ...DESK_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {

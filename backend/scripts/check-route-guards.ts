@@ -26,6 +26,8 @@ import { prescriptionRoutes } from '../apps/api/src/routes/prescriptions.js';
 import { clinicalDocsRoutes } from '../apps/api/src/routes/clinical-docs.js';
 import { orgRoutes } from '../apps/api/src/routes/org.js';
 import { adminMgmtRoutes } from '../apps/api/src/routes/admin-mgmt.js';
+import { deskRoutes } from '../apps/api/src/routes/desk.js';
+import { dashboardRoutes } from '../apps/api/src/routes/dashboard.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -63,6 +65,8 @@ const DOCTOR_ONLY = withSuperuser(['doctor']);
 const OWNER_ONLY = ['org_owner'];
 const CLINIC_ADMIN = withSuperuser(['admin', 'backend_admin']);
 const ADMIN_OR_DOCTOR = withSuperuser(['admin', 'doctor']);
+const DESK_BILLING = withSuperuser(['assistant', 'admin']);
+const DESK_PLUS_DOCTOR = withSuperuser(['assistant', 'admin', 'doctor']);
 
 /** Reads only — a write would need valid bodies and would mutate state. */
 const READS: Array<[string, string[]]> = [
@@ -91,6 +95,9 @@ const READS: Array<[string, string[]]> = [
   ['/admin/doctors', CLINIC_ADMIN],
   ['/admin/chambers', ADMIN_OR_DOCTOR],
   ['/admin/export/patients.csv', CLINIC_ADMIN],
+  ['/desk/billing', DESK_BILLING],
+  ['/desk/billing/day-end', DESK_PLUS_DOCTOR],
+  ['/admin/staff', CLINIC_ADMIN],
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -245,6 +252,42 @@ const ACCEPTED_WIDENINGS: Array<{ role: string; method: string; url: string; why
     url: '/admin/doctors',
     why: 'The mirror of the org_owner entries above, and the same reasoning in reverse: the two consoles split by portal, not authority. org_owner holds org:read / user:read / user:administer and already does this through /org/*, so reaching the admin-console equivalent grants nothing new. It still lacks chamber:read and patient:export, so the admin console is not wholly open to it.',
   },
+  {
+    role: 'org_owner',
+    method: 'GET',
+    url: '/desk/billing',
+    why: 'invoice:read is held by the five roles billing.ts already granted it to — its BILLING tier was (assistant, admin, doctor, lab_tech, org_owner). /desk/billing is a filtered view of the same invoices, so org_owner sees nothing here it cannot already see via GET /invoices. The narrower desk tier predates the unified billing module.',
+  },
+  {
+    role: 'doctor',
+    method: 'GET',
+    url: '/desk/billing',
+    why: 'invoice:read is held by the five roles billing.ts already granted it to — its BILLING tier was (assistant, admin, doctor, lab_tech, org_owner). /desk/billing is a filtered view of the same invoices, so doctor sees nothing here it cannot already see via GET /invoices. The narrower desk tier predates the unified billing module.',
+  },
+  {
+    role: 'lab_tech',
+    method: 'GET',
+    url: '/desk/billing',
+    why: 'invoice:read is held by the five roles billing.ts already granted it to — its BILLING tier was (assistant, admin, doctor, lab_tech, org_owner). /desk/billing is a filtered view of the same invoices, so lab_tech sees nothing here it cannot already see via GET /invoices. The narrower desk tier predates the unified billing module.',
+  },
+  {
+    role: 'org_owner',
+    method: 'GET',
+    url: '/desk/billing/day-end',
+    why: 'report:read, same reasoning: /billing/day-end already exposes the day-end figures to this role.',
+  },
+  {
+    role: 'lab_tech',
+    method: 'GET',
+    url: '/desk/billing/day-end',
+    why: 'report:read, same reasoning: /billing/day-end already exposes the day-end figures to this role.',
+  },
+  {
+    role: 'org_owner',
+    method: 'GET',
+    url: '/admin/staff',
+    why: 'Holds user:read via ORG_ADMIN and already lists its own staff through GET /org/doctors. Same portal-not-authority split as the other admin-console entries.',
+  },
 ];
 
 const accepted = (role: string, method: string, url: string) =>
@@ -275,6 +318,8 @@ async function main() {
       await clinicalDocsRoutes(api);
       await orgRoutes(api);
       await adminMgmtRoutes(api);
+      await deskRoutes(api);
+      await dashboardRoutes(api);
     },
     { prefix: '/api/v1' },
   );

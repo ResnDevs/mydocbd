@@ -54,45 +54,43 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   `check-roles-api.ts` (28 HTTP checks via Fastify `inject`, covering
   cross-tenant denial and audit coverage), in the style of the existing
   `check-hospital-invariant.sh`. Real coverage, but a stopgap shape.
-- **Authorization is mid-migration.** 165 endpoints use `requirePermission`
-  across 11 route files; 147 `requireRole` call sites remain across 25 files.
-  The large, uniformly-tiered files are done. What is left is mostly
-  self-scoped (`me.ts`, `patient-health.ts`, `record-share.ts`), auth flows
-  (`auth.ts`), and smaller surfaces (`integrations.ts`, `desk.ts`,
-  `dashboard.ts`, `inventory.ts`, `pharmacy.ts`, `reviews.ts`,
-  `vaccinations.ts`, `messages.ts`). Two files are partly migrated on purpose:
-  `patients.ts` (routes on bare `requireAuth` authorize by scoping inside the
-  handler) and `lab-orders.ts` (`/me/*` is identity-scoped). Each domain migrates behind two checks: `check-guard-parity.ts`
-  compares the mapping against the seeded presets before any code changes, and
-  `check-route-guards.ts` drives the real guards over HTTP for all 7 identity
-  roles. Between them they have caught 14 mappings that would have revoked
-  access, 2 that would have widened it — one of which would have exposed every
-  patient's invoices to every patient — and a duplicate in-handler role check
-  that made delegation impossible.
+- **Authorization is mid-migration, and part of it is already finished by
+  design.** 165 endpoints use `requirePermission`. Of the 143 remaining
+  `requireRole` route guards:
 
-  The two checks are not redundant. Parity compares against what roles already
-  held, so it can only see **narrowing**; the per-role HTTP check is the only
-  thing that catches **widening**. All three widenings were found by the latter.
-  Deliberate widenings are listed in `ACCEPTED_WIDENINGS` in
-  `check-route-guards.ts` with a reason each, so one can never ship unnoticed.
-- **The platform superuser is denied six permissions** (`PLATFORM_WITHHELD`
-  in `roles.ts`): `result:verify`, `queue:checkin`, `queue:pause`,
-  `prescription:create`, `prescription:update`, `prescription:issue`. Each was
-  enforced before by a route tier that simply omitted `'admin'`, so the old
-  superuser clause never admitted `backend_admin`. Moving to permissions would
-  have granted all three silently. Operating the platform is not authority to
-  sign out a result or run a clinic's queue.
-- **Unchecked `request.body` casts.** 8 of 31 were fixed: those declaring
-  *required* fields whose values reached Prisma. A TS cast is erased at runtime,
-  so a missing field arrived as `undefined` and took one of two paths, both
-  verified against Postgres: into `create()` for a NOT NULL column it raised
-  `PrismaClientValidationError` (a 500 where 400 belongs); into a `findFirst()`
-  where-clause Prisma **dropped the condition entirely**, so
-  `where: { id: undefined, organizationId }` matched an arbitrary row. That is
-  how `POST /prescriptions` without `patientId` attached a prescription to
-  whichever patient came first in the organisation — silent, not a crash.
-  `check-body-validation.ts` covers the fixed routes. The remaining 23 casts
-  declare optional fields and guard afterwards, which is safe.
+  | | count | status |
+  |---|---:|---|
+  | identity-scoped (subject resolved from the session) | 78 | **correctly role-gated — not pending** |
+  | genuinely pending migration | 59 | across 15 files |
+
+  Two earlier versions of this file got this count wrong — first counting all
+  143 as pending, then classifying by URL shape, which missed that
+  `/doctor/profile`, `/doctor/analytics` and `/doctor/follow-ups` resolve the
+  caller's own record too, and that `/dashboard/<role>` *is* the portal.
+  Classifying by what the handler does, rather than what the URL looks like, is
+  what produced the number above. The heuristic still over-matches handlers
+  that touch `request.user.sub` only for an audit field, so treat it as a guide
+  and read the guard.
+  Every `/me/*` route resolves the caller's own record inside the handler from
+  `request.user.sub`, never from a URL parameter:
+
+  ```ts
+  const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
+  if (!profile) return 404;
+  ```
+
+  The authority question there — "may I read this patient's vitals?" — is
+  answered by *it is my own record*, which a permission cannot express. The
+  vocabulary has no notion of "mine", and the one time a read permission was put
+  in the patient preset to mean "my own", it turned a staff list into something
+  every patient could read. So `requireRole('patient')` is the right guard for
+  these and stays.
+
+  Pending, largest first: `cms.ts` 10, `blood-support.ts` 9, `payments.ts` 9,
+  `assistants.ts` 4, `auth.ts` 4, `inventory.ts` 4, `dashboard.ts` 5
+  (the `/dashboard/<role>` portal routes), then nine files with 1–3 each. `auth.ts` is arguably in the
+  same category as the self-scoped routes: a permission for "may log in" is
+  meaningless.
 - **A patient preset must hold nothing.** The permission vocabulary has no
   notion of "my own record", so a read permission in a patient preset is always
   facility-wide. `invoice:read` there (meaning "read my invoices") would have
@@ -138,9 +136,9 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 1. ~~Role administration API~~ — done. A UI for it is not built.
 2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
    Hospital (14), lab (11), billing (10), patients (8), scheduling (22) and
-   clinical (18), platform (43), org (8) and admin-mgmt (21) done. Next:
-   integrations, desk, dashboard, then the self-scoped files, which need a
-   way to express "my own record" before their guards can move.
+   clinical (18), platform (43), org (8), admin-mgmt (21) and desk (5) done.
+   Next: cms, blood-support, payments. The identity-scoped files are finished
+   by design and need no migration.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
 3. A backend test framework, then security tests proving cross-tenant denial.

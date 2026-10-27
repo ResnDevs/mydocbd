@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { doctorProfileSchema, doctorSettingsSchema } from '@connected-care/backend-shared';
 import { prisma, Prisma } from '@connected-care/db';
 import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { isPlatformAdminUser } from '../lib/platform-admin.js';
 import { getQueuePayload } from '../services/queue.js';
 import { sendSms } from '../services/sms.js';
@@ -17,6 +18,13 @@ function formatTimeAgo(date: Date): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
+/**
+ * Mostly identity-scoped, deliberately. /doctor/profile, /doctor/settings,
+ * /doctor/follow-ups and /doctor/analytics all resolve the caller's own
+ * doctorProfile from request.user.sub, and /dashboard/<role> *is* the portal —
+ * a permission cannot express "my own dashboard". Only /admin/staff reads
+ * org-wide data, so only that one is gated on a permission.
+ */
 export async function dashboardRoutes(app: FastifyInstance) {
   const defaultNotifications = { queueSound: true, newReports: true, followUpReminders: true };
 
@@ -745,7 +753,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     return { weeklyVolume: weeks };
   });
 
-  app.get('/admin/staff', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/staff', { preHandler: requirePermission('user:read') }, async (request) => {
     const [users, orgChambers] = await Promise.all([
       prisma.user.findMany({
         where: { organizationId: request.user.orgId, role: { in: ['doctor', 'assistant', 'admin'] } },
