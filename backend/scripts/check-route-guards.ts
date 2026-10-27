@@ -28,6 +28,7 @@ import { orgRoutes } from '../apps/api/src/routes/org.js';
 import { adminMgmtRoutes } from '../apps/api/src/routes/admin-mgmt.js';
 import { deskRoutes } from '../apps/api/src/routes/desk.js';
 import { dashboardRoutes } from '../apps/api/src/routes/dashboard.js';
+import { bloodSupportRoutes } from '../apps/api/src/routes/blood-support.js';
 
 const prisma = new PrismaClient();
 let failures = 0;
@@ -98,6 +99,8 @@ const READS: Array<[string, string[]]> = [
   ['/desk/billing', DESK_BILLING],
   ['/desk/billing/day-end', DESK_PLUS_DOCTOR],
   ['/admin/staff', CLINIC_ADMIN],
+  ['/admin/blood/donors', withSuperuser(['admin'])],
+  ['/admin/blood/requests', withSuperuser(['admin'])],
 ];
 
 /** Writes, probed with an empty body: authorization runs before validation, so
@@ -140,6 +143,7 @@ const WRITES: Array<[string, string, string[]]> = [
   ['POST', '/admin/doctors', CLINIC_ADMIN],
   ['POST', '/admin/chambers', CLINIC_ADMIN],
   ['POST', '/admin/drugs', CLINIC_ADMIN],
+  ['POST', '/admin/blood/donors', withSuperuser(['admin'])],
 ];
 
 /**
@@ -320,6 +324,7 @@ async function main() {
       await adminMgmtRoutes(api);
       await deskRoutes(api);
       await dashboardRoutes(api);
+      await bloodSupportRoutes(api);
     },
     { prefix: '/api/v1' },
   );

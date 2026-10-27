@@ -9,7 +9,7 @@ import {
   bloodRequestStatusSchema,
   loadEnv,
 } from '@connected-care/backend-shared';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { donorToPublic, notifyBloodAdmins, notifyRequester, resolveBloodOrgId } from '../services/blood-support.js';
 import { dispatchWebhook } from '../services/webhooks.js';
@@ -175,7 +175,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
   });
 
   // —— Admin ——
-  app.get('/admin/blood/donors', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/blood/donors', { preHandler: requirePermission('blood:read') }, async (request) => {
     const q = request.query as Record<string, string | undefined>;
     const { limit, offset } = parsePagination(q);
     const where = donorWhere(request.user.orgId, q, { publicOnly: false });
@@ -194,7 +194,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     return paginatedResponse(items, total, limit, offset);
   });
 
-  app.post('/admin/blood/donors', { preHandler: requireRole('admin') }, async (request, reply) => {
+  app.post('/admin/blood/donors', { preHandler: requirePermission('blood:administer') }, async (request, reply) => {
     const body = bloodDonorCreateSchema.parse(request.body);
     const donor = await prisma.bloodDonor.create({
       data: {
@@ -206,7 +206,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     return reply.status(201).send(donor);
   });
 
-  app.patch('/admin/blood/donors/:id', { preHandler: requireRole('admin') }, async (request) => {
+  app.patch('/admin/blood/donors/:id', { preHandler: requirePermission('blood:administer') }, async (request) => {
     const { id } = request.params as { id: string };
     const body = bloodDonorUpdateSchema.parse(request.body);
     const existing = await prisma.bloodDonor.findFirst({
@@ -224,7 +224,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     });
   });
 
-  app.delete('/admin/blood/donors/:id', { preHandler: requireRole('admin') }, async (request) => {
+  app.delete('/admin/blood/donors/:id', { preHandler: requirePermission('blood:administer') }, async (request) => {
     const { id } = request.params as { id: string };
     const existing = await prisma.bloodDonor.findFirst({
       where: { id, organizationId: request.user.orgId },
@@ -234,7 +234,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get('/admin/blood/requests', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/blood/requests', { preHandler: requirePermission('blood:read') }, async (request) => {
     const q = request.query as Record<string, string | undefined>;
     const { limit, offset } = parsePagination(q);
     const where: Record<string, unknown> = { organizationId: request.user.orgId };
@@ -248,7 +248,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     return paginatedResponse(items, total, limit, offset);
   });
 
-  app.patch('/admin/blood/requests/:id', { preHandler: requireRole('admin') }, async (request) => {
+  app.patch('/admin/blood/requests/:id', { preHandler: requirePermission('blood:administer') }, async (request) => {
     const { id } = request.params as { id: string };
     const body = request.body as { status?: string };
     const status = body.status ? bloodRequestStatusSchema.parse(body.status) : undefined;
@@ -262,7 +262,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     });
   });
 
-  app.get('/admin/blood/contacts', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/blood/contacts', { preHandler: requirePermission('blood:read') }, async (request) => {
     const q = request.query as Record<string, string | undefined>;
     const { limit, offset } = parsePagination(q);
     const where = { organizationId: request.user.orgId };
@@ -273,7 +273,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     return paginatedResponse(items, total, limit, offset);
   });
 
-  app.get('/admin/blood/email-logs', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/blood/email-logs', { preHandler: requirePermission('blood:read') }, async (request) => {
     const q = request.query as Record<string, string | undefined>;
     const { limit, offset } = parsePagination(q);
     const where = { organizationId: request.user.orgId };
@@ -284,7 +284,7 @@ export async function bloodSupportRoutes(app: FastifyInstance) {
     return paginatedResponse(items, total, limit, offset);
   });
 
-  app.get('/admin/blood/donors/export', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/blood/donors/export', { preHandler: requirePermission('report:export') }, async (request) => {
     const q = request.query as Record<string, string | undefined>;
     const where = donorWhere(request.user.orgId, q, { publicOnly: false });
     const donors = await prisma.bloodDonor.findMany({

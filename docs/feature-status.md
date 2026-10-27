@@ -14,7 +14,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | | |
 |---|---|
 | Prisma models | 74 |
-| Permissions in catalogue | 121 |
+| Permissions in catalogue | 123 |
 | API route modules / endpoints | 40 / 402 |
 | Web pages / portals | 135 / 10 |
 | Android Kotlin files / feature modules | 50 / 8 |
@@ -61,7 +61,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   | | count | status |
   |---|---:|---|
   | identity-scoped (subject resolved from the session) | 78 | **correctly role-gated — not pending** |
-  | genuinely pending migration | 59 | across 15 files |
+  | genuinely pending migration | 40 | across 13 files |
 
   Two earlier versions of this file got this count wrong — first counting all
   143 as pending, then classifying by URL shape, which missed that
@@ -86,9 +86,15 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
   every patient could read. So `requireRole('patient')` is the right guard for
   these and stays.
 
-  Pending, largest first: `cms.ts` 10, `blood-support.ts` 9, `payments.ts` 9,
-  `assistants.ts` 4, `auth.ts` 4, `inventory.ts` 4, `dashboard.ts` 5
-  (the `/dashboard/<role>` portal routes), then nine files with 1–3 each. `auth.ts` is arguably in the
+  Pending, largest first: `payments.ts` 9, `assistants.ts` 4, `auth.ts` 4,
+  `inventory.ts` 4, `dashboard.ts` 5 (the `/dashboard/<role>` portal routes),
+  then eight files with 1–3 each.
+
+  `payments.ts` is deliberately last: it governs the clinic's own subscription
+  to the platform rather than authority inside the facility, and its handlers
+  branch on role to decide whose subscription applies — a doctor is billed on
+  their own, staff fall back to the organisation's. That is identity scoping,
+  not authority. `auth.ts` is arguably in the
   same category as the self-scoped routes: a permission for "may log in" is
   meaningless.
 - **A patient preset must hold nothing.** The permission vocabulary has no
@@ -136,9 +142,8 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 1. ~~Role administration API~~ — done. A UI for it is not built.
 2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
    Hospital (14), lab (11), billing (10), patients (8), scheduling (22) and
-   clinical (18), platform (43), org (8), admin-mgmt (21) and desk (5) done.
-   Next: cms, blood-support, payments. The identity-scoped files are finished
-   by design and need no migration.
+   clinical (18), platform (43), org (8), admin-mgmt (21), desk (5), cms (10)
+   and blood-support (9) done. The identity-scoped files are finished by design.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
 3. A backend test framework, then security tests proving cross-tenant denial.

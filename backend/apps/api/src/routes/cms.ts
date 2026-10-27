@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { cmsRevertSchema, contentQuerySchema, contentUpdateSchema, featureFlagsSchema, settingsUpdateSchema, themeUpdateSchema } from '@connected-care/backend-shared';
 import { prisma, type Prisma } from '@connected-care/db';
 import { resolveContent, resolveTheme } from '../services/cms.js';
-import { requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
 
 export async function cmsRoutes(app: FastifyInstance) {
   app.get('/content', async (request) => {
@@ -22,13 +22,13 @@ export async function cmsRoutes(app: FastifyInstance) {
     return resolveTheme(orgId);
   });
 
-  app.get('/admin/content', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/content', { preHandler: requirePermission('content:read') }, async (request) => {
     const q = contentQuerySchema.parse(request.query);
     const entries = await resolveContent(q.locale, request.user.orgId, q.namespace);
     return { entries };
   });
 
-  app.put('/admin/content/:key', { preHandler: requireRole('admin') }, async (request) => {
+  app.put('/admin/content/:key', { preHandler: requirePermission('content:administer') }, async (request) => {
     const { key } = request.params as { key: string };
     const body = contentUpdateSchema.parse(request.body);
     const existing = await prisma.contentEntry.findUnique({
@@ -72,7 +72,7 @@ export async function cmsRoutes(app: FastifyInstance) {
     return { entry };
   });
 
-  app.get('/admin/content/:key/history', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/content/:key/history', { preHandler: requirePermission('content:read') }, async (request) => {
     const { key } = request.params as { key: string };
     const { locale = 'en' } = request.query as { locale?: string };
     const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
@@ -87,7 +87,7 @@ export async function cmsRoutes(app: FastifyInstance) {
     return { currentVersion: current?.version ?? 0, revisions };
   });
 
-  app.post('/admin/content/:key/revert', { preHandler: requireRole('admin') }, async (request) => {
+  app.post('/admin/content/:key/revert', { preHandler: requirePermission('content:administer') }, async (request) => {
     const { key } = request.params as { key: string };
     const { locale, version } = cmsRevertSchema.parse(request.body);
     const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
@@ -106,12 +106,12 @@ export async function cmsRoutes(app: FastifyInstance) {
     return { entry };
   });
 
-  app.get('/admin/settings', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/settings', { preHandler: requirePermission('org:read') }, async (request) => {
     const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
     return { settings: org?.settings ?? {} };
   });
 
-  app.put('/admin/settings', { preHandler: requireRole('admin') }, async (request) => {
+  app.put('/admin/settings', { preHandler: requirePermission('org:administer') }, async (request) => {
     const body = settingsUpdateSchema.parse(request.body);
     const org = await prisma.organization.update({
       where: { id: request.user.orgId },
@@ -120,11 +120,11 @@ export async function cmsRoutes(app: FastifyInstance) {
     return { settings: org.settings };
   });
 
-  app.get('/admin/theme', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/theme', { preHandler: requirePermission('org:read') }, async (request) => {
     return resolveTheme(request.user.orgId);
   });
 
-  app.put('/admin/theme', { preHandler: requireRole('admin') }, async (request) => {
+  app.put('/admin/theme', { preHandler: requirePermission('org:administer') }, async (request) => {
     const body = themeUpdateSchema.parse(request.body);
     const org = await prisma.organization.update({
       where: { id: request.user.orgId },
@@ -133,12 +133,12 @@ export async function cmsRoutes(app: FastifyInstance) {
     return org.themeTokens;
   });
 
-  app.get('/admin/feature-flags', { preHandler: requireRole('admin') }, async (request) => {
+  app.get('/admin/feature-flags', { preHandler: requirePermission('org:read') }, async (request) => {
     const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
     return { flags: org?.featureFlags ?? {} };
   });
 
-  app.put('/admin/feature-flags', { preHandler: requireRole('admin') }, async (request) => {
+  app.put('/admin/feature-flags', { preHandler: requirePermission('org:administer') }, async (request) => {
     const { flags } = featureFlagsSchema.parse(request.body);
     const org = await prisma.organization.update({
       where: { id: request.user.orgId },

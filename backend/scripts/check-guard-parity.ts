@@ -245,7 +245,38 @@ const DESK_ROWS: Row[] = [
   ['GET /admin/staff', withSuperuser(['admin']), 'user:read'],
 ];
 
-const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS, ...ADMIN_MGMT_ROWS, ...DESK_ROWS];
+/**
+ * cms.ts and blood-support.ts — both uniformly requireRole('admin'), so the
+ * gain is per-authority granularity rather than a change in who can reach them.
+ * Editing public content and reverting it are separated from reading it, and
+ * the donor register's write operations from its reads.
+ */
+const ADMIN_TIER = withSuperuser(['admin']);
+
+const CMS_BLOOD_ROWS: Row[] = [
+  ['GET /admin/content', ADMIN_TIER, 'content:read'],
+  ['PUT /admin/content/:key', ADMIN_TIER, 'content:administer'],
+  ['GET /admin/content/:key/history', ADMIN_TIER, 'content:read'],
+  ['POST /admin/content/:key/revert', ADMIN_TIER, 'content:administer'],
+  ['GET /admin/settings', ADMIN_TIER, 'org:read'],
+  ['PUT /admin/settings', ADMIN_TIER, 'org:administer'],
+  ['GET /admin/theme', ADMIN_TIER, 'org:read'],
+  ['PUT /admin/theme', ADMIN_TIER, 'org:administer'],
+  ['GET /admin/feature-flags', ADMIN_TIER, 'org:read'],
+  ['PUT /admin/feature-flags', ADMIN_TIER, 'org:administer'],
+  ['GET /admin/blood/donors', ADMIN_TIER, 'blood:read'],
+  ['POST /admin/blood/donors', ADMIN_TIER, 'blood:administer'],
+  ['PATCH /admin/blood/donors/:id', ADMIN_TIER, 'blood:administer'],
+  ['DELETE /admin/blood/donors/:id', ADMIN_TIER, 'blood:administer'],
+  ['GET /admin/blood/requests', ADMIN_TIER, 'blood:read'],
+  ['PATCH /admin/blood/requests/:id', ADMIN_TIER, 'blood:administer'],
+  ['GET /admin/blood/contacts', ADMIN_TIER, 'blood:read'],
+  ['GET /admin/blood/email-logs', ADMIN_TIER, 'blood:read'],
+  // Exporting the donor register is personal data leaving the system, not a read.
+  ['GET /admin/blood/donors/export', ADMIN_TIER, 'report:export'],
+];
+
+const ROWS: Row[] = [...HOSPITAL, ...LAB, ...BILLING_ROWS, ...PATIENT_ROWS, ...SCHEDULING_ROWS, ...CLINICAL_ROWS, ...PLATFORM_ROWS, ...ADMIN_MGMT_ROWS, ...DESK_ROWS, ...CMS_BLOOD_ROWS];
 
 let gaps = 0;
 for (const [endpoint, before, after] of ROWS) {
