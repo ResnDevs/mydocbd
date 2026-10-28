@@ -21,6 +21,12 @@ const envSchema = z.object({
   SSLCOMMERZ_STORE_ID: z.string().optional(),
   SSLCOMMERZ_STORE_PASSWORD: z.string().optional(),
   SSLCOMMERZ_SANDBOX: z.string().default('true'),
+  /**
+   * Demo checkout marks a payment paid with no money moving. Unset, it is on
+   * outside production and off in it; "true" turns it on in production for a
+   * sales demo, and should be removed before a real clinic is billed.
+   */
+  ALLOW_DEMO_PAYMENTS: z.enum(['true', 'false']).optional(),
   PLATFORM_ORG_SLUG: z.string().default('connected-care-platform'),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().default(587),

@@ -54,6 +54,7 @@ Copy this list before go-live. Values marked **required** will break core flows 
 | `SSLCOMMERZ_STORE_ID` | Clinic subscriptions | Or configure in console |
 | `SSLCOMMERZ_STORE_PASSWORD` | SSL Commerz | |
 | `SSLCOMMERZ_SANDBOX` | Testing | `false` in production |
+| `ALLOW_DEMO_PAYMENTS` | **Leave unset in prod** | Unset = demo checkout refused in production. `true` lets a clinic mark its own subscription paid with no money moving |
 
 MFS (bKash / Nagad / Rocket): configure merchant IDs in **Backend Console → Payment gateway** (not env).
 

@@ -49,9 +49,17 @@ Four rails, all Bangladeshi:
 - **SSLCommerz** — the subscription gateway. `SSLCOMMERZ_STORE_ID`,
   `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_SANDBOX` (defaults to `true`;
   production must set it to `false` explicitly). `POST /api/v1/billing/ipn` is
-  the instant payment notification webhook and is **unauthenticated by design**
-  — provider-signature verification on that endpoint has not been reviewed and
-  is listed as an open risk in `docs/tenant-isolation-audit.md`.
+  the instant payment notification webhook and is **unauthenticated by design**,
+  so nothing in its body is believed: the payment is marked paid only when
+  SSLCommerz's validation API, asked about the posted `val_id`, names this
+  transaction, in BDT, for the invoiced amount. A replay for a paid invoice is
+  a no-op.
+- **Demo checkout.** With no gateway configured, `/billing/pay` used to record a
+  demo payment that the clinic could then mark paid itself. That is now governed
+  by `ALLOW_DEMO_PAYMENTS`: unset, demo checkout works outside production and is
+  refused in it (`503 PAYMENT_GATEWAY_UNAVAILABLE` from `/billing/pay`,
+  `403 DEMO_PAYMENTS_DISABLED` from `/billing/demo-complete`). Set it to `true`
+  in production only for a sales demo.
 - **bKash**, **Nagad**, **Rocket** — configured through
   `PUT /api/v1/integrations/{bkash,nagad,rocket}`. Nagad needs an RSA public key
   per environment (`NAGAD_PG_PUBLIC_KEY_SANDBOX` /

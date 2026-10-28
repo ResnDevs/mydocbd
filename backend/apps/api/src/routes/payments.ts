@@ -14,7 +14,13 @@ import { initPortwalletPayment, portwalletConfigured } from '../services/portwal
 import { initSslEcommercePayment, sslEcommerceConfigured } from '../services/sslecommerce.js';
 import { getOrgSubscriptionState } from '../lib/subscription.js';
 import { getIntegrationSettings, getPlatformOrgId } from '../services/integrations.js';
-import { confirmBillingPayment } from '../lib/payment-confirm.js';
+import {
+  activateSubscription,
+  confirmBillingPayment,
+  demoPaymentsAllowed,
+  markPaymentSuccess,
+  sslCommerzPaymentMatches,
+} from '../lib/payment-confirm.js';
 import { z } from 'zod';
 
 export async function paymentRoutes(app: FastifyInstance) {
@@ -166,33 +172,49 @@ export async function paymentRoutes(app: FastifyInstance) {
 
     const web = env.PUBLIC_WEB_URL.replace(/\/$/, '');
 
+    // No gateway took the payment. Outside production that is a demo checkout;
+    // in production it is refused here rather than recorded as a payment the
+    // clinic can then confirm for nothing.
+    const refuseDemo = async () => {
+      await prisma.payment.update({ where: { id: payment.id }, data: { status: 'failed', gatewayPayload: { refused: 'no_gateway' } } });
+      return reply.status(503).send({
+        error: { code: 'PAYMENT_GATEWAY_UNAVAILABLE', message: 'Online payment is not available. Contact the platform administrator.' },
+      });
+    };
+
     if (body.gateway === 'bkash') {
       const result = await initBkashPayment({ tranId, amountBdt: plan.priceBdt, customerPhone: user.phone });
+      if (result.demoMode && !demoPaymentsAllowed()) return refuseDemo();
       await prisma.payment.update({ where: { id: payment.id }, data: { gatewayPayload: { initDemoMode: result.demoMode } } });
       return { paymentId: payment.id, tranId, gatewayUrl: result.checkoutUrl, demoMode: result.demoMode, gateway: 'bkash' };
     }
     if (body.gateway === 'nagad') {
       const result = await initNagadPayment({ tranId, amountBdt: plan.priceBdt });
+      if (result.demoMode && !demoPaymentsAllowed()) return refuseDemo();
       await prisma.payment.update({ where: { id: payment.id }, data: { gatewayPayload: { initDemoMode: result.demoMode } } });
       return { paymentId: payment.id, tranId, gatewayUrl: result.checkoutUrl, demoMode: result.demoMode, gateway: 'nagad' };
     }
     if (body.gateway === 'rocket') {
       const result = await initRocketPayment({ tranId, amountBdt: plan.priceBdt, customerPhone: user.phone });
+      if (result.demoMode && !demoPaymentsAllowed()) return refuseDemo();
       await prisma.payment.update({ where: { id: payment.id }, data: { gatewayPayload: { initDemoMode: result.demoMode } } });
       return { paymentId: payment.id, tranId, gatewayUrl: result.checkoutUrl, demoMode: result.demoMode, gateway: 'rocket' };
     }
     if (body.gateway === 'portwallet') {
       const result = await initPortwalletPayment({ tranId, amountBdt: plan.priceBdt, customerPhone: user.phone });
+      if (result.demoMode && !demoPaymentsAllowed()) return refuseDemo();
       await prisma.payment.update({ where: { id: payment.id }, data: { gatewayPayload: { initDemoMode: result.demoMode } } });
       return { paymentId: payment.id, tranId, gatewayUrl: result.checkoutUrl, demoMode: result.demoMode, gateway: 'portwallet' };
     }
     if (body.gateway === 'sslecommerce') {
       const result = await initSslEcommercePayment({ tranId, amountBdt: plan.priceBdt, customerPhone: user.phone });
+      if (result.demoMode && !demoPaymentsAllowed()) return refuseDemo();
       await prisma.payment.update({ where: { id: payment.id }, data: { gatewayPayload: { initDemoMode: result.demoMode } } });
       return { paymentId: payment.id, tranId, gatewayUrl: result.checkoutUrl, demoMode: result.demoMode, gateway: 'sslecommerce' };
     }
 
     if (!(await sslCommerzConfigured())) {
+      if (!demoPaymentsAllowed()) return refuseDemo();
       // Consistent with bkash/nagad/rocket: fall back to demo mode (200) instead of
       // hard-failing, so the client can complete a demo payment. The notice tells the
       // operator how to enable live SSL Commerz.
@@ -222,48 +244,44 @@ export async function paymentRoutes(app: FastifyInstance) {
     return { paymentId: payment.id, tranId, gatewayUrl, gateway: 'sslcommerz' };
   });
 
-  app.post('/billing/ipn', async (request, reply) => {
-    const body = request.body as Record<string, string>;
-    const tranId = body.tran_id;
-    const valId = body.val_id;
-    const status = body.status;
-
-    if (!tranId) return reply.send('INVALID');
-
-    const payment = await prisma.payment.findUnique({ where: { tranId } });
-    if (!payment) return reply.send('INVALID');
-
-    let validated: Record<string, unknown> | null = null;
-    if (valId) validated = await validateSslCommerzPayment(valId);
-
-    const success = status === 'VALID' || status === 'VALIDATED' || (validated as { status?: string })?.status === 'VALID';
-
-    await prisma.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: success ? 'success' : 'failed',
-        valId,
-        gatewayPayload: { ...body, validated } as Prisma.InputJsonValue,
-        paidAt: success ? new Date() : undefined,
-      },
+  // The scope's parameter is named app so the endpoint inventory, which reads
+  // routes as `app.<verb>(`, still lists the IPN.
+  await app.register(async (app) => {
+    // SSLCommerz posts the IPN form-encoded, and nothing else in the API
+    // parsed that, so the real notification was refused with a 415. The
+    // parser is registered in this scope only: form bodies accepted everywhere
+    // would let a cross-site form post reach any route without a preflight.
+    app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
+      done(null, Object.fromEntries(new URLSearchParams(body as string)));
     });
 
-    if (success && payment.planId) {
-      const renews = new Date();
-      renews.setMonth(renews.getMonth() + 1);
-      await prisma.organizationSubscription.upsert({
-        where: { organizationId: payment.organizationId },
-        create: {
-          organizationId: payment.organizationId,
-          planId: payment.planId,
-          status: 'active',
-          renewsAt: renews,
-        },
-        update: { planId: payment.planId, status: 'active', renewsAt: renews },
-      });
-    }
+    app.post('/billing/ipn', async (request, reply) => {
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const tranId = typeof body.tran_id === 'string' ? body.tran_id : '';
+      const valId = typeof body.val_id === 'string' ? body.val_id : '';
 
-    return reply.send('SUCCESS');
+      // Nothing in this body is believed: it arrives unauthenticated. Trusting
+      // its `status` let anyone who knew a tran_id -- and a clinic knows its
+      // own -- activate a month's subscription by posting {"status":"VALID"}.
+      // The payment is decided only by asking SSLCommerz about val_id.
+      if (!tranId || !valId) return reply.send('INVALID');
+      const payment = await prisma.payment.findUnique({ where: { tranId } });
+      if (!payment || payment.gateway !== 'sslcommerz') return reply.send('INVALID');
+      // A replayed notification for a paid invoice used to restart the
+      // subscription's month from the day it was replayed.
+      if (payment.status === 'success') return reply.send('SUCCESS');
+
+      const validated = await validateSslCommerzPayment(valId);
+      if (!sslCommerzPaymentMatches(validated, payment)) return reply.send('INVALID');
+
+      const previous = (payment.gatewayPayload ?? {}) as Record<string, unknown>;
+      const claimed = await markPaymentSuccess(payment.id, {
+        valId,
+        gatewayPayload: { ...previous, ipn: body, validated } as Prisma.InputJsonValue,
+      });
+      if (claimed) await activateSubscription(payment);
+      return reply.send('SUCCESS');
+    });
   });
 
   app.post('/billing/confirm', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
@@ -274,9 +292,10 @@ export async function paymentRoutes(app: FastifyInstance) {
         paymentRefId: z.string().optional(),
         transactionId: z.string().optional(),
         valId: z.string().optional(),
-        demoMode: z.boolean().optional(),
       })
       .parse(request.body);
+    // A demoMode flag in this body used to mark the payment paid. Whether a
+    // payment is a demo is now the server's record of how it was started.
 
     const result = await confirmBillingPayment({
       tranId: body.tranId,
@@ -285,17 +304,17 @@ export async function paymentRoutes(app: FastifyInstance) {
       paymentRefId: body.paymentRefId,
       transactionId: body.transactionId,
       valId: body.valId,
-      forceDemo: body.demoMode,
     });
     return result;
   });
 
-  app.post('/billing/demo-complete', { preHandler: requireRole('doctor', 'admin') }, async (request) => {
+  app.post('/billing/demo-complete', { preHandler: requireRole('doctor', 'admin') }, async (request, reply) => {
+    // Refused before the lookup, so whether a deployment takes demo payments
+    // can be confirmed without holding one of its transaction ids.
+    if (!demoPaymentsAllowed()) {
+      return reply.status(403).send({ error: { code: 'DEMO_PAYMENTS_DISABLED', message: 'Demo payments are disabled on this deployment' } });
+    }
     const { tranId } = demoCompleteSchema.parse(request.body);
-    return confirmBillingPayment({
-      tranId,
-      orgId: request.user.orgId,
-      forceDemo: true,
-    });
+    return confirmBillingPayment({ tranId, orgId: request.user.orgId, demoOnly: true });
   });
 }

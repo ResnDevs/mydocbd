@@ -51,13 +51,16 @@ evidence.
 | **Partial** | Pharmacy and inventory (permission-gated stock and dispensing, but no batches, expiry, FEFO or stock ledger) |
 | **Not started** | Radiology and imaging, accounting and general ledger, HR and payroll, equipment and maintenance, operation theatre and ICU, a blood bank workflow (the donor directory is not one) |
 
-Two things that look present and are not, in production today:
+Three things that look present and are not, in production today:
 
 - **Scheduled jobs never run.** Appointment and medicine reminders were written
   for an in-process timer, which cannot exist on a serverless host, and no cron
   is configured. See [`docs/backup-and-recovery.md`](docs/backup-and-recovery.md).
 - **File uploads are refused** until an S3-compatible bucket is configured.
   `GET /health` reports `integrations.storage`.
+- **Subscription checkout is refused** until a payment gateway is configured.
+  Demo checkout, which marks a plan paid with no money moving, runs only outside
+  production unless `ALLOW_DEMO_PAYMENTS=true`.
 
 ## Portals
 
@@ -167,6 +170,9 @@ What is actually enforced, rather than a checklist:
 - **Headers**: the API sends CSP, HSTS, `X-Frame-Options` and `nosniff` itself;
   the static frontend sends frame and sniffing protection from `vercel.json`.
 - **Setup and cron endpoints** are closed unless their secret is configured.
+- **Payments** are marked paid only when the gateway, asked by the server,
+  confirms that transaction and amount; the unauthenticated IPN's own claims are
+  ignored.
 - **Audit trail** records administrative and clinical writes with the actor.
   Not every write; reading the code is the way to know which.
 

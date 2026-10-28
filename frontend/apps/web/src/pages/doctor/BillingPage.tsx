@@ -34,9 +34,8 @@ export default function BillingPage() {
             undefined,
           valId: searchParams.get('val_id') ?? undefined,
         };
-        const isDemoReturn = searchParams.get('demo') === '1' || window.location.pathname.includes('-demo');
-        if (isDemoReturn) payload.demoMode = true;
-
+        // No demo flag: the API decides a payment is a demo from how it was
+        // started, and ignores a client that says so.
         await apiFetch('/billing/confirm', { method: 'POST', body: JSON.stringify(payload) });
         qc.invalidateQueries({ queryKey: ['billing-subscription'] });
         qc.invalidateQueries({ queryKey: ['billing-payments'] });

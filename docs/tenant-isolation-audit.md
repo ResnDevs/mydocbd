@@ -230,8 +230,9 @@ queue's payload arrives.
 - **33 PUBLIC_OR_TOKEN endpoints** are unauthenticated by design. Two deserve a
   product decision rather than a code change: `GET /blood/donors/search`
   publishes donor contact details by design, and `POST /billing/ipn` is a
-  payment webhook whose provider-signature verification has not been reviewed in
-  this pass.
+  payment webhook. It was reviewed after this pass and found to believe the
+  `status` in its unauthenticated body; that and the demo-payment bypasses are
+  recorded in `docs/COMPLETION-PLAN.md`.
 
 ## Not yet verified
 
