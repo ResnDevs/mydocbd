@@ -49,7 +49,7 @@ export function ImportSharedRecordModal({ open, onClose }: { open: boolean; onCl
         <div style={{ padding: 20, display: 'grid', gap: 12 }}>
           <input
             className="input"
-            placeholder={t('patients.shareCodePlaceholder', 'Share code e.g. CC-ABC123')}
+            placeholder={t('patients.shareCodePlaceholder', 'Share code e.g. CC-ABCDE-12345')}
             value={code}
             onChange={(e) => { setCode(e.target.value.toUpperCase()); setPreview(null); }}
           />

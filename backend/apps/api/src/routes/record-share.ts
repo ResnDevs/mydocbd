@@ -10,6 +10,8 @@ import {
   revokePatientRecordShare,
 } from '../services/record-share.js';
 
+const SHARE_RATE_LIMIT = { rateLimit: { max: 20, timeWindow: '1 hour' } };
+
 export async function recordShareRoutes(app: FastifyInstance) {
   app.get('/patients/:id/record-shares', { preHandler: requirePermission('recordshare:read') }, async (request) => {
     const { id } = request.params as { id: string };
@@ -61,10 +63,20 @@ export async function recordShareRoutes(app: FastifyInstance) {
     });
   });
 
-  app.get('/record-shares/lookup', { preHandler: requirePermission('recordshare:lookup') }, async (request) => {
+  // Twenty an hour per address: a clinic looks up a handful of codes a day, and
+  // anything beyond that is someone enumerating them. The global limit alone
+  // allowed 200 a minute.
+  app.get('/record-shares/lookup', { preHandler: requirePermission('recordshare:lookup'), config: SHARE_RATE_LIMIT }, async (request) => {
     const { code } = request.query as { code?: string };
     if (!code?.trim()) throw Object.assign(new Error('Share code required'), { statusCode: 400 });
-    const { share, snapshot } = await lookupRecordShareByCode(code);
+    const viewer = await prisma.user.findUnique({ where: { id: request.user.sub }, select: { name: true } });
+    const { share, snapshot } = await lookupRecordShareByCode(code, {
+      userId: request.user.sub,
+      userName: viewer?.name ?? request.user.name,
+      userRole: request.user.role,
+      orgId: request.user.orgId,
+      action: 'looked_up',
+    });
     return {
       shareCode: share.shareCode,
       expiresAt: share.expiresAt.toISOString(),
@@ -122,7 +134,7 @@ export async function recordShareRoutes(app: FastifyInstance) {
     });
   });
 
-  app.post('/record-shares/import', { preHandler: requirePermission('recordshare:import') }, async (request) => {
+  app.post('/record-shares/import', { preHandler: requirePermission('recordshare:import'), config: SHARE_RATE_LIMIT }, async (request) => {
     const body = z.object({ code: z.string().min(4) }).parse(request.body);
     const doctor = await prisma.user.findUnique({ where: { id: request.user.sub } });
     const result = await importSharedRecord({
@@ -130,6 +142,7 @@ export async function recordShareRoutes(app: FastifyInstance) {
       targetOrgId: request.user.orgId,
       userId: request.user.sub,
       userName: doctor?.name ?? 'Doctor',
+      userRole: request.user.role,
     });
     return {
       ok: true,

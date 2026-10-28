@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import {
   createPatientRecordShare,
+  importSharedRecord,
+  lookupRecordShareByCode,
   revokePatientRecordShare,
 } from '../../apps/api/src/services/record-share.js';
 
@@ -147,5 +149,74 @@ describe('record share audit trail', () => {
         userRole: 'admin',
       }),
     ).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('reading a share from another clinic', () => {
+  let viewerOrgId: string;
+  let viewerId: string;
+
+  beforeAll(async () => {
+    const stamp = Date.now();
+    viewerOrgId = (
+      await prisma.organization.create({ data: { slug: `rs-viewer-${stamp}`, name: 'Viewing Clinic', timezone: 'Asia/Dhaka' } })
+    ).id;
+    viewerId = (
+      await prisma.user.create({
+        data: { organizationId: viewerOrgId, phone: `016${stamp % 100000}9`, role: 'doctor' as never, name: 'Dr Outside' },
+      })
+    ).id;
+  });
+
+  afterAll(async () => {
+    if (viewerOrgId) await prisma.organization.delete({ where: { id: viewerOrgId } }).catch(() => undefined);
+  });
+
+  it('issues codes long enough that enumerating them is not practical', async () => {
+    // Six characters was ~1e9 codes; ten is ~1e15.
+    const share = await createPatientRecordShare({
+      patientId, orgId, userId: adminId, userName: 'Rokeya Admin', userRole: 'admin',
+    });
+    expect(share.shareCode).toMatch(/^CC-[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
+  });
+
+  it('still resolves a code issued in the old six-character format', async () => {
+    const legacy = await prisma.patientRecordShare.create({
+      data: {
+        sourceOrgId: orgId, sourcePatientId: patientId, shareCode: `CC-L${Date.now() % 100000}`.slice(0, 9),
+        expiresAt: new Date(Date.now() + 86_400_000), createdById: adminId, createdByName: 'Rokeya Admin',
+      },
+    });
+    const { share } = await lookupRecordShareByCode(legacy.shareCode);
+    expect(share.id).toBe(legacy.id);
+  });
+
+  it("records an outside lookup in the source clinic's trail", async () => {
+    const issued = await createPatientRecordShare({
+      patientId, orgId, userId: adminId, userName: 'Rokeya Admin', userRole: 'admin',
+    });
+    await lookupRecordShareByCode(issued.shareCode, {
+      userId: viewerId, userName: 'Dr Outside', userRole: 'doctor', orgId: viewerOrgId, action: 'looked_up',
+    });
+    const rows = await prisma.auditLog.findMany({
+      where: { organizationId: orgId, action: 'record_share.looked_up_externally', detail: { contains: issued.shareCode } },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.actorId).toBe(viewerId);
+    expect(rows[0]!.detail).toContain('Viewing Clinic');
+    // And nothing is written to the viewer's own trail by the lookup.
+    expect(await prisma.auditLog.count({ where: { organizationId: viewerOrgId, detail: { contains: issued.shareCode } } })).toBe(0);
+  });
+
+  it("records an outside import in the source clinic's trail too", async () => {
+    const issued = await createPatientRecordShare({
+      patientId, orgId, userId: adminId, userName: 'Rokeya Admin', userRole: 'admin',
+    });
+    await importSharedRecord({ code: issued.shareCode, targetOrgId: viewerOrgId, userId: viewerId, userName: 'Dr Outside', userRole: 'doctor' });
+    expect(
+      await prisma.auditLog.count({
+        where: { organizationId: orgId, action: 'record_share.imported_externally', detail: { contains: issued.shareCode } },
+      }),
+    ).toBe(1);
   });
 });

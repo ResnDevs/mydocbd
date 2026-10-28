@@ -11,11 +11,22 @@ export async function isCrossClinicSharingEnabled() {
   return flags.crossClinicSharing !== false;
 }
 
+/**
+ * A share code is the whole of the authorization to read another clinic's
+ * patient snapshot -- name, phone, conditions, allergies, history and
+ * prescriptions -- so it has to be unguessable by anyone allowed to look codes
+ * up, which is every doctor on the platform.
+ *
+ * It was six characters from this 32-letter alphabet: about 1e9 codes, 30 bits,
+ * within reach of a patient enumeration across a few IP addresses. Ten
+ * characters is about 1e15, 50 bits. Codes already issued in the old format stay
+ * valid until they expire.
+ */
 function generateShareCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
-  for (let i = 0; i < 6; i++) code += chars[crypto.randomInt(chars.length)];
-  return `CC-${code}`;
+  for (let i = 0; i < 10; i++) code += chars[crypto.randomInt(chars.length)];
+  return `CC-${code.slice(0, 5)}-${code.slice(5)}`;
 }
 
 export async function buildPatientRecordSnapshot(patientId: string, orgId: string) {
@@ -121,7 +132,10 @@ export async function createPatientRecordShare(opts: {
   return row;
 }
 
-export async function lookupRecordShareByCode(code: string) {
+export async function lookupRecordShareByCode(
+  code: string,
+  viewer?: { userId: string; userName: string; userRole: string; orgId: string; action: 'looked_up' | 'imported' },
+) {
   if (!(await isCrossClinicSharingEnabled())) {
     throw Object.assign(new Error('Cross-clinic sharing is disabled'), { statusCode: 403 });
   }
@@ -134,6 +148,24 @@ export async function lookupRecordShareByCode(code: string) {
   const snapshot = await buildPatientRecordSnapshot(share.sourcePatientId, share.sourceOrgId);
   if (!snapshot) throw Object.assign(new Error('Source patient no longer available'), { statusCode: 404 });
 
+  // Written to the *source* clinic's trail: it is that clinic's patient being
+  // read by someone outside it, and until now it had no way to know. The
+  // importing clinic records its own `record_share.imported` separately.
+  if (viewer) {
+    const viewerOrg = await prisma.organization.findUnique({ where: { id: viewer.orgId }, select: { name: true } });
+    await prisma.auditLog.create({
+      data: {
+        organizationId: share.sourceOrgId,
+        actorId: viewer.userId,
+        actorName: viewer.userName,
+        actorRole: viewer.userRole,
+        action: `record_share.${viewer.action}_externally`,
+        target: share.sourcePatientId,
+        detail: `${share.shareCode} by ${viewer.userName} at ${viewerOrg?.name ?? 'another facility'}`,
+      },
+    });
+  }
+
   return { share, snapshot };
 }
 
@@ -142,8 +174,15 @@ export async function importSharedRecord(opts: {
   targetOrgId: string;
   userId: string;
   userName: string;
+  userRole: string;
 }) {
-  const { share, snapshot } = await lookupRecordShareByCode(opts.code);
+  const { share, snapshot } = await lookupRecordShareByCode(opts.code, {
+    userId: opts.userId,
+    userName: opts.userName,
+    userRole: opts.userRole,
+    orgId: opts.targetOrgId,
+    action: 'imported',
+  });
   if (share.sourceOrgId === opts.targetOrgId) {
     throw Object.assign(new Error('Cannot import from the same clinic'), { statusCode: 400 });
   }
