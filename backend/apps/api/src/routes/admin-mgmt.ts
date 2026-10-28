@@ -9,6 +9,7 @@ import { effectivePermissions, effectivePermissionsFor, requirePermission } from
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
+import { editableSettings } from '../lib/org-settings.js';
 
 const userPatchSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
@@ -58,7 +59,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
       name: org.name,
       supportPhone: org.supportPhone,
       timezone: org.timezone,
-      settings: org.settings,
+      settings: editableSettings(org.settings),
       themeTokens: org.themeTokens,
       featureFlags: org.featureFlags,
       counts: org._count,
@@ -67,21 +68,23 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
   });
 
   app.patch('/admin/organization', { preHandler: requirePermission('org:administer') }, async (request) => {
-    const body = request.body as {
-      name?: string;
-      supportPhone?: string;
-      timezone?: string;
-    };
+    const body = z
+      .object({
+        name: z.string().trim().min(1).max(160).optional(),
+        supportPhone: z.string().trim().max(40).optional(),
+        timezone: z.string().trim().min(1).max(64).optional(),
+      })
+      .parse(request.body ?? {});
     const org = await prisma.organization.update({
       where: { id: request.user.orgId },
       data: {
         ...(body.name !== undefined && { name: body.name }),
         ...(body.supportPhone !== undefined && { supportPhone: body.supportPhone }),
         ...(body.timezone !== undefined && { timezone: body.timezone }),
-        ...(body.timezone !== undefined && { timezone: body.timezone }),
       },
     });
-    return org;
+    // Returned the whole row, settings included -- see lib/org-settings.ts.
+    return { id: org.id, slug: org.slug, name: org.name, supportPhone: org.supportPhone, timezone: org.timezone };
   });
 
   app.post('/admin/doctors', { preHandler: requirePermission('user:administer') }, async (request, reply) => {

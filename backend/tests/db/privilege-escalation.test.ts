@@ -8,6 +8,7 @@ import { platformRoutes } from '../../apps/api/src/routes/platform.js';
 import { patientRoutes } from '../../apps/api/src/routes/patients.js';
 import { integrationRoutes } from '../../apps/api/src/routes/integrations.js';
 import { adminMgmtRoutes } from '../../apps/api/src/routes/admin-mgmt.js';
+import { cmsRoutes } from '../../apps/api/src/routes/cms.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -43,6 +44,7 @@ beforeAll(async () => {
       await patientRoutes(api);
       await integrationRoutes(api);
       await adminMgmtRoutes(api);
+      await cmsRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -358,5 +360,60 @@ describe('a clinic administrator cannot take over an account above their own', (
     const patient = await member('patient', 'Shape Patient');
     expect((await call('PATCH', `/admin/users/${patient.id}`, { email: { not: 'an email' } })).statusCode).toBe(400);
     expect((await call('PATCH', `/admin/users/${patient.id}`, { active: 'false' })).statusCode).toBe(400);
+  });
+});
+
+describe("the organisation's settings blob does not cross the API whole", () => {
+  // Organization.settings holds every staff member's TOTP secret, the
+  // integrations' credentials and doctors' signature keys beside the handful of
+  // values the settings page edits. GET returned all of it; PUT replaced all of
+  // it with what came back.
+  const SECRET = 'ZZSECRET-totp';
+  const seeded = {
+    queue: { tokenPrefix: 'B-' },
+    twoFactor: { 'some-user': { secret: SECRET, enabled: true } },
+    integrations: { payment: { storeId: 'store', storePassword: SECRET } },
+    'signature:doctor:some-doctor': `uploads/${SECRET}.png`,
+  };
+  let saved: unknown;
+
+  beforeAll(async () => {
+    saved = (await prisma.organization.findUniqueOrThrow({ where: { id: orgId } })).settings;
+    await prisma.organization.update({ where: { id: orgId }, data: { settings: seeded } });
+  });
+  afterAll(async () => {
+    await prisma.organization.update({ where: { id: orgId }, data: { settings: (saved ?? {}) as never } });
+  });
+
+  it('GET /admin/settings and GET /admin/organization return no secret', async () => {
+    for (const url of ['/admin/settings', '/admin/organization']) {
+      const res = await call('GET', url);
+      expect(res.statusCode, url).toBe(200);
+      expect(res.body, url).not.toContain('ZZSECRET');
+      expect(res.body, url).toContain('"tokenPrefix":"B-"');
+    }
+  });
+
+  it('PATCH /admin/organization does not echo the settings back', async () => {
+    const res = await call('PATCH', '/admin/organization', { name: 'Escalation Clinic' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).not.toContain('ZZSECRET');
+  });
+
+  it("PUT /admin/settings cannot remove a colleague's 2FA or replace a doctor's signature", async () => {
+    const refused = await call('PUT', '/admin/settings', { settings: { queue: { tokenPrefix: 'C-' }, twoFactor: {} } });
+    expect(refused.statusCode).toBe(400);
+    const signature = await call('PUT', '/admin/settings', { settings: { 'signature:doctor:some-doctor': 'uploads/mine.png' } });
+    expect(signature.statusCode).toBe(400);
+
+    const ok = await call('PUT', '/admin/settings', { settings: { queue: { tokenPrefix: 'C-' } } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.body).not.toContain('ZZSECRET');
+
+    const stored = (await prisma.organization.findUniqueOrThrow({ where: { id: orgId } })).settings as Record<string, any>;
+    expect(stored.queue.tokenPrefix).toBe('C-');
+    expect(stored.twoFactor['some-user'].secret).toBe(SECRET);
+    expect(stored['signature:doctor:some-doctor']).toBe(`uploads/${SECRET}.png`);
+    expect(stored.integrations.payment.storePassword).toBe(SECRET);
   });
 });

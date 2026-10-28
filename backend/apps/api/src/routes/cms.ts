@@ -3,6 +3,7 @@ import { cmsRevertSchema, contentQuerySchema, contentUpdateSchema, featureFlagsS
 import { prisma, type Prisma } from '@connected-care/db';
 import { resolveContent, resolveTheme } from '../services/cms.js';
 import { requirePermission } from '../plugins/permissions.js';
+import { editableSettings, mergeEditableSettings } from '../lib/org-settings.js';
 
 export async function cmsRoutes(app: FastifyInstance) {
   app.get('/content', async (request) => {
@@ -107,17 +108,18 @@ export async function cmsRoutes(app: FastifyInstance) {
   });
 
   app.get('/admin/settings', { preHandler: requirePermission('org:read') }, async (request) => {
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    return { settings: org?.settings ?? {} };
+    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId }, select: { settings: true } });
+    return { settings: editableSettings(org?.settings) };
   });
 
   app.put('/admin/settings', { preHandler: requirePermission('org:administer') }, async (request) => {
     const body = settingsUpdateSchema.parse(request.body);
+    const current = await prisma.organization.findUnique({ where: { id: request.user.orgId }, select: { settings: true } });
     const org = await prisma.organization.update({
       where: { id: request.user.orgId },
-      data: { settings: body.settings as Prisma.InputJsonValue },
+      data: { settings: mergeEditableSettings(current?.settings, body.settings) as Prisma.InputJsonValue },
     });
-    return { settings: org.settings };
+    return { settings: editableSettings(org.settings) };
   });
 
   app.get('/admin/theme', { preHandler: requirePermission('org:read') }, async (request) => {

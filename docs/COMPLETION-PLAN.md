@@ -3,9 +3,8 @@
 Persistent checklist for finishing the Hospital/Clinic Management System.
 Updated 2026-10-28.
 
-**Last verified commit:** `625eb93`, branch `main`, in sync with
-`resndevs/main`; the payment fix described below is the commit after it, and
-the verification table was run against that working tree.
+**Last verified commit:** `e4594f0`, branch `main`, in sync with
+`resndevs/main`. The verification table below was run against it.
 
 **Production:** `GET https://mydocbd-api.resndevs.com/health` reports
 `revision: d7a716d`, matching `git rev-parse --short HEAD`, with `ok: true` and
@@ -56,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 173 passed |
+| `npm run test:db` | 176 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -116,6 +115,7 @@ reuse the token.
 | Wards accepted another clinic's department, departments another clinic's head doctor | `routes/hospital.ts` | 2 tests fail against the old code |
 | Record-share codes were ~30 bits, unlimited beyond the global rate limit, and an outside read left no trace in the patient's own clinic | `services/record-share.ts`, `routes/record-share.ts` | 3 tests fail against the old behaviour; the per-route rate limit is not exercised by the harness |
 | **A clinic administrator could rewrite the platform's integrations** — the SSLCommerz merchant account, the SMS gateway every OTP goes through, mail and storage — because `platformOrgGuard` admitted role `admin`. Not confirmed in production: no clinic-organisation administrator is seeded there (see below) | `routes/integrations.ts` | with the old guard, 4 tests fail and the writes land in the platform's settings; saves are now audited (mutation-proven) |
+| **The settings API returned every colleague's authenticator secret**, and to platform staff the platform's integration credentials unmasked; `PUT /admin/settings` replaced the whole blob, so an administrator could remove someone's 2FA or repoint a doctor's signature | `lib/org-settings.ts`, `routes/cms.ts`, `routes/admin-mgmt.ts` | 3 tests fail against the old handlers |
 | A prescription line could name another clinic's private drug, on create and on edit; the edit and issue bodies were type casts that turned malformed input into a 500 | `routes/prescriptions.ts`, `lib/chamber-scope.ts` `assertDrugsUsable` | the case fails with either check removed, and with validation removed |
 | A clinic administrator could take over any account in the clinic — the owner's, or a doctor's, prescribing under their name — by changing its email and using forgot-password; and could switch the owner off | `routes/admin-mgmt.ts` `assertMayEdit` | 4 tests fail against the old handler; the email rule alone mutation-proven |
 | **A clinic could mark its own subscription paid without paying** — by posting `{"status":"VALID"}` to the IPN, by `demoMode: true` on `/billing/confirm`, by `/billing/demo-complete`, or with a `val_id` from an earlier or cheaper payment | `routes/payments.ts`, `lib/payment-confirm.ts` | 11 of 12 tests fail against the old code; 7 targeted mutations each caught |
@@ -135,8 +135,19 @@ no automated proof. Order by blast radius:
 4. Bulk endpoints and anything that fans out to notifications or background
    work, which no test currently touches.
 
-Then: the role-administration UI (Phase 3b), the architecture and database
-specification documents (Phase 4), and README reconciliation (Phase 7).
+Alongside it, in this order:
+
+5. **Seed a real clinic administrator** in the demo clinic (see "The seed has
+   no clinic administrator"), so manual and production checks stop testing
+   platform staff by mistake.
+6. The remaining `request.body as` casts are platform-only (`platform.ts`,
+   `integrations.ts` test endpoints) or coerce safely; `auth.ts`'s 2FA codes
+   are read as strings and compared. Convert them when touched.
+7. Nagad and Rocket confirmation: check against the providers' documentation
+   that the reference is bound to the order before either is enabled.
+
+The role-administration UI, the specification documents and the README
+reconciliation named here previously are done; see the workstream table.
 
 ## Specification documents
 
@@ -266,6 +277,34 @@ printed showed no credentials to steal or replace.
    billing/owner powers".
 2. When gateways are configured, check the audit log for
    `integration.*.saved` rows from anyone unexpected.
+
+## The settings blob held secrets and crossed the API whole
+
+`Organization.settings` is one JSON column. Beside the queue prefix and the
+compliance switches the settings page edits, it holds every staff member's TOTP
+secret (`twoFactor`), the integrations' credentials (on the platform
+organisation: the SSLCommerz store password, SMTP password, storage secret key,
+bKash secret), doctors' signature and avatar upload keys, push device tokens and
+patients' preferences.
+
+`GET /admin/settings` and `GET /admin/organization` (`org:read`) returned all of
+it, `PATCH /admin/organization` echoed the whole row, and the Android admin
+screens render those responses as they come. `PUT /admin/settings`
+(`org:administer`) replaced the blob with the client's copy. So a clinic
+administrator could read every colleague's authenticator secret, delete a
+colleague's 2FA, or point a doctor's printed signature at an image of their
+own; and platform-organisation staff — `01710000002`, whose password is public —
+could read the platform's credentials unmasked, which `GET /integrations`
+masks. Production's integrations are unconfigured today, so no credential was
+exposed there; any 2FA enrolled in production was readable by its clinic's
+administrators.
+
+Now only `org`, `queue` and `compliance` cross the API, in either direction;
+every other key is written only by the route that owns it.
+
+**Still a design debt:** TOTP secrets and integration credentials are stored in
+plaintext in a JSON column. They belong in their own table, encrypted at rest,
+read only by the code that verifies or uses them. Not started.
 
 ## The seed has no clinic administrator
 
