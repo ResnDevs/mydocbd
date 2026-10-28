@@ -178,6 +178,14 @@ function analyse(file: string, src: string, prefix: string): Endpoint[] {
     } else if (file === 'platform' || m[2]!.startsWith('/platform/')) {
       classification = 'PLATFORM_GLOBAL';
       why = 'platform console: cross-organisation by design';
+    } else if (extras.includes('platformOrgGuard')) {
+      // integrations.ts reads and writes the platform organisation's own
+      // settings. Its handlers name request.user.orgId only as a fallback,
+      // which classified them ORG_SCOPED -- one clinic's business -- while a
+      // clinic administrator could rewrite every clinic's payment and SMS
+      // gateways through them.
+      classification = 'PLATFORM_GLOBAL';
+      why = "the platform organisation's own settings, behind platformOrgGuard";
     } else if (mixed) {
       classification = 'MIXED_SELF_OR_STAFF';
       why = "one guard admits staff OR the patient themselves; a single permission cannot express 'or the subject of this record'";

@@ -30,7 +30,7 @@ what the `revision` field makes visible.
 |---|---|---|---|---|---|---|
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
-| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 96 tests, 81 endpoints | PARTIALLY IMPLEMENTED | 151 in-scope endpoints unproved |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 107 tests, 81 endpoints | PARTIALLY IMPLEMENTED | 145 in-scope endpoints unproved |
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
@@ -45,7 +45,7 @@ what the `revision` field makes visible.
 | 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
 | 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant only | NOT STARTED | — |
 | 9 | Test and build matrix | 5 check scripts, no runner | runner plus a recorded matrix | see below | PARTIALLY IMPLEMENTED | no CI wiring (Actions minutes limited by the user) |
-| 11 | Payment integrity | client could mark its own payment paid four ways | paid only on the gateway's word about this payment | `payment-integrity.test.ts` 12, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Nagad/Rocket binding unverified; production demo checkout needs the user's `ALLOW_DEMO_PAYMENTS` decision |
+| 11 | Payment integrity | client could mark its own payment paid four ways | paid only on the gateway's word about this payment | `payment-integrity.test.ts` 14, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Nagad/Rocket binding unverified; production demo checkout needs the user's `ALLOW_DEMO_PAYMENTS` decision |
 | 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | IMPLEMENTED, TESTS INCOMPLETE | `/health` now reports `revision`; no automated smoke suite |
 
 ## Verification, as actually executed
@@ -56,7 +56,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 159 passed |
+| `npm run test:db` | 166 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -115,6 +115,7 @@ reuse the token.
 | A clinic administrator could make a private drug global, or plant one in another clinic's catalogue — the PATCH body was only type-cast | `routes/admin-mgmt.ts` | 1 test fails against the old code |
 | Wards accepted another clinic's department, departments another clinic's head doctor | `routes/hospital.ts` | 2 tests fail against the old code |
 | Record-share codes were ~30 bits, unlimited beyond the global rate limit, and an outside read left no trace in the patient's own clinic | `services/record-share.ts`, `routes/record-share.ts` | 3 tests fail against the old behaviour; the per-route rate limit is not exercised by the harness |
+| **A clinic administrator could rewrite the platform's integrations** — the SSLCommerz merchant account, the SMS gateway every OTP goes through, mail and storage — because `platformOrgGuard` admitted role `admin`; confirmed reachable in production with the demo clinic account, without a write | `routes/integrations.ts` | with the old guard, 4 tests fail and the writes land in the platform's settings; saves are now audited (mutation-proven) |
 | **A clinic could mark its own subscription paid without paying** — by posting `{"status":"VALID"}` to the IPN, by `demoMode: true` on `/billing/confirm`, by `/billing/demo-complete`, or with a `val_id` from an earlier or cheaper payment | `routes/payments.ts`, `lib/payment-confirm.ts` | 11 of 12 tests fail against the old code; 7 targeted mutations each caught |
 
 ## Next task, precisely
@@ -232,6 +233,22 @@ credentials and is the account owner's action.
   refused**, because local storage counted as configured. It now reports what an
   upload would actually do on the host answering.
 
+## A clinic administrator could rewrite the platform's integrations
+
+Found while re-auditing the payment code: `POST /billing/verify` sits behind
+the guard shared by all 17 `integrations.ts` endpoints, and that guard admitted
+any `admin`. Every one of those endpoints reads or writes the **platform's**
+settings. A clinic administrator could replace the SSLCommerz store, so every
+clinic's subscription payment went to their merchant account; or the SMS
+gateway, so every user's login OTP went to them; or the mail server or upload
+bucket. Production answered `200` to `GET /integrations` from the demo clinic
+administrator — whose password was published until `38291f6` — so this was
+reachable by anyone. No write was attempted against production.
+
+**Needs the account owner:** the platform's integration settings should be
+inspected in the backend console, since nothing records who last saved them.
+If SSLCommerz, SMS, email or storage credentials look unfamiliar, rotate them.
+
 ## Payments were marked paid without payment
 
 A subscription decides whether a suspended clinic's doctors can prescribe
@@ -267,8 +284,8 @@ checked against their documentation, and neither integration is enabled.
 
 ## Open risks
 
-1. **151 in-scope endpoints have no cross-tenant test.** Four defects were found
-   in the first 81. The prior is not favourable.
+1. **145 in-scope endpoints have no cross-tenant test.** Five defects were found
+   in or around the first 81. The prior is not favourable.
 2. **`User.passwordPlain` may still hold plaintext credentials in production.**
    Unverified this session; needs a connection the session does not hold.
 3. **10 reported missing foreign keys** are unverified against the live schema.

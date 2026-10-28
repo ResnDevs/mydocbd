@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '@connected-care/db';
 import { requirePermission } from '../plugins/permissions.js';
@@ -20,15 +20,24 @@ import { sendSms } from '../services/sms.js';
 import { validateSslCommerzPayment } from '../services/sslcommerz.js';
 import { loadEnv } from '@connected-care/backend-shared';
 import { assertBackendIpAllowlist } from '../lib/ip-allowlist.js';
+import { isPlatformAdminUser } from '../lib/platform-admin.js';
+import { activateSubscription, markPaymentSuccess, sslCommerzPaymentMatches } from '../lib/payment-confirm.js';
 
-async function platformOrgGuard(request: { user: { orgId: string; role: string } }) {
+/**
+ * Every setting here is the platform's own: the merchant account all
+ * subscription payments go to, the SMS gateway every login OTP goes through,
+ * the mail server, the upload bucket. This guard admitted any `admin` -- a
+ * clinic administrator, whose preset holds integration:administer -- so one
+ * clinic could point every clinic's payments at its own merchant account and
+ * every clinic's OTPs at its own SMS gateway. A clinic administrator is not
+ * platform staff (docs/decisions/0003). Members of the platform organisation
+ * are, and so is a platform administrator signed in from anywhere.
+ */
+async function platformOrgGuard(request: FastifyRequest) {
+  if (await isPlatformAdminUser(request)) return;
   const env = loadEnv();
-  const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-  if (
-    org?.slug !== env.PLATFORM_ORG_SLUG &&
-    request.user.role !== 'admin' &&
-    request.user.role !== 'backend_admin'
-  ) {
+  const org = await prisma.organization.findUnique({ where: { id: request.user.orgId }, select: { slug: true } });
+  if (org?.slug !== env.PLATFORM_ORG_SLUG) {
     throw Object.assign(new Error('Platform admin access required'), { statusCode: 403 });
   }
 }
@@ -53,6 +62,24 @@ const emailSchema = z.object({
   password: z.string().optional(),
   from: z.string().min(3),
 });
+
+/**
+ * Who changed which of the platform's integrations, and when. Never the values:
+ * they are credentials. Until the guard was fixed a clinic administrator could
+ * save these, and nothing recorded that anyone had.
+ */
+async function auditIntegration(request: FastifyRequest, platformId: string, integration: string) {
+  await prisma.auditLog.create({
+    data: {
+      organizationId: platformId,
+      actorId: request.user.sub,
+      actorName: request.user.name ?? 'Unknown',
+      actorRole: request.user.role,
+      action: `integration.${integration}.saved`,
+      target: request.user.orgId,
+    },
+  });
+}
 
 export async function integrationRoutes(app: FastifyInstance) {
   // One guard for all 16 endpoints in this file, POST /billing/verify among
@@ -123,6 +150,7 @@ export async function integrationRoutes(app: FastifyInstance) {
       .parse(request.body);
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;
     await saveWebhooksIntegration(platformId, body.webhooks);
+    await auditIntegration(request, platformId, 'webhooks');
     return { ok: true, message: 'Webhooks saved' };
   });
 
@@ -130,6 +158,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const body = z.object({ model: z.string().min(3).max(120) }).parse(request.body);
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;
     await saveAiIntegration(platformId, { model: body.model });
+    await auditIntegration(request, platformId, 'ai');
     return { ok: true, message: 'AI model saved', model: body.model };
   });
 
@@ -142,6 +171,7 @@ export async function integrationRoutes(app: FastifyInstance) {
       storePassword: body.storePassword,
       sandbox: body.sandbox,
     });
+    await auditIntegration(request, platformId, 'payment');
     return { ok: true, message: 'SSL Commerz credentials saved' };
   });
 
@@ -154,6 +184,7 @@ export async function integrationRoutes(app: FastifyInstance) {
       senderId: body.senderId,
       apiUrl: body.apiUrl || undefined,
     });
+    await auditIntegration(request, platformId, 'sms');
     return { ok: true, message: 'SMS gateway settings saved' };
   });
 
@@ -164,6 +195,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const password = body.password && body.password !== 'unchanged' ? body.password : current.email.password;
     if (!password) throw Object.assign(new Error('SMTP password required'), { statusCode: 400 });
     await saveEmailIntegration(platformId, { ...body, password });
+    await auditIntegration(request, platformId, 'email');
     return { ok: true, message: 'Email gateway settings saved' };
   });
 
@@ -214,6 +246,7 @@ export async function integrationRoutes(app: FastifyInstance) {
       accessKey: body.accessKey,
       secretKey: body.secretKey,
     });
+    await auditIntegration(request, platformId, 'storage');
     return { ok: true, message: 'Storage settings saved' };
   });
 
@@ -221,6 +254,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const body = pushSchema.parse(request.body);
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;
     await savePushIntegration(platformId, body);
+    await auditIntegration(request, platformId, 'push');
     return { ok: true, message: 'Push notification settings saved' };
   });
 
@@ -228,6 +262,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const body = altPaySchema.parse(request.body);
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;
     await saveAltPaymentIntegration(platformId, 'bkash', body);
+    await auditIntegration(request, platformId, 'bkash');
     return { ok: true, message: 'bKash settings saved' };
   });
 
@@ -235,6 +270,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const body = altPaySchema.parse(request.body);
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;
     await saveAltPaymentIntegration(platformId, 'nagad', body);
+    await auditIntegration(request, platformId, 'nagad');
     return { ok: true, message: 'Nagad settings saved' };
   });
 
@@ -242,6 +278,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const body = altPaySchema.parse(request.body);
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;
     await saveAltPaymentIntegration(platformId, 'rocket', body);
+    await auditIntegration(request, platformId, 'rocket');
     return { ok: true, message: 'Rocket settings saved' };
   });
 
@@ -249,6 +286,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const body = altPaySchema.parse(request.body);
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;
     await saveAltPaymentIntegration(platformId, 'portwallet', body);
+    await auditIntegration(request, platformId, 'portwallet');
     return { ok: true, message: 'PortWallet settings saved' };
   });
 
@@ -256,6 +294,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const body = altPaySchema.parse(request.body);
     const platformId = (await getPlatformOrgId()) ?? request.user.orgId;
     await saveAltPaymentIntegration(platformId, 'sslecommerce', body);
+    await auditIntegration(request, platformId, 'sslecommerce');
     return { ok: true, message: 'SSL Ecommerce settings saved' };
   });
 
@@ -299,46 +338,30 @@ export async function integrationRoutes(app: FastifyInstance) {
   });
 
   app.post('/billing/verify', guard, async (request) => {
-    const { tranId, valId } = request.body as { tranId?: string; valId?: string };
+    const { tranId, valId } = z
+      .object({ tranId: z.string().trim().min(1).optional(), valId: z.string().trim().min(1).optional() })
+      .parse(request.body ?? {});
     if (!tranId && !valId) throw Object.assign(new Error('tranId or valId required'), { statusCode: 400 });
 
-    let payment = tranId ? await prisma.payment.findUnique({ where: { tranId } }) : null;
+    const payment = tranId ? await prisma.payment.findUnique({ where: { tranId } }) : null;
     if (!payment && tranId) {
       return { found: false, tranId, message: 'No local payment record for this transaction ID' };
     }
 
-    let gateway: Record<string, unknown> | null = null;
-    if (valId) {
-      gateway = await validateSslCommerzPayment(valId);
-    }
-
-    const gatewayStatus = (gateway as { status?: string })?.status;
-    const success = gatewayStatus === 'VALID' || gatewayStatus === 'VALIDATED';
+    const gateway = valId ? await validateSslCommerzPayment(valId) : null;
+    const gatewayStatus = gateway?.status;
+    const gatewaySaysPaid = gatewayStatus === 'VALID' || gatewayStatus === 'VALIDATED';
+    // Bound to this payment as the IPN is: VALID alone says only that some
+    // transaction was paid, so a val_id from another invoice used to mark this
+    // one paid. A repeat verification no longer restarts the month.
+    const success = payment ? sslCommerzPaymentMatches(gateway, payment) : gatewaySaysPaid;
 
     if (payment && success) {
-      await prisma.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: 'success',
-          valId: valId ?? payment.valId,
-          paidAt: new Date(),
-          gatewayPayload: (gateway ?? payment.gatewayPayload) as import('@connected-care/db').Prisma.InputJsonValue,
-        },
+      const claimed = await markPaymentSuccess(payment.id, {
+        valId: valId ?? payment.valId ?? undefined,
+        gatewayPayload: (gateway ?? payment.gatewayPayload) as import('@connected-care/db').Prisma.InputJsonValue,
       });
-      if (payment.planId) {
-        const renews = new Date();
-        renews.setMonth(renews.getMonth() + 1);
-        await prisma.organizationSubscription.upsert({
-          where: { organizationId: payment.organizationId },
-          create: {
-            organizationId: payment.organizationId,
-            planId: payment.planId,
-            status: 'active',
-            renewsAt: renews,
-          },
-          update: { status: 'active', renewsAt: renews },
-        });
-      }
+      if (claimed) await activateSubscription(payment);
     }
 
     return {
@@ -347,7 +370,11 @@ export async function integrationRoutes(app: FastifyInstance) {
       localStatus: payment?.status,
       gateway,
       verified: success,
-      message: success ? 'Payment verified and subscription updated' : 'Verification did not confirm payment',
+      message: success
+        ? 'Payment verified and subscription updated'
+        : payment && gatewaySaysPaid
+          ? 'SSL Commerz validated a different transaction or amount'
+          : 'Verification did not confirm payment',
     };
   });
 }

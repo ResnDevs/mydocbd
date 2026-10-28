@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
 import jwt from '@fastify/jwt';
 import { PrismaClient } from '@prisma/client';
 import { paymentRoutes } from '../../apps/api/src/routes/payments.js';
+import { integrationRoutes } from '../../apps/api/src/routes/integrations.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -23,6 +24,7 @@ let app: FastifyInstance;
 let orgId: string;
 let planId: string;
 let token: string;
+let operatorToken: string;
 const stamp = `${Date.now()}`;
 const PRICE = 1500;
 
@@ -40,7 +42,13 @@ beforeAll(async () => {
     if (typeof err.statusCode === 'number') return reply.status(err.statusCode).send({ error: err.message });
     return reply.status(500).send({ error: 'Internal Server Error' });
   });
-  await app.register(async (api) => paymentRoutes(api), { prefix: '/api/v1' });
+  await app.register(
+    async (api) => {
+      await paymentRoutes(api);
+      await integrationRoutes(api);
+    },
+    { prefix: '/api/v1' },
+  );
   await app.ready();
 
   orgId = (await prisma.organization.create({ data: { slug: `pay-${stamp}`, name: 'Billing Clinic', timezone: 'Asia/Dhaka' } })).id;
@@ -49,6 +57,10 @@ beforeAll(async () => {
     data: { organizationId: orgId, phone: `0191${stamp.slice(-7)}`, role: 'admin' as never, name: 'Billing Admin' },
   });
   token = app.jwt.sign({ sub: admin.id, orgId, role: 'admin' as never, name: admin.name });
+  const operator = await prisma.user.create({
+    data: { organizationId: orgId, phone: `0192${stamp.slice(-7)}`, role: 'backend_admin' as never, name: 'Payments Operator' },
+  });
+  operatorToken = app.jwt.sign({ sub: operator.id, orgId, role: 'backend_admin' as never, name: operator.name });
 
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -242,6 +254,35 @@ describe('client-side confirmation', () => {
     const res = await call('POST', '/billing/confirm', { tranId: payment.tranId, gateway: 'sslcommerz', valId: `val-own-${stamp}` });
 
     expect(res.statusCode).toBe(200);
+    expect(await statusOf(payment.id)).toBe('success');
+  });
+});
+
+describe("the operator's manual verification", () => {
+  const verify = (payload: unknown) =>
+    app.inject({ method: 'POST', url: '/api/v1/billing/verify', headers: { authorization: `Bearer ${operatorToken}` }, payload: payload as never });
+
+  it('a val_id from another payment does not mark this one paid', async () => {
+    configureSslCommerz();
+    const paid = await pendingPayment();
+    const target = await pendingPayment();
+    VALIDATIONS.set(`val-op-other-${stamp}`, validFor(paid.tranId));
+
+    const res = await verify({ tranId: target.tranId, valId: `val-op-other-${stamp}` });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().verified).toBe(false);
+    expect(await statusOf(target.id)).toBe('pending');
+  });
+
+  it("this payment's own val_id marks it paid", async () => {
+    configureSslCommerz();
+    const payment = await pendingPayment();
+    VALIDATIONS.set(`val-op-own-${stamp}`, validFor(payment.tranId));
+
+    const res = await verify({ tranId: payment.tranId, valId: `val-op-own-${stamp}` });
+
+    expect(res.json().verified).toBe(true);
     expect(await statusOf(payment.id)).toBe('success');
   });
 });

@@ -47,11 +47,27 @@ export default function PaymentsPage() {
   });
 
   const verify = useMutation({
+    // /billing/verify is the platform's: it finds a payment in any clinic. A
+    // clinic administrator confirms their own clinic's payment through
+    // /billing/confirm, which looks only inside their organisation.
     mutationFn: (payload: { tranId?: string; valId?: string; rowKey: string }) =>
-      apiFetch<VerifyResult>('/billing/verify', {
-        method: 'POST',
-        body: JSON.stringify({ tranId: payload.tranId, valId: payload.valId }),
-      }).then((res) => ({ ...res, rowKey: payload.rowKey })),
+      (isPlatform
+        ? apiFetch<VerifyResult>('/billing/verify', {
+            method: 'POST',
+            body: JSON.stringify({ tranId: payload.tranId, valId: payload.valId }),
+          })
+        : apiFetch<{ ok: boolean; alreadyConfirmed?: boolean }>('/billing/confirm', {
+            method: 'POST',
+            body: JSON.stringify({ tranId: payload.tranId, gateway: 'sslcommerz', valId: payload.valId }),
+          }).then(
+            (res): VerifyResult => ({
+              found: true,
+              tranId: payload.tranId,
+              verified: res.ok,
+              message: res.alreadyConfirmed ? 'Payment was already confirmed' : 'Payment verified and subscription updated',
+            }),
+          )
+      ).then((res) => ({ ...res, rowKey: payload.rowKey })),
     onSuccess: (res) => {
       setResults((prev) => ({ ...prev, [res.rowKey]: res }));
       if (res.verified) {

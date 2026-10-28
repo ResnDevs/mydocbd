@@ -6,6 +6,7 @@ import { seedRbac } from '@connected-care/db';
 import { roleRoutes } from '../../apps/api/src/routes/roles.js';
 import { platformRoutes } from '../../apps/api/src/routes/platform.js';
 import { patientRoutes } from '../../apps/api/src/routes/patients.js';
+import { integrationRoutes } from '../../apps/api/src/routes/integrations.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -39,6 +40,7 @@ beforeAll(async () => {
       await roleRoutes(api);
       await platformRoutes(api);
       await patientRoutes(api);
+      await integrationRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -227,5 +229,80 @@ describe('a key held unscoped anywhere applies everywhere', () => {
     const resolved = await effectivePermissions({ user: { sub: adminId, role: 'admin', orgId } } as never);
     expect(resolved.permissions.has('ward:read')).toBe(true);
     expect(resolved.scopes.get('ward:read') ?? []).toHaveLength(0);
+  });
+});
+
+describe("a clinic administrator cannot configure the platform's integrations", () => {
+  // Every /integrations write lands in the platform organisation's settings:
+  // the merchant account all subscription payments go to, the SMS gateway
+  // every login OTP goes through. The guard admitted role 'admin', which is a
+  // clinic administrator, and production answered 200 to the demo clinic's.
+  const PLATFORM_SLUG = process.env.PLATFORM_ORG_SLUG ?? 'connected-care-platform';
+  let platformOrgId: string;
+  let createdPlatformOrg = false;
+  let savedSettings: unknown;
+
+  beforeAll(async () => {
+    const existing = await prisma.organization.findUnique({ where: { slug: PLATFORM_SLUG } });
+    if (existing) {
+      platformOrgId = existing.id;
+    } else {
+      platformOrgId = (await prisma.organization.create({ data: { slug: PLATFORM_SLUG, name: 'Platform', timezone: 'Asia/Dhaka' } })).id;
+      createdPlatformOrg = true;
+    }
+    savedSettings = (await prisma.organization.findUniqueOrThrow({ where: { id: platformOrgId } })).settings;
+  });
+
+  afterAll(async () => {
+    if (createdPlatformOrg) await prisma.organization.delete({ where: { id: platformOrgId } }).catch(() => undefined);
+    else await prisma.organization.update({ where: { id: platformOrgId }, data: { settings: savedSettings as never } });
+  });
+
+  const platformSettings = async () =>
+    JSON.stringify((await prisma.organization.findUniqueOrThrow({ where: { id: platformOrgId } })).settings);
+
+  it("cannot read the platform's integration settings", async () => {
+    expect((await call('GET', '/integrations')).statusCode).toBe(403);
+  });
+
+  it("cannot replace the platform's payment merchant account", async () => {
+    const before = await platformSettings();
+    const res = await call('PUT', '/integrations/payment', { storeId: 'ZZLEAK-store', storePassword: 'ZZLEAK-pass', sandbox: true });
+    expect(res.statusCode).toBe(403);
+    expect(await platformSettings()).toBe(before);
+  });
+
+  it("cannot replace the SMS gateway every clinic's OTPs go through", async () => {
+    const before = await platformSettings();
+    const res = await call('PUT', '/integrations/sms', { provider: 'bulksms_bd', apiKey: 'ZZLEAK', senderId: 'ZZLEAK', apiUrl: 'https://example.invalid/sms' });
+    expect(res.statusCode).toBe(403);
+    expect(await platformSettings()).toBe(before);
+  });
+
+  it('cannot verify payments across clinics', async () => {
+    expect((await call('POST', '/billing/verify', { tranId: 'CC-none' })).statusCode).toBe(403);
+  });
+
+  it('still admits platform staff', async () => {
+    const operator = await prisma.user.create({
+      data: { organizationId: orgId, phone: `0184${Date.now() % 10_000_000}`, role: 'backend_admin' as never, name: 'Integrations Operator' },
+    });
+    const operatorToken = app.jwt.sign({ sub: operator.id, orgId, role: 'backend_admin' as never, name: operator.name });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/integrations', headers: { authorization: `Bearer ${operatorToken}` } });
+    expect(res.statusCode).toBe(200);
+
+    // A save is recorded against the platform, naming who made it -- and not
+    // what it was set to.
+    const saved = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/integrations/ai',
+      headers: { authorization: `Bearer ${operatorToken}` },
+      payload: { model: 'audit-probe-model' },
+    });
+    expect(saved.statusCode).toBe(200);
+    const rows = await prisma.auditLog.findMany({ where: { organizationId: platformOrgId, action: 'integration.ai.saved', actorId: operator.id } });
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows[0])).not.toContain('audit-probe-model');
+    await prisma.auditLog.deleteMany({ where: { id: rows[0]!.id } });
   });
 });

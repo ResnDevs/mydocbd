@@ -298,7 +298,10 @@ const STAFF_STOCK_ROWS: Row[] = [
   // body asks to deduct stock, so it is not a guard claim.
   ['PATCH /pharmacy/orders/:id', CLINIC_STAFF, 'pharmacy:dispense'],
   // One shared guard over 16 endpoints in integrations.ts, POST
-  // /billing/verify included. The IP allowlist still applies on top.
+  // /billing/verify included. The IP allowlist still applies on top, and so
+  // does platformOrgGuard, which since 2026-10-28 refuses a clinic `admin`:
+  // the permission claim below is unchanged, but that narrowing is deliberate
+  // (tests/db/privilege-escalation.test.ts) and must not be "restored".
   ['* /integrations/* (16 endpoints)', ['admin', 'backend_admin'], 'integration:administer'],
 ];
 

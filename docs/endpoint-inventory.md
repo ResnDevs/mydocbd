@@ -14,15 +14,15 @@ is, because only it runs two organisations against the real handlers.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 223 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 208 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
-| IDENTITY | 86 | subject resolved from the session (own profile, own records, or no database access) |
-| PLATFORM_GLOBAL | 43 | platform administration, cross-organisation by design |
+| IDENTITY | 84 | subject resolved from the session (own profile, own records, or no database access) |
+| PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
 | PUBLIC_OR_TOKEN | 35 | no session guard: public, or authorized by a token in the URL |
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
-## ORG_SCOPED (223)
+## ORG_SCOPED (208)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -108,7 +108,6 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/billing/services` | `requirePermission('pricelist:read')` | — | serviceItem | organizationId, user.orgId | [billing.ts:84](../backend/apps/api/src/routes/billing.ts#L84) |
 | POST | `/api/v1/billing/services` | `requirePermission('pricelist:administer')` | body | serviceItem | organizationId, user.orgId | [billing.ts:92](../backend/apps/api/src/routes/billing.ts#L92) |
 | GET | `/api/v1/billing/subscription` | `requireRole('doctor', 'admin')` | — | organizationSubscription | organizationId, user.orgId | [payments.ts:38](../backend/apps/api/src/routes/payments.ts#L38) |
-| POST | `/api/v1/billing/verify` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | payment, organizationSubscription | organizationId | [integrations.ts:301](../backend/apps/api/src/routes/integrations.ts#L301) |
 | GET | `/api/v1/chambers` | `requireAuth` | params, query, body | doctorProfile, chamber, assistantProfile, doctorAssistantLink +3 | organizationId, user.orgId | [assistants.ts:12](../backend/apps/api/src/routes/assistants.ts#L12) |
 | GET | `/api/v1/chambers/:id/checkin-code` | `requirePermission('checkin:administer')` | params | chamber | organizationId, user.orgId | [checkin.ts:167](../backend/apps/api/src/routes/checkin.ts#L167) |
 | POST | `/api/v1/chambers/:id/checkin-code` | `requirePermission('checkin:administer')` | params, body | chamber, auditLog | organizationId, user.orgId | [checkin.ts:181](../backend/apps/api/src/routes/checkin.ts#L181) |
@@ -136,20 +135,6 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/drugs/lookup` | `requireAuth` | query | drug | user.orgId | [drugs.ts:140](../backend/apps/api/src/routes/drugs.ts#L140) |
 | GET | `/api/v1/drugs/prices` | `requireAuth` | — | drug | user.orgId | [drugs.ts:196](../backend/apps/api/src/routes/drugs.ts#L196) |
 | GET | `/api/v1/drugs/stats` | `requireAuth` | — | drug | organizationId, user.orgId | [drugs.ts:124](../backend/apps/api/src/routes/drugs.ts#L124) |
-| GET | `/api/v1/integrations` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | — | — | user.orgId | [integrations.ts:63](../backend/apps/api/src/routes/integrations.ts#L63) |
-| PUT | `/api/v1/integrations/ai` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:129](../backend/apps/api/src/routes/integrations.ts#L129) |
-| PUT | `/api/v1/integrations/bkash` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:227](../backend/apps/api/src/routes/integrations.ts#L227) |
-| PUT | `/api/v1/integrations/email` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:160](../backend/apps/api/src/routes/integrations.ts#L160) |
-| PUT | `/api/v1/integrations/nagad` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:234](../backend/apps/api/src/routes/integrations.ts#L234) |
-| PUT | `/api/v1/integrations/payment` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:136](../backend/apps/api/src/routes/integrations.ts#L136) |
-| PUT | `/api/v1/integrations/portwallet` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:248](../backend/apps/api/src/routes/integrations.ts#L248) |
-| PUT | `/api/v1/integrations/push` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:220](../backend/apps/api/src/routes/integrations.ts#L220) |
-| POST | `/api/v1/integrations/push/test` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:262](../backend/apps/api/src/routes/integrations.ts#L262) |
-| PUT | `/api/v1/integrations/rocket` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:241](../backend/apps/api/src/routes/integrations.ts#L241) |
-| PUT | `/api/v1/integrations/sms` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:148](../backend/apps/api/src/routes/integrations.ts#L148) |
-| PUT | `/api/v1/integrations/sslecommerce` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:255](../backend/apps/api/src/routes/integrations.ts#L255) |
-| PUT | `/api/v1/integrations/storage` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:206](../backend/apps/api/src/routes/integrations.ts#L206) |
-| PUT | `/api/v1/integrations/webhooks` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:102](../backend/apps/api/src/routes/integrations.ts#L102) |
 | GET | `/api/v1/inventory` | `requirePermission('inventory:read')` + requireActiveSubscription | query | inventoryItem | organizationId, user.orgId | [inventory.ts:9](../backend/apps/api/src/routes/inventory.ts#L9) |
 | POST | `/api/v1/inventory` | `requirePermission('inventory:administer')` + requireActiveSubscription | body | inventoryItem | organizationId, user.orgId | [inventory.ts:50](../backend/apps/api/src/routes/inventory.ts#L50) |
 | DELETE | `/api/v1/inventory/:id` | `requirePermission('inventory:administer')` + requireActiveSubscription | params | inventoryItem | organizationId, user.orgId | [inventory.ts:139](../backend/apps/api/src/routes/inventory.ts#L139) |
@@ -261,7 +246,7 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/patients/:patientId/messages` | `requireAuth` | params | directMessage | ownership helper | [messages.ts:93](../backend/apps/api/src/routes/messages.ts#L93) |
 | POST | `/api/v1/patients/:patientId/messages` | `requireAuth` | params, body | directMessage, user, patientProfile | organizationId, ownership helper | [messages.ts:109](../backend/apps/api/src/routes/messages.ts#L109) |
 
-## IDENTITY (86)
+## IDENTITY (84)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -284,8 +269,6 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/doctor/reviews` | `requireRole('doctor')` | — | doctorProfile, doctorReview | — | [reviews.ts:88](../backend/apps/api/src/routes/reviews.ts#L88) |
 | DELETE | `/api/v1/drugs/:id/favorite` | `requireAuth` | params | doctorProfile, doctorFavoriteDrug | — | [drugs.ts:220](../backend/apps/api/src/routes/drugs.ts#L220) |
 | POST | `/api/v1/drugs/:id/favorite` | `requireAuth` | params | doctorProfile, doctorFavoriteDrug | — | [drugs.ts:208](../backend/apps/api/src/routes/drugs.ts#L208) |
-| POST | `/api/v1/integrations/email/test` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | — | [integrations.ts:170](../backend/apps/api/src/routes/integrations.ts#L170) |
-| POST | `/api/v1/integrations/sms/test` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | — | [integrations.ts:293](../backend/apps/api/src/routes/integrations.ts#L293) |
 | GET | `/api/v1/me` | `requireRole('patient')` | — | patientProfile, organization | user.orgId | [me.ts:42](../backend/apps/api/src/routes/me.ts#L42) |
 | GET | `/api/v1/me/admission` | `requireRole('patient')` | — | patientProfile, admission | — | [hospital.ts:506](../backend/apps/api/src/routes/hospital.ts#L506) |
 | GET | `/api/v1/me/alerts` | `requireRole('patient')` | — | notification | — | [me.ts:426](../backend/apps/api/src/routes/me.ts#L426) |
@@ -352,10 +335,27 @@ is, because only it runs two organisations against the real handlers.
 | POST | `/api/v1/patient/blood-donation` | `requireRole('patient')` | — | patientProfile, patient | — | [me.ts:129](../backend/apps/api/src/routes/me.ts#L129) |
 | POST | `/api/v1/reviews` | `requireRole('patient')` | body | doctorProfile, appointment, doctorReview | organizationId, user.orgId | [reviews.ts:30](../backend/apps/api/src/routes/reviews.ts#L30) |
 
-## PLATFORM_GLOBAL (43)
+## PLATFORM_GLOBAL (60)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
+| POST | `/api/v1/billing/verify` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | payment | — | [integrations.ts:340](../backend/apps/api/src/routes/integrations.ts#L340) |
+| GET | `/api/v1/integrations` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | — | — | user.orgId | [integrations.ts:90](../backend/apps/api/src/routes/integrations.ts#L90) |
+| PUT | `/api/v1/integrations/ai` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:157](../backend/apps/api/src/routes/integrations.ts#L157) |
+| PUT | `/api/v1/integrations/bkash` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:261](../backend/apps/api/src/routes/integrations.ts#L261) |
+| PUT | `/api/v1/integrations/email` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:191](../backend/apps/api/src/routes/integrations.ts#L191) |
+| POST | `/api/v1/integrations/email/test` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | — | [integrations.ts:202](../backend/apps/api/src/routes/integrations.ts#L202) |
+| PUT | `/api/v1/integrations/nagad` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:269](../backend/apps/api/src/routes/integrations.ts#L269) |
+| PUT | `/api/v1/integrations/payment` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:165](../backend/apps/api/src/routes/integrations.ts#L165) |
+| PUT | `/api/v1/integrations/portwallet` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:285](../backend/apps/api/src/routes/integrations.ts#L285) |
+| PUT | `/api/v1/integrations/push` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:253](../backend/apps/api/src/routes/integrations.ts#L253) |
+| POST | `/api/v1/integrations/push/test` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:301](../backend/apps/api/src/routes/integrations.ts#L301) |
+| PUT | `/api/v1/integrations/rocket` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:277](../backend/apps/api/src/routes/integrations.ts#L277) |
+| PUT | `/api/v1/integrations/sms` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:178](../backend/apps/api/src/routes/integrations.ts#L178) |
+| POST | `/api/v1/integrations/sms/test` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | — | [integrations.ts:332](../backend/apps/api/src/routes/integrations.ts#L332) |
+| PUT | `/api/v1/integrations/sslecommerce` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:293](../backend/apps/api/src/routes/integrations.ts#L293) |
+| PUT | `/api/v1/integrations/storage` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:238](../backend/apps/api/src/routes/integrations.ts#L238) |
+| PUT | `/api/v1/integrations/webhooks` | `requirePermission('integration:administer')` + assertBackendIpAllowlist, platformOrgGuard | body | — | user.orgId | [integrations.ts:129](../backend/apps/api/src/routes/integrations.ts#L129) |
 | GET | `/api/v1/platform/backups` | `requirePermission('platform:administer')` + assertBackendIpAllowlist | query | backupRun | — | [platform.ts:1350](../backend/apps/api/src/routes/platform.ts#L1350) |
 | POST | `/api/v1/platform/backups/run` | `requirePermission('platform:administer')` + assertBackendIpAllowlist | — | user | — | [platform.ts:1405](../backend/apps/api/src/routes/platform.ts#L1405) |
 | GET | `/api/v1/platform/doctors` | `requirePermission('platform:administer')` + assertBackendIpAllowlist | — | doctorProfile | — | [platform.ts:680](../backend/apps/api/src/routes/platform.ts#L680) |
