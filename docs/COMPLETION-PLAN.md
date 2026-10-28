@@ -40,7 +40,7 @@ what the `revision` field makes visible.
 | 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
 | 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | none | NOT STARTED | scope: each is a module, not a task |
 | 6b | Pharmacy & inventory depth | 6 endpoints, permission-gated | batch, expiry, FEFO, ledger | guard + body-validation only | PARTIALLY IMPLEMENTED | — |
-| 7 | README contradictions | stale claims | matches the repository | n/a | NOT STARTED | — |
+| 7 | README contradictions | stale claims | matches the repository | every factual claim checked against the code or production | COMPLETE | — |
 | 7b | `graphify-out/` decision | untracked, undecided | ignored or tracked, with a reason | n/a | BLOCKED | user's call |
 | 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
 | 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant only | NOT STARTED | — |

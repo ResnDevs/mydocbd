@@ -1,11 +1,11 @@
 <h1 align="center">
   <br>
-  🏥 Connected Care
+  🏥 MyDocBD
   <br>
 </h1>
 
 <h3 align="center">
-  Enterprise clinic management for Bangladesh's healthcare ecosystem
+  Clinic and hospital management, with a diagnostic and pathology LIS, for Bangladesh
 </h3>
 
 <p align="center">
@@ -14,277 +14,206 @@
   <img src="https://img.shields.io/badge/Android-Jetpack%20Compose-3DDC84?style=flat-square" />
   <img src="https://img.shields.io/badge/Language-TypeScript%20%7C%20Kotlin-3178C6?style=flat-square" />
   <img src="https://img.shields.io/badge/Database-PostgreSQL-316192?style=flat-square" />
-  <img src="https://img.shields.io/badge/Security-OWASP%20Hardened-FF4040?style=flat-square" />
   <img src="https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square" />
 </p>
 
 <p align="center">
-  <a href="PRD.md">📋 Full PRD</a> •
-  <a href="#portals">Portals</a> •
-  <a href="#features">Features</a> •
-  <a href="#quick-start">Quick Start</a> •
-  <a href="#architecture">Architecture</a> •
+  <a href="#status">Status</a> •
+  <a href="#quick-start">Quick start</a> •
+  <a href="#testing">Testing</a> •
   <a href="#security">Security</a> •
-  <a href="#android">Android</a>
+  <a href="#deployment">Deployment</a> •
+  <a href="#documentation">Documentation</a>
 </p>
 
 ---
 
-## What is Connected Care?
+## What it is
 
-Connected Care is a **multi-tenant clinic management platform** built for Bangladesh's healthcare market. It covers the entire patient journey — from SMS-based check-in to AI-powered prescriptions — with real-time queue management, a 200k+ drug catalog, bilingual UI, and full billing support for bKash, Nagad, Rocket, and SSLCommerz.
+A multi-tenant platform for Bangladeshi clinics and hospitals. Every clinic is an
+organisation; the platform operator is one too. Doctors, front desks, clinic
+administrators, owners, laboratory staff and patients each get their own
+portal over one API.
 
-**One platform. 8 portals. Every role covered.**
+The repository and its packages are still named `connected-care`, the product's
+earlier name.
 
----
+## Status
+
+Read [`docs/COMPLETION-PLAN.md`](docs/COMPLETION-PLAN.md) before assuming a module
+exists — several have routes and no implementation behind them.
+[`docs/feature-status.md`](docs/feature-status.md) scores each domain from
+evidence.
+
+| | |
+|---|---|
+| **Working** | Patient registry, appointments and slots, live queue, prescriptions with SMS share links, clinical documents (referrals, certificates, consents), lab orders through result verification, billing and invoices, wards, beds and admissions, the blood donor directory, CMS content in English and Bengali, role-based access with 142 permissions and 90 preset roles, and the role administration console |
+| **Partial** | Pharmacy and inventory (permission-gated stock and dispensing, but no batches, expiry, FEFO or stock ledger) |
+| **Not started** | Radiology and imaging, accounting and general ledger, HR and payroll, equipment and maintenance, operation theatre and ICU, a blood bank workflow (the donor directory is not one) |
+
+Two things that look present and are not, in production today:
+
+- **Scheduled jobs never run.** Appointment and medicine reminders were written
+  for an in-process timer, which cannot exist on a serverless host, and no cron
+  is configured. See [`docs/backup-and-recovery.md`](docs/backup-and-recovery.md).
+- **File uploads are refused** until an S3-compatible bucket is configured.
+  `GET /health` reports `integrations.storage`.
 
 ## Portals
 
-| Portal | Role | Key Features |
+| Portal | Path | Who |
 |---|---|---|
-| 🏥 **Patient** | Patients | Appointments, medicines, prescriptions, medical history, vitals, care plan, blood support |
-| 👨‍⚕️ **Doctor** | Doctors | Live queue, Rx engine, drug search, analytics, chambers, AI assistant, teleconsult |
-| 🖥 **Assistant** | Front desk | Queue check-in, patient registration, billing, appointments |
-| ⚙️ **Admin** | Clinic admins | Full org management, analytics, CMS, staff, blood, payments, audit |
-| 🏢 **Org Owner** | Clinic owners | Doctor seats, billing, overview |
-| 🔧 **Backend** | Platform admins | Multi-org management, feature flags, subscriptions, system health |
-| 🩸 **Blood Support** | Public | Donor search, emergency requests, donor registration |
-| 🔐 **Auth** | All | OTP, password, 2FA TOTP, Firebase carrier verification |
+| Doctor | `/app` | Doctors: queue, patient timeline, prescriptions, analytics |
+| Assistant | `/desk` | Front desk: registration, check-in, billing, appointments |
+| Admin | `/admin` | **One clinic's** administrator: doctors, staff, roles, patients, content |
+| Organisation | `/org` | Clinic owners: doctors, seats, billing, the hospital bed board |
+| Lab | `/lab` | Laboratory staff: worklist, specimens, results, verification |
+| Backend | `/backend` | The platform operator, across every organisation |
+| Patient | `/patient` | Patients: appointments, medicines, prescriptions, history |
+| Blood support | `/blood` | Public donor directory and emergency requests |
 
----
+`admin` is a clinic administrator, not platform staff. That distinction is
+enforced by the API and is recorded in
+[`docs/decisions/0003`](docs/decisions/0003-platform-authority-is-a-permission.md).
 
-## Features
+## Quick start
 
-### Core
-- ✅ **OTP-first auth** — SMS + carrier-grade Firebase PNV for `01XXXXXXXXX` numbers
-- ✅ **Live queue** — Real-time via WebSocket + Redis pub/sub, JWT-verified connections
-- ✅ **Prescription engine** — 200k+ drug catalog, SMS delivery to patients
-- ✅ **Teleconsult** — Jitsi JWT-authenticated video consultations
-- ✅ **Blood support** — Public donor search + emergency requests
-- ✅ **AI clinical assistant** — Claude-powered, grounded on patient record
-- ✅ **Bilingual** — English + Bengali (CMS-managed strings)
+Requires Node.js 20 or later (Vercel builds on 24), npm, and Docker. This is an
+npm-workspaces repository; use `npm`, not `pnpm` or `yarn`.
 
-### Security (OWASP Hardened)
-- ✅ **Bcrypt cost-12** — no plaintext password storage (enforced at DB schema level)
-- ✅ **CSPRNG OTP** — `crypto.randomInt`, 6 digits, 5-min TTL, deleted after use
-- ✅ **2FA (TOTP)** for admin / backend roles
-- ✅ **Brute-force protection** — IP block after 10 failed logins (Redis-backed, 30-min)
-- ✅ **DDoS mitigation** — 500 req/min burst limit → 5-min block per IP
-- ✅ **Rate limiting** — 5 req/min on all auth + registration, 200 req/min global
-- ✅ **WebSocket JWT auth** — every queue subscription verified before acceptance
-- ✅ **Encrypted token storage** — AES-256-GCM on Android (Android Keystore)
-- ✅ **Network Security Config** — HTTPS pinned for API domain (Android)
-- ✅ **CSP + HSTS (2yr) + security headers** — full OWASP header set
-- ✅ **Audit log** — every staff write action logged with actor + IP + timestamp
-- ✅ **FLAG_SECURE** — screenshots blocked on sensitive Android screens
-
-### Integrations
-- 💳 **Payments** — bKash, Nagad, Rocket, PortWallet, SSLCommerz
-- 📲 **SMS** — InfoBIP, Twilio, custom HTTP gateway
-- 📧 **Email** — SMTP, Resend
-- 📦 **Storage** — AWS S3, Cloudflare R2
-- 🔔 **Push** — Firebase FCM (Android + Web Push VAPID)
-- 🤖 **AI** — Anthropic Claude, OpenAI
-
----
-
-## Quick Start
-
-### Prerequisites
 ```bash
-node >= 18  |  pnpm  |  Docker  |  Java 21 (for Android)
+npm install
+
+# PostgreSQL on localhost:5433 (backend/docker-compose.yml)
+cd backend && docker compose up -d postgres && cd ..
+
+# backend/.env — the defaults in backend/.env.example match the compose file
+cp backend/.env.example backend/.env
+
+npm run db:migrate     # prisma migrate deploy
+npm run db:seed        # demo organisations and accounts
+npm run dev            # API on :3000, web on :5173 (Vite proxies /api to the API)
 ```
 
-### 1. Backend
-```bash
-cd backend
-cp apps/api/.env.example apps/api/.env
-# Edit .env: POSTGRES_URL, JWT_SECRET, CORS_ORIGIN, etc.
+Do **not** use `npm run db:push`. It runs `prisma db push --accept-data-loss`,
+which drops whatever the schema does not mention, and it leaves the database
+without the migration history that `db:migrate` and production rely on.
 
-docker compose up -d postgres
-pnpm install
-pnpm db:push && pnpm db:seed
-pnpm dev:api
-# API → http://localhost:3001
-```
+If an existing local database refuses to migrate with a message about a
+partially applied migration, it was built outside Prisma Migrate. Point
+`DATABASE_URL` at a fresh database instead.
 
-### 2. Web Frontend
-```bash
-cd frontend/apps/web
-cp .env.example .env
-# Set VITE_API_BASE=http://localhost:3001/api/v1
-pnpm install && pnpm dev
-# Web → http://localhost:5173
-```
+### Local demo accounts
 
-### 3. Android Native
-```bash
-cd android/connected-care-native
-# Open in Android Studio (Java 21 bundled), sync Gradle, Run
-```
+Created by `npm run db:seed`. Password `demo1234` unless noted.
 
-### Demo Accounts — password: `demo1234`
-| Role | Phone |
+| Role | Login |
 |---|---|
-| Patient | `01700000001` |
-| Doctor | `01700000002` |
-| Assistant | `01700000003` |
-| Admin | `01700000004` |
-| Platform Admin | `01700000005` |
+| Doctor | `01711042309` |
+| Assistant | `01816552091` |
+| Patient | `01710000005` |
+| Organisation owner | `01710000001` |
+| Clinic admin | `01710000002` |
+| Platform operator | `01701077793` (its own password, set in the seed) |
 
-> OTP in dev/demo: set `DEMO_OTP=123456` in `.env`
+In development, OTP accepts `DEMO_OTP` when it is set in `backend/.env`.
 
----
+> **The same seed accounts exist in production with the same password.** The
+> production site no longer prints them, but they work. Disable or re-password
+> them before a real clinic is onboarded — see the open items in
+> `docs/COMPLETION-PLAN.md`.
 
-## Architecture
+### Android
 
-```
-┌─────────────────────────────────────────────────────┐
-│                    CLIENTS                           │
-│  Web (React + Vite)   │  Android Native (Compose)   │
-│  Patient PWA          │  Android WebShell (Capacitor)│
-└────────────────────────┬────────────────────────────┘
-                         │ HTTPS / WSS
-┌────────────────────────▼───────────────────────────┐
-│            FASTIFY API  (Node.js / TypeScript)      │
-│   Auth │ Queue WS │ Prescriptions │ Drug Catalog    │
-│   Patients │ Payments │ Blood Support │ AI Chat     │
-│   Rate Limit │ JWT Auth │ RBAC │ Audit │ CSP/HSTS  │
-└──────────┬──────────────────────────────────────────┘
-           │
-┌──────────▼──────────┐    ┌──────────────────────┐
-│ PostgreSQL (Supabase)│    │   Redis (Upstash)    │
-│ Multi-tenant Prisma  │    │ Queue · Rate Limit   │
-│ Schema + Migrations  │    │ OTP · Brute-force    │
-└─────────────────────┘    └──────────────────────┘
+```bash
+cd android/mydocbd
+./gradlew assembleDebug
 ```
 
-### Repository Layout
-```
-Doctors Chamber/
-├── backend/
-│   ├── apps/api/src/
-│   │   ├── routes/          # 29 route files, 200+ endpoints
-│   │   ├── services/        # Business logic
-│   │   ├── lib/             # Redis, security, DDoS, CORS
-│   │   └── plugins/         # Fastify auth guard, IP block
-│   └── packages/
-│       ├── db/              # Prisma schema + migrations + seed
-│       └── shared/          # Zod schemas, env, utils
-├── frontend/
-│   ├── apps/web/src/
-│   │   └── pages/           # 100+ pages, 8 portals
-│   └── apps/patient-pwa/    # Patient-optimised PWA
-├── android/
-│   └── connected-care-native/ # Kotlin Compose, all 8 portals
-├── mobile/
-│   └── connected-care-android/ # Capacitor WebShell
-└── PRD.md                   # Full product requirements
+Kotlin and Jetpack Compose, application id `com.mydocbd.app`. Needs Java 21
+(Android Studio's bundled JDK works) and a `google-services.json` for Firebase.
+
+## Testing
+
+```bash
+npm test                                   # vitest, no database needed
+DATABASE_URL=postgresql://… npm run test:db  # writes to that database
+cd backend/apps/api && npx tsc --noEmit    # the API's typecheck
 ```
 
----
+`npm run test:db` and the `backend/scripts/check-*.ts` suites **create and
+delete organisations, users and patients**. Never point them at production.
+
+There is no CI: GitHub Actions minutes are limited on this account, so nothing
+runs automatically and a commit that breaks a suite is accepted. Run them
+yourself. [`docs/testing.md`](docs/testing.md) lists every suite, what it
+proves, and the typecheck command for the directories no tsconfig covers.
 
 ## Security
 
-### Backend — Defence in Depth
-| Layer | Mechanism |
-|---|---|
-| Rate limiting | 5/min auth, 200/min global, 500/min DDoS trigger |
-| Brute force | 10 failures → 30-min IP block (Redis) |
-| Passwords | bcrypt cost-12, `passwordPlain` removed from schema |
-| OTP | `crypto.randomInt` (CSPRNG), replay-proof (deleted on use) |
-| JWT | HS256, 7-day expiry, enforced 32+ char secret |
-| WebSocket | JWT verified before queue subscription |
-| 2FA | TOTP RFC 6238, 300s window |
-| CORS | Strict allowlist (wildcard blocked in production) |
-| Headers | CSP, HSTS 2yr+preload, X-Frame-Options DENY, nosniff |
-| Audit | Actor + IP + timestamp on every write |
+What is actually enforced, rather than a checklist:
 
-### Android — Secure by Default
-| Layer | Mechanism |
-|---|---|
-| Token storage | EncryptedSharedPreferences (AES-256-GCM, Keystore) |
-| Network | `network_security_config.xml` — HTTPS-only, no cleartext |
-| Screenshots | `FLAG_SECURE` on all activities |
-| WebView | Debug disabled in release, file access off, Safe Browsing |
-| Build | ProGuard/R8 minification + obfuscation |
+- **Authorization** is a permission catalogue layered over seven identity roles.
+  Clinic administrators cannot confer platform authority or raise their own, and
+  platform authority needs both the permission and the platform identity
+  ([`docs/decisions/0010`](docs/decisions/0010-delegation-cannot-escalate.md)).
+- **Tenant isolation** is proved by a two-organisation test harness for 81 of the
+  232 endpoints that need it. The other 151 are read as scoped but not yet
+  tested. [`docs/tenant-isolation-audit.md`](docs/tenant-isolation-audit.md)
+  lists the defects it found and every endpoint's status.
+- **Passwords** are hashed with bcrypt. The `User.passwordPlain` column was
+  removed from the schema, but an older production database may still carry it;
+  whether it exists and holds data has not been verified.
+- **Headers**: the API sends CSP, HSTS, `X-Frame-Options` and `nosniff` itself;
+  the static frontend sends frame and sniffing protection from `vercel.json`.
+- **Setup and cron endpoints** are closed unless their secret is configured.
+- **Audit trail** records administrative and clinical writes with the actor.
+  Not every write; reading the code is the way to know which.
 
----
-
-## Android
-
-### Native App (`android/connected-care-native`)
-Kotlin Jetpack Compose, Material 3, MVVM + Hilt DI + StateFlow, Retrofit, Firebase PNV + FCM.
-
-**Package:** `health.connectedcare.app` | **Min SDK:** 26 | **Target SDK:** 35
-
-```bash
-# Build (Java 21 required)
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-cd android/connected-care-native
-./gradlew assembleRelease bundleRelease
-```
-
-**Outputs:**
-- APK: `app/build/outputs/apk/release/app-release.apk`
-- AAB: `app/build/outputs/bundle/release/app-release.aab`
-
-### WebShell App (`mobile/connected-care-android`)
-Capacitor wrapper around the production web app with native Firebase PNV bridge.
-
----
+Known gaps are listed under "Open risks" in `docs/COMPLETION-PLAN.md`, among them
+an unset backend IP allowlist and Jitsi rooms that are not JWT-signed.
 
 ## Deployment
 
-### Vercel (API + Web)
-```bash
-# Backend
-cd backend && vercel --prod
+Vercel, two projects in the `res-ndevs` team: `mydocbd` (frontend, repository
+root) and `mydocbd-api` (backend, `backend/`). Both deploy from `main` when it is
+pushed to the `resndevs` remote; `origin` is an older repository.
 
-# Frontend  
-cd frontend/apps/web && vercel --prod
-```
+Migrations run during the API build through
+`backend/scripts/migrate-deploy.sh`, which refuses an ambiguous migration history
+rather than guessing. Confirm a release with `GET /health`: `revision` names the
+commit that is serving, and during a rollout two revisions can answer at once.
 
-### Database Migration
-```bash
-cd backend/packages/db
-pnpm prisma migrate deploy
-```
+Production environment variables are listed in
+`backend/docs/PRODUCTION-ENV-CHECKLIST.md`; integrations and where each is
+configured in [`docs/integrations.md`](docs/integrations.md).
 
-### Required Production Env Vars
-```bash
-JWT_SECRET=$(openssl rand -base64 48)   # 64+ chars
-CORS_ORIGIN=https://your-domain.com     # no wildcard
-NODE_ENV=production
-DEMO_OTP=                               # leave empty
-```
-
----
-
-## Tech Stack
+## Tech stack
 
 | Layer | Technology |
 |---|---|
-| API | Fastify 5 + TypeScript strict |
-| ORM | Prisma + PostgreSQL |
-| Cache / PubSub | Redis (Upstash) |
-| Web UI | React 18 + Vite + TailwindCSS |
-| Android | Kotlin + Jetpack Compose + Hilt + Retrofit |
-| Auth | JWT + bcrypt + TOTP + Firebase PNV |
-| AI | Anthropic Claude API |
-| Deploy | Vercel (serverless) + Supabase |
-
----
+| API | Fastify 5, TypeScript |
+| Database | PostgreSQL (Supabase in production), Prisma 5.22 |
+| Web | React 18, Vite, React Query |
+| Android | Kotlin, Jetpack Compose |
+| Auth | JWT, bcrypt, TOTP, Firebase phone verification |
+| AI | Provider-agnostic: Anthropic or any OpenAI-compatible endpoint |
+| Hosting | Vercel |
+| Tests | vitest, plus standalone check scripts; Playwright for one end-to-end path |
 
 ## Documentation
 
-- [📋 PRD.md](PRD.md) — Full product requirements (8 portals, security, roadmap)
-- [🔧 backend/README.md](backend/README.md) — API setup, env vars, routes
-- [🌐 frontend/README.md](frontend/README.md) — Web app setup
-- [📱 android/connected-care-native/README.md](android/connected-care-native/README.md) — Android native setup
-
----
-
-<p align="center">
-  Built for Bangladesh healthcare · Fastify · Prisma · Jetpack Compose
-</p>
+| | |
+|---|---|
+| [`CLAUDE.md`](CLAUDE.md) | Conventions and traps for anyone changing code here |
+| [`docs/COMPLETION-PLAN.md`](docs/COMPLETION-PLAN.md) | What is done, what is not, what is blocked, and the next task |
+| [`docs/feature-status.md`](docs/feature-status.md) | Each domain scored from evidence |
+| [`docs/decisions/`](docs/decisions/) | Why the code is the way it is |
+| [`docs/tenant-isolation-audit.md`](docs/tenant-isolation-audit.md) | Isolation coverage and defects |
+| [`docs/endpoint-inventory.md`](docs/endpoint-inventory.md) | Every route, generated |
+| [`docs/permissions-matrix.md`](docs/permissions-matrix.md) | Every permission and preset role, generated |
+| [`docs/testing.md`](docs/testing.md) | Test suites and how to run them |
+| [`docs/integrations.md`](docs/integrations.md) | External services and their configuration |
+| [`docs/backup-and-recovery.md`](docs/backup-and-recovery.md) | What protects the data, and what to do when something breaks |
+| [`backend/docs/`](backend/docs/) | Architecture, domain model, API contract, flows |
+| [`PRD.md`](PRD.md) | The original product requirements — intentions, not current state |
