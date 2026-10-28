@@ -10,7 +10,7 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**404 endpoints** across 41 route files.
+**405 endpoints** across 42 route files.
 
 | classification | count | meaning |
 |---|---:|---|
@@ -18,7 +18,7 @@ is, because only it runs two organisations against the real handlers.
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 87 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 43 | platform administration, cross-organisation by design |
-| PUBLIC_OR_TOKEN | 34 | no session guard: public, or authorized by a token in the URL |
+| PUBLIC_OR_TOKEN | 35 | no session guard: public, or authorized by a token in the URL |
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
@@ -400,7 +400,7 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/platform/users/:id` | `requirePermission('platform:administer')` + assertBackendIpAllowlist | params, body | user | organizationId | [platform.ts:1022](../backend/apps/api/src/routes/platform.ts#L1022) |
 | POST | `/api/v1/platform/users/:id/reset-password` | `requirePermission('platform:administer')` + assertBackendIpAllowlist | params, body | user, auditLog | organizationId | [platform.ts:1093](../backend/apps/api/src/routes/platform.ts#L1093) |
 
-## PUBLIC_OR_TOKEN (34)
+## PUBLIC_OR_TOKEN (35)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -435,6 +435,7 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/rx/:token` | `none` | params, body | prescription, doctorProfile, organization, patient +7 | organizationId, user.orgId, isPlatformAdminUser | [prescriptions.ts:60](../backend/apps/api/src/routes/prescriptions.ts#L60) |
 | GET | `/api/v1/rx/:token/signature` | `none` | params | prescription, doctorProfile, organization | organizationId | [prescriptions.ts:102](../backend/apps/api/src/routes/prescriptions.ts#L102) |
 | GET | `/api/v1/theme` | `none` | query | organization | — | [cms.ts:15](../backend/apps/api/src/routes/cms.ts#L15) |
+| GET | `/api/v1/ws/queue` | `none` | query | — | — | [queue-socket.ts:22](../backend/apps/api/src/routes/queue-socket.ts#L22) |
 | POST | `/setup/ensure-drugs` | `none` | — | — | — | [setup.ts:97](../backend/apps/api/src/routes/setup.ts#L97) |
 | POST | `/setup/seed` | `none` | — | user | — | [setup.ts:57](../backend/apps/api/src/routes/setup.ts#L57) |
 | POST | `/setup/seed-drugs` | `none` | — | drug | organizationId | [setup.ts:85](../backend/apps/api/src/routes/setup.ts#L85) |

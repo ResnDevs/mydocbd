@@ -45,6 +45,7 @@ import { pharmacyRoutes } from './routes/pharmacy.js';
 import { vaccinationRoutes } from './routes/vaccinations.js';
 import { setupRoutes } from './routes/setup.js';
 import { cronRoutes } from './routes/cron.js';
+import { queueSocketRoutes } from './routes/queue-socket.js';
 import { checkinRoutes } from './routes/checkin.js';
 import { reportExtractionRoutes } from './routes/report-extraction.js';
 import { labRoutes } from './routes/lab.js';
@@ -59,8 +60,6 @@ import { requireAuth } from './plugins/auth-guard.js';
 import { ipBlockPlugin } from './plugins/ip-block.js';
 import { userPayload } from './services/auth.js';
 import { trackRequest } from './lib/ddos-protection.js';
-import { getQueuePayload } from './services/queue.js';
-import { Redis } from 'ioredis';
 import { getRedis, ensureAuthOtpTable } from './lib/redis.js';
 import { ensureDrugCatalog } from './lib/drug-catalog.js';
 import { ensureBloodDonorSchema } from './lib/blood-donor-schema.js';
@@ -304,39 +303,7 @@ await app.register(
     await vaccinationRoutes(api);
     await cronRoutes(api);
 
-    api.get('/ws/queue', { websocket: true }, async (socket, request) => {
-      const { chamberId, token } = request.query as { chamberId?: string; token?: string };
-      if (!chamberId || !token) { socket.close(); return; }
-      try { await api.jwt.verify(token); } catch { socket.close(); return; }
-
-      let sub: Redis | null = null;
-      try {
-        if (env.REDIS_URL?.trim()) {
-          const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, enableOfflineQueue: false, retryStrategy: () => null });
-          redis.on('error', () => undefined);
-          sub = redis.duplicate();
-          sub.on('error', () => undefined);
-          sub.subscribe(`queue:${chamberId}`).catch(() => undefined);
-
-          sub.on('message', (_ch: string, message: string) => {
-            socket.send(message);
-          });
-        }
-
-        getQueuePayload(chamberId).then((payload) => {
-          socket.send(JSON.stringify({ type: 'queue.updated', payload }));
-        });
-
-        socket.on('close', () => {
-          sub?.unsubscribe();
-          sub?.quit();
-        });
-      } catch {
-        getQueuePayload(chamberId).then((payload) => {
-          socket.send(JSON.stringify({ type: 'queue.updated', payload }));
-        });
-      }
-    });
+    await queueSocketRoutes(api);
   },
   { prefix: '/api/v1' },
 );

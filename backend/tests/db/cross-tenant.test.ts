@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
 import jwt from '@fastify/jwt';
+import websocket from '@fastify/websocket';
 import { PrismaClient } from '@prisma/client';
 import { seedRbac } from '@connected-care/db';
 import { patientRoutes } from '../../apps/api/src/routes/patients.js';
@@ -26,6 +27,7 @@ import { drugRoutes } from '../../apps/api/src/routes/drugs.js';
 import { paymentRoutes } from '../../apps/api/src/routes/payments.js';
 import { hospitalRoutes } from '../../apps/api/src/routes/hospital.js';
 import { bloodSupportRoutes } from '../../apps/api/src/routes/blood-support.js';
+import { queueSocketRoutes } from '../../apps/api/src/routes/queue-socket.js';
 import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extraction.js';
 
 /**
@@ -287,6 +289,7 @@ beforeAll(async () => {
 
   app = Fastify({ logger: false });
   await app.register(jwt, { secret: process.env.JWT_SECRET ?? 'check-secret', sign: { expiresIn: '7d' } });
+  await app.register(websocket);
   // Mirror the application's error handler (apps/api/src/index.ts). Without it
   // a handler that *throws* a 404 surfaces as 500 here, and a status assertion
   // would be testing the harness rather than the route. Duck-type on `issues`
@@ -329,6 +332,7 @@ beforeAll(async () => {
       await paymentRoutes(api);
       await hospitalRoutes(api);
       await bloodSupportRoutes(api);
+      await queueSocketRoutes(api);
       await reportExtractionRoutes(api);
     },
     { prefix: '/api/v1' },
@@ -881,5 +885,58 @@ describe("a user's effective permissions", () => {
     expect(body.permissions.length).toBeGreaterThan(0);
     // Platform authority never appears for a tenant user, whatever they were granted.
     expect(body.permissions.some((k) => k.startsWith('platform:'))).toBe(false);
+  });
+});
+
+describe('the queue websocket', () => {
+  // The same defect the HTTP queue routes had, on the socket: the token was
+  // checked for validity and then its organisation was ignored. These cases open
+  // real websocket connections and record everything the server sends.
+  const listen = async (chamberId: string, token: string) => {
+    const ws = await app.injectWS(`/api/v1/ws/queue?chamberId=${chamberId}&token=${encodeURIComponent(token)}`);
+    return new Promise<{ messages: string[]; code: number | null }>((resolve) => {
+      const messages: string[] = [];
+      let settled = false;
+      const finish = (code: number | null) => {
+        if (settled) return;
+        settled = true;
+        resolve({ messages, code });
+      };
+      ws.on('message', (data: Buffer) => messages.push(data.toString()));
+      ws.on('close', (code: number) => finish(code));
+      // An accepted socket stays open; collect what arrives, then hang up.
+      setTimeout(() => {
+        ws.terminate();
+        finish(null);
+      }, 1500);
+    });
+  };
+
+  it("refuses the far tenant's chamber and sends nothing", async () => {
+    const { messages, code } = await listen(far.chamberId, near.tokens.admin);
+    expect(messages.join('')).not.toContain(MARKER);
+    expect(messages).toHaveLength(0);
+    expect(code).toBe(1008);
+  });
+
+  it("refuses the far tenant's chamber to a patient as well", async () => {
+    const { messages, code } = await listen(far.chamberId, near.tokens.patient);
+    expect(messages).toHaveLength(0);
+    expect(code).toBe(1008);
+  });
+
+  it('refuses a token that does not verify', async () => {
+    const { messages, code } = await listen(near.chamberId, 'not-a-token');
+    expect(messages).toHaveLength(0);
+    expect(code).not.toBeNull();
+  });
+
+  it('still streams the caller its own queue', async () => {
+    const { messages } = await listen(near.chamberId, near.tokens.admin);
+    expect(messages.length).toBeGreaterThan(0);
+    const first = JSON.parse(messages[0]!) as { type: string };
+    expect(first.type).toBe('queue.updated');
+    expect(messages.join('')).toContain('OWN');
+    expect(messages.join('')).not.toContain(MARKER);
   });
 });
