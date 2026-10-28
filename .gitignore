@@ -50,3 +50,11 @@ releases/MyDocBD-1.1.*
 releases/MyDocBD-1.2.*
 releases/MyDocBD-1.3.*
 releases/MyDocBD-1.4.*
+
+# Knowledge graph for coding agents (graphify). Generated from the source by
+# `graphify update .`, read by nothing in the build, and holding machine-local
+# absolute paths; graph.json alone is ~7 MB and rewritten whole on every
+# rebuild, so committing it would add that much to history each time while
+# drifting stale between commits. Regenerate it locally. See CLAUDE.md.
+graphify-out/
+backend/graphify-out/

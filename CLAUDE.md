@@ -159,6 +159,21 @@ is transaction mode, which cannot hold advisory locks. The script derives
 session mode (port 5432) itself and refuses to guess at an ambiguous migration
 history rather than baselining blindly.
 
+## The knowledge graph
+
+`graphify-out/` is a generated graph of the codebase for coding agents
+(`graphify query`, `graphify path`, `graphify explain`). It is **gitignored**: it
+is rebuilt from source, nothing in the build reads it, it holds machine-local
+paths, and `graph.json` is ~7 MB rewritten whole on every rebuild. After changing
+code, refresh it with:
+
+```bash
+graphify update .
+```
+
+That pass is AST-only and costs nothing. If you need it in a fresh checkout, run
+the same command once.
+
 ## Current state
 
 `docs/COMPLETION-PLAN.md` is the live checklist: what is done, what is not, what
