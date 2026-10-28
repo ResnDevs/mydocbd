@@ -67,7 +67,9 @@ export default function LoginPage() {
   const [twoFactorRole, setTwoFactorRole] = useState('');
   const [contact, setContact] = useState(isDev ? devDefaultContact : '');
   const [password, setPassword] = useState(
-    isDev ? (preferredRole === 'backend_admin' ? 'evanputtosh' : 'demo1234') : '',
+    // The platform owner's password is not prefilled: it is set by
+    // SEED_OWNER_PASSWORD, and the literal that was here was production's.
+    isDev && preferredRole !== 'backend_admin' ? 'demo1234' : '',
   );
   const [otp, setOtp] = useState('');
   const [otpHint, setOtpHint] = useState<string | null>(null);
@@ -107,7 +109,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (!isDev || !preferredRole) return;
     setContact(devContactByRole[preferredRole] ?? '01711042309');
-    setPassword(preferredRole === 'backend_admin' ? 'evanputtosh' : 'demo1234');
+    setPassword(preferredRole === 'backend_admin' ? '' : 'demo1234');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferredRole]);
 

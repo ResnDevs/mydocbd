@@ -14,7 +14,7 @@
 
 - P0–P5 done, committed, pushed, verified. Five portals work. Mirror `nativeapp/admin/*` (the closest analog — read-heavy console).
 - **Live backend:** `https://drchamber-api.vercel.app/api/v1`. Bearer token auto-attached.
-- **Seeded backend owner:** phone `01701077793`, password **`evanputtosh`** (NOT `demo1234` — this account uses `ownerPwd` in seed.ts; the old `01710000003`/`demo1234` in prior notes was wrong and 404s). role `backend_admin`, name "Backend Admin (Owner)", home `/backend`.
+- **Seeded backend owner:** phone `01701077793`, password **(the `SEED_OWNER_PASSWORD` it was seeded with)** (NOT `demo1234` — this account uses `ownerPwd` in seed.ts; the old `01710000003`/`demo1234` in prior notes was wrong and 404s). role `backend_admin`, name "Backend Admin (Owner)", home `/backend`.
 - **Auth scoping:** `backend_admin` is cross-org — `/platform/*` endpoints return UNFILTERED data (all orgs/users/payments). The client sends no org id. (Backend note: `/platform/*` also has an IP allowlist guard server-side, but the seeded prod deployment has it open — all six endpoints below returned 200 live from this machine.)
 - **passwordPlain:** the Users screen must display the `passwordPlain` field — this is a deliberate, user-mandated internal-ops feature (kept intentionally throughout this project). Show it on each user row.
 - **Endpoints (research + live-probe verified; `/api/v1` prefix already in base URL):**
@@ -232,7 +232,7 @@ git commit -m "feat(android): wire Backend console into role-aware shell — app
 Same discipline — screenshots per claim; clean compile ≠ done.
 
 - [ ] **Step 1: Assemble + install** (boot `cc_p0` if needed).
-- [ ] **Step 2:** Log in `01701077793` / **`evanputtosh`** (clear app data first; NOTE the non-demo password). Confirm backend drawer (Overview/Organizations/Users/Payments/Login logs/Audit + Log out, header = "Backend Admin (Owner)"). Screenshot drawer.
+- [ ] **Step 2:** Log in `01701077793` / **(the `SEED_OWNER_PASSWORD` it was seeded with)** (clear app data first; NOTE the non-demo password). Confirm backend drawer (Overview/Organizations/Users/Payments/Login logs/Audit + Log out, header = "Backend Admin (Owner)"). Screenshot drawer.
 - [ ] **Step 3: Overview** loads live KPIs (organizations/users/payments/logins). Screenshot. If spinner/error, `adb logcat -d | grep -iE "platform|okhttp" | tail -30`.
 - [ ] **Step 4: Organizations** — list of real orgs with counts + subscription pills. Screenshot.
 - [ ] **Step 5: Users** — list of platform users; confirm `passwordPlain` is visible on rows (the mandated feature). Screenshot.
@@ -257,5 +257,5 @@ git push origin main
 - **All read-only:** zero mutation endpoints in P6, so live verification is fully safe against prod (no test data written).
 - **Reuses everything:** `apiCall`/`ApiResult`, `ApiClient.retrofit()`, design system, `LenientStringSerializer`. Only a new role branch in `AppNavHost`.
 - **Honors the passwordPlain mandate:** the Users screen surfaces `passwordPlain`, matching the user's repeated instruction that this internal-ops feature stay visible.
-- **Correct credential baked into verification:** Task 4 uses `01701077793`/`evanputtosh` (the real seeded backend owner), not the stale `01710000003`/`demo1234`.
+- **Correct credential baked into verification:** Task 4 uses `01701077793`/`$SEED_OWNER_PASSWORD` (the real seeded backend owner), not the stale `01710000003`/`demo1234`.
 - **Type consistency:** `ApiResult<T>` uniform; DTO fields match APIs and screens; `PortalDestination` consistent; `amountBdt` uses `LenientStringSerializer` (payments amount is numeric in JSON).

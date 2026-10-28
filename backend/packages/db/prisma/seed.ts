@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,19 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
 async function storePassword(plain: string) {
   return { passwordHash: await bcrypt.hash(plain, 10) };
+}
+
+/**
+ * The platform owner holds platform:administer over every organisation. Its
+ * password was a literal in this file, and every run of the seed -- the
+ * production setup endpoint included -- reset the owner back to it, so
+ * changing it did not last. It now comes from SEED_OWNER_PASSWORD, is used only
+ * when the account is first created, and is random when unset.
+ */
+async function ownerPassword() {
+  const chosen = process.env.SEED_OWNER_PASSWORD?.trim();
+  if (chosen && chosen.length < 12) throw new Error('SEED_OWNER_PASSWORD must be at least 12 characters');
+  return storePassword(chosen || randomBytes(18).toString('base64url'));
 }
 
 async function seedContent(orgId: string | null, entries: Record<string, string>, locale: string) {
@@ -76,7 +90,7 @@ export async function runSeed() {
   });
 
   const demoPwd = await storePassword('demo1234');
-  const ownerPwd = await storePassword('evanputtosh');
+  const ownerPwd = await ownerPassword();
   const demoPhone = '01711042309';
 
   const doctorUser = await prisma.user.upsert({
@@ -350,7 +364,7 @@ export async function runSeed() {
       name: 'Backend Admin (Owner)',
       email: 'owner@connectedcare.health',
     },
-    update: { ...ownerPwd, name: 'Backend Admin (Owner)', email: 'owner@connectedcare.health' },
+    update: { name: 'Backend Admin (Owner)', email: 'owner@connectedcare.health' },
   });
 
   // Platform STAFF admin — elevated cross-org operations (/admin) but NOT billing/owner powers.
@@ -475,7 +489,7 @@ export async function runDemoAuthSeed() {
   });
 
   const demoPwd = await storePassword('demo1234');
-  const ownerPwd = await storePassword('evanputtosh');
+  const ownerPwd = await ownerPassword();
 
   const doctorUser = await prisma.user.upsert({
     where: {
@@ -591,7 +605,7 @@ export async function runDemoAuthSeed() {
       name: 'Backend Admin (Owner)',
       email: 'owner@connectedcare.health',
     },
-    update: { ...ownerPwd },
+    update: {},
   });
 
   await prisma.user.upsert({

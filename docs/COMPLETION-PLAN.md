@@ -115,6 +115,7 @@ reuse the token.
 | Wards accepted another clinic's department, departments another clinic's head doctor | `routes/hospital.ts` | 2 tests fail against the old code |
 | Record-share codes were ~30 bits, unlimited beyond the global rate limit, and an outside read left no trace in the patient's own clinic | `services/record-share.ts`, `routes/record-share.ts` | 3 tests fail against the old behaviour; the per-route rate limit is not exercised by the harness |
 | **A clinic administrator could rewrite the platform's integrations** — the SSLCommerz merchant account, the SMS gateway every OTP goes through, mail and storage — because `platformOrgGuard` admitted role `admin`. Not confirmed in production: no clinic-organisation administrator is seeded there (see below) | `routes/integrations.ts` | with the old guard, 4 tests fail and the writes land in the platform's settings; saves are now audited (mutation-proven) |
+| The platform owner's password was a literal in the seed, and every seed run — the production setup endpoint included — reset the owner back to it | `packages/db/prisma/seed.ts` | re-seeding the scratch database with a different `SEED_OWNER_PASSWORD` left the owner's hash unchanged; a short one is refused. Not an automated test. The production bundle was scanned: 0 of 187 chunks contain it |
 | **The settings API returned every colleague's authenticator secret**, and to platform staff the platform's integration credentials unmasked; `PUT /admin/settings` replaced the whole blob, so an administrator could remove someone's 2FA or repoint a doctor's signature | `lib/org-settings.ts`, `routes/cms.ts`, `routes/admin-mgmt.ts` | 3 tests fail against the old handlers |
 | A prescription line could name another clinic's private drug, on create and on edit; the edit and issue bodies were type casts that turned malformed input into a 500 | `routes/prescriptions.ts`, `lib/chamber-scope.ts` `assertDrugsUsable` | the case fails with either check removed, and with validation removed |
 | A clinic administrator could take over any account in the clinic — the owner's, or a doctor's, prescribing under their name — by changing its email and using forgot-password; and could switch the owner off | `routes/admin-mgmt.ts` `assertMayEdit` | 4 tests fail against the old handler; the email rule alone mutation-proven |
@@ -277,6 +278,25 @@ printed showed no credentials to steal or replace.
    billing/owner powers".
 2. When gateways are configured, check the audit log for
    `integration.*.saved` rows from anyone unexpected.
+
+## The platform owner's password is in git history
+
+`seed.ts` set the platform owner (`01701077793`, `backend_admin`,
+`platform:administer` over every clinic) to a literal password, and its upsert
+reset the password to that literal on **every** run, so a password changed in
+production reverted whenever the seed ran again. Both repositories are private,
+and the production JavaScript does not contain it (dev-only prefill, eliminated
+at build; 0 of 187 chunks). It is still known to anyone with read access to
+either repository, now or in the past.
+
+Now the seed takes `SEED_OWNER_PASSWORD` (at least 12 characters), uses it only
+when it first creates the account, and never touches an existing owner's
+password. The literal is gone from the tree; it remains in history.
+
+**Needs the account owner:** change the production platform owner's password
+now, through the backend console, and treat the old one as public. The
+production seed has run before this fix, so the account's current password is
+the literal unless it was changed after the last seed run.
 
 ## The settings blob held secrets and crossed the API whole
 

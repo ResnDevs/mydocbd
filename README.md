@@ -117,7 +117,7 @@ Created by `npm run db:seed`. Password `demo1234` unless noted.
 | Patient | `01710000005` |
 | Organisation owner | `01710000001` |
 | Platform staff (`admin` role in the platform organisation — not a clinic administrator) | `01710000002` |
-| Platform operator | `01701077793` (its own password, set in the seed) |
+| Platform operator | `01701077793`, password from `SEED_OWNER_PASSWORD` when the seed first creates it (random if unset) |
 
 In development, OTP accepts `DEMO_OTP` when it is set in `backend/.env`.
 

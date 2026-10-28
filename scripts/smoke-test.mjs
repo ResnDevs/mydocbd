@@ -17,7 +17,7 @@ const DEMO = {
   orgSlug: process.env.SMOKE_ORG_SLUG ?? 'popular-diagnostics',
   platformOrgSlug: process.env.SMOKE_PLATFORM_ORG_SLUG ?? 'connected-care-platform',
   platformPhone: process.env.SMOKE_PLATFORM_PHONE ?? '01701077793',
-  platformPassword: process.env.SMOKE_PLATFORM_PASSWORD ?? 'evanputtosh',
+  platformPassword: process.env.SMOKE_PLATFORM_PASSWORD ?? '',
   patientId: process.env.SMOKE_PATIENT_ID ?? 'P-1042',
 };
 
@@ -286,7 +286,7 @@ async function main() {
   }
 
   let platformToken = process.env.SMOKE_PLATFORM_TOKEN;
-  if (!platformToken && !process.env.SMOKE_SKIP_PLATFORM) {
+  if (!platformToken && !process.env.SMOKE_SKIP_PLATFORM && DEMO.platformPassword) {
     try {
       platformToken = await login('backend_admin', DEMO.platformOrgSlug, DEMO.platformPhone, DEMO.platformPassword);
       pass('POST /auth/login (backend admin)');
