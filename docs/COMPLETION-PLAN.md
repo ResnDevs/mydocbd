@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 138 passed |
+| `npm run test:db` | 139 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |

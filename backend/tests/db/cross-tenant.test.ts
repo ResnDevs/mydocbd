@@ -28,6 +28,7 @@ import { paymentRoutes } from '../../apps/api/src/routes/payments.js';
 import { hospitalRoutes } from '../../apps/api/src/routes/hospital.js';
 import { bloodSupportRoutes } from '../../apps/api/src/routes/blood-support.js';
 import { queueSocketRoutes } from '../../apps/api/src/routes/queue-socket.js';
+import { meRoutes } from '../../apps/api/src/routes/me.js';
 import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extraction.js';
 
 /**
@@ -50,6 +51,14 @@ import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extract
  * asserting rather than reasoning about.
  */
 const MARKER = 'ZZLEAK';
+/**
+ * A bcrypt-shaped value stored as every staff fixture's passwordHash. Many
+ * handlers load a full user row -- `include: { user: true }` -- which carries the
+ * hash; whether it reaches a response depends on each handler mapping to named
+ * fields. This makes the answer observable rather than a matter of reading
+ * sixteen call sites.
+ */
+const HASH_MARKER = '$2b$12$HASHLEAKCHECKxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 const prisma = new PrismaClient();
 
 type Tenant = {
@@ -87,6 +96,7 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
       organizationId: org.id,
       phone: `0191${stamp.slice(-7)}`,
       role: 'admin' as never,
+      passwordHash: HASH_MARKER,
       name: `${tag} Admin`,
     },
   });
@@ -95,6 +105,7 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
       organizationId: org.id,
       phone: `0195${stamp.slice(-7)}`,
       role: 'assistant' as never,
+      passwordHash: HASH_MARKER,
       name: `${tag} Assistant`,
     },
   });
@@ -112,6 +123,7 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
       organizationId: org.id,
       phone: `0197${stamp.slice(-7)}`,
       role: 'org_owner' as never,
+      passwordHash: HASH_MARKER,
       name: `${tag} Owner`,
     },
   });
@@ -128,6 +140,7 @@ async function makeTenant(app: FastifyInstance, label: string, marked: boolean):
       organizationId: org.id,
       phone: `0192${stamp.slice(-7)}`,
       role: 'doctor' as never,
+      passwordHash: HASH_MARKER,
       name: `${tag} Doctor`,
     },
   });
@@ -333,6 +346,7 @@ beforeAll(async () => {
       await hospitalRoutes(api);
       await bloodSupportRoutes(api);
       await queueSocketRoutes(api);
+      await meRoutes(api);
       await reportExtractionRoutes(api);
     },
     { prefix: '/api/v1' },
@@ -938,5 +952,38 @@ describe('the queue websocket', () => {
     expect(first.type).toBe('queue.updated');
     expect(messages.join('')).toContain('OWN');
     expect(messages.join('')).not.toContain(MARKER);
+  });
+});
+
+describe('no response carries a password hash', () => {
+  // Every GET the harness can reach, as every staff role that might reach it.
+  // Routes the role may not use simply refuse; what matters is that no body,
+  // refused or not, contains the hash.
+  const urls = (t: Tenant) => [
+    '/doctor/profile', '/doctor/settings', '/doctor/follow-ups', '/doctor/analytics',
+    '/dashboard/doctor', '/dashboard/assistant', '/dashboard/admin', '/dashboard/admin/analytics',
+    '/assistants', '/assistants/links', '/assistants/context', '/assistants/profile',
+    '/admin/doctors', '/admin/staff', '/admin/organization', '/admin/chambers',
+    '/org/overview', '/org/doctors', '/org/activity',
+    `/patients/${t.patientId}`, `/prescriptions/${t.prescriptionId}`,
+    '/me', '/me/profile', '/me/doctors', '/me/prescriptions',
+    `/admin/users/${t.assistantUserId}/roles`, `/admin/users/${t.assistantUserId}/permissions`,
+    '/audit', '/messages/inbox',
+  ];
+  const roles = ['admin', 'doctor', 'assistant', 'owner', 'patient'] as const;
+
+  it('across every reachable read route and role', async () => {
+    const leaks: string[] = [];
+    let reached = 0;
+    for (const role of roles) {
+      for (const url of urls(near)) {
+        const res = await call('GET', url, role);
+        if (res.statusCode === 200) reached++;
+        if (res.body.includes('HASHLEAKCHECK') || /"passwordHash"/.test(res.body)) leaks.push(`${role} GET ${url}`);
+      }
+    }
+    expect(leaks, `password hash in: ${leaks.join(', ')}`).toEqual([]);
+    // Guard against a sweep that passes because nothing answered.
+    expect(reached).toBeGreaterThan(30);
   });
 });
