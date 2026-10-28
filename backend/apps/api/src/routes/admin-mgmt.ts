@@ -1,14 +1,49 @@
 import crypto from 'crypto';
 import { buildPasswordFields } from '../services/auth.js';
 import { z } from 'zod';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { prisma, UserRole } from '@connected-care/db';
 import { adminCreateDoctorSchema, adminCreateStaffSchema, adminInviteAssistantSchema, chamberCreateSchema,
   chamberPatchSchema, drugCreateSchema, loadEnv } from '@connected-care/backend-shared';
-import { requirePermission } from '../plugins/permissions.js';
+import { effectivePermissions, effectivePermissionsFor, requirePermission } from '../plugins/permissions.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
+
+const userPatchSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  email: z.string().trim().email().max(254).nullable().optional(),
+  active: z.boolean().optional(),
+});
+
+/**
+ * An account's email is how it is recovered: /auth/forgot-password mails a
+ * reset link to it. Rewriting someone's email is therefore signing in as
+ * them, and user:administer let a clinic administrator do that to anyone in
+ * the clinic: the owner, or a doctor, issuing prescriptions under that
+ * doctor's name and BMDC registration. An administrator may still create a
+ * doctor account of their own; what this refuses is becoming an existing
+ * person. The test is the one role delegation uses (docs/decisions/0010):
+ * the caller must already hold everything the account holds.
+ *
+ * The owner's account, and a platform account, are not an administrator's to
+ * change at all; switching them off locked the owner out of their own clinic.
+ */
+async function assertMayEdit(request: FastifyRequest, target: { id: string; role: string }, opts: { contact: boolean }) {
+  if ((target.role === 'org_owner' || target.role === 'backend_admin') && request.user.role !== target.role) {
+    throw Object.assign(new Error("An owner's or platform account cannot be changed by an administrator"), { statusCode: 403 });
+  }
+  if (!opts.contact) return;
+  const mine = (await effectivePermissions(request)).permissions;
+  const theirs = (await effectivePermissionsFor({ sub: target.id, role: target.role })).permissions;
+  const beyond = [...theirs].filter((k) => !mine.has(k));
+  if (beyond.length) {
+    throw Object.assign(
+      new Error(`You cannot change the email of an account that holds permissions you do not: ${beyond.join(', ')}`),
+      { statusCode: 403 },
+    );
+  }
+}
 
 export async function adminMgmtRoutes(app: FastifyInstance) {
   app.get('/admin/organization', { preHandler: requirePermission('org:read') }, async (request) => {
@@ -340,11 +375,12 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
 
   app.patch('/admin/users/:id', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const body = request.body as { name?: string; email?: string; active?: boolean };
+    const body = userPatchSchema.parse(request.body);
     const user = await prisma.user.findFirst({
       where: { id, organizationId: request.user.orgId },
     });
     if (!user) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+    if (user.id !== request.user.sub) await assertMayEdit(request, user, { contact: body.email !== undefined });
     const updated = await prisma.user.update({
       where: { id },
       data: {

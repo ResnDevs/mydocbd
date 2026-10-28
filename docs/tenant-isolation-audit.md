@@ -239,9 +239,11 @@ could redirect every clinic's subscription payments to its own merchant account,
 or receive every user's login OTP. `POST /billing/verify`, behind the same
 guard, looked up a payment in any clinic.
 
-Production confirmed the reach without a write: the demo clinic administrator
-received `200` from `GET /integrations`, and passed the guard on
-`/billing/verify`. The guard now admits a platform administrator
+Production did not confirm it. A probe that appeared to — `200` from
+`GET /integrations` — used `01710000002`, which the seed creates in the
+platform organisation as platform staff, and which the guard admits by design
+before and after the fix. No clinic-organisation administrator is seeded in
+production. The guard now admits a platform administrator
 (`platform:administer`, which needs the platform identity) or a member of the
 platform organisation. Five cases in `privilege-escalation.test.ts`; with the
 old guard, the four refusals fail and the two writes land in the platform's

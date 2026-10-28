@@ -7,6 +7,7 @@ import { roleRoutes } from '../../apps/api/src/routes/roles.js';
 import { platformRoutes } from '../../apps/api/src/routes/platform.js';
 import { patientRoutes } from '../../apps/api/src/routes/patients.js';
 import { integrationRoutes } from '../../apps/api/src/routes/integrations.js';
+import { adminMgmtRoutes } from '../../apps/api/src/routes/admin-mgmt.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -41,6 +42,7 @@ beforeAll(async () => {
       await platformRoutes(api);
       await patientRoutes(api);
       await integrationRoutes(api);
+      await adminMgmtRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -304,5 +306,57 @@ describe("a clinic administrator cannot configure the platform's integrations", 
     expect(rows).toHaveLength(1);
     expect(JSON.stringify(rows[0])).not.toContain('audit-probe-model');
     await prisma.auditLog.deleteMany({ where: { id: rows[0]!.id } });
+  });
+});
+
+describe('a clinic administrator cannot take over an account above their own', () => {
+  // /auth/forgot-password mails a reset link to an account's email, so
+  // rewriting the email is signing in as that account. user:administer let an
+  // administrator do it to the owner, or to a doctor -- prescribing under a
+  // real doctor's name and registration.
+  const member = async (role: string, name: string) =>
+    prisma.user.create({
+      data: { organizationId: orgId, phone: `0185${Math.floor(Math.random() * 10_000_000)}`, role: role as never, name, email: `${role}-${Date.now()}@clinic.test` },
+    });
+  const emailOf = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id } })).email;
+
+  it("cannot change the owner's email", async () => {
+    const owner = await member('org_owner', 'Clinic Owner');
+    const res = await call('PATCH', `/admin/users/${owner.id}`, { email: 'taken-over@attacker.test' });
+    expect(res.statusCode).toBe(403);
+    expect(await emailOf(owner.id)).toBe(owner.email);
+  });
+
+  it('cannot switch the owner off', async () => {
+    const owner = await member('org_owner', 'Clinic Owner Two');
+    const res = await call('PATCH', `/admin/users/${owner.id}`, { active: false });
+    expect(res.statusCode).toBe(403);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).active).toBe(true);
+  });
+
+  it("cannot change a doctor's email, and so cannot sign in as that doctor", async () => {
+    const doctor = await member('doctor', 'Dr Prescriber');
+    const res = await call('PATCH', `/admin/users/${doctor.id}`, { email: 'taken-over@attacker.test' });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toContain('prescription:issue');
+    expect(await emailOf(doctor.id)).toBe(doctor.email);
+  });
+
+  it("still switches a doctor off, renames them, and edits a patient's email", async () => {
+    const doctor = await member('doctor', 'Dr Leaving');
+    expect((await call('PATCH', `/admin/users/${doctor.id}`, { active: false, name: 'Dr Left' })).statusCode).toBe(200);
+    const patient = await member('patient', 'Portal Patient');
+    expect((await call('PATCH', `/admin/users/${patient.id}`, { email: 'patient-new@clinic.test' })).statusCode).toBe(200);
+    expect(await emailOf(patient.id)).toBe('patient-new@clinic.test');
+  });
+
+  it('still edits its own email', async () => {
+    expect((await call('PATCH', `/admin/users/${adminId}`, { email: `admin-${Date.now()}@clinic.test` })).statusCode).toBe(200);
+  });
+
+  it('rejects a malformed body with 400 rather than writing it', async () => {
+    const patient = await member('patient', 'Shape Patient');
+    expect((await call('PATCH', `/admin/users/${patient.id}`, { email: { not: 'an email' } })).statusCode).toBe(400);
+    expect((await call('PATCH', `/admin/users/${patient.id}`, { active: 'false' })).statusCode).toBe(400);
   });
 });

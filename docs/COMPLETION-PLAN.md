@@ -56,7 +56,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 166 passed |
+| `npm run test:db` | 172 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -77,7 +77,7 @@ Non-destructive, against `revision d7a716d`, using the demo accounts:
 |---|---|
 | `/health` revision matches HEAD | `d7a716d` |
 | `POST /setup/{seed,seed-drugs,ensure-drugs}` | 403, 403, 403 |
-| `GET /dashboard/admin` as clinic admin | "Organization overview" |
+| `GET /dashboard/admin` as `01710000002` (platform-organisation `admin`, previously mislabelled clinic admin) | "Organization overview" |
 | `GET /dashboard/admin` as platform account | "Platform overview" |
 | patient → `/audit`, `/inventory` | 403, 403 |
 | doctor → `/audit`, `/inventory`, `/pharmacy/orders` | 200, 200, 200 |
@@ -115,7 +115,8 @@ reuse the token.
 | A clinic administrator could make a private drug global, or plant one in another clinic's catalogue — the PATCH body was only type-cast | `routes/admin-mgmt.ts` | 1 test fails against the old code |
 | Wards accepted another clinic's department, departments another clinic's head doctor | `routes/hospital.ts` | 2 tests fail against the old code |
 | Record-share codes were ~30 bits, unlimited beyond the global rate limit, and an outside read left no trace in the patient's own clinic | `services/record-share.ts`, `routes/record-share.ts` | 3 tests fail against the old behaviour; the per-route rate limit is not exercised by the harness |
-| **A clinic administrator could rewrite the platform's integrations** — the SSLCommerz merchant account, the SMS gateway every OTP goes through, mail and storage — because `platformOrgGuard` admitted role `admin`; confirmed reachable in production with the demo clinic account, without a write | `routes/integrations.ts` | with the old guard, 4 tests fail and the writes land in the platform's settings; saves are now audited (mutation-proven) |
+| **A clinic administrator could rewrite the platform's integrations** — the SSLCommerz merchant account, the SMS gateway every OTP goes through, mail and storage — because `platformOrgGuard` admitted role `admin`. Not confirmed in production: no clinic-organisation administrator is seeded there (see below) | `routes/integrations.ts` | with the old guard, 4 tests fail and the writes land in the platform's settings; saves are now audited (mutation-proven) |
+| A clinic administrator could take over any account in the clinic — the owner's, or a doctor's, prescribing under their name — by changing its email and using forgot-password; and could switch the owner off | `routes/admin-mgmt.ts` `assertMayEdit` | 4 tests fail against the old handler; the email rule alone mutation-proven |
 | **A clinic could mark its own subscription paid without paying** — by posting `{"status":"VALID"}` to the IPN, by `demoMode: true` on `/billing/confirm`, by `/billing/demo-complete`, or with a `val_id` from an earlier or cheaper payment | `routes/payments.ts`, `lib/payment-confirm.ts` | 11 of 12 tests fail against the old code; 7 targeted mutations each caught |
 
 ## Next task, precisely
@@ -241,13 +242,41 @@ any `admin`. Every one of those endpoints reads or writes the **platform's**
 settings. A clinic administrator could replace the SSLCommerz store, so every
 clinic's subscription payment went to their merchant account; or the SMS
 gateway, so every user's login OTP went to them; or the mail server or upload
-bucket. Production answered `200` to `GET /integrations` from the demo clinic
-administrator — whose password was published until `38291f6` — so this was
-reachable by anyone. No write was attempted against production.
+bucket.
 
-**Needs the account owner:** the platform's integration settings should be
-inspected in the backend console, since nothing records who last saved them.
-If SSLCommerz, SMS, email or storage credentials look unfamiliar, rotate them.
+**Production could not confirm it, either way.** The production probe answered
+`200` to `GET /integrations`, but the account it used, `01710000002`, is not a
+clinic administrator: the seed creates it as "Platform Staff (Admin)", a
+member of the **platform** organisation, which the guard admits by design,
+before and after the fix. The README listed it as the clinic admin; that is
+corrected. No clinic-organisation administrator is seeded in production, so
+the refusal is proved only by the local tests, which use a real one. Whether
+any real clinic's administrator account existed and used these routes cannot
+be known: nothing audited integration saves until this fix. No write was
+attempted against production. On 2026-10-28 every production integration
+was unconfigured (empty values, demo providers) — the response the probe
+printed showed no credentials to steal or replace.
+
+**Needs the account owner:**
+1. Decide whether platform-organisation staff who are not the owner — the
+   `admin` role in the platform organisation — should be able to change the
+   platform's payment merchant account at all. The guard still admits them,
+   as it always did; the seed describes that account as having "NOT
+   billing/owner powers".
+2. When gateways are configured, check the audit log for
+   `integration.*.saved` rows from anyone unexpected.
+
+## The seed has no clinic administrator
+
+`01710000002`, labelled "Clinic admin" in the README and in the development
+login hints, is created by the seed in the **platform** organisation as
+"Platform Staff (Admin)". There is no administrator in the demo clinic. So any
+manual check "as the clinic admin" — in development or production — has been a
+check as platform staff, which several guards deliberately admit. The README is
+corrected; the dev hints in `frontend/apps/web/src/data/portals.ts` and
+`LoginPage.tsx` still say clinic administration. Seeding a real clinic
+administrator in the demo clinic is the fix, and is not done: the seed is also
+what production's demo accounts come from.
 
 ## Payments were marked paid without payment
 

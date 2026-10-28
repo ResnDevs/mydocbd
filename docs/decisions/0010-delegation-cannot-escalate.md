@@ -34,6 +34,17 @@ That is collusion rather than escalation by one person, and every grant is
 written to the audit trail with its grantor (`role.grant`), but nothing here
 prevents it. A second-approver rule for sensitive grants would.
 
+**Extended 2026-10-28: taking over an account.** An account's email is its
+recovery contact, so changing someone else's email through
+`PATCH /admin/users/:id` is signing in as them. That route now applies the
+test rejected above for grants — the caller must hold everything the target
+account holds — but only to the email, where it fits: an administrator still
+switches staff off and renames them freely, and still creates accounts. It is
+not a bound on what an administrator can obtain (they can create a doctor
+account and know its password); it stops them becoming an existing person —
+a real doctor's name and BMDC registration on a prescription, or the owner.
+An owner's or platform account cannot be changed by an administrator at all.
+
 **Commit.** The one that adds this file; see
 `backend/tests/db/privilege-escalation.test.ts`, whose four layers are each
 mutation-proven independently.
