@@ -1010,6 +1010,42 @@ describe('writes that spread a parsed body', () => {
     expect(after.name).toBe('Renamed');
   });
 
+  it("a prescription line cannot name the other clinic's private drug", async () => {
+    // lines[].drugId went from the body into the write, on create and on edit.
+    const farDrug = await prisma.drug.create({
+      data: { organizationId: far.orgId, name: `${MARKER} Far Brand`, generic: 'far-generic', strength: '1mg', form: 'tablet', manufacturer: 'FAR Pharma' },
+    });
+    const line = (drugId: string) => ({ name: 'Linked', dose: '1', timing: '1+0+0', duration: '1 day', drugId });
+    const ids = { patientId: near.patientId, chamberId: near.chamberId };
+
+    const created = await call('POST', '/prescriptions', 'doctor', { patientId: ids.patientId, chamberId: ids.chamberId, lines: [line(farDrug.id)] });
+    expect([400, 403, 404]).toContain(created.statusCode);
+
+    const draft = await call('POST', '/prescriptions', 'doctor', { patientId: ids.patientId, chamberId: ids.chamberId, lines: [] });
+    expect([200, 201]).toContain(draft.statusCode);
+    const edited = await call('PUT', `/prescriptions/${draft.json().id}`, 'doctor', { lines: [line(farDrug.id)] });
+    expect([400, 403, 404]).toContain(edited.statusCode);
+
+    expect(await prisma.prescriptionLine.count({ where: { drugId: farDrug.id } })).toBe(0);
+
+    // Both bodies were type casts; a malformed one reached Prisma as a 500.
+    expect((await call('PUT', `/prescriptions/${draft.json().id}`, 'doctor', { lines: [{ drugId: 'x' }] })).statusCode).toBe(400);
+    expect((await call('POST', `/prescriptions/${draft.json().id}/issue`, 'doctor', { advice: 'not a list' })).statusCode).toBe(400);
+    expect((await prisma.prescription.findUniqueOrThrow({ where: { id: draft.json().id } })).status).toBe('draft');
+
+    // The shared catalogue and the clinic's own entries still link.
+    const own = await prisma.drug.create({
+      data: { organizationId: near.orgId, name: 'Near Brand', generic: 'near-generic', strength: '1mg', form: 'tablet', manufacturer: 'NEAR Pharma' },
+    });
+    const shared = await prisma.drug.create({
+      data: { organizationId: null, name: `Shared ${Date.now()}`, generic: 'shared-generic', strength: '1mg', form: 'tablet', manufacturer: 'Shared Pharma' },
+    });
+    const ok = await call('PUT', `/prescriptions/${draft.json().id}`, 'doctor', { lines: [line(own.id), line(shared.id)] });
+    expect(ok.statusCode).toBe(200);
+    await prisma.prescriptionLine.deleteMany({ where: { drugId: { in: [own.id, shared.id] } } });
+    await prisma.drug.deleteMany({ where: { id: { in: [farDrug.id, own.id, shared.id] } } });
+  });
+
   it("a ward cannot be placed in the other clinic's department", async () => {
     const farDept = await prisma.department.create({ data: { organizationId: far.orgId, name: `${MARKER} Cardiology` } });
     const created = await call('POST', '/org/hospital/wards', 'admin', { name: 'Outsider Ward', departmentId: farDept.id });

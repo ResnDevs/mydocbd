@@ -12,9 +12,9 @@ import { getPatientQueueInitialDiagnosis } from '../services/queue.js';
 import { readUpload, mimeFromName } from '../services/storage.js';
 import { notifyUser } from '../services/push.js';
 import { enqueuePharmacyOrder } from './pharmacy.js';
-import { assertRefsInOrg } from '../lib/chamber-scope.js';
+import { assertDrugsUsable, assertRefsInOrg } from '../lib/chamber-scope.js';
 
-type RxLine = { name: string; generic?: string; dose: string; timing: string; duration: string; drugId?: string };
+const prescriptionUpdateSchema = prescriptionCreateSchema.pick({ dx: true, advice: true, clinicalNote: true, lines: true });
 
 function inferTimeOfDay(timing: string, dose: string): string {
   const t = timing.toLowerCase();
@@ -127,6 +127,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     // The patient is checked below; the chamber the prescription is issued from
     // was written straight from the body.
     await assertRefsInOrg(request.user.orgId, { chamberId: body.chamberId });
+    await assertDrugsUsable(request.user.orgId, (body.lines ?? []).map((l) => l.drugId));
 
     const patient = await prisma.patient.findFirst({
       where: { id: body.patientId, organizationId: request.user.orgId },
@@ -163,7 +164,9 @@ export async function prescriptionRoutes(app: FastifyInstance) {
 
   app.put('/prescriptions/:id', { preHandler: requirePermission('prescription:update') }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const body = request.body as { dx?: string; advice?: string[]; clinicalNote?: string; lines?: RxLine[] };
+    // Was a type cast: a line without a name, or advice that was not a list,
+    // reached Prisma and came back as a 500.
+    const body = prescriptionUpdateSchema.parse(request.body ?? {});
 
     const doctor = await prisma.doctorProfile.findUnique({ where: { userId: request.user.sub } });
     if (!doctor) return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Doctor profile required' } });
@@ -173,6 +176,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       include: { lines: true },
     });
     if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Draft not found' } });
+    await assertDrugsUsable(request.user.orgId, (body.lines ?? []).map((l) => l.drugId));
 
     if (body.lines) {
       await prisma.prescriptionLine.deleteMany({ where: { prescriptionId: id } });
@@ -205,11 +209,9 @@ export async function prescriptionRoutes(app: FastifyInstance) {
 
   app.post('/prescriptions/:id/issue', { preHandler: [requirePermission('prescription:issue'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const { clinicalNote, advice: bodyAdvice, dx: bodyDx } = (request.body ?? {}) as {
-      clinicalNote?: string;
-      advice?: string[];
-      dx?: string;
-    };
+    const { clinicalNote, advice: bodyAdvice, dx: bodyDx } = prescriptionUpdateSchema
+      .omit({ lines: true })
+      .parse(request.body ?? {});
     const shareToken = randomBytes(16).toString('hex');
 
     const issuingDoctor = await prisma.doctorProfile.findUnique({ where: { userId: request.user.sub } });

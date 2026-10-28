@@ -67,6 +67,23 @@ export async function assertRefsInOrg(
   if (refs.departmentId) await assertDepartmentInOrg(orgId, refs.departmentId);
 }
 
+/**
+ * Drugs a prescription line may name: the shared catalogue, which belongs to
+ * no organisation, and this organisation's own. Lines took drugId from the
+ * body, so a prescription in one clinic could point at another clinic's
+ * private catalogue entry.
+ */
+export async function assertDrugsUsable(orgId: string, drugIds: Array<string | null | undefined>) {
+  const ids = [...new Set(drugIds.filter((d): d is string => Boolean(d)))];
+  if (!ids.length) return;
+  const usable = await prisma.drug.count({
+    where: { id: { in: ids }, OR: [{ organizationId: null }, { organizationId: orgId }] },
+  });
+  if (usable !== ids.length) {
+    throw Object.assign(new Error('Drug not found'), { statusCode: 404 });
+  }
+}
+
 /** A department inside the caller's organisation, or refuse. */
 export async function assertDepartmentInOrg(orgId: string, departmentId: string) {
   const department = await prisma.department.findFirst({

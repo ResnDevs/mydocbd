@@ -82,7 +82,7 @@ body**, so a leak through a nested `include` fails too.
 | foreign-parent creates | 6 | lab order, appointment slot, prescription, invoice and appointment request naming the far tenant's patient, chamber or doctor; plus a row-count invariant |
 | secondary references | 10 | a verified record carrying the far tenant's doctor or chamber, across 8 routes; a non-string id; and the near tenant's own references still accepted |
 | nested resources | 7 | referral and certificate receipts, role-grant revocation: the far parent, the **mismatch** (own parent + far child), and the own pair still served |
-| spread writes | 4 | a body spread into a write: the clinic drug PATCH (organizationId), ward departmentId and department headDoctorId, and the own references still accepted |
+| spread writes | 5 | a body spread into a write: the clinic drug PATCH (organizationId), ward departmentId and department headDoctorId, a prescription line's drugId naming the far clinic's private drug (create and edit), and the own references still accepted |
 | password hashes | 1 | every staff fixture carries a recognisable bcrypt-shaped hash; 29 read routes × 5 roles are swept for it, and the sweep must reach at least 30 successful responses so it cannot pass by being refused everywhere |
 | queue websocket | 4 | real socket connections: the far chamber refused with close code 1008 and nothing sent, for staff and for a patient; a bad token refused; the caller's own queue still streamed |
 | exports, reports, aggregates | 26 | 25 routes — every CSV export, the audit trail, day-end and billing reports, all four dashboards, the hospital overview and the owner console — plus an exact patient-count check |
