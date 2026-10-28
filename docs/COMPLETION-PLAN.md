@@ -34,7 +34,7 @@ what the `revision` field makes visible.
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
-| 3b | Role administration UI | API only (10 endpoints) | a usable console | `check-roles-api.ts` 28 | NOT STARTED | — |
+| 3b | Role administration UI | API only (10 endpoints) | a usable console | API: `check-roles-api.ts` 28, `privilege-escalation.test.ts` 14; UI: exercised by hand in the browser against a scratch database | IMPLEMENTED, TESTS INCOMPLETE | no automated UI test; the grant-form reset fix is typechecked but its browser re-check was blocked by tool availability |
 | 4 | Specification documents | 6 of 10 present | the 4 the repo names as missing | n/a | COMPLETE | all four written; they describe the code, so they are reviewed rather than tested |
 | 4b | Backups and scheduled jobs | assumed working | the real state, documented and made honest | 9 guard tests, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Supabase plan/PITR unverifiable from here; scheduler and `CRON_SECRET` are the user's decision |
 | 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 132 passed |
+| `npm run test:db` | 134 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -142,6 +142,40 @@ and `database-schema.md` **exist** as `backend/docs/01-architecture.md` and
 | `docs/integrations.md` | **written** — configuration surfaces, readiness, open risks |
 | `docs/backup-and-recovery.md` | **written** — with the Supabase facts this session cannot read marked unverified |
 | `docs/decisions/` | **written** — nine records, each tied to the commit that made the decision |
+
+## Role administration
+
+`/admin/roles` (`frontend/apps/web/src/pages/admin/RolesPage.tsx`): list and
+filter roles, see a role's permissions grouped by module with sensitive ones
+marked, create and edit facility roles, copy a preset, deactivate and delete
+with confirmation; per member of staff, list grants, grant with optional expiry
+and an audited reason, revoke with confirmation, and see what they can actually
+do — identity preset plus unexpired grants — from the new
+`GET /api/v1/admin/users/:userId/permissions`.
+
+Building it surfaced the most serious defect of the project so far: **any clinic
+administrator could make themselves platform staff** by granting the System
+Owner preset (see the fixed-defects table and `docs/decisions/0010`). Verified
+fixed in production on `28707e1`: the self-grant answers 403 naming
+`platform:administer`, no grant is created, and the platform console stays 403.
+
+Exercised in the browser: role list, role detail, the grant confirmation, and
+the self-escalation refusal, which surfaces the server's reason ("You cannot
+raise your own permissions: note:amend, prescription:create, …"). Using it found
+one UI defect — a role picked for one member of staff stayed selected after
+switching to the next — fixed by keying the panel to the user.
+
+The header now labels a clinic administrator "CLINIC ADMIN" rather than
+"PLATFORM STAFF". The demo seed still names that account "Platform Staff
+(Admin)"; that is seed data, not a label, and changing it would not rename
+existing accounts.
+
+## Production uploads are currently refused
+
+With the corrected health signal, production reports `storage: false`: no
+S3-compatible bucket is configured, so avatar, report and signature uploads
+answer 503. The old signal reported `true`. Configuring a bucket needs
+credentials and is the account owner's action.
 
 ## Found while writing the backup document
 

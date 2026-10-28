@@ -17,7 +17,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { prisma, PERMISSIONS } from '@connected-care/db';
 import { requireAuth } from '../plugins/auth-guard.js';
-import { requirePermission, effectivePermissions } from '../plugins/permissions.js';
+import { requirePermission, effectivePermissions, effectivePermissionsFor } from '../plugins/permissions.js';
 
 const ADMIN = requirePermission('role:administer');
 
@@ -402,6 +402,27 @@ export async function roleRoutes(app: FastifyInstance) {
    * every portal needs this to decide what to render, and it reveals only what
    * the caller can already do.
    */
+  /**
+   * What a member of staff can actually do: identity preset plus unexpired
+   * grants, with platform permissions already removed for anyone who is not
+   * platform staff. Answers the question the grant list alone cannot -- a role
+   * name says little about which permissions overlap or which are ward-scoped.
+   */
+  app.get('/admin/users/:userId/permissions', { preHandler: ADMIN }, async (request, reply) => {
+    const { userId } = request.params as { userId: string };
+    const user = await prisma.user.findFirst({
+      where: { id: userId, organizationId: request.user.orgId },
+      select: { id: true, name: true, role: true },
+    });
+    if (!user) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+    const { permissions, scopes } = await effectivePermissionsFor({ sub: user.id, role: user.role });
+    return {
+      user,
+      permissions: [...permissions].sort(),
+      scoped: Object.fromEntries([...scopes].map(([k, v]) => [k, v])),
+    };
+  });
+
   app.get('/me/permissions', { preHandler: requireAuth }, async (request) => {
     const { permissions, scopes } = await effectivePermissions(request);
     return {

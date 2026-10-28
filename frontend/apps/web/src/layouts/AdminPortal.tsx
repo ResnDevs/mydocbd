@@ -17,7 +17,11 @@ export function AdminPortal(props: Props) {
   const { logout, portalUser } = usePortalSession();
   const i18n = usePortalI18n('admin');
 
-  // Admin = platform STAFF. Owner-only pages (orgs, subscriptions, billing) live in /backend.
+  // `admin` is the *clinic* administrator: every API route scopes it to its own
+  // organisation, and its dashboard is the organisation overview. This layout
+  // used to label it "PLATFORM STAFF" -- the same mistaken premise that once
+  // let a clinic administrator read other clinics' patients. Platform staff use
+  // /backend.
   return (
     <PortalI18nProvider value={i18n}>
       <PortalLayout
@@ -30,7 +34,7 @@ export function AdminPortal(props: Props) {
         navItems={i18n.localizedNav(adminNav)}
         portalLabel={i18n.portalLabelOverride}
         breadcrumbPrefix={i18n.breadcrumbPrefixOverride}
-        userRole="PLATFORM STAFF"
+        userRole="CLINIC ADMIN"
         locale={i18n.locale}
         onLocaleChange={i18n.setLocale}
         showLangToggle={i18n.showLangToggle}

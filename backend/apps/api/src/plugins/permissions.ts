@@ -27,7 +27,18 @@ interface Scoped {
 export async function effectivePermissions(request: FastifyRequest): Promise<Scoped> {
   const cached = (request as unknown as Record<symbol, Scoped>)[CACHE];
   if (cached) return cached;
+  const resolved = await effectivePermissionsFor(request.user);
+  (request as unknown as Record<symbol, Scoped>)[CACHE] = resolved;
+  return resolved;
+}
 
+/**
+ * The same resolution for any user, not only the caller -- for showing an
+ * administrator what a member of staff can actually do. Uncached: it is
+ * called once per lookup, not once per guard.
+ */
+export async function effectivePermissionsFor(user: { sub: string; role: string }): Promise<Scoped> {
+  const request = { user } as unknown as FastifyRequest;
   const permissions = new Set<string>();
   const scopes = new Map<string, Array<{ departmentId: string | null; wardId: string | null }>>();
 
@@ -96,9 +107,7 @@ export async function effectivePermissions(request: FastifyRequest): Promise<Sco
     }
   }
 
-  const resolved: Scoped = { permissions, scopes };
-  (request as unknown as Record<symbol, Scoped>)[CACHE] = resolved;
-  return resolved;
+  return { permissions, scopes };
 }
 
 /**

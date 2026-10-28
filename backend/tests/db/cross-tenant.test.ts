@@ -865,3 +865,21 @@ describe('exports, reports and aggregates', () => {
     expect(kpi?.value).toBe(own);
   });
 });
+
+describe("a user's effective permissions", () => {
+  it("are not readable for another organisation's user", async () => {
+    const res = await call('GET', `/admin/users/${far.assistantUserId}/permissions`, 'admin');
+    expect(res.statusCode).toBe(404);
+    expect(res.body).not.toContain(MARKER);
+  });
+
+  it("are readable for the caller's own staff", async () => {
+    const res = await call('GET', `/admin/users/${near.assistantUserId}/permissions`, 'admin');
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { user: { id: string }; permissions: string[] };
+    expect(body.user.id).toBe(near.assistantUserId);
+    expect(body.permissions.length).toBeGreaterThan(0);
+    // Platform authority never appears for a tenant user, whatever they were granted.
+    expect(body.permissions.some((k) => k.startsWith('platform:'))).toBe(false);
+  });
+});

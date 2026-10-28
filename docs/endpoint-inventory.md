@@ -10,11 +10,11 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**403 endpoints** across 41 route files.
+**404 endpoints** across 41 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 221 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 222 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 87 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 43 | platform administration, cross-organisation by design |
@@ -22,7 +22,7 @@ is, because only it runs two organisations against the real handlers.
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
-## ORG_SCOPED (221)
+## ORG_SCOPED (222)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -60,11 +60,11 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/admin/prescriptions` | `requirePermission('prescription:read')` | query | prescription | organizationId, user.orgId | [admin-mgmt.ts:310](../backend/apps/api/src/routes/admin-mgmt.ts#L310) |
 | GET | `/api/v1/admin/reviews` | `requirePermission('review:read')` | — | doctorReview | organizationId, user.orgId | [reviews.ts:144](../backend/apps/api/src/routes/reviews.ts#L144) |
 | PATCH | `/api/v1/admin/reviews/:id` | `requirePermission('review:moderate')` | params, body | doctorReview | organizationId, user.orgId | [reviews.ts:164](../backend/apps/api/src/routes/reviews.ts#L164) |
-| GET | `/api/v1/admin/roles` | `requirePermission('role:administer')` | — | accessRole | organizationId, user.orgId | [roles.ts:87](../backend/apps/api/src/routes/roles.ts#L87) |
-| POST | `/api/v1/admin/roles` | `requirePermission('role:administer')` | body | accessRole | organizationId, user.orgId | [roles.ts:129](../backend/apps/api/src/routes/roles.ts#L129) |
-| DELETE | `/api/v1/admin/roles/:id` | `requirePermission('role:administer')` | params | accessRole | organizationId, user.orgId | [roles.ts:197](../backend/apps/api/src/routes/roles.ts#L197) |
-| GET | `/api/v1/admin/roles/:id` | `requirePermission('role:administer')` | params | accessRole | organizationId, user.orgId | [roles.ts:108](../backend/apps/api/src/routes/roles.ts#L108) |
-| PATCH | `/api/v1/admin/roles/:id` | `requirePermission('role:administer')` | params, body | accessRole, accessRolePermission | organizationId, user.orgId | [roles.ts:158](../backend/apps/api/src/routes/roles.ts#L158) |
+| GET | `/api/v1/admin/roles` | `requirePermission('role:administer')` | — | accessRole | organizationId, user.orgId | [roles.ts:142](../backend/apps/api/src/routes/roles.ts#L142) |
+| POST | `/api/v1/admin/roles` | `requirePermission('role:administer')` | body | accessRole | organizationId, user.orgId | [roles.ts:184](../backend/apps/api/src/routes/roles.ts#L184) |
+| DELETE | `/api/v1/admin/roles/:id` | `requirePermission('role:administer')` | params | accessRole | organizationId, user.orgId | [roles.ts:258](../backend/apps/api/src/routes/roles.ts#L258) |
+| GET | `/api/v1/admin/roles/:id` | `requirePermission('role:administer')` | params | accessRole | organizationId, user.orgId | [roles.ts:163](../backend/apps/api/src/routes/roles.ts#L163) |
+| PATCH | `/api/v1/admin/roles/:id` | `requirePermission('role:administer')` | params, body | accessRole, accessRolePermission | organizationId, user.orgId | [roles.ts:216](../backend/apps/api/src/routes/roles.ts#L216) |
 | GET | `/api/v1/admin/settings` | `requirePermission('org:read')` | — | organization | user.orgId | [cms.ts:109](../backend/apps/api/src/routes/cms.ts#L109) |
 | PUT | `/api/v1/admin/settings` | `requirePermission('org:administer')` | body | organization | user.orgId | [cms.ts:114](../backend/apps/api/src/routes/cms.ts#L114) |
 | GET | `/api/v1/admin/staff` | `requirePermission('user:read')` | — | user, chamber | organizationId, user.orgId | [dashboard.ts:759](../backend/apps/api/src/routes/dashboard.ts#L759) |
@@ -73,9 +73,10 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/admin/theme` | `requirePermission('org:read')` | — | — | user.orgId | [cms.ts:123](../backend/apps/api/src/routes/cms.ts#L123) |
 | PUT | `/api/v1/admin/theme` | `requirePermission('org:administer')` | body | organization | user.orgId | [cms.ts:127](../backend/apps/api/src/routes/cms.ts#L127) |
 | PATCH | `/api/v1/admin/users/:id` | `requirePermission('user:administer')` | params, body | user | organizationId, user.orgId | [admin-mgmt.ts:341](../backend/apps/api/src/routes/admin-mgmt.ts#L341) |
-| GET | `/api/v1/admin/users/:userId/roles` | `requirePermission('role:administer')` | params | user, userAccessRole | organizationId, user.orgId | [roles.ts:219](../backend/apps/api/src/routes/roles.ts#L219) |
-| POST | `/api/v1/admin/users/:userId/roles` | `requirePermission('role:administer')` | params, body | user, accessRole, department, ward +1 | organizationId, user.orgId | [roles.ts:253](../backend/apps/api/src/routes/roles.ts#L253) |
-| DELETE | `/api/v1/admin/users/:userId/roles/:grantId` | `requirePermission('role:administer')` | params | userAccessRole | organizationId, user.orgId | [roles.ts:319](../backend/apps/api/src/routes/roles.ts#L319) |
+| GET | `/api/v1/admin/users/:userId/permissions` | `requirePermission('role:administer')` | params | user | organizationId, user.orgId | [roles.ts:411](../backend/apps/api/src/routes/roles.ts#L411) |
+| GET | `/api/v1/admin/users/:userId/roles` | `requirePermission('role:administer')` | params | user, userAccessRole | organizationId, user.orgId | [roles.ts:280](../backend/apps/api/src/routes/roles.ts#L280) |
+| POST | `/api/v1/admin/users/:userId/roles` | `requirePermission('role:administer')` | params, body | user, accessRole, department, ward +1 | organizationId, user.orgId | [roles.ts:314](../backend/apps/api/src/routes/roles.ts#L314) |
+| DELETE | `/api/v1/admin/users/:userId/roles/:grantId` | `requirePermission('role:administer')` | params | userAccessRole | organizationId, user.orgId | [roles.ts:387](../backend/apps/api/src/routes/roles.ts#L387) |
 | POST | `/api/v1/ai/scribe` | `requireRole('doctor')` + requireActiveSubscription | body | patient, prescription | organizationId, user.orgId | [ai.ts:103](../backend/apps/api/src/routes/ai.ts#L103) |
 | GET | `/api/v1/appointment-slots` | `requireAuth` | query | appointmentSlot | organizationId, user.orgId | [appointments.ts:427](../backend/apps/api/src/routes/appointments.ts#L427) |
 | POST | `/api/v1/appointment-slots` | `requirePermission('slot:administer')` + requireActiveSubscription | body | doctorProfile, chamber, appointmentSlot | organizationId, user.orgId | [appointments.ts:458](../backend/apps/api/src/routes/appointments.ts#L458) |
@@ -322,7 +323,7 @@ is, because only it runs two organisations against the real handlers.
 | POST | `/api/v1/me/messages` | `requireRole('patient')` | body | patientProfile, patient, directMessage, user | organizationId | [messages.ts:162](../backend/apps/api/src/routes/messages.ts#L162) |
 | GET | `/api/v1/me/notification-prefs` | `requireRole('patient')` | — | organization | user.orgId | [me.ts:162](../backend/apps/api/src/routes/me.ts#L162) |
 | PUT | `/api/v1/me/notification-prefs` | `requireRole('patient')` | body | organization | user.orgId | [me.ts:174](../backend/apps/api/src/routes/me.ts#L174) |
-| GET | `/api/v1/me/permissions` | `requireAuth` | — | — | — | [roles.ts:337](../backend/apps/api/src/routes/roles.ts#L337) |
+| GET | `/api/v1/me/permissions` | `requireAuth` | — | — | — | [roles.ts:426](../backend/apps/api/src/routes/roles.ts#L426) |
 | GET | `/api/v1/me/prescriptions` | `requireRole('patient')` | — | patientProfile, prescription, doctorProfile | — | [me.ts:378](../backend/apps/api/src/routes/me.ts#L378) |
 | GET | `/api/v1/me/prescriptions/:id` | `requireRole('patient')` | params | patientProfile, prescription, doctorProfile | organizationId, user.orgId | [me.ts:402](../backend/apps/api/src/routes/me.ts#L402) |
 | GET | `/api/v1/me/problems` | `requireRole('patient')` | — | patientProfile, prescription, doctorProfile, appointment | — | [me.ts:483](../backend/apps/api/src/routes/me.ts#L483) |
@@ -457,6 +458,6 @@ is, because only it runs two organisations against the real handlers.
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
-| GET | `/api/v1/admin/permissions` | `requirePermission('role:administer')` | — | permission | — | [roles.ts:71](../backend/apps/api/src/routes/roles.ts#L71) |
+| GET | `/api/v1/admin/permissions` | `requirePermission('role:administer')` | — | permission | — | [roles.ts:126](../backend/apps/api/src/routes/roles.ts#L126) |
 | GET | `/api/v1/billing/plans` | `requireAuth` | — | subscriptionPlan | — | [payments.ts:21](../backend/apps/api/src/routes/payments.ts#L21) |
 
