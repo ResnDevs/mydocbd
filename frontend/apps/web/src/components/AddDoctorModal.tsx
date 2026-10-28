@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Stethoscope, X } from 'lucide-react';
 import { MEDICAL_SPECIALTIES } from '../lib/constants';
+import { temporaryPassword } from '../lib/temporary-password';
 
 export interface AddDoctorFormData {
   name: string;
@@ -22,7 +23,7 @@ export function AddDoctorModal({ open, onClose, onSubmit, loading }: Props) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('demo1234');
+  const [password, setPassword] = useState(temporaryPassword);
   const [specialty, setSpecialty] = useState('');
   const [customSpecialty, setCustomSpecialty] = useState('');
   const [bmdc, setBmdc] = useState('');
@@ -33,7 +34,7 @@ export function AddDoctorModal({ open, onClose, onSubmit, loading }: Props) {
       setName('');
       setPhone('');
       setEmail('');
-      setPassword('demo1234');
+      setPassword(temporaryPassword());
       setSpecialty('');
       setCustomSpecialty('');
       setBmdc('');
@@ -86,7 +87,7 @@ export function AddDoctorModal({ open, onClose, onSubmit, loading }: Props) {
           </label>
           <label>
             <span className="muted" style={{ fontSize: 12 }}>Temporary password</span>
-            <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input className="input" type="text" autoComplete="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           <label>
             <span className="muted" style={{ fontSize: 12 }}>Specialty</span>

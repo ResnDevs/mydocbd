@@ -413,8 +413,13 @@ export default function LoginPage() {
 
               {preferredRole === 'assistant' && (
                 <div className="auth-banner info">
-                  Opening <b>Assistant Portal</b> at <code>/desk</code>. Demo:{' '}
-                  <code>01816552091</code> / <code>demo1234</code> (org <code>popular-diagnostics</code>).
+                  Opening <b>Assistant Portal</b> at <code>/desk</code>.
+                  {/* Seed credentials work in production too; show them only in development. */}
+                  {isDev && (
+                    <>
+                      {' '}Demo: <code>01816552091</code> / <code>demo1234</code> (org <code>popular-diagnostics</code>).
+                    </>
+                  )}
                 </div>
               )}
 
@@ -571,7 +576,7 @@ export default function LoginPage() {
                 !accounts.some((a) => a.role === (targetPortal === 'backend' ? 'admin' : targetPortal)) && (
                   <div className="auth-banner warn">
                     No {portalLabel(targetPortal).toLowerCase()} profile on this contact.
-                    {targetPortal === 'assistant' && ' Try demo assistant 01816552091.'}
+                    {targetPortal === 'assistant' && isDev && ' Try demo assistant 01816552091.'}
                     {' '}Sign in with a different number or pick another profile below.
                   </div>
                 )}

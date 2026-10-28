@@ -180,6 +180,30 @@ button included. They are now response headers in `vercel.json`, with
 `Content-Security-Policy: frame-ancestors 'none'`. The API already sent all of
 them from an `onSend` hook; only the frontend was exposed.
 
+## Working credentials were published on the production site
+
+The seed accounts exist in production with the password `demo1234`. The public
+`/portals` page printed them — doctor, patient, assistant, owner and the clinic
+administrator — and the platform owner's login number; the login page's
+assistant banner and a sign-in error printed more. All of it is now
+development-only, and the production bundle contains none of it (checked by
+scanning every built chunk).
+
+Worse: the **Add doctor** and **Invite staff** forms pre-filled a new account's
+password with `demo1234`, in production, behind a masked field. In production
+they now start from a random 12-character password shown in clear text so the
+administrator can hand it over.
+
+**Needs the account owner:**
+1. Any account created through those two forms may still have the password
+   `demo1234`. Reset them.
+2. Disable or re-password the seed accounts in production before a real clinic
+   is onboarded. Tenant isolation now confines them to the demo organisation, but
+   each is a public, authenticated foothold for probing the endpoints not yet
+   proved isolated.
+3. `BACKEND_IP_ALLOWLIST` is unset (`/health` → `ipAllowlistConfigured: false`),
+   so the platform console accepts its credentials from anywhere.
+
 ## Production uploads are currently refused
 
 With the corrected health signal, production reports `storage: false`: no

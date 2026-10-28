@@ -2,6 +2,11 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Check } from 'lucide-react';
 import { portalEntries, portalHref } from '../../data/portals';
 
+// The seed accounts exist in production with the same password, so their
+// credentials are shown only in development -- as LoginPage already did. This
+// footer printed them on /portals in the production build.
+const isDev = import.meta.env.DEV;
+
 /** Portal hub — matches design-reference/index.html */
 export default function LandingPage() {
   return (
@@ -83,9 +88,11 @@ export default function LandingPage() {
       </main>
 
       <footer className="portal-hub-foot">
-        <div style={{ marginBottom: 8 }}>
-          <strong>Testing:</strong> Doctor/Admin <code>01711042309</code> · Patient <code>01710000005</code> · Assistant <code>01816552091</code> · password <code>demo1234</code> · OTP <code>123456</code>
-        </div>
+        {isDev && (
+          <div style={{ marginBottom: 8 }}>
+            <strong>Testing:</strong> Doctor/Admin <code>01711042309</code> · Patient <code>01710000005</code> · Assistant <code>01816552091</code> · password <code>demo1234</code> · OTP <code>123456</code>
+          </div>
+        )}
         MyDocBD · sample data uses Dhaka chambers &amp; Bangladeshi medicine brands ·{' '}
         <span className="bn">সংযুক্ত স্বাস্থ্যসেবা</span>
       </footer>

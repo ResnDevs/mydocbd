@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { UserPlus, X } from 'lucide-react';
 import type { PermissionKey } from '@connected-care/types';
+import { temporaryPassword } from '../lib/temporary-password';
 
 const DEFAULT_PERMS: PermissionKey[] = ['appts', 'register', 'queue'];
 
@@ -40,7 +41,7 @@ export function InviteStaffModal({ open, onClose, onSubmit, doctors, chambers, l
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('demo1234');
+  const [password, setPassword] = useState(temporaryPassword);
   const [doctorId, setDoctorId] = useState('');
   const [chamberIds, setChamberIds] = useState<string[]>([]);
   const [perms, setPerms] = useState<PermissionKey[]>(DEFAULT_PERMS);
@@ -52,7 +53,7 @@ export function InviteStaffModal({ open, onClose, onSubmit, doctors, chambers, l
       setName('');
       setPhone('');
       setEmail('');
-      setPassword('demo1234');
+      setPassword(temporaryPassword());
       setDoctorId(doctors[0]?.id ?? '');
       setChamberIds([]);
       setPerms(DEFAULT_PERMS);
@@ -124,7 +125,7 @@ export function InviteStaffModal({ open, onClose, onSubmit, doctors, chambers, l
               </label>
               <label>
                 <span className="muted" style={{ fontSize: 12 }}>Temporary password</span>
-                <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <input className="input" type="text" autoComplete="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} />
               </label>
             </>
           )}
