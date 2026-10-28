@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 143 passed |
+| `npm run test:db` | 147 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -111,6 +111,8 @@ reuse the token.
 | **Any clinic administrator could make themselves platform staff** by granting the System Owner preset, or a role they created with `platform:administer` | `routes/roles.ts` `assertDelegable`; `plugins/permissions.ts` | four layers, each mutation-proven separately (1, 6, 1 and 1 failures) |
 | A key held unscoped by the preset *and* ward-scoped by a grant was treated as ward-scoped | `plugins/permissions.ts` | mutation-proven |
 | The queue websocket streamed another clinic's queue, patient records included, to any signed-in account | `routes/queue-socket.ts` | removed the check, watched 2 socket tests fail, restored |
+| A clinic administrator could make a private drug global, or plant one in another clinic's catalogue — the PATCH body was only type-cast | `routes/admin-mgmt.ts` | 1 test fails against the old code |
+| Wards accepted another clinic's department, departments another clinic's head doctor | `routes/hospital.ts` | 2 tests fail against the old code |
 | Record-share codes were ~30 bits, unlimited beyond the global rate limit, and an outside read left no trace in the patient's own clinic | `services/record-share.ts`, `routes/record-share.ts` | 3 tests fail against the old behaviour; the per-route rate limit is not exercised by the harness |
 
 ## Next task, precisely

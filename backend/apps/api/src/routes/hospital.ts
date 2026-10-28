@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma, Prisma } from '@connected-care/db';
 import { requireRole } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
+import { assertRefsInOrg } from '../lib/chamber-scope.js';
 
 /**
  * Hospital management: departments, wards, beds, admissions.
@@ -171,6 +172,9 @@ export async function hospitalRoutes(app: FastifyInstance) {
 
   app.post('/org/hospital/departments', { preHandler: WARD_ADMIN }, async (request, reply) => {
     const body = departmentSchema.parse(request.body);
+    // headDoctorId reaches the insert through the spread below; a department
+    // here must not be headed by another clinic's doctor.
+    await assertRefsInOrg(request.user.orgId, { doctorId: body.headDoctorId });
     try {
       return reply.status(201).send(
         await prisma.department.create({ data: { ...body, organizationId: request.user.orgId } }),
@@ -188,6 +192,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
     const body = departmentSchema.partial().extend({ active: z.boolean().optional() }).parse(request.body);
     const owned = await prisma.department.findFirst({ where: { id, organizationId: request.user.orgId } });
     if (!owned) return fail(reply, 404, 'Department not found.');
+    await assertRefsInOrg(request.user.orgId, { doctorId: body.headDoctorId });
     return prisma.department.update({ where: { id }, data: body });
   });
 
@@ -213,6 +218,8 @@ export async function hospitalRoutes(app: FastifyInstance) {
 
   app.post('/org/hospital/wards', { preHandler: WARD_ADMIN }, async (request, reply) => {
     const body = wardSchema.parse(request.body);
+    // departmentId reaches the insert through the spread below.
+    await assertRefsInOrg(request.user.orgId, { departmentId: body.departmentId });
     try {
       return reply.status(201).send(
         await prisma.ward.create({ data: { ...body, organizationId: request.user.orgId } }),
@@ -230,6 +237,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
     const body = wardSchema.partial().extend({ active: z.boolean().optional() }).parse(request.body);
     const owned = await prisma.ward.findFirst({ where: { id, organizationId: request.user.orgId } });
     if (!owned) return fail(reply, 404, 'Ward not found.');
+    await assertRefsInOrg(request.user.orgId, { departmentId: body.departmentId });
     return prisma.ward.update({ where: { id }, data: body });
   });
 

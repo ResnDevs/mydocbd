@@ -60,8 +60,21 @@ export async function assertDoctorInOrg(orgId: string, doctorId: string | undefi
  */
 export async function assertRefsInOrg(
   orgId: string,
-  refs: { doctorId?: string | null; chamberId?: string | null },
+  refs: { doctorId?: string | null; chamberId?: string | null; departmentId?: string | null },
 ) {
   if (refs.doctorId) await assertDoctorInOrg(orgId, refs.doctorId);
   if (refs.chamberId) await assertChamberInOrg(orgId, refs.chamberId);
+  if (refs.departmentId) await assertDepartmentInOrg(orgId, refs.departmentId);
+}
+
+/** A department inside the caller's organisation, or refuse. */
+export async function assertDepartmentInOrg(orgId: string, departmentId: string) {
+  const department = await prisma.department.findFirst({
+    where: { id: departmentId.trim(), organizationId: orgId },
+    select: { id: true },
+  });
+  if (!department) {
+    throw Object.assign(new Error('Department not found'), { statusCode: 404 });
+  }
+  return department.id;
 }

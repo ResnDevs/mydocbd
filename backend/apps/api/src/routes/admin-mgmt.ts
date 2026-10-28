@@ -477,14 +477,13 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
 
   app.patch('/admin/drugs/:id', { preHandler: requirePermission('medicine:administer') }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const body = request.body as Partial<{
-      name: string;
-      generic: string;
-      strength: string;
-      form: string;
-      manufacturer: string;
-      priceBdt: number;
-    }>;
+    // This was `request.body as Partial<{...}>` -- a type annotation, checked by
+    // nothing at runtime -- and the whole body went to prisma.drug.update below.
+    // A clinic administrator could send organizationId: null to publish a
+    // private drug into every clinic's catalogue, or another clinic's id to plant
+    // one in theirs. The schema declares no organizationId, and zod drops keys
+    // it does not declare.
+    const body = drugCreateSchema.partial().parse(request.body);
     const existing = await prisma.drug.findFirst({
       where: { id, organizationId: request.user.orgId },
     });

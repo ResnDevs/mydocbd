@@ -987,3 +987,57 @@ describe('no response carries a password hash', () => {
     expect(reached).toBeGreaterThan(30);
   });
 });
+
+describe('writes that spread a parsed body', () => {
+  // `data: { ...body }` is safe only if the schema behind `body` declares
+  // nothing dangerous: zod drops undeclared keys, but every declared one reaches
+  // the write. A reference a schema declares has to be checked; a body that is
+  // only type-cast is not parsed at all.
+
+  it('a clinic drug cannot be made global or moved to another clinic', async () => {
+    // PATCH /admin/drugs/:id read its body through `as Partial<{...}>` and passed
+    // the whole thing to prisma.drug.update.
+    const drug = await prisma.drug.create({
+      data: { organizationId: near.orgId, name: 'Own Brand', generic: 'paracetamol', strength: '500mg', form: 'tablet', manufacturer: 'OWN Pharma' },
+    });
+    for (const organizationId of [null, far.orgId]) {
+      await call('PATCH', `/admin/drugs/${drug.id}`, 'admin', { organizationId, name: 'Renamed' });
+      const after = await prisma.drug.findUniqueOrThrow({ where: { id: drug.id } });
+      expect(after.organizationId, `organizationId ${organizationId} was written`).toBe(near.orgId);
+    }
+    // The declared fields still update.
+    const after = await prisma.drug.findUniqueOrThrow({ where: { id: drug.id } });
+    expect(after.name).toBe('Renamed');
+  });
+
+  it("a ward cannot be placed in the other clinic's department", async () => {
+    const farDept = await prisma.department.create({ data: { organizationId: far.orgId, name: `${MARKER} Cardiology` } });
+    const created = await call('POST', '/org/hospital/wards', 'admin', { name: 'Outsider Ward', departmentId: farDept.id });
+    expect([400, 403, 404]).toContain(created.statusCode);
+    expect(await prisma.ward.count({ where: { organizationId: near.orgId, departmentId: farDept.id } })).toBe(0);
+
+    const own = await prisma.ward.create({ data: { organizationId: near.orgId, name: `Own Ward ${Date.now()}` } });
+    const patched = await call('PATCH', `/org/hospital/wards/${own.id}`, 'admin', { departmentId: farDept.id });
+    expect([400, 403, 404]).toContain(patched.statusCode);
+    expect((await prisma.ward.findUniqueOrThrow({ where: { id: own.id } })).departmentId).toBeNull();
+  });
+
+  it("a department cannot be headed by the other clinic's doctor", async () => {
+    const created = await call('POST', '/org/hospital/departments', 'admin', { name: 'Outsider Dept', headDoctorId: far.doctorId });
+    expect([400, 403, 404]).toContain(created.statusCode);
+    expect(await prisma.department.count({ where: { organizationId: near.orgId, headDoctorId: far.doctorId } })).toBe(0);
+
+    const own = await prisma.department.create({ data: { organizationId: near.orgId, name: `Own Dept ${Date.now()}` } });
+    const patched = await call('PATCH', `/org/hospital/departments/${own.id}`, 'admin', { headDoctorId: far.doctorId });
+    expect([400, 403, 404]).toContain(patched.statusCode);
+    expect((await prisma.department.findUniqueOrThrow({ where: { id: own.id } })).headDoctorId).toBeNull();
+  });
+
+  it("still accepts the caller's own department and doctor", async () => {
+    const dept = await prisma.department.create({ data: { organizationId: near.orgId, name: `Own Head ${Date.now()}` } });
+    const ward = await call('POST', '/org/hospital/wards', 'admin', { name: `Ward in own dept ${Date.now()}`, departmentId: dept.id });
+    expect(ward.statusCode).toBe(201);
+    const head = await call('PATCH', `/org/hospital/departments/${dept.id}`, 'admin', { headDoctorId: near.doctorId });
+    expect(head.statusCode).toBe(200);
+  });
+});
