@@ -34,7 +34,7 @@ what the `revision` field makes visible.
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
-| 3b | Role administration UI | API only (10 endpoints) | a usable console | API: `check-roles-api.ts` 28, `privilege-escalation.test.ts` 14; UI: exercised by hand in the browser against a scratch database | IMPLEMENTED, TESTS INCOMPLETE | no automated UI test; the grant-form reset fix is typechecked but its browser re-check was blocked by tool availability |
+| 3b | Role administration UI | API only (10 endpoints) | a usable console | API: `check-roles-api.ts` 28, `privilege-escalation.test.ts` 14; UI: exercised by hand in the browser against a scratch database, including the reset fix and the editor offering 141 of 142 keys | IMPLEMENTED, TESTS INCOMPLETE | no automated UI test |
 | 4 | Specification documents | 6 of 10 present | the 4 the repo names as missing | n/a | COMPLETE | all four written; they describe the code, so they are reviewed rather than tested |
 | 4b | Backups and scheduled jobs | assumed working | the real state, documented and made honest | 9 guard tests, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Supabase plan/PITR unverifiable from here; scheduler and `CRON_SECRET` are the user's decision |
 | 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
@@ -169,6 +169,16 @@ The header now labels a clinic administrator "CLINIC ADMIN" rather than
 "PLATFORM STAFF". The demo seed still names that account "Platform Staff
 (Admin)"; that is seed data, not a label, and changing it would not rename
 existing accounts.
+
+## The consoles could be framed by any site
+
+`index.html` set `X-Frame-Options` and `X-Content-Type-Options` as `<meta>`
+tags. Browsers ignore both there — the console said so on every page load — and
+the static frontend sent neither as a header, so any site could embed the
+clinic consoles in an invisible frame (clickjacking), the role page's Grant
+button included. They are now response headers in `vercel.json`, with
+`Content-Security-Policy: frame-ancestors 'none'`. The API already sent all of
+them from an `onSend` hook; only the frontend was exposed.
 
 ## Production uploads are currently refused
 
