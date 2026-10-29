@@ -88,7 +88,7 @@ export const portalEntries: PortalEntry[] = [
   {
     role: 'admin',
     title: 'Admin Console',
-    desc: `Clinic administration — doctors, staff and roles, patients and content for one clinic.${devHint('Demo: 01710000002 / demo1234')}`,
+    desc: `Clinic administration — doctors, staff and roles, patients and content for one clinic.${devHint('Demo: 01710000003 / demo1234')}`,
     iconBg: 'rgba(237,215,104,.18)',
     iconColor: '#EDD768',
     Icon: Building2,

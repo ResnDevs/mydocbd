@@ -142,9 +142,8 @@ radius:
 
 Alongside it, in this order:
 
-5. **Seed a real clinic administrator** in the demo clinic (see "The seed has
-   no clinic administrator"), so manual and production checks stop testing
-   platform staff by mistake.
+5. ~~Seed a real clinic administrator~~ — done locally (`01710000003`); not in
+   production, whose seed accounts predate it.
 6. The remaining `request.body as` casts are platform-only (`platform.ts`,
    `integrations.ts` test endpoints) or coerce safely; `auth.ts`'s 2FA codes
    are read as strings and compared. Convert them when touched.
@@ -337,10 +336,10 @@ login hints, is created by the seed in the **platform** organisation as
 "Platform Staff (Admin)". There is no administrator in the demo clinic. So any
 manual check "as the clinic admin" — in development or production — has been a
 check as platform staff, which several guards deliberately admit. The README is
-corrected; the dev hints in `frontend/apps/web/src/data/portals.ts` and
-`LoginPage.tsx` still say clinic administration. Seeding a real clinic
-administrator in the demo clinic is the fix, and is not done: the seed is also
-what production's demo accounts come from.
+corrected. The seed now creates a real clinic administrator in the demo
+clinic, `01710000003`, and the development login hints point at it. Production
+does not have it: its users come from a seed run before this change, and the
+setup endpoint that re-runs it is closed.
 
 ## Payments were marked paid without payment
 

@@ -183,6 +183,22 @@ export async function runSeed() {
     update: { ...demoPwd, name: 'Popular Diagnostics — Owner', email: 'owner@popular.bd' },
   });
 
+  // The demo clinic's own administrator. Until this existed, the account
+  // labelled "clinic admin" (01710000002) was platform staff in the platform
+  // organisation, so every check "as the clinic admin" tested the wrong tenant.
+  await prisma.user.upsert({
+    where: { organizationId_phone_role: { organizationId: org.id, phone: '01710000003', role: UserRole.admin } },
+    create: {
+      organizationId: org.id,
+      phone: '01710000003',
+      ...demoPwd,
+      role: UserRole.admin,
+      name: 'Popular Diagnostics — Clinic Admin',
+      email: 'admin@popular.bd',
+    },
+    update: {},
+  });
+
   void orgOwnerUser;
 
   const chamber = await prisma.chamber.upsert({
@@ -570,6 +586,22 @@ export async function runDemoAuthSeed() {
       email: 'owner@popular.bd',
     },
     update: { ...demoPwd },
+  });
+
+  // The demo clinic's own administrator. Until this existed, the account
+  // labelled "clinic admin" (01710000002) was platform staff in the platform
+  // organisation, so every check "as the clinic admin" tested the wrong tenant.
+  await prisma.user.upsert({
+    where: { organizationId_phone_role: { organizationId: org.id, phone: '01710000003', role: UserRole.admin } },
+    create: {
+      organizationId: org.id,
+      phone: '01710000003',
+      ...demoPwd,
+      role: UserRole.admin,
+      name: 'Popular Diagnostics — Clinic Admin',
+      email: 'admin@popular.bd',
+    },
+    update: {},
   });
 
   const platformOrg = await prisma.organization.upsert({

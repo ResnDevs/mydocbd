@@ -116,6 +116,7 @@ Created by `npm run db:seed`. Password `demo1234` unless noted.
 | Assistant | `01816552091` |
 | Patient | `01710000005` |
 | Organisation owner | `01710000001` |
+| Clinic admin | `01710000003` |
 | Platform staff (`admin` role in the platform organisation — not a clinic administrator) | `01710000002` |
 | Platform operator | `01701077793`, password from `SEED_OWNER_PASSWORD` when the seed first creates it (random if unset) |
 
