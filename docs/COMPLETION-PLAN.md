@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 258 passed |
+| `npm run test:db` | 263 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -115,6 +115,7 @@ reuse the token.
 | Wards accepted another clinic's department, departments another clinic's head doctor | `routes/hospital.ts` | 2 tests fail against the old code |
 | Record-share codes were ~30 bits, unlimited beyond the global rate limit, and an outside read left no trace in the patient's own clinic | `services/record-share.ts`, `routes/record-share.ts` | 3 tests fail against the old behaviour; the per-route rate limit is not exercised by the harness |
 | **A clinic administrator could rewrite the platform's integrations** — the SSLCommerz merchant account, the SMS gateway every OTP goes through, mail and storage — because `platformOrgGuard` admitted role `admin`. Not confirmed in production: no clinic-organisation administrator is seeded there (see below) | `routes/integrations.ts` | with the old guard, 4 tests fail and the writes land in the platform's settings; saves are now audited (mutation-proven) |
+| 2FA could not be turned off, never challenged the platform owner (or any role but doctors and clinic admins), was switched off by re-running setup, and accepted a code twice | `services/two-factor.ts`, migration `20261030000000_user_two_factor` | 5 tests fail against the old service; 3 mutations of the new one each caught |
 | The platform owner's password was a literal in the seed, and every seed run — the production setup endpoint included — reset the owner back to it | `packages/db/prisma/seed.ts` | re-seeding the scratch database with a different `SEED_OWNER_PASSWORD` left the owner's hash unchanged; a short one is refused. Not an automated test. The production bundle was scanned: 0 of 187 chunks contain it |
 | **The settings API returned every colleague's authenticator secret**, and to platform staff the platform's integration credentials unmasked; `PUT /admin/settings` replaced the whole blob, so an administrator could remove someone's 2FA or repoint a doctor's signature | `lib/org-settings.ts`, `routes/cms.ts`, `routes/admin-mgmt.ts` | 3 tests fail against the old handlers |
 | Lab results could store another clinic's test or order line, an admission another clinic's doctor as admitting, and a new lab test could join another clinic's panel | `routes/lab.ts`, `routes/hospital.ts` | 4 cases fail against the old handlers, plus the admissions list case |
@@ -325,9 +326,32 @@ administrators.
 Now only `org`, `queue` and `compliance` cross the API, in either direction;
 every other key is written only by the route that owns it.
 
-**Still a design debt:** TOTP secrets and integration credentials are stored in
-plaintext in a JSON column. They belong in their own table, encrypted at rest,
-read only by the code that verifies or uses them. Not started.
+**Still a design debt:** integration credentials are stored in plaintext in
+the platform organisation's settings. TOTP secrets moved to their own table on
+2026-10-30 (below); neither is encrypted at rest.
+
+## Two-factor authentication did not do what it said
+
+Moving the authenticator secrets out of the settings blob turned up four
+defects, each now covered by `tests/db/two-factor.test.ts` and each failing
+against the old service:
+
+- **Turning 2FA off did nothing.** The settings write merged the old map back
+  in, so the deleted entry returned. The user was told it was off; sign-in
+  still asked for a code.
+- **Only doctors and clinic administrators were ever challenged.** The platform
+  owner, clinic owners, assistants and patients could all enrol, and sign-in
+  never asked them for a code.
+- **Re-running setup switched 2FA off**, by replacing an enabled secret with a
+  fresh, unenabled one — no code required.
+- **A code worked more than once** inside its 90-second window.
+
+Enrolments now live in `UserTwoFactor`. The migration copies every usable entry
+before removing `twoFactor` from settings, and its header carries the SQL that
+reverses the move; both were run on the scratch database, and
+`prisma migrate diff` against a shadow database finds no drift between the
+migrations and the schema. A code is spent with a conditional update, so two
+requests racing with the same code cannot both succeed.
 
 ## The seed has no clinic administrator
 

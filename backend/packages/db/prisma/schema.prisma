@@ -147,6 +147,7 @@ model User {
   doctorProfile    DoctorProfile?
   assistantProfile AssistantProfile?
   patientProfile   PatientProfile?
+  twoFactor        UserTwoFactor?
   notifications    Notification[]
 
   accessRoles  UserAccessRole[] @relation("grantee")
@@ -1636,4 +1637,19 @@ model UserAccessRole {
 
   @@index([userId, expiresAt])
   @@index([roleId])
+}
+
+/// An authenticator (TOTP) enrolment. These lived in Organization.settings,
+/// where every settings write merged them back in -- disabling 2FA did not --
+/// and where the settings API once returned them to administrators.
+model UserTwoFactor {
+  userId       String   @id
+  secret       String
+  enabled      Boolean  @default(false)
+  /// The last 30-second step a code was accepted for, so a code works once.
+  lastUsedStep Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

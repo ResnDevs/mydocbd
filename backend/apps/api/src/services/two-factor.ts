@@ -1,9 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { prisma, Prisma } from '@connected-care/db';
-
-type OrgSettings = {
-  twoFactor?: Record<string, { secret: string; enabled: boolean }>;
-};
+import { prisma } from '@connected-care/db';
 
 function base32Encode(buf: Buffer): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -50,84 +46,98 @@ function hotp(secret: Buffer, counter: number): string {
   return String(code % 1_000_000).padStart(6, '0');
 }
 
-export function verifyTotp(secretBase32: string, token: string, window = 1): boolean {
+/** The time-step whose code `token` is, within `window` steps of now, or null. */
+function matchingStep(secretBase32: string, token: string, window = 1): number | null {
+  if (typeof token !== 'string') return null;
   const secret = base32Decode(secretBase32);
   const step = Math.floor(Date.now() / 1000 / 30);
-  const normalized = token.replace(/\s/g, '');
+  const normalized = token.replace(/\s/g, '').padStart(6, '0');
   for (let i = -window; i <= window; i++) {
     const expected = hotp(secret, step + i);
-    try {
-      if (timingSafeEqual(Buffer.from(expected), Buffer.from(normalized.padStart(6, '0')))) return true;
-    } catch {
-      if (expected === normalized) return true;
-    }
+    if (expected.length === normalized.length && timingSafeEqual(Buffer.from(expected), Buffer.from(normalized))) return step + i;
   }
-  return false;
+  return null;
 }
 
-async function readOrgSettings(orgId: string) {
-  const org = await prisma.organization.findUnique({ where: { id: orgId } });
-  return ((org?.settings ?? {}) as OrgSettings);
+export function verifyTotp(secretBase32: string, token: string, window = 1): boolean {
+  return matchingStep(secretBase32, token, window) !== null;
 }
 
-async function writeOrgSettings(orgId: string, patch: Partial<OrgSettings>) {
-  const current = await readOrgSettings(orgId);
-  const next = { ...current, ...patch, twoFactor: { ...current.twoFactor, ...patch.twoFactor } };
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { settings: next as unknown as Prisma.InputJsonValue },
+/*
+ * Enrolments live in UserTwoFactor. They were kept in Organization.settings,
+ * where each write merged the old map back in -- so disabling 2FA put the
+ * entry straight back -- and where the settings API once returned them. The
+ * orgId parameters are kept for the callers; a userId is unique on its own.
+ */
+
+/**
+ * Accepts `token` for `userId` if it is a current code that has not been used,
+ * and records it as used. The conditional update is what makes a code work
+ * once, even for two requests racing with the same one.
+ */
+async function spendCode(userId: string, secret: string, token: string) {
+  const step = matchingStep(secret, token);
+  if (step === null) return false;
+  const spent = await prisma.userTwoFactor.updateMany({
+    where: { userId, OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: step } }] },
+    data: { lastUsedStep: step },
   });
+  return spent.count === 1;
 }
 
-export async function getTwoFactorStatus(orgId: string, userId: string) {
-  const settings = await readOrgSettings(orgId);
-  const row = settings.twoFactor?.[userId];
+const invalidCode = () => Object.assign(new Error('Invalid authenticator code'), { statusCode: 401 });
+
+export async function getTwoFactorStatus(_orgId: string, userId: string) {
+  const row = await prisma.userTwoFactor.findUnique({ where: { userId } });
   return { enabled: Boolean(row?.enabled), configured: Boolean(row?.secret) };
 }
 
-export async function startTwoFactorSetup(orgId: string, userId: string, accountName: string) {
+export async function startTwoFactorSetup(_orgId: string, userId: string, accountName: string) {
+  const existing = await prisma.userTwoFactor.findUnique({ where: { userId } });
+  // Replacing the secret here used to switch 2FA off without a code.
+  if (existing?.enabled) {
+    throw Object.assign(new Error('Two-factor authentication is already on. Turn it off first.'), { statusCode: 409 });
+  }
   const secret = base32Encode(randomBytes(20));
-  const settings = await readOrgSettings(orgId);
-  await writeOrgSettings(orgId, {
-    twoFactor: { ...settings.twoFactor, [userId]: { secret, enabled: false } },
+  await prisma.userTwoFactor.upsert({
+    where: { userId },
+    create: { userId, secret, enabled: false },
+    update: { secret, enabled: false, lastUsedStep: null },
   });
   const issuer = 'ConnectedCare';
   const uri = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(accountName)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}`;
   return { secret, uri };
 }
 
-export async function enableTwoFactor(orgId: string, userId: string, token: string) {
-  const settings = await readOrgSettings(orgId);
-  const row = settings.twoFactor?.[userId];
+export async function enableTwoFactor(_orgId: string, userId: string, token: string) {
+  const row = await prisma.userTwoFactor.findUnique({ where: { userId } });
   if (!row?.secret) throw Object.assign(new Error('Start 2FA setup first'), { statusCode: 400 });
-  if (!verifyTotp(row.secret, token)) throw Object.assign(new Error('Invalid authenticator code'), { statusCode: 401 });
-  await writeOrgSettings(orgId, {
-    twoFactor: { ...settings.twoFactor, [userId]: { secret: row.secret, enabled: true } },
-  });
+  if (!(await spendCode(userId, row.secret, token))) throw invalidCode();
+  await prisma.userTwoFactor.update({ where: { userId }, data: { enabled: true } });
   return { ok: true, enabled: true };
 }
 
-export async function disableTwoFactor(orgId: string, userId: string, token: string) {
-  const settings = await readOrgSettings(orgId);
-  const row = settings.twoFactor?.[userId];
-  if (!row?.enabled || !row.secret) return { ok: true, enabled: false };
-  if (!verifyTotp(row.secret, token)) throw Object.assign(new Error('Invalid authenticator code'), { statusCode: 401 });
-  const next = { ...settings.twoFactor };
-  delete next[userId];
-  await writeOrgSettings(orgId, { twoFactor: next });
+export async function disableTwoFactor(_orgId: string, userId: string, token: string) {
+  const row = await prisma.userTwoFactor.findUnique({ where: { userId } });
+  if (!row?.enabled) return { ok: true, enabled: false };
+  if (!(await spendCode(userId, row.secret, token))) throw invalidCode();
+  await prisma.userTwoFactor.delete({ where: { userId } });
   return { ok: true, enabled: false };
 }
 
-export async function isTwoFactorRequired(orgId: string, userId: string, role: string) {
-  if (role !== 'doctor' && role !== 'admin') return false;
-  const settings = await readOrgSettings(orgId);
-  return Boolean(settings.twoFactor?.[userId]?.enabled);
+/**
+ * Whether signing in needs a code. Every enrolled account does: this asked
+ * only of doctors and clinic administrators, so the platform owner, clinic
+ * owners, assistants and patients could enrol and were never challenged.
+ */
+export async function isTwoFactorRequired(_orgId: string, userId: string, _role: string) {
+  const row = await prisma.userTwoFactor.findUnique({ where: { userId }, select: { enabled: true } });
+  return Boolean(row?.enabled);
 }
 
-export async function verifyTwoFactorLogin(orgId: string, userId: string, token: string) {
-  const settings = await readOrgSettings(orgId);
-  const row = settings.twoFactor?.[userId];
-  if (!row?.enabled || !row.secret) throw Object.assign(new Error('2FA not enabled'), { statusCode: 400 });
-  if (!verifyTotp(row.secret, token)) throw Object.assign(new Error('Invalid authenticator code'), { statusCode: 401 });
+export async function verifyTwoFactorLogin(_orgId: string, userId: string, token: string) {
+  const row = await prisma.userTwoFactor.findUnique({ where: { userId } });
+  if (!row?.enabled) throw Object.assign(new Error('2FA not enabled'), { statusCode: 400 });
+  if (!(await spendCode(userId, row.secret, token))) throw invalidCode();
   return true;
 }

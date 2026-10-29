@@ -1,9 +1,9 @@
 /**
  * Organization.settings is one JSON blob holding two kinds of thing: what an
  * administrator edits on the settings page, and what the server keeps for
- * itself -- every staff member's TOTP secret (`twoFactor`), the integrations'
- * credentials, doctors' signature and avatar upload keys, device push tokens,
- * patients' preferences.
+ * itself -- the integrations' credentials, doctors' signature and avatar upload
+ * keys, device push tokens, patients' preferences, and until 2026-10-30 every
+ * staff member's TOTP secret (`twoFactor`, now the UserTwoFactor table).
  *
  * GET /admin/settings and GET /admin/organization returned all of it, so a
  * clinic administrator could read every colleague's authenticator secret, and
