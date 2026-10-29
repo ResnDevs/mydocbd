@@ -37,14 +37,14 @@ deterministic reader of the route sources, not by hand:
 | PLATFORM_GLOBAL | 60 | no: cross-organisation by design |
 | PUBLIC_OR_TOKEN | 35 | no: unauthenticated by design |
 
-**226 endpoints are in scope. 128 are exercised by the harness** — 57% — and
-the remaining 98 are read as scoped by the inventory, which is a reading of the
+**226 endpoints are in scope. 159 are exercised by the harness** — 70% — and
+the remaining 67 are read as scoped by the inventory, which is a reading of the
 code, **not** a test. They must not be described as verified.
 
 The figure is generated, not counted by hand: the harness records every route
 its cases reach, and `backend/scripts/isolation-coverage.ts` compares that with
 the inventory and writes [`docs/isolation-coverage.md`](isolation-coverage.md),
-which lists the 98 by file. The hand count it replaced said 81; the harness
+which lists the 67 by file. The hand count it replaced said 81; the harness
 already reached 94. "Exercised" is a worklist, not a proof by itself — a few
 routes are reached only by positive controls — but a route it has never reached
 is certainly unproved.
@@ -89,7 +89,8 @@ body**, so a leak through a nested `include` fails too.
 | foreign-parent creates | 6 | lab order, appointment slot, prescription, invoice and appointment request naming the far tenant's patient, chamber or doctor; plus a row-count invariant |
 | secondary references | 10 | a verified record carrying the far tenant's doctor or chamber, across 8 routes; a non-string id; and the near tenant's own references still accepted |
 | nested resources | 7 | referral and certificate receipts, role-grant revocation: the far parent, the **mismatch** (own parent + far child), and the own pair still served |
-| by id, with a near control | 34 | each case seeds a fresh record in both clinics, fires at the far one and re-reads it unchanged, then fires the same request at the near one and requires success — so a refusal cannot be a permission the role lacks, a payload the route rejects, or a route the harness never registered (three were, until the control caught them). Doctors, users, seats, chambers, drugs, appointments and requests, slots, invoice payments, blood donors and requests, beds, discharges, vitals, patient deletion, pharmacy orders, refills, queue diagnoses, reviews, vaccinations, custom roles and grants, referrals, certificates and record shares. Eight of the handlers had their tenant scoping removed in turn; each case failed |
+| by id, with a near control | 45 writes, 8 reads | each case seeds a fresh record in both clinics, fires at the far one and re-reads it unchanged, then fires the same request at the near one and requires success — so a refusal cannot be a permission the role lacks, a payload the route rejects, or a route the harness never registered (three were, until the control caught them). Doctors, users, seats, chambers, drugs, appointments and requests, slots, invoice payments, blood donors and requests, beds, discharges, vitals, patient deletion, pharmacy orders, refills, queue diagnoses, reviews, vaccinations, custom roles and grants, referrals, certificates and record shares; and since, check-in codes, consents, follow-up reminders, bed transfers in both directions, specimens, result verification, purges, prescription SMS resends and desk invoices. Reads: referrals, certificates, consents, check-in codes, payment receipts, drug alternatives, published reviews, custom roles. Twenty-one handlers had their tenant scoping removed in turn; each corresponding case failed |
+| lists, with a near control | 14 | each list is seeded with a row in both clinics under a name only that row carries; the near row must be listed and nothing of the far one's. Appointments and requests, blood donors and requests, pharmacy orders, refills, reviews, custom roles, vaccinations, vitals alerts, prescriptions, global search, the drug catalogue and site content. Six had their scoping removed in turn; each case failed |
 | spread writes | 5 | a body spread into a write: the clinic drug PATCH (organizationId), ward departmentId and department headDoctorId, a prescription line's drugId naming the far clinic's private drug (create and edit), and the own references still accepted |
 | password hashes | 1 | every staff fixture carries a recognisable bcrypt-shaped hash; 29 read routes × 5 roles are swept for it, and the sweep must reach at least 30 successful responses so it cannot pass by being refused everywhere |
 | queue websocket | 4 | real socket connections: the far chamber refused with close code 1008 and nothing sent, for staff and for a patient; a bad token refused; the caller's own queue still streamed |
@@ -278,7 +279,7 @@ filing these routes as one clinic's business.
 
 ## Not yet verified
 
-- **98 in-scope endpoints** the harness never reaches; `docs/isolation-coverage.md` lists them.
+- **67 in-scope endpoints** the harness never reaches; `docs/isolation-coverage.md` lists them.
 ### Same-organisation record ownership
 
 The 4 resource-level `MIXED_SELF_OR_STAFF` routes are now covered by

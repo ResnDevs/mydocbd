@@ -34,6 +34,9 @@ import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extract
 import { pharmacyRoutes } from '../../apps/api/src/routes/pharmacy.js';
 import { reviewRoutes } from '../../apps/api/src/routes/reviews.js';
 import { vaccinationRoutes } from '../../apps/api/src/routes/vaccinations.js';
+import { searchRoutes } from '../../apps/api/src/routes/search.js';
+import { cmsRoutes } from '../../apps/api/src/routes/cms.js';
+import { checkinRoutes } from '../../apps/api/src/routes/checkin.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -365,6 +368,9 @@ beforeAll(async () => {
       await pharmacyRoutes(api);
       await reviewRoutes(api);
       await vaccinationRoutes(api);
+      await searchRoutes(api);
+      await cmsRoutes(api);
+      await checkinRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -485,55 +491,56 @@ describe("writing to the other organisation's records by id", () => {
   });
 });
 
+// Fresh records for the cases below; `far`'s carry the marker.
+let seq = 0;
+const phone = () => `017${String(Date.now() % 100000).padStart(5, '0')}${String(++seq).padStart(3, '0')}`;
+const tagOf = (t: Tenant) => (t === far ? MARKER : 'OWN');
+const soon = () => new Date(Date.now() + 3 * 86_400_000 + seq * 60_000);
+
+const doctorIn = async (t: Tenant) => {
+  const user = await prisma.user.create({
+    data: { organizationId: t.orgId, phone: phone(), role: 'doctor' as never, name: `${tagOf(t)} Staff Doctor` },
+  });
+  const profile = await prisma.doctorProfile.create({ data: { userId: user.id, spec: `${tagOf(t)} spec`, init: 'SD', grad: 'none' } });
+  return { userId: user.id, profileId: profile.id };
+};
+const appointmentIn = async (t: Tenant) =>
+  (
+    await prisma.appointment.create({
+      data: { patientId: t.patientId, doctorId: t.doctorId, chamberId: t.chamberId, slotAt: soon(), status: 'confirmed' as never, meta: `${tagOf(t)} appt` },
+    })
+  ).id;
+const patientIn = async (t: Tenant) =>
+  (
+    await prisma.patient.create({
+      data: { id: `P-BYID-${Date.now()}-${++seq}`, organizationId: t.orgId, name: `${tagOf(t)} Spare Patient`, init: 'SP', age: 30, sex: 'M', blood: 'A+', phone: phone() },
+    })
+  ).id;
+const wardIn = async (t: Tenant) => (await prisma.ward.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Ward ${++seq}` } })).id;
+const bedIn = async (t: Tenant) => {
+  const wardId = await wardIn(t);
+  return (await prisma.bed.create({ data: { organizationId: t.orgId, wardId, label: `${tagOf(t)} Bed ${++seq}` } })).id;
+};
+const admissionIn = async (t: Tenant) => {
+  const wardId = await wardIn(t);
+  const bed = await prisma.bed.create({ data: { organizationId: t.orgId, wardId, label: `${tagOf(t)} Bed ${++seq}`, status: 'occupied' } });
+  const patientId = await patientIn(t);
+  return (await prisma.admission.create({ data: { organizationId: t.orgId, patientId, bedId: bed.id, wardId, reason: `${tagOf(t)} admitted` } })).id;
+};
+
 describe('by-id writes, each proved against its own clinic as well', () => {
   // The cases above accept a 403, and a 403 can come from a permission the
   // role lacks rather than from tenancy -- two earlier tests passed that way.
   // Each case here seeds a fresh record in both clinics, fires at the far one
   // and re-reads it unchanged, then fires the same request at the near one and
   // requires success. The second half is what makes the first mean anything.
-  let seq = 0;
-  const phone = () => `017${String(Date.now() % 100000).padStart(5, '0')}${String(++seq).padStart(3, '0')}`;
-  const tagOf = (t: Tenant) => (t === far ? MARKER : 'OWN');
-  const soon = () => new Date(Date.now() + 3 * 86_400_000 + seq * 60_000);
-
-  const doctorIn = async (t: Tenant) => {
-    const user = await prisma.user.create({
-      data: { organizationId: t.orgId, phone: phone(), role: 'doctor' as never, name: `${tagOf(t)} Staff Doctor` },
-    });
-    const profile = await prisma.doctorProfile.create({ data: { userId: user.id, spec: `${tagOf(t)} spec`, init: 'SD', grad: 'none' } });
-    return { userId: user.id, profileId: profile.id };
-  };
-  const appointmentIn = async (t: Tenant) =>
-    (
-      await prisma.appointment.create({
-        data: { patientId: t.patientId, doctorId: t.doctorId, chamberId: t.chamberId, slotAt: soon(), status: 'confirmed' as never, meta: `${tagOf(t)} appt` },
-      })
-    ).id;
-  const patientIn = async (t: Tenant) =>
-    (
-      await prisma.patient.create({
-        data: { id: `P-BYID-${Date.now()}-${++seq}`, organizationId: t.orgId, name: `${tagOf(t)} Spare Patient`, init: 'SP', age: 30, sex: 'M', blood: 'A+', phone: phone() },
-      })
-    ).id;
-  const wardIn = async (t: Tenant) => (await prisma.ward.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Ward ${++seq}` } })).id;
-  const bedIn = async (t: Tenant) => {
-    const wardId = await wardIn(t);
-    return (await prisma.bed.create({ data: { organizationId: t.orgId, wardId, label: `${tagOf(t)} Bed ${++seq}` } })).id;
-  };
-  const admissionIn = async (t: Tenant) => {
-    const wardId = await wardIn(t);
-    const bed = await prisma.bed.create({ data: { organizationId: t.orgId, wardId, label: `${tagOf(t)} Bed ${++seq}`, status: 'occupied' } });
-    const patientId = await patientIn(t);
-    return (await prisma.admission.create({ data: { organizationId: t.orgId, patientId, bedId: bed.id, wardId, reason: `${tagOf(t)} admitted` } })).id;
-  };
-
   type Case = {
     label: string;
     role: 'admin' | 'doctor' | 'assistant' | 'owner';
     method: string;
     seed: (t: Tenant) => Promise<string>;
     url: (id: string, t: Tenant) => string;
-    payload?: (t: Tenant) => unknown;
+    payload?: (t: Tenant, id: string) => unknown;
     snapshot: (id: string, t: Tenant) => Promise<unknown>;
   };
 
@@ -725,7 +732,8 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     {
       label: 'moderate a review',
       role: 'admin', method: 'PATCH',
-      seed: async (t) => (await prisma.doctorReview.create({ data: { organizationId: t.orgId, doctorId: t.doctorId, patientId: t.patientId, rating: 5, comment: `${tagOf(t)} review` } })).id,
+      // A fresh patient: a doctor can be reviewed once per patient.
+      seed: async (t) => (await prisma.doctorReview.create({ data: { organizationId: t.orgId, doctorId: t.doctorId, patientId: await patientIn(t), rating: 5, comment: `${tagOf(t)} review` } })).id,
       url: (id) => `/admin/reviews/${id}`,
       payload: () => ({ status: 'hidden' }),
       snapshot: (id) => prisma.doctorReview.findUnique({ where: { id }, select: { status: true } }),
@@ -773,6 +781,93 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       payload,
       snapshot: (id) => count(id),
     })),
+    {
+      label: 'rotate a chamber check-in code',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.chamber.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Kiosk Room`, city: 'Dhaka', address: 'Road', schedule: 'Sat', checkInEnabled: true, checkInToken: `${tagOf(t)}tok${Date.now()}${++seq}` } })).id,
+      url: (id) => `/chambers/${id}/checkin-code`,
+      payload: () => ({ enabled: true, rotate: true }),
+      snapshot: (id) => prisma.chamber.findUnique({ where: { id }, select: { checkInToken: true, checkInEnabled: true } }),
+    },
+    {
+      label: "record a patient's consent",
+      role: 'doctor', method: 'POST',
+      seed: patientIn,
+      url: (id) => `/patients/${id}/consents`,
+      payload: () => ({ consentType: 'treatment', agreed: true }),
+      snapshot: (id) => prisma.consentLog.count({ where: { patientId: id } }),
+    },
+    {
+      label: 'send a follow-up reminder to a patient',
+      role: 'doctor', method: 'POST',
+      seed: patientIn,
+      url: (id) => `/doctor/follow-ups/${id}/remind`,
+      snapshot: (id) => prisma.auditLog.count({ where: { target: id } }),
+    },
+    {
+      label: 'move an admitted patient to a bed in the same clinic',
+      role: 'admin', method: 'POST',
+      seed: admissionIn,
+      url: (id) => `/org/hospital/admissions/${id}/transfer`,
+      // The destination is always the caller's own bed: the far half asks to
+      // move the other clinic's patient, the near half moves its own.
+      payload: async () => ({ toBedId: await bedIn(near) }),
+      snapshot: (id) => prisma.admission.findUnique({ where: { id }, select: { bedId: true } }),
+    },
+    {
+      label: "move this clinic's patient into a bed of the clinic named",
+      role: 'admin', method: 'POST',
+      // The admission is always the caller's; the bed belongs to the tenant
+      // under test. Encoded as "admission|bed".
+      seed: async (t) => `${await admissionIn(near)}|${await bedIn(t)}`,
+      url: (id) => `/org/hospital/admissions/${id.split('|')[0]}/transfer`,
+      payload: (_t, id) => ({ toBedId: id.split('|')[1] }),
+      snapshot: async (id) => prisma.bed.findUnique({ where: { id: id.split('|')[1] }, select: { status: true } }),
+    },
+    {
+      label: 'receive a specimen against a lab order',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.labOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, orderedById: (await prisma.doctorProfile.findUniqueOrThrow({ where: { id: t.doctorId } })).userId, tests: ['CBC'] } })).id,
+      url: (id) => `/lab/orders/${id}/specimen`,
+      payload: () => ({ specimenType: 'Blood' }),
+      snapshot: (id) => prisma.specimen.count({ where: { orderId: id } }),
+    },
+    {
+      label: "verify a lab order's results",
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const order = await prisma.labOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, orderedById: (await prisma.doctorProfile.findUniqueOrThrow({ where: { id: t.doctorId } })).userId, tests: ['Hb'] } });
+        await prisma.labResult.create({ data: { orderId: order.id, analyte: 'Hb', value: '13.1' } });
+        return order.id;
+      },
+      url: (id) => `/lab/orders/${id}/verify`,
+      snapshot: (id) => prisma.labOrder.findUnique({ where: { id }, select: { verifiedAt: true } }),
+    },
+    {
+      label: 'purge a patient',
+      role: 'admin', method: 'POST',
+      seed: patientIn,
+      url: (id) => `/patients/${id}/purge`,
+      payload: (_t, id) => ({ confirm: id }),
+      snapshot: (id) => prisma.patient.count({ where: { id } }),
+    },
+    {
+      label: "resend a prescription's SMS link",
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.prescription.create({ data: { patientId: t.patientId, doctorId: t.doctorId, status: 'issued' as never, shareToken: `${tagOf(t)}share${Date.now()}${++seq}` } })).id,
+      url: (id) => `/prescriptions/${id}/resend-sms`,
+      snapshot: (id) => prisma.prescription.findUnique({ where: { id }, select: { smsSentAt: true } }),
+    },
+    {
+      label: 'mark a desk invoice paid',
+      role: 'admin', method: 'PATCH',
+      seed: async (t) =>
+        (await prisma.appointment.create({
+          data: { patientId: t.patientId, doctorId: t.doctorId, chamberId: t.chamberId, slotAt: soon(), status: 'confirmed' as never, meta: JSON.stringify({ invoiceId: `INV-${++seq}`, amountBdt: 500, paid: false }) },
+        })).id,
+      url: (id) => `/desk/billing/${id}`,
+      snapshot: (id) => prisma.appointment.findUnique({ where: { id }, select: { meta: true, status: true } }),
+    },
   ];
 
   let receptionistPreset = '';
@@ -784,13 +879,13 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     it(`${c.method} ${c.label}: refused for the other clinic, works for its own`, async () => {
       const farId = await c.seed(far);
       const before = await c.snapshot(farId, far);
-      const res = await call(c.method, c.url(farId, far), c.role, c.payload?.(far));
+      const res = await call(c.method, c.url(farId, far), c.role, await c.payload?.(far, farId));
       expect(res.body, 'the far record leaked into the response').not.toContain(MARKER);
       expect([400, 403, 404, 409, 422], `far: ${res.statusCode} ${res.body.slice(0, 160)}`).toContain(res.statusCode);
       expect(await c.snapshot(farId, far), 'the far record changed').toEqual(before);
 
       const nearId = await c.seed(near);
-      const own = await call(c.method, c.url(nearId, near), c.role, c.payload?.(near));
+      const own = await call(c.method, c.url(nearId, near), c.role, await c.payload?.(near, nearId));
       expect(own.statusCode, `near control: ${own.body.slice(0, 200)}`).toBeLessThan(300);
     });
   }
@@ -814,6 +909,165 @@ describe('list endpoints', () => {
       const res = await call('GET', url, role);
       expect([200, 402, 403]).toContain(res.statusCode);
       expect(res.body, `${url} included the far tenant's rows`).not.toContain(MARKER);
+    });
+  }
+});
+
+describe('by-id reads, each proved against its own clinic as well', () => {
+  // As with the by-id writes: the far read must not leak, and the same read of
+  // the near clinic's record must return it, so the refusal is tenancy and not
+  // a permission, a missing route or an empty table.
+  type ReadCase = { label: string; role: 'admin' | 'doctor'; seed: (t: Tenant) => Promise<{ url: string; text: string }> };
+  const cases: ReadCase[] = [
+    { label: "a patient's referrals", role: 'doctor', seed: async (t) => ({ url: `/patients/${t.patientId}/referrals`, text: `${tagOf(t)} Cardiology` }) },
+    { label: "a patient's certificates", role: 'doctor', seed: async (t) => ({ url: `/patients/${t.patientId}/certificates`, text: `${tagOf(t)} Doctor` }) },
+    { label: "a patient's consents", role: 'doctor', seed: async (t) => {
+      const consentType = `${tagOf(t)} consent ${++seq}`;
+      await prisma.consentLog.create({ data: { organizationId: t.orgId, patientId: t.patientId, consentType, version: 'v1', agreed: true, recordedById: t.assistantUserId, recordedByName: 'R' } });
+      return { url: `/patients/${t.patientId}/consents`, text: consentType };
+    } },
+    { label: "a chamber's check-in code", role: 'admin', seed: async (t) => {
+      const token = `${tagOf(t)}code${Date.now()}${++seq}`;
+      const room = await prisma.chamber.create({ data: { organizationId: t.orgId, name: 'Kiosk', city: 'Dhaka', address: 'Road', schedule: 'Sat', checkInEnabled: true, checkInToken: token } });
+      return { url: `/chambers/${room.id}/checkin-code`, text: token };
+    } },
+    { label: 'a subscription payment receipt', role: 'admin', seed: async (t) => {
+      const payment = await prisma.payment.create({ data: { organizationId: t.orgId, tranId: `CC-XT-${Date.now()}-${++seq}`, amountBdt: 100, status: 'success' } });
+      return { url: `/billing/payments/${payment.id}/receipt`, text: `${tagOf(t)} Clinic` };
+    } },
+    { label: "a clinic drug's alternatives", role: 'doctor', seed: async (t) => {
+      const generic = `generic${Date.now()}${++seq}`;
+      const make = (name: string) => prisma.drug.create({ data: { organizationId: t.orgId, name, generic, strength: '1mg', form: 'tablet', manufacturer: 'M' } });
+      const first = await make(`${tagOf(t)} First`);
+      await make(`${tagOf(t)} Second`);
+      return { url: `/drugs/${first.id}/alternatives`, text: `${tagOf(t)} Second` };
+    } },
+    { label: "a doctor's published reviews", role: 'admin', seed: async (t) => {
+      const comment = `${tagOf(t)} published review ${++seq}`;
+      await prisma.doctorReview.create({ data: { organizationId: t.orgId, doctorId: t.doctorId, patientId: await patientIn(t), rating: 5, comment } });
+      return { url: `/doctors/${t.doctorId}/reviews`, text: comment };
+    } },
+    { label: 'a custom role', role: 'admin', seed: async (t) => {
+      const name = `${tagOf(t)} Readable Role ${++seq}`;
+      const role = await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
+      return { url: `/admin/roles/${role.id}`, text: name };
+    } },
+  ];
+
+  for (const c of cases) {
+    it(`${c.label}: nothing for the other clinic, its own for this one`, async () => {
+      const farRead = await c.seed(far);
+      const res = await call('GET', farRead.url, c.role);
+      expect(res.body, `${farRead.url} returned the far clinic's data`).not.toContain(MARKER);
+      expect([200, 403, 404], res.body.slice(0, 160)).toContain(res.statusCode);
+
+      const nearRead = await c.seed(near);
+      const own = await call('GET', nearRead.url, c.role);
+      expect(own.statusCode, `near control: ${own.body.slice(0, 200)}`).toBe(200);
+      expect(own.body, 'near control did not return its own record').toContain(nearRead.text);
+    });
+  }
+});
+
+describe('lists, each shown to contain its own clinic\'s row', () => {
+  // The list cases above accept a 403 and an empty body, and both pass whether
+  // or not the query is scoped. Each case here seeds a row in both clinics with
+  // a name only that row carries, and requires the near one to be listed and
+  // nothing of the far one's.
+  const named = (t: Tenant, what: string) => `${tagOf(t)} ${what} ${Date.now()}${++seq}`;
+  const namedPatient = async (t: Tenant, what: string) => {
+    const name = named(t, what);
+    const id = (await prisma.patient.create({
+      data: { id: `P-LIST-${Date.now()}-${++seq}`, organizationId: t.orgId, name, init: 'LP', age: 33, sex: 'F', blood: 'B+', phone: phone() },
+    })).id;
+    return { id, name };
+  };
+
+  type ListCase = { url: string | ((shared: string) => string); role: 'admin' | 'doctor'; seed: (t: Tenant, shared: string) => Promise<string> };
+  const cases: Array<[string, ListCase]> = [
+    ['appointments', { url: '/appointments?limit=200', role: 'admin', seed: async (t) => {
+      const p = await namedPatient(t, 'Appointment Patient');
+      await prisma.appointment.create({ data: { patientId: p.id, doctorId: t.doctorId, chamberId: t.chamberId, slotAt: soon(), status: 'confirmed' as never } });
+      return p.name;
+    } }],
+    ['appointment requests', { url: '/appointments/requests', role: 'admin', seed: async (t) => {
+      const p = await namedPatient(t, 'Request Patient');
+      await prisma.appointmentRequest.create({ data: { patientId: p.id, doctorId: t.doctorId, chamberId: t.chamberId, reason: 'list' } });
+      return p.name;
+    } }],
+    ['blood donors', { url: '/admin/blood/donors?limit=200', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Donor');
+      await prisma.bloodDonor.create({ data: { organizationId: t.orgId, name, mobile: phone(), bloodGroup: 'AB+' } });
+      return name;
+    } }],
+    ['blood requests', { url: '/admin/blood/requests?limit=200', role: 'admin', seed: async (t) => {
+      const patientName = named(t, 'Blood Needy');
+      await prisma.bloodRequest.create({ data: { organizationId: t.orgId, patientName, contactPerson: 'C', mobile: phone(), bloodGroup: 'A-', bagsNeeded: 2, hospitalName: 'H', reason: 'R' } });
+      return patientName;
+    } }],
+    ['pharmacy orders', { url: '/pharmacy/orders', role: 'admin', seed: async (t) => {
+      const p = await namedPatient(t, 'Pharmacy Patient');
+      const rx = await prisma.prescription.create({ data: { patientId: p.id, doctorId: t.doctorId } });
+      await prisma.pharmacyOrder.create({ data: { organizationId: t.orgId, patientId: p.id, prescriptionId: rx.id } });
+      return p.name;
+    } }],
+    ['refill requests', { url: '/refills', role: 'doctor', seed: async (t) => {
+      const p = await namedPatient(t, 'Refill Patient');
+      await prisma.refillRequest.create({ data: { organizationId: t.orgId, patientId: p.id, doctorId: t.doctorId } });
+      return p.name;
+    } }],
+    ['reviews for moderation', { url: '/admin/reviews', role: 'admin', seed: async (t) => {
+      const comment = named(t, 'Review');
+      await prisma.doctorReview.create({ data: { organizationId: t.orgId, doctorId: t.doctorId, patientId: (await namedPatient(t, 'Reviewer')).id, rating: 4, comment } });
+      return comment;
+    } }],
+    ['custom roles', { url: '/admin/roles', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Listed Role');
+      await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
+      return name;
+    } }],
+    ['vaccinations due', { url: '/vaccinations', role: 'doctor', seed: async (t) => {
+      const childName = named(t, 'Child');
+      await prisma.vaccinationRecord.create({ data: { organizationId: t.orgId, patientId: t.patientId, childName, vaccine: 'OPV', dueAt: new Date(Date.now() + 2 * 86_400_000) } });
+      return childName;
+    } }],
+    ['vitals alerts', { url: '/vitals/alerts', role: 'doctor', seed: async (t) => {
+      const p = await namedPatient(t, 'Alert Patient');
+      await prisma.vitalReading.create({ data: { patientId: p.id, bp: '175/112', recordedBy: 'patient' } });
+      return p.name;
+    } }],
+    ['prescriptions, administratively', { url: '/admin/prescriptions?limit=200', role: 'admin', seed: async (t) => {
+      const p = await namedPatient(t, 'Rx Patient');
+      await prisma.prescription.create({ data: { patientId: p.id, doctorId: t.doctorId } });
+      return p.name;
+    } }],
+    ['global search', { url: (shared) => `/search?q=${encodeURIComponent(shared)}`, role: 'admin', seed: async (t, shared) => {
+      const name = `${tagOf(t)} ${shared}`;
+      await prisma.patient.create({ data: { id: `P-SRCH-${Date.now()}-${++seq}`, organizationId: t.orgId, name, init: 'SR', age: 50, sex: 'M', blood: 'O-', phone: phone() } });
+      return name;
+    } }],
+    ['the drug catalogue', { url: (shared) => `/drugs?q=${encodeURIComponent(shared)}`, role: 'doctor', seed: async (t, shared) => {
+      const name = `${tagOf(t)} ${shared}`;
+      await prisma.drug.create({ data: { organizationId: t.orgId, name, generic: 'listgeneric', strength: '5mg', form: 'tablet', manufacturer: 'L' } });
+      return name;
+    } }],
+    ['site content', { url: '/admin/content?locale=en', role: 'admin', seed: async (t) => {
+      const value = named(t, 'Content');
+      await prisma.contentEntry.create({ data: { organizationId: t.orgId, locale: 'en', key: `xt.list.${Date.now()}${++seq}`, value } });
+      return value;
+    } }],
+  ];
+
+  for (const [label, c] of cases) {
+    it(`${label}: lists this clinic's row and nothing of the other's`, async () => {
+      const shared = `Sharedword${Date.now()}${++seq}`;
+      const own = await c.seed(near, shared);
+      await c.seed(far, shared);
+      const url = typeof c.url === 'string' ? c.url : c.url(shared);
+      const res = await call('GET', url, c.role);
+      expect(res.statusCode, res.body.slice(0, 200)).toBe(200);
+      expect(res.body, `${url} did not list the near clinic's own row`).toContain(own);
+      expect(res.body, `${url} listed the far clinic's rows`).not.toContain(MARKER);
     });
   }
 });
