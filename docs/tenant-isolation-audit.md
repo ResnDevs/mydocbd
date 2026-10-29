@@ -37,14 +37,14 @@ deterministic reader of the route sources, not by hand:
 | PLATFORM_GLOBAL | 60 | no: cross-organisation by design |
 | PUBLIC_OR_TOKEN | 35 | no: unauthenticated by design |
 
-**226 endpoints are in scope. 170 are exercised by the harness** — 75% — and
-the remaining 56 are read as scoped by the inventory, which is a reading of the
+**226 endpoints are in scope. 171 are exercised by the harness** — 76% — and
+the remaining 55 are read as scoped by the inventory, which is a reading of the
 code, **not** a test. They must not be described as verified.
 
 The figure is generated, not counted by hand: the harness records every route
 its cases reach, and `backend/scripts/isolation-coverage.ts` compares that with
 the inventory and writes [`docs/isolation-coverage.md`](isolation-coverage.md),
-which lists the 56 by file. The hand count it replaced said 81; the harness
+which lists the 55 by file. The hand count it replaced said 81; the harness
 already reached 94. "Exercised" is a worklist, not a proof by itself — a few
 routes are reached only by positive controls — but a route it has never reached
 is certainly unproved.
@@ -89,7 +89,7 @@ body**, so a leak through a nested `include` fails too.
 | foreign-parent creates | 6 | lab order, appointment slot, prescription, invoice and appointment request naming the far tenant's patient, chamber or doctor; plus a row-count invariant |
 | secondary references | 10 | a verified record carrying the far tenant's doctor or chamber, across 8 routes; a non-string id; and the near tenant's own references still accepted |
 | nested resources | 7 | referral and certificate receipts, role-grant revocation: the far parent, the **mismatch** (own parent + far child), and the own pair still served |
-| by id, with a near control | 56 writes, 12 reads | each case seeds a fresh record in both clinics, fires at the far one and re-reads it unchanged, then fires the same request at the near one and requires success — so a refusal cannot be a permission the role lacks, a payload the route rejects, or a route the harness never registered (three were, until the control caught them). Doctors, users, seats, chambers, drugs, appointments and requests, slots, invoice payments, blood donors and requests, beds, discharges, vitals, patient deletion, pharmacy orders, refills, queue diagnoses, reviews, vaccinations, custom roles and grants, referrals, certificates and record shares; and since, check-in codes, consents, follow-up reminders, bed transfers in both directions, specimens, result verification, purges, prescription SMS resends and desk invoices. Reads: referrals, certificates, consents, check-in codes, payment receipts, drug alternatives, published reviews, custom roles. Then lab results naming a test or order line, billing a lab order, admissions naming a patient, bed or admitting doctor, new beds, demo payment completion through both routes, desk billing; reads of desk receipts, prescription drafts, report values and availability — the last three must answer 404, because their bodies carry no marker. Thirty-five handlers had their tenant scoping removed in turn; each corresponding case failed, the draft only once the 404 was required: its lookup is also narrowed to the caller's own doctor |
+| by id, with a near control | 57 writes, 12 reads | each case seeds a fresh record in both clinics, fires at the far one and re-reads it unchanged, then fires the same request at the near one and requires success — so a refusal cannot be a permission the role lacks, a payload the route rejects, or a route the harness never registered (three were, until the control caught them). Doctors, users, seats, chambers, drugs, appointments and requests, slots, invoice payments, blood donors and requests, beds, discharges, vitals, patient deletion, pharmacy orders, refills, queue diagnoses, reviews, vaccinations, custom roles and grants, referrals, certificates and record shares; and since, check-in codes, consents, follow-up reminders, bed transfers in both directions, specimens, result verification, purges, prescription SMS resends and desk invoices. Reads: referrals, certificates, consents, check-in codes, payment receipts, drug alternatives, published reviews, custom roles. Then lab results naming a test or order line, billing a lab order, admissions naming a patient, bed or admitting doctor, new beds, demo payment completion through both routes, desk billing; reads of desk receipts, prescription drafts, report values and availability — the last three must answer 404, because their bodies carry no marker. Thirty-five handlers had their tenant scoping removed in turn; each corresponding case failed, the draft only once the 404 was required: its lookup is also narrowed to the caller's own doctor |
 | lists, with a near control | 14 | each list is seeded with a row in both clinics under a name only that row carries; the near row must be listed and nothing of the far one's. Appointments and requests, blood donors and requests, pharmacy orders, refills, reviews, custom roles, vaccinations, vitals alerts, prescriptions, global search, the drug catalogue and site content. Six had their scoping removed in turn; each case failed |
 | spread writes | 5 | a body spread into a write: the clinic drug PATCH (organizationId), ward departmentId and department headDoctorId, a prescription line's drugId naming the far clinic's private drug (create and edit), and the own references still accepted |
 | password hashes | 1 | every staff fixture carries a recognisable bcrypt-shaped hash; 29 read routes × 5 roles are swept for it, and the sweep must reach at least 30 successful responses so it cannot pass by being refused everywhere |
@@ -273,8 +273,14 @@ test definition or a line on another clinic's order. `POST
 `admittingDoctorId` unchecked; the bed board and the stay show that doctor by
 name, so another clinic's doctor could be recorded as admitting.
 
-Nothing read either reference back across clinics — results are fetched by
-order — so this was integrity rather than disclosure. With the old handlers
+`POST /lab/tests` wrote `parentId` unchecked too, and a panel's members are
+the tests that name it as parent: a test created in one clinic with another
+clinic's panel as parent joined that panel, appearing in the other clinic's
+catalogue and — were order items ever created — in its result worksheets.
+
+Nothing read the result references back across clinics — results are fetched
+by order — so those were integrity rather than disclosure; the panel member
+was visible to the other clinic. With the old handlers
 the three cases fail, and so does the admissions list case: the far doctor
 admitted under the near clinic appears, marker and all, on the near bed board.
 
@@ -295,7 +301,7 @@ admitted under the near clinic appears, marker and all, on the near bed board.
 
 ## Not yet verified
 
-- **56 in-scope endpoints** the harness never reaches; `docs/isolation-coverage.md` lists them.
+- **55 in-scope endpoints** the harness never reaches; `docs/isolation-coverage.md` lists them.
 ### Same-organisation record ownership
 
 The 4 resource-level `MIXED_SELF_OR_STAFF` routes are now covered by

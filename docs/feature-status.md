@@ -1,7 +1,7 @@
 # Feature status
 
 Scored against the master build spec's 19 domains. Measured from the code, not
-from recollection. Updated 2026-10-22.
+from recollection. Updated 2026-10-29 (sizes, identity, laboratory and next steps; the other rows are as of 2026-10-22).
 
 Statuses: **COMPLETE** · **IN PROGRESS** · **BARELY STARTED** · **NOT STARTED**
 
@@ -14,11 +14,11 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | | |
 |---|---|
 | Prisma models | 74 |
-| Permissions in catalogue | 123 |
-| API route modules / endpoints | 40 / 402 |
+| Permissions in catalogue | 142 (83 job presets + 7 identity presets) |
+| API route modules / endpoints | 42 / 405 |
 | Web pages / portals | 135 / 10 |
 | Android Kotlin files / feature modules | 50 / 8 |
-| Backend unit tests | **none — no framework installed** |
+| Backend tests | vitest: 38 without a database, 257 against one (`docs/testing.md`), plus the `check-*.ts` suites |
 | End-to-end specs | 1 (Playwright, `e2e/`) |
 | Android tests | Gradle `test` task |
 
@@ -26,13 +26,13 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 | # | domain | status | evidence |
 |---|---|---|---|
-| 1 | Identity & access | IN PROGRESS | auth 23, admin-mgmt 21, platform 43, roles 10 endpoints. RBAC layer live: 98 permissions, 83 preset roles, role administration API with 28 HTTP checks. **The other 392 endpoints still gate on requireRole** |
+| 1 | Identity & access | IN PROGRESS | auth 23, admin-mgmt 21, platform 43, roles 11 endpoints. 142 permissions, 90 presets, 155 `requirePermission` call sites; the 98 remaining `requireRole` sites are identity-scoped by design. Role administration console at `/admin/roles`, no automated UI test. Delegation cannot escalate (`docs/decisions/0010`) |
 | 2 | Organization & facility config | IN PROGRESS | org 8, setup 3, doctor-chambers 5. Departments/wards exist; multi-branch not modelled |
 | 3 | Patient registry | IN PROGRESS | patients 19 (8 tiered routes migrated to permissions; the `requireAuth` ones intentionally left, they scope inside the handler), me 23. No merge/duplicate-detection workflow |
 | 4 | Scheduling & queues | COMPLETE | appointments 17, queue 9, availability 7, checkin 4; 22 staff routes migrated to permissions, `/me/*` patient routes left identity-scoped |
 | 5 | Clinical records & encounters | IN PROGRESS | prescriptions 12, clinical-docs 8, patient-health 9, intake 4. No draft/signed/amended state machine |
 | 6 | Admissions & beds | COMPLETE | hospital 15; one-admission-per-bed and per-patient enforced by partial unique indexes; guards migrated to permissions with per-role HTTP parity checks |
-| 7 | Laboratory & pathology | IN PROGRESS | lab 8, lab-orders 5. Accession → result → verify → release works; guards migrated to permissions and verification is now delegable. **No QC records, no analyzer interface, no report versioning** |
+| 7 | Laboratory & pathology | IN PROGRESS | lab 8, lab-orders 5. Accession → result → verify → release works; guards migrated to permissions and verification is now delegable. **No QC records, no analyzer interface, no report versioning.** Orders store test names as strings and nothing creates `LabOrderItem` rows, so panel expansion on the result worksheet and `POST /invoices/from-lab-order/:id` (which needs items) never have data in practice |
 | 8 | Radiology & imaging | NOT STARTED | no models, no routes |
 | 9 | Pharmacy | BARELY STARTED | pharmacy 2, drugs 9. No batch/expiry/FEFO, no dispensing ledger |
 | 10 | Inventory & procurement | BARELY STARTED | 4 endpoints, now permission-gated. No requisition, PO, goods receipt, or stock ledger. `PATCH` still mixes a stock movement and catalogue fields in one body, so it is gated on the movement alone |
@@ -228,14 +228,14 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 ## Next, in dependency order
 
-1. ~~Role administration API~~ — done. A UI for it is not built.
+1. ~~Role administration API~~ — done, and the console at `/admin/roles`.
 2. Migrate endpoints from `requireRole` to `requirePermission`, domain by domain.
    Hospital (14), lab (11), billing (10), patients (8), scheduling (22) and
    clinical (18), platform (43), org (8), admin-mgmt (21), desk (5), cms (10)
    and blood-support (9) done. The identity-scoped files are finished by design.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
-3. Widen the vitest suites: tenant isolation now covers 15 reads, 9 writes and 9 lists, so extend it to the remaining id-taking routes (119 candidates from a static sweep of route reads keyed on an id alone), then service-level tests per domain.
+3. Widen the vitest suites: the cross-tenant harness reaches 171 of the 226 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
 5. Procurement, then accounting, then HR.
 6. Radiology, OT/ICU, blood bank rework.

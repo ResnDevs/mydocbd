@@ -959,6 +959,14 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (tranId) => prisma.payment.findUnique({ where: { tranId }, select: { status: true } }),
     })),
     {
+      label: "add a test to the clinic's panel",
+      role: 'admin', method: 'POST',
+      seed: testIn,
+      url: () => '/lab/tests',
+      payload: (_t, id) => ({ code: `XM${Date.now()}${++seq}`, name: 'Injected Member', parentId: id }),
+      snapshot: (id) => prisma.labTest.count({ where: { parentId: id } }),
+    },
+    {
       label: 'bill a patient at the desk',
       role: 'assistant', method: 'POST',
       seed: patientIn,

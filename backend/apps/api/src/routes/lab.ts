@@ -91,6 +91,13 @@ export async function labRoutes(app: FastifyInstance) {
     if (existing) {
       return reply.status(409).send({ error: { code: 'DUPLICATE', message: `Code ${body.code} already exists.` } });
     }
+    // A panel's members are the tests that name it as parent, so a parentId
+    // from another clinic added this test to that clinic's panel -- listed in
+    // its catalogue, and expanded into its result worksheets.
+    if (body.parentId) {
+      const panel = await prisma.labTest.findFirst({ where: { id: body.parentId, organizationId: request.user.orgId }, select: { id: true } });
+      if (!panel) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Panel not found' } });
+    }
     const test = await prisma.labTest.create({
       data: {
         organizationId: request.user.orgId,
