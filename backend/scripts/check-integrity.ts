@@ -1,0 +1,140 @@
+/**
+ * Finds stored data that breaks a rule another module relies on.
+ *
+ * Tests prove a handler keeps an invariant from now on; they say nothing about
+ * rows written before it did, by a race that has since been closed, or by hand.
+ * This reads the database and lists every row that breaks one of the rules
+ * below. It is READ-ONLY -- SELECT statements only -- so unlike every other
+ * check script here it is safe to point at production, and that is what it is
+ * for.
+ *
+ *   DATABASE_URL=... npx tsx scripts/check-integrity.ts            # every organisation
+ *   DATABASE_URL=... npx tsx scripts/check-integrity.ts <orgId>    # one
+ *
+ * Exits 1 when anything is found, and prints ids, never patient details.
+ */
+import { PrismaClient } from '@prisma/client';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+export type Violation = { rule: string; id: string; detail: string };
+
+type Rule = { rule: string; why: string; query: (org: string | null) => Promise<Array<{ id: string; detail: string }>> };
+
+export function rules(prisma: PrismaClient): Rule[] {
+  // `$1 IS NULL OR ... = $1` keeps one statement per rule for both modes.
+  return [
+    {
+      rule: 'invoice-paid-matches-payments',
+      why: 'the due ledger and every receipt read paidBdt, which must be the sum of the payments taken',
+      query: (org) => prisma.$queryRaw`
+        SELECT i."id", 'paidBdt ' || i."paidBdt" || ' vs payments ' || COALESCE(SUM(p."amountBdt"), 0) AS detail
+        FROM "Invoice" i LEFT JOIN "InvoicePayment" p ON p."invoiceId" = i."id"
+        WHERE ${org}::text IS NULL OR i."organizationId" = ${org}
+        GROUP BY i."id" HAVING i."paidBdt" <> COALESCE(SUM(p."amountBdt"), 0)`,
+    },
+    {
+      rule: 'invoice-not-overpaid',
+      why: 'a payment beyond the total is refused at the counter; one stored means the refusal was bypassed',
+      query: (org) => prisma.$queryRaw`
+        SELECT "id", 'paid ' || "paidBdt" || ' of ' || "totalBdt" AS detail FROM "Invoice"
+        WHERE ("paidBdt" > "totalBdt") AND (${org}::text IS NULL OR "organizationId" = ${org})`,
+    },
+    {
+      rule: 'void-invoice-holds-no-money',
+      why: 'voiding is refused once money is taken; a void invoice with payments is money the day-end cannot see',
+      query: (org) => prisma.$queryRaw`
+        SELECT i."id", COUNT(p."id") || ' payment(s) on a void invoice' AS detail
+        FROM "Invoice" i JOIN "InvoicePayment" p ON p."invoiceId" = i."id"
+        WHERE i."voidedAt" IS NOT NULL AND (${org}::text IS NULL OR i."organizationId" = ${org})
+        GROUP BY i."id"`,
+    },
+    {
+      rule: 'invoice-status-follows-money',
+      why: 'status is derived from the money (lib/invoice-math.ts statusFor); a stored status that disagrees misfiles the invoice',
+      query: (org) => prisma.$queryRaw`
+        SELECT "id", 'status ' || "status" || ', paid ' || "paidBdt" || ' of ' || "totalBdt" AS detail FROM "Invoice"
+        WHERE (${org}::text IS NULL OR "organizationId" = ${org})
+          AND "status" <> 'draft'
+          AND "status" <> CASE
+            WHEN "voidedAt" IS NOT NULL THEN 'void'
+            WHEN "totalBdt" = 0 OR "paidBdt" >= "totalBdt" THEN 'paid'
+            WHEN "paidBdt" > 0 THEN 'partly_paid'
+            ELSE 'issued' END`,
+    },
+    {
+      rule: 'occupied-bed-has-a-patient',
+      why: 'the bed board shows an occupied bed as unavailable; with no open admission it is lost capacity nobody can release',
+      query: (org) => prisma.$queryRaw`
+        SELECT b."id", 'occupied, no open admission' AS detail FROM "Bed" b
+        WHERE b."status" = 'occupied' AND (${org}::text IS NULL OR b."organizationId" = ${org})
+          AND NOT EXISTS (SELECT 1 FROM "Admission" a WHERE a."bedId" = b."id" AND a."status" = 'admitted')`,
+    },
+    {
+      rule: 'admitted-patient-has-an-occupied-bed',
+      why: 'a bed shown free while a patient is admitted to it gets a second patient',
+      query: (org) => prisma.$queryRaw`
+        SELECT a."id", 'admitted to a bed marked ' || b."status" AS detail
+        FROM "Admission" a JOIN "Bed" b ON b."id" = a."bedId"
+        WHERE a."status" = 'admitted' AND b."status" <> 'occupied' AND (${org}::text IS NULL OR a."organizationId" = ${org})`,
+    },
+    {
+      rule: 'one-appointment-per-time',
+      why: 'two live appointments with one doctor, chamber and time are a double booking',
+      query: (org) => prisma.$queryRaw`
+        SELECT MIN(a."id") AS id, COUNT(*) || ' live appointments at ' || to_char(a."slotAt", 'YYYY-MM-DD HH24:MI') AS detail
+        FROM "Appointment" a JOIN "Chamber" c ON c."id" = a."chamberId"
+        WHERE a."status" IN ('pending', 'confirmed') AND (${org}::text IS NULL OR c."organizationId" = ${org})
+        GROUP BY a."doctorId", a."chamberId", a."slotAt" HAVING COUNT(*) > 1`,
+    },
+    {
+      rule: 'stock-not-negative',
+      why: 'a negative quantity cannot be counted on a shelf',
+      query: (org) => prisma.$queryRaw`
+        SELECT "id", 'quantity ' || "quantity" AS detail FROM "InventoryItem"
+        WHERE "quantity" < 0 AND (${org}::text IS NULL OR "organizationId" = ${org})`,
+    },
+    {
+      rule: 'verified-order-has-verified-results',
+      why: 'nothing is released to a patient until verified; an order signed off with unsigned results releases them unchecked',
+      query: (org) => prisma.$queryRaw`
+        SELECT o."id", COUNT(r."id") || ' unverified result(s) on a verified order' AS detail
+        FROM "LabOrder" o JOIN "LabResult" r ON r."orderId" = o."id"
+        WHERE o."verifiedAt" IS NOT NULL AND r."verifiedAt" IS NULL AND (${org}::text IS NULL OR o."organizationId" = ${org})
+        GROUP BY o."id"`,
+    },
+    {
+      rule: 'successful-payment-is-dated',
+      why: 'a subscription payment marked successful without paidAt has no date to renew from',
+      query: (org) => prisma.$queryRaw`
+        SELECT "id", 'success without paidAt' AS detail FROM "Payment"
+        WHERE "status" = 'success' AND "paidAt" IS NULL AND (${org}::text IS NULL OR "organizationId" = ${org})`,
+    },
+  ];
+}
+
+export async function findViolations(prisma: PrismaClient, organizationId: string | null = null): Promise<Violation[]> {
+  const found: Violation[] = [];
+  for (const r of rules(prisma)) {
+    for (const row of await r.query(organizationId)) found.push({ rule: r.rule, id: row.id, detail: row.detail });
+  }
+  return found;
+}
+
+const isMain = process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const prisma = new PrismaClient();
+  const org = process.argv[2] ?? null;
+  const violations = await findViolations(prisma, org);
+  await prisma.$disconnect();
+  const byRule = new Map<string, Violation[]>();
+  for (const v of violations) byRule.set(v.rule, [...(byRule.get(v.rule) ?? []), v]);
+  for (const r of rules(prisma)) {
+    const hits = byRule.get(r.rule) ?? [];
+    console.log(`  ${hits.length ? 'FAIL' : 'ok  '}  ${r.rule}${hits.length ? ` — ${hits.length}` : ''}`);
+    for (const v of hits.slice(0, 20)) console.log(`          ${v.id}  ${v.detail}`);
+    if (hits.length > 20) console.log(`          … ${hits.length - 20} more`);
+  }
+  console.log(violations.length ? `\n${violations.length} violation(s)` : '\nno violations');
+  process.exit(violations.length ? 1 : 0);
+}

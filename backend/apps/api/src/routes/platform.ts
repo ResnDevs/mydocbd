@@ -9,6 +9,7 @@ import { sslCommerzConfigured } from '../services/sslcommerz.js';
 import { runPlatformBackup } from '../services/backups.js';
 import { notifyUser } from '../services/push.js';
 import { assertBackendIpAllowlist } from '../lib/ip-allowlist.js';
+import { deleteOrganization } from '../lib/organization.js';
 import { paymentReceiptHtml } from '../lib/receipt-html.js';
 import { importDrugsFromCsv } from '../services/import-drugs-csv.js';
 import { getPlatformOrgId } from '../services/integrations.js';
@@ -352,7 +353,7 @@ export async function platformRoutes(app: FastifyInstance) {
     if (body.confirm !== org.slug) {
       return reply.status(400).send({ error: { code: 'CONFIRM_REQUIRED', message: `Send { confirm: "${org.slug}" } to delete` } });
     }
-    await prisma.organization.delete({ where: { id } });
+    await deleteOrganization(id);
     return { ok: true, deleted: org.slug };
   });
 

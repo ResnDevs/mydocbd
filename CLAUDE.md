@@ -49,7 +49,11 @@ Prisma 5.22 against PostgreSQL (Supabase in production). Migrations live in
 `backend/packages/db/prisma/migrations`.
 
 - **Never point a check script or test at production.** They create and delete
-  organisations, users and patients. Use a scratch database.
+  organisations, users and patients. Use a scratch database. The one exception
+  is `backend/scripts/check-integrity.ts`, which only reads.
+- Delete an organisation with `deleteOrganization` (`lib/organization.ts`), not
+  `prisma.organization.delete`: RESTRICT keys under beds and chambers fail the
+  bare cascade for any clinic that has admitted or booked anyone.
 - Some indexes are **partial unique indexes** hand-written in migration SQL
   because `schema.prisma` cannot express them (`AccessRole_preset_slug`, the bed
   occupancy index). Editing the schema will not regenerate them.

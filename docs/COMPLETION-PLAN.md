@@ -42,7 +42,7 @@ what the `revision` field makes visible.
 | 7 | README contradictions | stale claims | matches the repository | every factual claim checked against the code or production | COMPLETE | — |
 | 7b | `graphify-out/` decision | untracked, undecided | ignored or tracked, with a reason | n/a | COMPLETE | gitignored: generated, unread by the build, machine-local paths, 7 MB rewritten per rebuild; regeneration in CLAUDE.md. One `.gitignore` line to reverse if a committed graph is wanted for other checkouts |
 | 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
-| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings) | PARTIALLY IMPLEMENTED | no read-only invariant checker yet; lab order items are never created, so lab billing cannot reconcile |
+| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings); `scripts/check-integrity.ts`, a read-only checker of 10 rules, each shown to fire (`integrity-check.test.ts`) | PARTIALLY IMPLEMENTED | not yet run against production (needs the owner's database access); lab order items are never created, so lab billing cannot reconcile |
 | 9 | Test and build matrix | 5 check scripts, no runner | runner plus a recorded matrix | see below | PARTIALLY IMPLEMENTED | no CI wiring (Actions minutes limited by the user) |
 | 11 | Payment integrity | client could mark its own payment paid four ways | paid only on the gateway's word about this payment | `payment-integrity.test.ts` 14, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Nagad/Rocket binding unverified; production demo checkout needs the user's `ALLOW_DEMO_PAYMENTS` decision |
 | 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | IMPLEMENTED, TESTS INCOMPLETE | `/health` now reports `revision`; no automated smoke suite |
@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 276 passed |
+| `npm run test:db` | 280 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -115,6 +115,7 @@ reuse the token.
 | Wards accepted another clinic's department, departments another clinic's head doctor | `routes/hospital.ts` | 2 tests fail against the old code |
 | Record-share codes were ~30 bits, unlimited beyond the global rate limit, and an outside read left no trace in the patient's own clinic | `services/record-share.ts`, `routes/record-share.ts` | 3 tests fail against the old behaviour; the per-route rate limit is not exercised by the harness |
 | **A clinic administrator could rewrite the platform's integrations** — the SSLCommerz merchant account, the SMS gateway every OTP goes through, mail and storage — because `platformOrgGuard` admitted role `admin`. Not confirmed in production: no clinic-organisation administrator is seeded there (see below) | `routes/integrations.ts` | with the old guard, 4 tests fail and the writes land in the platform's settings; saves are now audited (mutation-proven) |
+| No clinic that had ever admitted a patient, moved one between beds or booked an appointment could be deleted: the platform console answered 500 | `lib/organization.ts`, `routes/platform.ts` | 1 test fails against the old route; the helper then deleted 28 organisations the test suites had been failing to clean up |
 | **Requests arriving together all decided on the same stale read**: ten full payments taken against one invoice, a void and a payment both accepted, stock movements overwriting each other, an order dispensed — and deducted — twice, five patients given one appointment time, two requests approved into one slot, and one request approved once per click | `routes/billing.ts`, `inventory.ts`, `pharmacy.ts`, `availability.ts`, `appointments.ts`, `lib/availability.ts` | 9 tests fail against the old code; 4 more hold a competing transaction open so each lock is proved needed, and each guard's removal fails its test |
 | 2FA could not be turned off, never challenged the platform owner (or any role but doctors and clinic admins), was switched off by re-running setup, and accepted a code twice | `services/two-factor.ts`, migration `20261030000000_user_two_factor` | 5 tests fail against the old service; 3 mutations of the new one each caught |
 | The platform owner's password was a literal in the seed, and every seed run — the production setup endpoint included — reset the owner back to it | `packages/db/prisma/seed.ts` | re-seeding the scratch database with a different `SEED_OWNER_PASSWORD` left the owner's hash unchanged; a short one is refused. Not an automated test. The production bundle was scanned: 0 of 187 chunks contain it |
@@ -330,6 +331,23 @@ every other key is written only by the route that owns it.
 **Still a design debt:** integration credentials are stored in plaintext in
 the platform organisation's settings. TOTP secrets moved to their own table on
 2026-10-30 (below); neither is encrypted at rest.
+
+## A read-only integrity checker
+
+`backend/scripts/check-integrity.ts` lists stored rows that break a rule another
+module relies on: invoice totals against their payments, overpayment, money on
+a void invoice, invoice status against the money, occupied beds against open
+admissions both ways, double bookings, negative stock, verified lab orders with
+unverified results, and dated subscription payments. It issues SELECTs only, so
+it is the one check script meant for production — run it there to learn whether
+the races fixed on 2026-10-30 left anything behind. It has not been run there:
+that needs the production database connection this session does not hold.
+
+`tests/db/integrity-check.test.ts` plants one violation per rule and requires
+each to be reported, and requires a consistent organisation to report nothing;
+weakening one rule's query fails it. On the scratch database the checker found
+17 successful payments with no date — fixtures from a test of this suite, now
+corrected — and nothing else.
 
 ## Requests that arrived together
 

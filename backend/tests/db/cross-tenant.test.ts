@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { deleteOrganization } from '../../apps/api/src/lib/organization.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
 import jwt from '@fastify/jwt';
@@ -387,7 +388,9 @@ afterAll(async () => {
   }
   await app?.close();
   for (const t of [near, far]) {
-    if (t?.orgId) await prisma.organization.delete({ where: { id: t.orgId } }).catch(() => undefined);
+    // Not a bare delete: the RESTRICT keys under beds and chambers made that
+    // fail, silently, leaving every run's organisations behind.
+    if (t?.orgId) await deleteOrganization(t.orgId);
   }
   await prisma.$disconnect();
 });
@@ -1047,7 +1050,7 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       return { url: `/chambers/${room.id}/checkin-code`, text: token };
     } },
     { label: 'a subscription payment receipt', role: 'admin', seed: async (t) => {
-      const payment = await prisma.payment.create({ data: { organizationId: t.orgId, tranId: `CC-XT-${Date.now()}-${++seq}`, amountBdt: 100, status: 'success' } });
+      const payment = await prisma.payment.create({ data: { organizationId: t.orgId, tranId: `CC-XT-${Date.now()}-${++seq}`, amountBdt: 100, status: 'success', paidAt: new Date() } });
       return { url: `/billing/payments/${payment.id}/receipt`, text: `${tagOf(t)} Clinic` };
     } },
     { label: "a clinic drug's alternatives", role: 'doctor', seed: async (t) => {

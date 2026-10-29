@@ -9,6 +9,7 @@ import { pharmacyRoutes } from '../../apps/api/src/routes/pharmacy.js';
 import { appointmentRoutes } from '../../apps/api/src/routes/appointments.js';
 import { availabilityRoutes } from '../../apps/api/src/routes/availability.js';
 import { lockAppointmentTime } from '../../apps/api/src/lib/availability.js';
+import { deleteOrganization } from '../../apps/api/src/lib/organization.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -71,7 +72,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app?.close();
-  if (orgId) await prisma.organization.delete({ where: { id: orgId } }).catch(() => undefined);
+  if (orgId) await deleteOrganization(orgId);
   await prisma.$disconnect();
 });
 

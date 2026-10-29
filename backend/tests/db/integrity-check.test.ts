@@ -1,0 +1,86 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PrismaClient } from '@prisma/client';
+import { findViolations, rules } from '../../scripts/check-integrity.js';
+import { deleteOrganization } from '../../apps/api/src/lib/organization.js';
+
+/**
+ * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
+ * database, never production. (The checker under test is read-only; this test
+ * plants the data it should find.)
+ *
+ * scripts/check-integrity.ts is meant to be run against production, where a
+ * rule that silently matches nothing would read as a clean bill of health. So
+ * every rule is shown to find a planted violation, and to find nothing in an
+ * organisation that has none.
+ */
+const prisma = new PrismaClient();
+const stamp = `${Date.now()}`;
+let dirty: string;
+let clean: string;
+
+async function clinic(label: string) {
+  const org = await prisma.organization.create({ data: { slug: `integ-${label}-${stamp}`, name: `Integrity ${label}`, timezone: 'Asia/Dhaka' } });
+  const doctorUser = await prisma.user.create({ data: { organizationId: org.id, phone: `0169${stamp.slice(-6)}${label.length}`, role: 'doctor' as never, name: 'Doc' } });
+  const doctor = await prisma.doctorProfile.create({ data: { userId: doctorUser.id, spec: 'GP', init: 'D', grad: 'none' } });
+  const chamber = await prisma.chamber.create({ data: { organizationId: org.id, doctorId: doctor.id, name: 'Room', city: 'Dhaka', address: 'Road', schedule: 'Daily' } });
+  const patient = await prisma.patient.create({ data: { id: `P-INTEG-${label}-${stamp}`, organizationId: org.id, name: 'Pat', init: 'P', age: 50, sex: 'F', blood: 'O+', phone: `0168${stamp.slice(-6)}${label.length}` } });
+  const ward = await prisma.ward.create({ data: { organizationId: org.id, name: 'Ward' } });
+  return { org: org.id, doctorUser: doctorUser.id, doctor: doctor.id, chamber: chamber.id, patient: patient.id, ward: ward.id };
+}
+
+beforeAll(async () => {
+  const d = await clinic('dirty');
+  dirty = d.org;
+  let n = 0;
+  const invoice = (data: Record<string, unknown>) =>
+    prisma.invoice.create({ data: { organizationId: d.org, patientId: d.patient, number: `INV-INTEG-${stamp}-${++n}`, subtotalBdt: 100, totalBdt: 100, ...data } as never });
+
+  await invoice({ paidBdt: 100, status: 'paid' }); // paid with no payment rows
+  const over = await invoice({ paidBdt: 200, status: 'paid' });
+  await prisma.invoicePayment.create({ data: { invoiceId: over.id, amountBdt: 200 } });
+  const voided = await invoice({ paidBdt: 50, status: 'void', voidedAt: new Date() });
+  await prisma.invoicePayment.create({ data: { invoiceId: voided.id, amountBdt: 50 } });
+  await invoice({ paidBdt: 0, status: 'paid' }); // nothing paid, filed as paid
+
+  await prisma.bed.create({ data: { organizationId: d.org, wardId: d.ward, label: 'Ghost', status: 'occupied' } });
+  const freeBed = await prisma.bed.create({ data: { organizationId: d.org, wardId: d.ward, label: 'Taken', status: 'free' } });
+  await prisma.admission.create({ data: { organizationId: d.org, patientId: d.patient, bedId: freeBed.id, wardId: d.ward } });
+
+  const slotAt = new Date(Date.now() + 86_400_000);
+  for (let i = 0; i < 2; i++) {
+    await prisma.appointment.create({ data: { patientId: d.patient, doctorId: d.doctor, chamberId: d.chamber, slotAt, status: 'confirmed' as never } });
+  }
+  await prisma.inventoryItem.create({ data: { organizationId: d.org, name: 'Below zero', quantity: -1 } });
+  const order = await prisma.labOrder.create({ data: { organizationId: d.org, patientId: d.patient, orderedById: d.doctorUser, tests: ['Hb'], verifiedAt: new Date() } });
+  await prisma.labResult.create({ data: { orderId: order.id, analyte: 'Hb', value: '12' } });
+  await prisma.payment.create({ data: { organizationId: d.org, tranId: `CC-INTEG-${stamp}`, amountBdt: 100, status: 'success' } });
+
+  // The same kinds of record, kept consistent.
+  const c = await clinic('clean');
+  clean = c.org;
+  const paid = await prisma.invoice.create({ data: { organizationId: c.org, patientId: c.patient, number: `INV-INTEG-${stamp}-c`, subtotalBdt: 100, totalBdt: 100, paidBdt: 100, status: 'paid' } });
+  await prisma.invoicePayment.create({ data: { invoiceId: paid.id, amountBdt: 100 } });
+  const bed = await prisma.bed.create({ data: { organizationId: c.org, wardId: c.ward, label: 'In use', status: 'occupied' } });
+  await prisma.admission.create({ data: { organizationId: c.org, patientId: c.patient, bedId: bed.id, wardId: c.ward } });
+  await prisma.appointment.create({ data: { patientId: c.patient, doctorId: c.doctor, chamberId: c.chamber, slotAt, status: 'confirmed' as never } });
+  await prisma.inventoryItem.create({ data: { organizationId: c.org, name: 'Stocked', quantity: 4 } });
+  const ok = await prisma.labOrder.create({ data: { organizationId: c.org, patientId: c.patient, orderedById: c.doctorUser, tests: ['Hb'], verifiedAt: new Date() } });
+  await prisma.labResult.create({ data: { orderId: ok.id, analyte: 'Hb', value: '13', verifiedAt: new Date() } });
+  await prisma.payment.create({ data: { organizationId: c.org, tranId: `CC-INTEG-${stamp}-c`, amountBdt: 100, status: 'success', paidAt: new Date() } });
+});
+
+afterAll(async () => {
+  for (const id of [dirty, clean]) if (id) await deleteOrganization(id);
+  await prisma.$disconnect();
+});
+
+describe('the read-only integrity checker', () => {
+  it('reports every rule against planted violations', async () => {
+    const found = new Set((await findViolations(prisma, dirty)).map((v) => v.rule));
+    for (const r of rules(prisma)) expect(found.has(r.rule), r.rule).toBe(true);
+  });
+
+  it('reports nothing for an organisation that keeps every rule', async () => {
+    expect(await findViolations(prisma, clean)).toEqual([]);
+  });
+});
