@@ -29,7 +29,7 @@ what the `revision` field makes visible.
 |---|---|---|---|---|---|---|
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
-| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 108 tests, 81 endpoints | PARTIALLY IMPLEMENTED | 145 in-scope endpoints unproved |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 142 tests, 128 of 226 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 98 in-scope endpoints never reached |
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 176 passed |
+| `npm run test:db` | 210 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -123,8 +123,11 @@ reuse the token.
 
 ## Next task, precisely
 
-Phase 1b: extend `cross-tenant.test.ts` toward the 191 in-scope endpoints with
-no automated proof. Order by blast radius:
+Phase 1b: extend `cross-tenant.test.ts` toward the 98 in-scope endpoints it
+never reaches, listed by file in `docs/isolation-coverage.md` (regenerate with
+`backend/scripts/isolation-coverage.ts`). New cases belong in the by-id block,
+whose near control is what makes a refusal mean something. Order by blast
+radius:
 
 1. Routes taking identifiers in a **query string or body** — the queue module
    was the first one examined and it was wide open. Candidates from
@@ -373,8 +376,9 @@ checked against their documentation, and neither integration is enabled.
 
 ## Open risks
 
-1. **145 in-scope endpoints have no cross-tenant test.** Five defects were found
-   in or around the first 81. The prior is not favourable.
+1. **98 in-scope endpoints are never reached by the cross-tenant harness**
+   (`docs/isolation-coverage.md`). Five defects were found in or around the
+   first 81 examined; none in the 34 by-id cases added on 2026-10-29.
 2. **`User.passwordPlain` may still hold plaintext credentials in production.**
    Unverified this session; needs a connection the session does not hold.
 3. **10 reported missing foreign keys** are unverified against the live schema.

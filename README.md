@@ -160,8 +160,9 @@ What is actually enforced, rather than a checklist:
   Clinic administrators cannot confer platform authority or raise their own, and
   platform authority needs both the permission and the platform identity
   ([`docs/decisions/0010`](docs/decisions/0010-delegation-cannot-escalate.md)).
-- **Tenant isolation** is proved by a two-organisation test harness for 81 of the
-  226 endpoints that need it. The other 145 are read as scoped but not yet
+- **Tenant isolation** is tested by a two-organisation harness that reaches 128
+  of the 226 endpoints that need it ([`docs/isolation-coverage.md`](docs/isolation-coverage.md),
+  generated). The other 98 are read as scoped but not yet
   tested. [`docs/tenant-isolation-audit.md`](docs/tenant-isolation-audit.md)
   lists the defects it found and every endpoint's status.
 - **Passwords** are hashed with bcrypt. The `User.passwordPlain` column was

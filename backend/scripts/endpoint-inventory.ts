@@ -303,8 +303,12 @@ function markdown(rows: Endpoint[]): string {
   return lines.join('\n') + '\n';
 }
 
-const rows = inventory();
-if (process.argv.includes('--json')) {
+// Run only as a script: isolation-coverage.ts imports inventory().
+const isMain = process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const rows = isMain ? inventory() : [];
+if (!isMain) {
+  // imported
+} else if (process.argv.includes('--json')) {
   process.stdout.write(JSON.stringify(rows, null, 2) + '\n');
 } else if (process.argv.includes('--write')) {
   const out = path.join(REPO_ROOT, 'docs', 'endpoint-inventory.md');

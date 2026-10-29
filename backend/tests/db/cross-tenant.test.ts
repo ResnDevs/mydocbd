@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
 import jwt from '@fastify/jwt';
@@ -30,6 +31,9 @@ import { bloodSupportRoutes } from '../../apps/api/src/routes/blood-support.js';
 import { queueSocketRoutes } from '../../apps/api/src/routes/queue-socket.js';
 import { meRoutes } from '../../apps/api/src/routes/me.js';
 import { reportExtractionRoutes } from '../../apps/api/src/routes/report-extraction.js';
+import { pharmacyRoutes } from '../../apps/api/src/routes/pharmacy.js';
+import { reviewRoutes } from '../../apps/api/src/routes/reviews.js';
+import { vaccinationRoutes } from '../../apps/api/src/routes/vaccinations.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -83,6 +87,12 @@ type Tenant = {
 let app: FastifyInstance;
 let near: Tenant;
 let far: Tenant;
+
+// The routes the cases below exercise, for scripts/isolation-coverage.ts.
+// Recording starts once the fixtures exist, so a route only the setup calls is
+// not counted as tested.
+const exercised = new Set<string>();
+let recording = false;
 
 async function makeTenant(app: FastifyInstance, label: string, marked: boolean): Promise<Tenant> {
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -301,6 +311,10 @@ beforeAll(async () => {
   await seedRbac(prisma);
 
   app = Fastify({ logger: false });
+  app.addHook('onRequest', async (request) => {
+    const route = request.routeOptions.url;
+    if (recording && route) exercised.add(`${request.method} ${route}`);
+  });
   await app.register(jwt, { secret: process.env.JWT_SECRET ?? 'check-secret', sign: { expiresIn: '7d' } });
   await app.register(websocket);
   // Mirror the application's error handler (apps/api/src/index.ts). Without it
@@ -348,6 +362,9 @@ beforeAll(async () => {
       await queueSocketRoutes(api);
       await meRoutes(api);
       await reportExtractionRoutes(api);
+      await pharmacyRoutes(api);
+      await reviewRoutes(api);
+      await vaccinationRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -355,9 +372,13 @@ beforeAll(async () => {
 
   near = await makeTenant(app, 'near', false);
   far = await makeTenant(app, 'far', true);
+  recording = true;
 });
 
 afterAll(async () => {
+  if (process.env.ISOLATION_COVERAGE_OUT) {
+    writeFileSync(process.env.ISOLATION_COVERAGE_OUT, JSON.stringify([...exercised].sort(), null, 1) + '\n');
+  }
   await app?.close();
   for (const t of [near, far]) {
     if (t?.orgId) await prisma.organization.delete({ where: { id: t.orgId } }).catch(() => undefined);
@@ -462,6 +483,317 @@ describe("writing to the other organisation's records by id", () => {
     const messages = await prisma.directMessage.count({ where: { organizationId: far.orgId } });
     expect(messages).toBe(1);
   });
+});
+
+describe('by-id writes, each proved against its own clinic as well', () => {
+  // The cases above accept a 403, and a 403 can come from a permission the
+  // role lacks rather than from tenancy -- two earlier tests passed that way.
+  // Each case here seeds a fresh record in both clinics, fires at the far one
+  // and re-reads it unchanged, then fires the same request at the near one and
+  // requires success. The second half is what makes the first mean anything.
+  let seq = 0;
+  const phone = () => `017${String(Date.now() % 100000).padStart(5, '0')}${String(++seq).padStart(3, '0')}`;
+  const tagOf = (t: Tenant) => (t === far ? MARKER : 'OWN');
+  const soon = () => new Date(Date.now() + 3 * 86_400_000 + seq * 60_000);
+
+  const doctorIn = async (t: Tenant) => {
+    const user = await prisma.user.create({
+      data: { organizationId: t.orgId, phone: phone(), role: 'doctor' as never, name: `${tagOf(t)} Staff Doctor` },
+    });
+    const profile = await prisma.doctorProfile.create({ data: { userId: user.id, spec: `${tagOf(t)} spec`, init: 'SD', grad: 'none' } });
+    return { userId: user.id, profileId: profile.id };
+  };
+  const appointmentIn = async (t: Tenant) =>
+    (
+      await prisma.appointment.create({
+        data: { patientId: t.patientId, doctorId: t.doctorId, chamberId: t.chamberId, slotAt: soon(), status: 'confirmed' as never, meta: `${tagOf(t)} appt` },
+      })
+    ).id;
+  const patientIn = async (t: Tenant) =>
+    (
+      await prisma.patient.create({
+        data: { id: `P-BYID-${Date.now()}-${++seq}`, organizationId: t.orgId, name: `${tagOf(t)} Spare Patient`, init: 'SP', age: 30, sex: 'M', blood: 'A+', phone: phone() },
+      })
+    ).id;
+  const wardIn = async (t: Tenant) => (await prisma.ward.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Ward ${++seq}` } })).id;
+  const bedIn = async (t: Tenant) => {
+    const wardId = await wardIn(t);
+    return (await prisma.bed.create({ data: { organizationId: t.orgId, wardId, label: `${tagOf(t)} Bed ${++seq}` } })).id;
+  };
+  const admissionIn = async (t: Tenant) => {
+    const wardId = await wardIn(t);
+    const bed = await prisma.bed.create({ data: { organizationId: t.orgId, wardId, label: `${tagOf(t)} Bed ${++seq}`, status: 'occupied' } });
+    const patientId = await patientIn(t);
+    return (await prisma.admission.create({ data: { organizationId: t.orgId, patientId, bedId: bed.id, wardId, reason: `${tagOf(t)} admitted` } })).id;
+  };
+
+  type Case = {
+    label: string;
+    role: 'admin' | 'doctor' | 'assistant' | 'owner';
+    method: string;
+    seed: (t: Tenant) => Promise<string>;
+    url: (id: string, t: Tenant) => string;
+    payload?: (t: Tenant) => unknown;
+    snapshot: (id: string, t: Tenant) => Promise<unknown>;
+  };
+
+  const cases: Case[] = [
+    {
+      label: "edit a doctor's profile",
+      role: 'admin', method: 'PATCH',
+      seed: async (t) => (await doctorIn(t)).profileId,
+      url: (id) => `/admin/doctors/${id}`,
+      payload: () => ({ spec: 'Rewritten' }),
+      snapshot: (id) => prisma.doctorProfile.findUnique({ where: { id }, select: { spec: true } }),
+    },
+    {
+      label: 'switch a doctor off',
+      role: 'admin', method: 'DELETE',
+      seed: async (t) => (await doctorIn(t)).profileId,
+      url: (id) => `/admin/doctors/${id}`,
+      snapshot: (id) => prisma.doctorProfile.findUnique({ where: { id }, select: { user: { select: { active: true } } } }),
+    },
+    {
+      label: "set a doctor's subscription",
+      role: 'admin', method: 'PATCH',
+      seed: async (t) => (await doctorIn(t)).profileId,
+      url: (id) => `/admin/doctors/${id}/subscription`,
+      payload: () => ({ status: 'cancelled' }),
+      snapshot: (id) => prisma.doctorSubscription.findUnique({ where: { doctorId: id } }),
+    },
+    {
+      label: "edit a user's account",
+      role: 'admin', method: 'PATCH',
+      seed: async (t) => (await doctorIn(t)).userId,
+      url: (id) => `/admin/users/${id}`,
+      payload: () => ({ name: 'Renamed Outsider', active: false }),
+      snapshot: (id) => prisma.user.findUnique({ where: { id }, select: { name: true, active: true } }),
+    },
+    {
+      label: "switch a doctor's seat off",
+      role: 'owner', method: 'PATCH',
+      seed: async (t) => {
+        const d = await doctorIn(t);
+        await prisma.chamber.create({ data: { organizationId: t.orgId, doctorId: d.profileId, name: `${tagOf(t)} Seat Room`, city: 'Dhaka', address: 'Road', schedule: 'Sat' } });
+        return d.profileId;
+      },
+      url: (id) => `/org/doctors/${id}/active`,
+      payload: () => ({ active: false }),
+      snapshot: (id) => prisma.doctorProfile.findUnique({ where: { id }, select: { user: { select: { active: true } } } }),
+    },
+    {
+      label: 'delete a chamber',
+      role: 'admin', method: 'DELETE',
+      seed: async (t) => (await prisma.chamber.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Spare Room`, city: 'Dhaka', address: 'Road', schedule: 'Sat' } })).id,
+      url: (id) => `/admin/chambers/${id}`,
+      snapshot: (id) => prisma.chamber.count({ where: { id } }),
+    },
+    {
+      label: "delete a clinic's own drug",
+      role: 'admin', method: 'DELETE',
+      seed: async (t) => (await prisma.drug.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Drug`, generic: 'g', strength: '1mg', form: 'tablet', manufacturer: 'M' } })).id,
+      url: (id) => `/admin/drugs/${id}`,
+      snapshot: (id) => prisma.drug.count({ where: { id } }),
+    },
+    ...(['cancel', 'complete', 'no-show'] as const).map((action): Case => ({
+      label: `${action} an appointment`,
+      role: 'admin', method: 'POST',
+      seed: appointmentIn,
+      url: (id) => `/appointments/${id}/${action}`,
+      snapshot: (id) => prisma.appointment.findUnique({ where: { id }, select: { status: true } }),
+    })),
+    {
+      label: 'reschedule an appointment',
+      role: 'admin', method: 'POST',
+      seed: appointmentIn,
+      url: (id) => `/appointments/${id}/reschedule`,
+      payload: () => ({ slotAt: new Date(Date.now() + 9 * 86_400_000).toISOString() }),
+      snapshot: (id) => prisma.appointment.findUnique({ where: { id }, select: { slotAt: true, status: true } }),
+    },
+    ...(['approve', 'decline'] as const).map((action): Case => ({
+      label: `${action} an appointment request`,
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.appointmentRequest.create({ data: { patientId: t.patientId, doctorId: t.doctorId, chamberId: t.chamberId, reason: `${tagOf(t)} request`, preferredSlot: soon() } })).id,
+      url: (id) => `/appointments/requests/${id}/${action}`,
+      snapshot: (id) => prisma.appointmentRequest.findUnique({ where: { id }, select: { status: true } }),
+    })),
+    {
+      label: 'delete an open slot',
+      role: 'admin', method: 'DELETE',
+      seed: async (t) => {
+        const startsAt = soon();
+        return (await prisma.appointmentSlot.create({ data: { organizationId: t.orgId, doctorId: t.doctorId, chamberId: t.chamberId, startsAt, endsAt: new Date(startsAt.getTime() + 900_000) } })).id;
+      },
+      url: (id) => `/appointment-slots/${id}`,
+      snapshot: (id) => prisma.appointmentSlot.count({ where: { id } }),
+    },
+    {
+      label: 'record a payment on an invoice',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.invoice.create({ data: { organizationId: t.orgId, patientId: t.patientId, number: `INV-BYID-${Date.now()}-${++seq}`, totalBdt: 300, subtotalBdt: 300 } })).id,
+      url: (id) => `/invoices/${id}/payments`,
+      payload: () => ({ amountBdt: 100, method: 'cash' }),
+      snapshot: async (id) => ({
+        paid: (await prisma.invoice.findUnique({ where: { id }, select: { paidBdt: true } }))?.paidBdt,
+        payments: await prisma.invoicePayment.count({ where: { invoiceId: id } }),
+      }),
+    },
+    {
+      label: 'edit a blood donor',
+      role: 'admin', method: 'PATCH',
+      seed: async (t) => (await prisma.bloodDonor.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Donor`, mobile: phone(), bloodGroup: 'O+' } })).id,
+      url: (id) => `/admin/blood/donors/${id}`,
+      payload: () => ({ name: 'Renamed Donor' }),
+      snapshot: (id) => prisma.bloodDonor.findUnique({ where: { id }, select: { name: true } }),
+    },
+    {
+      label: 'switch a blood donor off',
+      role: 'admin', method: 'DELETE',
+      seed: async (t) => (await prisma.bloodDonor.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Donor`, mobile: phone(), bloodGroup: 'B+' } })).id,
+      url: (id) => `/admin/blood/donors/${id}`,
+      snapshot: (id) => prisma.bloodDonor.findUnique({ where: { id }, select: { active: true } }),
+    },
+    {
+      label: 'close a blood request',
+      role: 'admin', method: 'PATCH',
+      seed: async (t) =>
+        (await prisma.bloodRequest.create({
+          data: { organizationId: t.orgId, patientName: `${tagOf(t)} Needy`, contactPerson: 'C', mobile: phone(), bloodGroup: 'A+', bagsNeeded: 1, hospitalName: 'H', reason: 'R' },
+        })).id,
+      url: (id) => `/admin/blood/requests/${id}`,
+      payload: () => ({ status: 'fulfilled' }),
+      snapshot: (id) => prisma.bloodRequest.findUnique({ where: { id }, select: { status: true } }),
+    },
+    {
+      label: 'mark a bed out of service',
+      role: 'admin', method: 'PATCH',
+      seed: bedIn,
+      url: (id) => `/org/hospital/beds/${id}`,
+      payload: () => ({ status: 'blocked' }),
+      snapshot: (id) => prisma.bed.findUnique({ where: { id }, select: { status: true } }),
+    },
+    {
+      label: 'discharge an admitted patient',
+      role: 'admin', method: 'POST',
+      seed: admissionIn,
+      url: (id) => `/org/hospital/admissions/${id}/discharge`,
+      payload: () => ({ summary: 'Outsider discharge' }),
+      snapshot: (id) => prisma.admission.findUnique({ where: { id }, select: { status: true, dischargedAt: true } }),
+    },
+    {
+      label: 'record vitals',
+      role: 'admin', method: 'POST',
+      seed: patientIn,
+      url: (id) => `/patients/${id}/vitals`,
+      payload: () => ({ bp: '140/90', pulse: 99 }),
+      snapshot: (id) => prisma.vitalReading.count({ where: { patientId: id } }),
+    },
+    {
+      label: 'delete a patient',
+      role: 'admin', method: 'DELETE',
+      seed: patientIn,
+      url: (id) => `/patients/${id}`,
+      snapshot: (id) => prisma.patient.count({ where: { id } }),
+    },
+    {
+      label: 'dispense a pharmacy order',
+      role: 'admin', method: 'PATCH',
+      seed: async (t) => (await prisma.pharmacyOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, prescriptionId: t.prescriptionId, note: `${tagOf(t)} order` } })).id,
+      url: (id) => `/pharmacy/orders/${id}`,
+      payload: () => ({ status: 'ready' }),
+      snapshot: (id) => prisma.pharmacyOrder.findUnique({ where: { id }, select: { status: true } }),
+    },
+    ...(['approve', 'decline'] as const).map((action): Case => ({
+      label: `${action} a refill request`,
+      role: 'doctor', method: 'POST',
+      seed: async (t) => (await prisma.refillRequest.create({ data: { organizationId: t.orgId, patientId: t.patientId, prescriptionId: t.prescriptionId, doctorId: t.doctorId, note: `${tagOf(t)} refill` } })).id,
+      url: (id) => `/refills/${id}/${action}`,
+      snapshot: (id) => prisma.refillRequest.findUnique({ where: { id }, select: { status: true } }),
+    })),
+    {
+      label: "write a queue entry's diagnosis",
+      role: 'doctor', method: 'PATCH',
+      seed: async (t) => {
+        // Its own chamber: the queue invariants elsewhere count the main one's entries.
+        const room = await prisma.chamber.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Queue Room`, city: 'Dhaka', address: 'Road', schedule: 'Sat' } });
+        return (await prisma.queueEntry.create({ data: { chamberId: room.id, patientId: t.patientId, token: `B-${++seq}`, meta: `${tagOf(t)} entry`, status: 'waiting' as never } })).id;
+      },
+      url: (id) => `/queue/entries/${id}/diagnosis`,
+      payload: () => ({ initialDiagnosis: 'Outsider diagnosis' }),
+      snapshot: (id) => prisma.queueEntry.findUnique({ where: { id }, select: { initialDiagnosis: true } }),
+    },
+    {
+      label: 'moderate a review',
+      role: 'admin', method: 'PATCH',
+      seed: async (t) => (await prisma.doctorReview.create({ data: { organizationId: t.orgId, doctorId: t.doctorId, patientId: t.patientId, rating: 5, comment: `${tagOf(t)} review` } })).id,
+      url: (id) => `/admin/reviews/${id}`,
+      payload: () => ({ status: 'hidden' }),
+      snapshot: (id) => prisma.doctorReview.findUnique({ where: { id }, select: { status: true } }),
+    },
+    {
+      label: 'record a vaccination as given',
+      role: 'doctor', method: 'PATCH',
+      seed: async (t) => (await prisma.vaccinationRecord.create({ data: { organizationId: t.orgId, patientId: t.patientId, childName: `${tagOf(t)} Child`, vaccine: 'BCG', dueAt: soon() } })).id,
+      url: (id) => `/vaccinations/${id}`,
+      payload: () => ({ givenAt: new Date().toISOString() }),
+      snapshot: (id) => prisma.vaccinationRecord.findUnique({ where: { id }, select: { givenAt: true } }),
+    },
+    {
+      label: 'edit a custom role',
+      role: 'admin', method: 'PATCH',
+      seed: async (t) => (await prisma.accessRole.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Role ${++seq}`, preset: false } })).id,
+      url: (id) => `/admin/roles/${id}`,
+      payload: () => ({ name: `Renamed Role ${++seq}` }),
+      snapshot: (id) => prisma.accessRole.findUnique({ where: { id }, select: { name: true } }),
+    },
+    {
+      label: 'delete a custom role',
+      role: 'admin', method: 'DELETE',
+      seed: async (t) => (await prisma.accessRole.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Role ${++seq}`, preset: false } })).id,
+      url: (id) => `/admin/roles/${id}`,
+      snapshot: (id) => prisma.accessRole.count({ where: { id } }),
+    },
+    {
+      label: "grant a role to the clinic's user",
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await doctorIn(t)).userId,
+      url: (id) => `/admin/users/${id}/roles`,
+      payload: () => ({ roleId: receptionistPreset }),
+      snapshot: (id) => prisma.userAccessRole.count({ where: { userId: id } }),
+    },
+    ...([
+      ['referrals', () => ({ toSpecialist: 'Cardiology', reason: 'Outsider referral' }), (id: string) => prisma.referralLetter.count({ where: { patientId: id } })],
+      ['certificates', () => ({ kind: 'sick_leave', fromDate: new Date().toISOString(), days: 1 }), (id: string) => prisma.medicalCertificate.count({ where: { patientId: id } })],
+      ['record-shares', () => ({ daysValid: 3 }), (id: string) => prisma.patientRecordShare.count({ where: { sourcePatientId: id } })],
+    ] as const).map(([child, payload, count]): Case => ({
+      label: `create ${child} for a patient`,
+      role: 'doctor', method: 'POST',
+      seed: patientIn,
+      url: (id) => `/patients/${id}/${child}`,
+      payload,
+      snapshot: (id) => count(id),
+    })),
+  ];
+
+  let receptionistPreset = '';
+  beforeAll(async () => {
+    receptionistPreset = (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'receptionist' } })).id;
+  });
+
+  for (const c of cases) {
+    it(`${c.method} ${c.label}: refused for the other clinic, works for its own`, async () => {
+      const farId = await c.seed(far);
+      const before = await c.snapshot(farId, far);
+      const res = await call(c.method, c.url(farId, far), c.role, c.payload?.(far));
+      expect(res.body, 'the far record leaked into the response').not.toContain(MARKER);
+      expect([400, 403, 404, 409, 422], `far: ${res.statusCode} ${res.body.slice(0, 160)}`).toContain(res.statusCode);
+      expect(await c.snapshot(farId, far), 'the far record changed').toEqual(before);
+
+      const nearId = await c.seed(near);
+      const own = await call(c.method, c.url(nearId, near), c.role, c.payload?.(near));
+      expect(own.statusCode, `near control: ${own.body.slice(0, 200)}`).toBeLessThan(300);
+    });
+  }
 });
 
 describe('list endpoints', () => {
