@@ -42,7 +42,7 @@ what the `revision` field makes visible.
 | 7 | README contradictions | stale claims | matches the repository | every factual claim checked against the code or production | COMPLETE | — |
 | 7b | `graphify-out/` decision | untracked, undecided | ignored or tracked, with a reason | n/a | COMPLETE | gitignored: generated, unread by the build, machine-local paths, 7 MB rewritten per rebuild; regeneration in CLAUDE.md. One `.gitignore` line to reverse if a committed graph is wanted for other checkouts |
 | 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
-| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings); `scripts/check-integrity.ts`, a read-only checker of 10 rules, each shown to fire (`integrity-check.test.ts`) | PARTIALLY IMPLEMENTED | not yet run against production (needs the owner's database access); lab order items are never created, so lab billing cannot reconcile |
+| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings); `scripts/check-integrity.ts`, a read-only checker of 10 rules, each shown to fire (`integrity-check.test.ts`) | PARTIALLY IMPLEMENTED | not yet run against production (needs the owner's database access) |
 | 9 | Test and build matrix | 5 check scripts, no runner | runner plus a recorded matrix | see below | PARTIALLY IMPLEMENTED | no CI wiring (Actions minutes limited by the user) |
 | 11 | Payment integrity | client could mark its own payment paid four ways | paid only on the gateway's word about this payment | `payment-integrity.test.ts` 14, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Nagad/Rocket binding unverified; production demo checkout needs the user's `ALLOW_DEMO_PAYMENTS` decision |
 | 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | IMPLEMENTED, TESTS INCOMPLETE | `/health` now reports `revision`; no automated smoke suite |
@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 280 passed |
+| `npm run test:db` | 284 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |

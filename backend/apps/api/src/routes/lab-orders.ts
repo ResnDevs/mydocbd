@@ -89,8 +89,29 @@ export async function labOrderRoutes(app: FastifyInstance) {
 
     const doctorId = request.user.role === 'doctor' ? await resolveDoctorProfileId(request.user.sub) : null;
 
+    // The order kept the tests as names and nothing made items of them, so the
+    // worksheet had no panel to expand and billing the order found nothing to
+    // price. Each name is matched against this clinic's own catalogue, by code
+    // or name; one it does not know stays a free-text item at no price.
+    const catalogue = await prisma.labTest.findMany({
+      where: {
+        organizationId: request.user.orgId,
+        OR: [{ code: { in: body.tests, mode: 'insensitive' } }, { name: { in: body.tests, mode: 'insensitive' } }],
+      },
+      select: { id: true, code: true, name: true, priceBdt: true },
+    });
+    const match = (asked: string) =>
+      catalogue.find((t) => t.code.toLowerCase() === asked.toLowerCase()) ??
+      catalogue.find((t) => t.name.toLowerCase() === asked.toLowerCase());
+
     const order = await prisma.labOrder.create({
       data: {
+        items: {
+          create: body.tests.map((asked) => {
+            const test = match(asked);
+            return test ? { testId: test.id, name: test.name, priceBdt: test.priceBdt } : { name: asked, priceBdt: 0 };
+          }),
+        },
         organizationId: request.user.orgId,
         patientId: patient.id,
         doctorId,
