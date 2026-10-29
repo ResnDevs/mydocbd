@@ -94,18 +94,23 @@ export async function pharmacyRoutes(app: FastifyInstance) {
       });
     }
 
+    // Only the request that moves the order into 'dispensed' deducts stock.
+    // Every PATCH saying "dispensed" used to deduct again, so a second click,
+    // or two pharmacists at once, took the medicine off the shelf twice.
+    const firstDispense =
+      body.status === 'dispensed' &&
+      (await prisma.pharmacyOrder.updateMany({ where: { id, status: { not: 'dispensed' } }, data: { status: 'dispensed' } })).count === 1;
+
     const updated = await prisma.pharmacyOrder.update({
       where: { id },
       data: {
         status: body.status,
         ...(body.note !== undefined ? { note: body.note } : {}),
-        ...(body.status === 'dispensed'
-          ? { fulfilledById: request.user.sub, fulfilledAt: new Date() }
-          : {}),
+        ...(firstDispense ? { fulfilledById: request.user.sub, fulfilledAt: new Date() } : {}),
       },
     });
 
-    if (body.deductInventory && body.status === 'dispensed') {
+    if (body.deductInventory && firstDispense) {
       const rx = await prisma.prescription.findFirst({
         where: { id: existing.prescriptionId },
         include: { lines: true },
@@ -121,10 +126,12 @@ export async function pharmacyRoutes(app: FastifyInstance) {
               ],
             },
           });
-          if (item && item.quantity > 0) {
-            await prisma.inventoryItem.update({
-              where: { id: item.id },
-              data: { quantity: Math.max(0, item.quantity - 1) },
+          if (item) {
+            // Decremented in the database, not from the quantity read above:
+            // two orders dispensed together each wrote the same "one less".
+            await prisma.inventoryItem.updateMany({
+              where: { id: item.id, quantity: { gt: 0 } },
+              data: { quantity: { decrement: 1 } },
             });
           }
         }

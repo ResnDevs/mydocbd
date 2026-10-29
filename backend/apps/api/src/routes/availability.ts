@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@connected-care/db';
 import { requireAuth, requireRole } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
-import { computeAvailability, isTimeBookable } from '../lib/availability.js';
+import { computeAvailability, isTimeBookable, lockAppointmentTime } from '../lib/availability.js';
 import { notifyUser } from '../services/push.js';
 import { dispatchWebhook } from '../services/webhooks.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
@@ -180,15 +180,16 @@ export async function availabilityRoutes(app: FastifyInstance) {
       return reply.status(409).send({ error: { code: 'SLOT_TAKEN', message: 'That time is no longer available' } });
     }
 
-    // Materialise the slot as booked + create the appointment atomically. A unique-ish
-    // guard: re-check no slot already booked at this exact start before creating.
-    const clash = await prisma.appointmentSlot.findFirst({
-      where: { doctorId: body.doctorId, chamberId: body.chamberId, startsAt, booked: true },
-    });
-    if (clash) return reply.status(409).send({ error: { code: 'SLOT_TAKEN', message: 'That time was just booked' } });
-
-    const [, appointment] = await prisma.$transaction([
-      prisma.appointmentSlot.create({
+    // Materialise the slot as booked and create the appointment, with the
+    // clash check inside the same lock: checked outside it, every patient
+    // booking this time at once saw it free.
+    const appointment = await prisma.$transaction(async (tx) => {
+      await lockAppointmentTime(tx, body.doctorId, body.chamberId, startsAt);
+      const clash = await tx.appointmentSlot.findFirst({
+        where: { doctorId: body.doctorId, chamberId: body.chamberId, startsAt, booked: true },
+      });
+      if (clash) return null;
+      await tx.appointmentSlot.create({
         data: {
           organizationId: request.user.orgId,
           doctorId: body.doctorId,
@@ -197,8 +198,8 @@ export async function availabilityRoutes(app: FastifyInstance) {
           endsAt: new Date(startsAt.getTime() + 20 * 60000),
           booked: true,
         },
-      }),
-      prisma.appointment.create({
+      });
+      return tx.appointment.create({
         data: {
           patientId: profile.patientId,
           doctorId: body.doctorId,
@@ -210,8 +211,9 @@ export async function availabilityRoutes(app: FastifyInstance) {
           forFamilyName: body.forFamilyName,
           forFamilyRelation: body.forFamilyRelation,
         },
-      }),
-    ]);
+      });
+    });
+    if (!appointment) return reply.status(409).send({ error: { code: 'SLOT_TAKEN', message: 'That time was just booked' } });
 
     await prisma.notification.create({
       data: {

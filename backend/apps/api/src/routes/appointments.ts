@@ -13,6 +13,7 @@ import { notifyUser } from '../services/push.js';
 import { dispatchWebhook } from '../services/webhooks.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
+import { lockAppointmentTime } from '../lib/availability.js';
 
 async function notifyClinicStaff(opts: { orgId: string; doctorId: string; title: string; body: string }) {
   const doctor = await prisma.doctorProfile.findUnique({ where: { id: opts.doctorId }, select: { userId: true } });
@@ -117,22 +118,31 @@ export async function appointmentRoutes(app: FastifyInstance) {
     if (!chamber) return reply.status(400).send({ error: { code: 'NO_CHAMBER', message: 'No chamber configured' } });
 
     const slotAt = req.preferredSlot ?? new Date();
-    const matchingSlot = await prisma.appointmentSlot.findFirst({
-      where: {
-        organizationId: request.user.orgId,
-        doctorId: req.doctorId,
-        chamberId: req.chamberId ?? chamber.id,
-        booked: false,
-        startsAt: slotAt,
-      },
-    });
-    await prisma.$transaction([
-      prisma.appointmentRequest.update({ where: { id }, data: { status: 'confirmed' } }),
-      prisma.appointment.create({
+    const chamberId = req.chamberId ?? chamber.id;
+    // Approving was not a claim on anything. The request was approved again
+    // however often it was clicked -- one appointment per click -- and a slot
+    // at that time was marked booked whether or not someone already held it,
+    // so two requests approved together shared it. The request and the slot
+    // are now each claimed, under the lock booking takes for the same time.
+    // Refusals throw: returning from the transaction would commit the claims
+    // already made in it.
+    const refuse = (message: string) => Object.assign(new Error(message), { statusCode: 409 });
+    await prisma.$transaction(async (tx) => {
+      await lockAppointmentTime(tx, req.doctorId, chamberId, slotAt);
+      const claimed = await tx.appointmentRequest.updateMany({ where: { id, status: 'pending' }, data: { status: 'confirmed' } });
+      if (claimed.count === 0) throw refuse('This request has already been handled');
+      const slot = await tx.appointmentSlot.findFirst({
+        where: { organizationId: request.user.orgId, doctorId: req.doctorId, chamberId, startsAt: slotAt },
+      });
+      if (slot) {
+        const taken = await tx.appointmentSlot.updateMany({ where: { id: slot.id, booked: false }, data: { booked: true } });
+        if (taken.count === 0) throw refuse('That slot has already been booked');
+      }
+      await tx.appointment.create({
         data: {
           patientId: req.patientId,
           doctorId: req.doctorId,
-          chamberId: req.chamberId ?? chamber.id,
+          chamberId,
           slotAt,
           status: 'confirmed',
           meta: chamber.name,
@@ -140,11 +150,8 @@ export async function appointmentRoutes(app: FastifyInstance) {
           forFamilyName: req.forFamilyName,
           forFamilyRelation: req.forFamilyRelation,
         },
-      }),
-      ...(matchingSlot
-        ? [prisma.appointmentSlot.update({ where: { id: matchingSlot.id }, data: { booked: true } })]
-        : []),
-    ]);
+      });
+    });
 
     const patientProfile = await prisma.patientProfile.findUnique({ where: { patientId: req.patientId } });
     if (patientProfile) {

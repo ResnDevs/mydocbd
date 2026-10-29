@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
-import { prisma } from '@connected-care/db';
+import { prisma, type Prisma } from '@connected-care/db';
 import { requirePermission } from '../plugins/permissions.js';
 import { acceptablePayment, computeInvoice, dueOf, formatInvoiceNumber, statusFor } from '../lib/invoice-math.js';
 
@@ -27,15 +27,23 @@ const PRICES_READ = requirePermission('pricelist:read');
 const INVOICE_READ = requirePermission('invoice:read');
 const INVOICE_CREATE = requirePermission('invoice:create');
 
+/**
+ * Locks the invoice row until the transaction ends. Taking a payment and
+ * voiding each read the invoice, decided, then wrote; two cashiers at once both
+ * decided on the same read, so ten full payments were all taken, and a void
+ * and a payment were both accepted. The decision is now made under the lock.
+ */
+const lockInvoice = (tx: Prisma.TransactionClient, id: string) => tx.$executeRaw`SELECT 1 FROM "Invoice" WHERE "id" = ${id} FOR UPDATE`;
+
 /** Recompute the denormalised paid total and status from the payment rows. */
-async function resyncInvoice(invoiceId: string) {
-  const inv = await prisma.invoice.findUnique({
+async function resyncInvoice(invoiceId: string, db: Prisma.TransactionClient = prisma) {
+  const inv = await db.invoice.findUnique({
     where: { id: invoiceId },
     include: { payments: true },
   });
   if (!inv) return null;
   const paid = inv.payments.reduce((s, p) => s + p.amountBdt, 0);
-  return prisma.invoice.update({
+  return db.invoice.update({
     where: { id: invoiceId },
     data: { paidBdt: paid, status: statusFor(inv.totalBdt, paid, Boolean(inv.voidedAt)) },
     include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: { orderBy: { receivedAt: 'asc' } } },
@@ -281,26 +289,30 @@ export async function billingRoutes(app: FastifyInstance) {
       })
       .parse(request.body);
 
-    const inv = await prisma.invoice.findFirst({ where: { id, organizationId: request.user.orgId } });
-    if (!inv) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Invoice not found' } });
-    if (inv.voidedAt) {
-      return reply.status(409).send({ error: { code: 'VOIDED', message: 'This invoice is void.' } });
-    }
-
-    const check = acceptablePayment(inv.totalBdt, inv.paidBdt, body.amountBdt);
-    if (!check.ok) return reply.status(400).send({ error: { code: 'BAD_PAYMENT', message: check.reason } });
-
-    await prisma.invoicePayment.create({
-      data: {
-        invoiceId: id,
-        amountBdt: check.amount,
-        method: body.method,
-        reference: body.reference,
-        note: body.note,
-        receivedById: request.user.sub,
-      },
+    const outcome = await prisma.$transaction(async (tx) => {
+      await lockInvoice(tx, id);
+      const inv = await tx.invoice.findFirst({ where: { id, organizationId: request.user.orgId } });
+      if (!inv) return { failed: true, status: 404, code: 'NOT_FOUND', message: 'Invoice not found' } as const;
+      if (inv.voidedAt) return { failed: true, status: 409, code: 'VOIDED', message: 'This invoice is void.' } as const;
+      const check = acceptablePayment(inv.totalBdt, inv.paidBdt, body.amountBdt);
+      if (!check.ok) return { failed: true, status: 400, code: 'BAD_PAYMENT', message: check.reason } as const;
+      await tx.invoicePayment.create({
+        data: {
+          invoiceId: id,
+          amountBdt: check.amount,
+          method: body.method,
+          reference: body.reference,
+          note: body.note,
+          receivedById: request.user.sub,
+        },
+      });
+      return { inv, amount: check.amount, updated: await resyncInvoice(id, tx) };
     });
-    const updated = await resyncInvoice(id);
+    if (outcome.failed) {
+      return reply.status(outcome.status).send({ error: { code: outcome.code, message: outcome.message } });
+    }
+    const { inv, updated } = outcome;
+    const check = { amount: outcome.amount };
 
     await prisma.auditLog.create({
       data: {
@@ -324,19 +336,24 @@ export async function billingRoutes(app: FastifyInstance) {
   app.post('/invoices/:id/void', { preHandler: requirePermission('invoice:void') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = z.object({ reason: z.string().trim().min(3).max(200) }).parse(request.body);
-    const inv = await prisma.invoice.findFirst({ where: { id, organizationId: request.user.orgId } });
-    if (!inv) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Invoice not found' } });
-    if (inv.voidedAt) return reply.status(409).send({ error: { code: 'VOIDED', message: 'Already void.' } });
-    if (inv.paidBdt > 0) {
-      return reply.status(409).send({
-        error: { code: 'HAS_PAYMENTS', message: 'Money has been taken against this invoice. Refund and reconcile before voiding.' },
+    const outcome = await prisma.$transaction(async (tx) => {
+      await lockInvoice(tx, id);
+      const inv = await tx.invoice.findFirst({ where: { id, organizationId: request.user.orgId } });
+      if (!inv) return { failed: true, status: 404, code: 'NOT_FOUND', message: 'Invoice not found' } as const;
+      if (inv.voidedAt) return { failed: true, status: 409, code: 'VOIDED', message: 'Already void.' } as const;
+      if (inv.paidBdt > 0) {
+        return { failed: true, status: 409, code: 'HAS_PAYMENTS', message: 'Money has been taken against this invoice. Refund and reconcile before voiding.' } as const;
+      }
+      await tx.invoice.update({
+        where: { id },
+        data: { status: 'void', voidedAt: new Date(), voidedById: request.user.sub, voidReason: body.reason },
       });
-    }
-
-    await prisma.invoice.update({
-      where: { id },
-      data: { status: 'void', voidedAt: new Date(), voidedById: request.user.sub, voidReason: body.reason },
+      return { inv };
     });
+    if (outcome.failed) {
+      return reply.status(outcome.status).send({ error: { code: outcome.code, message: outcome.message } });
+    }
+    const { inv } = outcome;
     await prisma.auditLog.create({
       data: {
         organizationId: request.user.orgId,

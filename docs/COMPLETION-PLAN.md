@@ -42,7 +42,7 @@ what the `revision` field makes visible.
 | 7 | README contradictions | stale claims | matches the repository | every factual claim checked against the code or production | COMPLETE | — |
 | 7b | `graphify-out/` decision | untracked, undecided | ignored or tracked, with a reason | n/a | COMPLETE | gitignored: generated, unread by the build, machine-local paths, 7 MB rewritten per rebuild; regeneration in CLAUDE.md. One `.gitignore` line to reverse if a committed graph is wanted for other checkouts |
 | 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
-| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant only | NOT STARTED | — |
+| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings) | PARTIALLY IMPLEMENTED | no read-only invariant checker yet; lab order items are never created, so lab billing cannot reconcile |
 | 9 | Test and build matrix | 5 check scripts, no runner | runner plus a recorded matrix | see below | PARTIALLY IMPLEMENTED | no CI wiring (Actions minutes limited by the user) |
 | 11 | Payment integrity | client could mark its own payment paid four ways | paid only on the gateway's word about this payment | `payment-integrity.test.ts` 14, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Nagad/Rocket binding unverified; production demo checkout needs the user's `ALLOW_DEMO_PAYMENTS` decision |
 | 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | IMPLEMENTED, TESTS INCOMPLETE | `/health` now reports `revision`; no automated smoke suite |
@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 263 passed |
+| `npm run test:db` | 276 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -115,6 +115,7 @@ reuse the token.
 | Wards accepted another clinic's department, departments another clinic's head doctor | `routes/hospital.ts` | 2 tests fail against the old code |
 | Record-share codes were ~30 bits, unlimited beyond the global rate limit, and an outside read left no trace in the patient's own clinic | `services/record-share.ts`, `routes/record-share.ts` | 3 tests fail against the old behaviour; the per-route rate limit is not exercised by the harness |
 | **A clinic administrator could rewrite the platform's integrations** — the SSLCommerz merchant account, the SMS gateway every OTP goes through, mail and storage — because `platformOrgGuard` admitted role `admin`. Not confirmed in production: no clinic-organisation administrator is seeded there (see below) | `routes/integrations.ts` | with the old guard, 4 tests fail and the writes land in the platform's settings; saves are now audited (mutation-proven) |
+| **Requests arriving together all decided on the same stale read**: ten full payments taken against one invoice, a void and a payment both accepted, stock movements overwriting each other, an order dispensed — and deducted — twice, five patients given one appointment time, two requests approved into one slot, and one request approved once per click | `routes/billing.ts`, `inventory.ts`, `pharmacy.ts`, `availability.ts`, `appointments.ts`, `lib/availability.ts` | 9 tests fail against the old code; 4 more hold a competing transaction open so each lock is proved needed, and each guard's removal fails its test |
 | 2FA could not be turned off, never challenged the platform owner (or any role but doctors and clinic admins), was switched off by re-running setup, and accepted a code twice | `services/two-factor.ts`, migration `20261030000000_user_two_factor` | 5 tests fail against the old service; 3 mutations of the new one each caught |
 | The platform owner's password was a literal in the seed, and every seed run — the production setup endpoint included — reset the owner back to it | `packages/db/prisma/seed.ts` | re-seeding the scratch database with a different `SEED_OWNER_PASSWORD` left the owner's hash unchanged; a short one is refused. Not an automated test. The production bundle was scanned: 0 of 187 chunks contain it |
 | **The settings API returned every colleague's authenticator secret**, and to platform staff the platform's integration credentials unmasked; `PUT /admin/settings` replaced the whole blob, so an administrator could remove someone's 2FA or repoint a doctor's signature | `lib/org-settings.ts`, `routes/cms.ts`, `routes/admin-mgmt.ts` | 3 tests fail against the old handlers |
@@ -329,6 +330,30 @@ every other key is written only by the route that owns it.
 **Still a design debt:** integration credentials are stored in plaintext in
 the platform organisation's settings. TOTP secrets moved to their own table on
 2026-10-30 (below); neither is encrypted at rest.
+
+## Requests that arrived together
+
+Each of these handlers read a value, decided, and then wrote, so two requests at
+once both decided on the same read. None of it shows in a sequential test.
+
+| what | what happened | now |
+|---|---|---|
+| `POST /invoices/:id/payments` | ten full payments at once were all taken | the invoice row is locked (`FOR UPDATE`) for the check and the write |
+| `POST /invoices/:id/void` with a payment | both accepted: a void invoice holding money | the same lock |
+| `PATCH /inventory/:id` with `delta` | twenty `-1`s left the stock one lower | the item row is locked for the read and the write |
+| `PATCH /pharmacy/orders/:id` to `dispensed` | every such PATCH deducted stock again, and concurrent deductions wrote the same "one less" | only the request that moves the order into `dispensed` deducts, by an atomic decrement |
+| `POST /me/appointments/book-time` | five patients booking one time all got it | a transaction-scoped advisory lock on doctor, chamber and time covers the clash check and the write |
+| `POST /appointments/requests/:id/approve` | approved again on every click; a slot was marked booked whether or not someone held it | the request is claimed (`pending` → `confirmed`) and the slot claimed (`booked: false` → `true`) under the same lock; a refusal rolls both back |
+
+`tests/db/concurrency.test.ts` fires each request several times at once; all
+nine of those cases fail against the old code. Firing requests together only
+races when the timing overlaps, and inside one transaction the window is a few
+milliseconds — removing a lock left those cases passing — so four more cases
+hold the lock in a competing transaction while the request arrives. Removing
+each lock, claim or atomic update in turn fails its case.
+
+Not covered: an approval for a time with no slot creates an appointment without
+one, which a later booking of that time cannot see.
 
 ## Two-factor authentication did not do what it said
 

@@ -102,29 +102,36 @@ export async function inventoryRoutes(app: FastifyInstance) {
       })
       .parse(request.body);
 
-    const existing = await prisma.inventoryItem.findFirst({
-      where: { id, organizationId: request.user.orgId },
-    });
-    if (!existing) return reply.code(404).send({ error: { message: 'Item not found' } });
+    // A delta was applied to the quantity read at the start of the request,
+    // so movements arriving together overwrote one another: twenty -1s left
+    // the stock one lower. The read and the write now share a row lock.
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "InventoryItem" WHERE "id" = ${id} FOR UPDATE`;
+      const existing = await tx.inventoryItem.findFirst({
+        where: { id, organizationId: request.user.orgId },
+      });
+      if (!existing) return null;
 
-    const nextQty =
-      body.quantity !== undefined
-        ? body.quantity
-        : body.delta !== undefined
-          ? Math.max(0, existing.quantity + body.delta)
-          : existing.quantity;
+      const nextQty =
+        body.quantity !== undefined
+          ? body.quantity
+          : body.delta !== undefined
+            ? Math.max(0, existing.quantity + body.delta)
+            : existing.quantity;
 
-    const updated = await prisma.inventoryItem.update({
-      where: { id },
-      data: {
-        ...(body.name ? { name: body.name } : {}),
-        ...(body.generic !== undefined ? { generic: body.generic } : {}),
-        quantity: nextQty,
-        ...(body.unit ? { unit: body.unit } : {}),
-        ...(body.reorderAt !== undefined ? { reorderAt: body.reorderAt } : {}),
-        ...(body.sku !== undefined ? { sku: body.sku } : {}),
-      },
+      return tx.inventoryItem.update({
+        where: { id },
+        data: {
+          ...(body.name ? { name: body.name } : {}),
+          ...(body.generic !== undefined ? { generic: body.generic } : {}),
+          quantity: nextQty,
+          ...(body.unit ? { unit: body.unit } : {}),
+          ...(body.reorderAt !== undefined ? { reorderAt: body.reorderAt } : {}),
+          ...(body.sku !== undefined ? { sku: body.sku } : {}),
+        },
+      });
     });
+    if (!updated) return reply.code(404).send({ error: { message: 'Item not found' } });
 
     return {
       id: updated.id,

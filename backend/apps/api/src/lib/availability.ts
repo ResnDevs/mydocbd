@@ -1,4 +1,4 @@
-import { prisma } from '@connected-care/db';
+import { prisma, type Prisma } from '@connected-care/db';
 
 export type DayStatus =
   | 'available'
@@ -139,6 +139,18 @@ export async function computeAvailability(opts: {
 }
 
 /** Validate a requested time is genuinely bookable (within a window, not overridden, not past). */
+/**
+ * Serialises everything that books one doctor, chamber and start time, until
+ * the transaction ends. Booking checked for a clash and then wrote, so five
+ * patients booking the same time together all saw it free and all got it; and
+ * approving requests claimed the slot whether or not it was still open. Both
+ * now check and write under this lock. A transaction-scoped advisory lock needs
+ * no row to exist yet -- a computed time has no slot until it is booked.
+ */
+export function lockAppointmentTime(tx: Prisma.TransactionClient, doctorId: string, chamberId: string, startsAt: Date) {
+  return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`appt:${doctorId}:${chamberId}:${startsAt.toISOString()}`}))`;
+}
+
 export async function isTimeBookable(opts: {
   doctorId: string;
   chamberId: string;
