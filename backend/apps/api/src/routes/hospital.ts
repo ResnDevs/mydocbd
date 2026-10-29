@@ -369,6 +369,9 @@ export async function hospitalRoutes(app: FastifyInstance) {
   app.post('/org/hospital/admissions', { preHandler: requirePermission('admission:create') }, async (request, reply) => {
     const body = admitSchema.parse(request.body);
     const organizationId = request.user.orgId;
+    // The bed and patient are checked below; the admitting doctor, shown by
+    // name on the bed board and the stay, was written straight from the body.
+    await assertRefsInOrg(organizationId, { doctorId: body.admittingDoctorId });
 
     const [bed, patient] = await Promise.all([
       prisma.bed.findFirst({ where: { id: body.bedId, organizationId } }),

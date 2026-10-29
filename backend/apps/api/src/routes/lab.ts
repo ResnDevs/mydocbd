@@ -276,7 +276,7 @@ export async function labRoutes(app: FastifyInstance) {
     const body = resultSchema.parse(request.body);
     const order = await prisma.labOrder.findFirst({
       where: { id, organizationId: request.user.orgId },
-      include: { patient: { select: { sex: true, age: true } }, specimens: true },
+      include: { patient: { select: { sex: true, age: true } }, specimens: true, items: { select: { id: true } } },
     });
     if (!order) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Order not found' } });
     if (order.verifiedAt) {
@@ -290,6 +290,17 @@ export async function labRoutes(app: FastifyInstance) {
       ? await prisma.labTest.findMany({ where: { id: { in: testIds }, organizationId: request.user.orgId }, include: { ranges: true } })
       : [];
     const byId = new Map(tests.map((t) => [t.id, t]));
+    // Both ids come from the body. A testId from another clinic was skipped
+    // for the range lookup and then stored anyway, and an orderItemId was never
+    // checked against this order, so a result could point at another clinic's
+    // test or at a line on someone else's order.
+    const items = new Set(order.items.map((i) => i.id));
+    if (testIds.some((t) => !byId.has(t))) {
+      return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Test not found' } });
+    }
+    if (body.results.some((r) => r.orderItemId && !items.has(r.orderItemId))) {
+      return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Order item is not on this order' } });
+    }
 
     await prisma.labResult.deleteMany({ where: { orderId: id } });
     await prisma.labResult.createMany({

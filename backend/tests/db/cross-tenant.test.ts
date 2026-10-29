@@ -516,6 +516,12 @@ const patientIn = async (t: Tenant) =>
       data: { id: `P-BYID-${Date.now()}-${++seq}`, organizationId: t.orgId, name: `${tagOf(t)} Spare Patient`, init: 'SP', age: 30, sex: 'M', blood: 'A+', phone: phone() },
     })
   ).id;
+const orderIn = async (t: Tenant) => {
+  const orderedById = (await prisma.doctorProfile.findUniqueOrThrow({ where: { id: t.doctorId } })).userId;
+  return (await prisma.labOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, orderedById, tests: ['Hb'] } })).id;
+};
+const testIn = async (t: Tenant) =>
+  (await prisma.labTest.create({ data: { organizationId: t.orgId, code: `XT${Date.now()}${++seq}`, name: `${tagOf(t)} Haemoglobin`, unit: 'g/dL' } })).id;
 const wardIn = async (t: Tenant) => (await prisma.ward.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Ward ${++seq}` } })).id;
 const bedIn = async (t: Tenant) => {
   const wardId = await wardIn(t);
@@ -868,11 +874,110 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       url: (id) => `/desk/billing/${id}`,
       snapshot: (id) => prisma.appointment.findUnique({ where: { id }, select: { meta: true, status: true } }),
     },
+    {
+      label: 'enter results on a lab order',
+      role: 'admin', method: 'PUT',
+      seed: (t) => orderIn(t),
+      url: (id) => `/lab/orders/${id}/results`,
+      payload: () => ({ results: [{ analyte: 'Hb', value: '13.5' }] }),
+      snapshot: (id) => prisma.labResult.count({ where: { orderId: id } }),
+    },
+    {
+      label: "enter results that name the clinic's lab test",
+      role: 'admin', method: 'PUT',
+      // This clinic's order, the named clinic's test: "order|test".
+      seed: async (t) => `${await orderIn(near)}|${await testIn(t)}`,
+      url: (id) => `/lab/orders/${id.split('|')[0]}/results`,
+      payload: (_t, id) => ({ results: [{ analyte: 'Hb', value: '13.5', testId: id.split('|')[1] }] }),
+      snapshot: (id) => prisma.labResult.count({ where: { testId: id.split('|')[1] } }),
+    },
+    {
+      label: "enter results that name a line on the clinic's order",
+      role: 'admin', method: 'PUT',
+      // This clinic's order; the line is on it for the near half and on the
+      // far clinic's order for the far half: "order|item".
+      seed: async (t) => {
+        const order = await orderIn(near);
+        const lineOrder = t === near ? order : await orderIn(t);
+        const item = await prisma.labOrderItem.create({ data: { orderId: lineOrder, name: `${tagOf(t)} Hb line` } });
+        return `${order}|${item.id}`;
+      },
+      url: (id) => `/lab/orders/${id.split('|')[0]}/results`,
+      payload: (_t, id) => ({ results: [{ analyte: 'Hb', value: '13.5', orderItemId: id.split('|')[1] }] }),
+      snapshot: (id) => prisma.labResult.count({ where: { orderItemId: id.split('|')[1] } }),
+    },
+    {
+      label: "bill the clinic's lab order",
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const order = await orderIn(t);
+        await prisma.labOrderItem.create({ data: { orderId: order, name: `${tagOf(t)} CBC line`, priceBdt: 250 } });
+        return order;
+      },
+      url: (id) => `/invoices/from-lab-order/${id}`,
+      snapshot: (id) => prisma.invoice.count({ where: { labOrderId: id } }),
+    },
+    {
+      label: "admit the clinic's patient into this clinic's bed",
+      role: 'admin', method: 'POST',
+      seed: async (t) => `${await patientIn(t)}|${await bedIn(near)}`,
+      url: () => '/org/hospital/admissions',
+      payload: (_t, id) => ({ patientId: id.split('|')[0], bedId: id.split('|')[1] }),
+      snapshot: (id) => prisma.admission.count({ where: { patientId: id.split('|')[0] } }),
+    },
+    {
+      label: "admit this clinic's patient into the clinic's bed",
+      role: 'admin', method: 'POST',
+      seed: async (t) => `${await patientIn(near)}|${await bedIn(t)}`,
+      url: () => '/org/hospital/admissions',
+      payload: (_t, id) => ({ patientId: id.split('|')[0], bedId: id.split('|')[1] }),
+      snapshot: (id) => prisma.bed.findUnique({ where: { id: id.split('|')[1] }, select: { status: true } }),
+    },
+    {
+      label: "admit under the clinic's doctor",
+      role: 'admin', method: 'POST',
+      seed: async (t) => `${await patientIn(near)}|${await bedIn(near)}|${(await doctorIn(t)).profileId}`,
+      url: () => '/org/hospital/admissions',
+      payload: (_t, id) => ({ patientId: id.split('|')[0], bedId: id.split('|')[1], admittingDoctorId: id.split('|')[2] }),
+      snapshot: (id) => prisma.admission.count({ where: { admittingDoctorId: id.split('|')[2] } }),
+    },
+    {
+      label: "add a bed to the clinic's ward",
+      role: 'admin', method: 'POST',
+      seed: wardIn,
+      url: () => '/org/hospital/beds',
+      payload: (_t, id) => ({ wardId: id, label: `B${++seq}` }),
+      snapshot: (id) => prisma.bed.count({ where: { wardId: id } }),
+    },
+    ...(['/billing/confirm', '/billing/demo-complete'] as const).map((route): Case => ({
+      label: `complete the clinic's demo payment through ${route}`,
+      role: 'admin', method: 'POST',
+      seed: async (t) =>
+        (await prisma.payment.create({ data: { organizationId: t.orgId, tranId: `CC-XTD-${Date.now()}-${++seq}`, amountBdt: 100, gatewayPayload: { initDemoMode: true } } })).tranId,
+      url: () => route,
+      payload: (_t, tranId) => ({ tranId }),
+      snapshot: (tranId) => prisma.payment.findUnique({ where: { tranId }, select: { status: true } }),
+    })),
+    {
+      label: 'bill a patient at the desk',
+      role: 'assistant', method: 'POST',
+      seed: patientIn,
+      url: () => '/desk/billing',
+      payload: (_t, id) => ({ patientId: id, amountBdt: 300 }),
+      snapshot: (id) => prisma.appointment.count({ where: { patientId: id } }),
+    },
   ];
 
   let receptionistPreset = '';
   beforeAll(async () => {
     receptionistPreset = (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'receptionist' } })).id;
+    // Desk billing bills against the assistant's working doctor and chamber.
+    const desk = await prisma.assistantProfile.findUniqueOrThrow({ where: { userId: near.assistantUserId } });
+    await prisma.assistantContext.upsert({
+      where: { assistantId: desk.id },
+      create: { assistantId: desk.id, doctorId: near.doctorId, chamberId: near.chamberId },
+      update: {},
+    });
   });
 
   for (const c of cases) {
@@ -917,7 +1022,9 @@ describe('by-id reads, each proved against its own clinic as well', () => {
   // As with the by-id writes: the far read must not leak, and the same read of
   // the near clinic's record must return it, so the refusal is tenancy and not
   // a permission, a missing route or an empty table.
-  type ReadCase = { label: string; role: 'admin' | 'doctor'; seed: (t: Tenant) => Promise<{ url: string; text: string }> };
+  // `refuse`: the route answers 404 for a record outside the clinic, so a 200
+  // is the leak even when the body carries no marker -- availability is times.
+  type ReadCase = { label: string; role: 'admin' | 'doctor'; refuse?: true; seed: (t: Tenant) => Promise<{ url: string; text: string }> };
   const cases: ReadCase[] = [
     { label: "a patient's referrals", role: 'doctor', seed: async (t) => ({ url: `/patients/${t.patientId}/referrals`, text: `${tagOf(t)} Cardiology` }) },
     { label: "a patient's certificates", role: 'doctor', seed: async (t) => ({ url: `/patients/${t.patientId}/certificates`, text: `${tagOf(t)} Doctor` }) },
@@ -947,6 +1054,19 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       await prisma.doctorReview.create({ data: { organizationId: t.orgId, doctorId: t.doctorId, patientId: await patientIn(t), rating: 5, comment } });
       return { url: `/doctors/${t.doctorId}/reviews`, text: comment };
     } },
+    { label: 'a desk invoice receipt', role: 'admin', seed: async (t) => {
+      const appt = await prisma.appointment.create({
+        data: { patientId: t.patientId, doctorId: t.doctorId, chamberId: t.chamberId, slotAt: soon(), status: 'confirmed' as never, meta: JSON.stringify({ invoiceId: `INV-R${++seq}`, amountBdt: 400, paid: false }) },
+      });
+      return { url: `/desk/billing/${appt.id}/receipt`, text: `${tagOf(t)} Patient` };
+    } },
+    { label: "a patient's prescription draft", role: 'doctor', refuse: true, seed: async (t) => {
+      const advice = `${tagOf(t)} draft advice ${++seq}`;
+      await prisma.prescription.create({ data: { patientId: t.patientId, doctorId: t.doctorId, status: 'draft' as never, advice: [advice] } });
+      return { url: `/patients/${t.patientId}/prescriptions/draft`, text: advice };
+    } },
+    { label: "a patient's extracted report values", role: 'doctor', refuse: true, seed: async (t) => ({ url: `/patients/${t.patientId}/report-values`, text: '' }) },
+    { label: "a doctor's availability", role: 'admin', refuse: true, seed: async (t) => ({ url: `/doctors/${t.doctorId}/availability`, text: '' }) },
     { label: 'a custom role', role: 'admin', seed: async (t) => {
       const name = `${tagOf(t)} Readable Role ${++seq}`;
       const role = await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
@@ -959,7 +1079,7 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const farRead = await c.seed(far);
       const res = await call('GET', farRead.url, c.role);
       expect(res.body, `${farRead.url} returned the far clinic's data`).not.toContain(MARKER);
-      expect([200, 403, 404], res.body.slice(0, 160)).toContain(res.statusCode);
+      expect(c.refuse ? [403, 404] : [200, 403, 404], res.body.slice(0, 160)).toContain(res.statusCode);
 
       const nearRead = await c.seed(near);
       const own = await call('GET', nearRead.url, c.role);

@@ -151,7 +151,7 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/lab/orders/:id` | `requirePermission('result:read')` | params | labOrder | organizationId, user.orgId | [lab.ts:197](../backend/apps/api/src/routes/lab.ts#L197) |
 | PUT | `/api/v1/lab/orders/:id/results` | `requirePermission('result:enter')` | params, body | labOrder, labTest, labResult | organizationId, user.orgId | [lab.ts:274](../backend/apps/api/src/routes/lab.ts#L274) |
 | POST | `/api/v1/lab/orders/:id/specimen` | `requirePermission('specimen:receive')` | params, body | labOrder, specimen | organizationId, user.orgId | [lab.ts:163](../backend/apps/api/src/routes/lab.ts#L163) |
-| POST | `/api/v1/lab/orders/:id/verify` | `requirePermission('result:verify')` | params | labOrder, labResult, auditLog | organizationId, user.orgId | [lab.ts:334](../backend/apps/api/src/routes/lab.ts#L334) |
+| POST | `/api/v1/lab/orders/:id/verify` | `requirePermission('result:verify')` | params | labOrder, labResult, auditLog | organizationId, user.orgId | [lab.ts:345](../backend/apps/api/src/routes/lab.ts#L345) |
 | GET | `/api/v1/lab/tests` | `requirePermission('labtest:read')` | query | labTest | organizationId, user.orgId | [lab.ts:33](../backend/apps/api/src/routes/lab.ts#L33) |
 | POST | `/api/v1/lab/tests` | `requirePermission('labtest:administer')` | body | labTest | organizationId, user.orgId | [lab.ts:86](../backend/apps/api/src/routes/lab.ts#L86) |
 | GET | `/api/v1/lab/worklist` | `requirePermission('worklist:read')` | query | labOrder | organizationId, user.orgId | [lab.ts:118](../backend/apps/api/src/routes/lab.ts#L118) |
@@ -164,8 +164,8 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/org/doctors/:id/active` | `requirePermission('user:administer')` | params, body | doctorProfile, chamber, auditLog | organizationId, user.orgId | [org.ts:392](../backend/apps/api/src/routes/org.ts#L392) |
 | GET | `/api/v1/org/hospital/admissions` | `requirePermission('admission:read')` | query | admission | organizationId, user.orgId | [hospital.ts:327](../backend/apps/api/src/routes/hospital.ts#L327) |
 | POST | `/api/v1/org/hospital/admissions` | `requirePermission('admission:create')` | body | bed, patient | organizationId, user.orgId | [hospital.ts:369](../backend/apps/api/src/routes/hospital.ts#L369) |
-| POST | `/api/v1/org/hospital/admissions/:id/discharge` | `requirePermission('admission:discharge')` | params, body | admission | organizationId, user.orgId | [hospital.ts:455](../backend/apps/api/src/routes/hospital.ts#L455) |
-| POST | `/api/v1/org/hospital/admissions/:id/transfer` | `requirePermission('admission:transfer')` | params, body | admission, bed | organizationId, user.orgId | [hospital.ts:418](../backend/apps/api/src/routes/hospital.ts#L418) |
+| POST | `/api/v1/org/hospital/admissions/:id/discharge` | `requirePermission('admission:discharge')` | params, body | admission | organizationId, user.orgId | [hospital.ts:458](../backend/apps/api/src/routes/hospital.ts#L458) |
+| POST | `/api/v1/org/hospital/admissions/:id/transfer` | `requirePermission('admission:transfer')` | params, body | admission, bed | organizationId, user.orgId | [hospital.ts:421](../backend/apps/api/src/routes/hospital.ts#L421) |
 | GET | `/api/v1/org/hospital/beds` | `requirePermission('ward:read')` | query | bed | organizationId, user.orgId | [hospital.ts:246](../backend/apps/api/src/routes/hospital.ts#L246) |
 | POST | `/api/v1/org/hospital/beds` | `requirePermission('ward:administer')` | body | ward, bed | organizationId, user.orgId | [hospital.ts:284](../backend/apps/api/src/routes/hospital.ts#L284) |
 | PATCH | `/api/v1/org/hospital/beds/:id` | `requirePermission('bed:update')` | params, body | bed | organizationId, user.orgId | [hospital.ts:307](../backend/apps/api/src/routes/hospital.ts#L307) |
@@ -188,7 +188,7 @@ is, because only it runs two organisations against the real handlers.
 | POST | `/api/v1/patients/:id/consents` | `requirePermission('consent:create')` + requireAuth | params, body | user, consentLog | organizationId, user.orgId | [clinical-docs.ts:222](../backend/apps/api/src/routes/clinical-docs.ts#L222) |
 | GET | `/api/v1/patients/:id/family` | `requirePermission('patient:read')` | params | patient, organization | organizationId, user.orgId | [patients.ts:129](../backend/apps/api/src/routes/patients.ts#L129) |
 | GET | `/api/v1/patients/:id/history` | `requirePermission('encounter:read')` | params | patient, historyEvent | organizationId, user.orgId | [patients.ts:582](../backend/apps/api/src/routes/patients.ts#L582) |
-| GET | `/api/v1/patients/:id/lab-results` | `requirePermission('result:read')` | params | patient, labResult | organizationId, user.orgId | [lab.ts:378](../backend/apps/api/src/routes/lab.ts#L378) |
+| GET | `/api/v1/patients/:id/lab-results` | `requirePermission('result:read')` | params | patient, labResult | organizationId, user.orgId | [lab.ts:389](../backend/apps/api/src/routes/lab.ts#L389) |
 | GET | `/api/v1/patients/:id/prescriptions` | `requireAuth` | params, query | patientProfile, patient, prescription, doctorProfile | organizationId, user.orgId | [patients.ts:541](../backend/apps/api/src/routes/patients.ts#L541) |
 | GET | `/api/v1/patients/:id/record-shares` | `requirePermission('recordshare:read')` | params | patientRecordShare | user.orgId | [record-share.ts:16](../backend/apps/api/src/routes/record-share.ts#L16) |
 | POST | `/api/v1/patients/:id/record-shares` | `requirePermission('recordshare:create')` | params, body | user | user.orgId | [record-share.ts:35](../backend/apps/api/src/routes/record-share.ts#L35) |
@@ -270,7 +270,7 @@ is, because only it runs two organisations against the real handlers.
 | DELETE | `/api/v1/drugs/:id/favorite` | `requireAuth` | params | doctorProfile, doctorFavoriteDrug | — | [drugs.ts:220](../backend/apps/api/src/routes/drugs.ts#L220) |
 | POST | `/api/v1/drugs/:id/favorite` | `requireAuth` | params | doctorProfile, doctorFavoriteDrug | — | [drugs.ts:208](../backend/apps/api/src/routes/drugs.ts#L208) |
 | GET | `/api/v1/me` | `requireRole('patient')` | — | patientProfile, organization | user.orgId | [me.ts:42](../backend/apps/api/src/routes/me.ts#L42) |
-| GET | `/api/v1/me/admission` | `requireRole('patient')` | — | patientProfile, admission | — | [hospital.ts:506](../backend/apps/api/src/routes/hospital.ts#L506) |
+| GET | `/api/v1/me/admission` | `requireRole('patient')` | — | patientProfile, admission | — | [hospital.ts:509](../backend/apps/api/src/routes/hospital.ts#L509) |
 | GET | `/api/v1/me/alerts` | `requireRole('patient')` | — | notification | — | [me.ts:426](../backend/apps/api/src/routes/me.ts#L426) |
 | GET | `/api/v1/me/appointments` | `requireRole('patient')` | — | patientProfile, appointment | user.orgId | [me.ts:587](../backend/apps/api/src/routes/me.ts#L587) |
 | POST | `/api/v1/me/appointments/:id/cancel` | `requireRole('patient')` | params | patientProfile, appointment, notification | user.orgId | [appointments.ts:336](../backend/apps/api/src/routes/appointments.ts#L336) |

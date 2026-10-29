@@ -29,7 +29,7 @@ what the `revision` field makes visible.
 |---|---|---|---|---|---|---|
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
-| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 174 tests, 159 of 226 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 67 in-scope endpoints never reached |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 189 tests, 170 of 226 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 56 in-scope endpoints never reached; most act only on the caller's own organisation |
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 242 passed |
+| `npm run test:db` | 257 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -117,13 +117,14 @@ reuse the token.
 | **A clinic administrator could rewrite the platform's integrations** — the SSLCommerz merchant account, the SMS gateway every OTP goes through, mail and storage — because `platformOrgGuard` admitted role `admin`. Not confirmed in production: no clinic-organisation administrator is seeded there (see below) | `routes/integrations.ts` | with the old guard, 4 tests fail and the writes land in the platform's settings; saves are now audited (mutation-proven) |
 | The platform owner's password was a literal in the seed, and every seed run — the production setup endpoint included — reset the owner back to it | `packages/db/prisma/seed.ts` | re-seeding the scratch database with a different `SEED_OWNER_PASSWORD` left the owner's hash unchanged; a short one is refused. Not an automated test. The production bundle was scanned: 0 of 187 chunks contain it |
 | **The settings API returned every colleague's authenticator secret**, and to platform staff the platform's integration credentials unmasked; `PUT /admin/settings` replaced the whole blob, so an administrator could remove someone's 2FA or repoint a doctor's signature | `lib/org-settings.ts`, `routes/cms.ts`, `routes/admin-mgmt.ts` | 3 tests fail against the old handlers |
+| Lab results could store another clinic's test or order line, and an admission another clinic's doctor as admitting | `routes/lab.ts`, `routes/hospital.ts` | 3 cases fail against the old handlers, plus the admissions list case |
 | A prescription line could name another clinic's private drug, on create and on edit; the edit and issue bodies were type casts that turned malformed input into a 500 | `routes/prescriptions.ts`, `lib/chamber-scope.ts` `assertDrugsUsable` | the case fails with either check removed, and with validation removed |
 | A clinic administrator could take over any account in the clinic — the owner's, or a doctor's, prescribing under their name — by changing its email and using forgot-password; and could switch the owner off | `routes/admin-mgmt.ts` `assertMayEdit` | 4 tests fail against the old handler; the email rule alone mutation-proven |
 | **A clinic could mark its own subscription paid without paying** — by posting `{"status":"VALID"}` to the IPN, by `demoMode: true` on `/billing/confirm`, by `/billing/demo-complete`, or with a `val_id` from an earlier or cheaper payment | `routes/payments.ts`, `lib/payment-confirm.ts` | 11 of 12 tests fail against the old code; 7 targeted mutations each caught |
 
 ## Next task, precisely
 
-Phase 1b: extend `cross-tenant.test.ts` toward the 67 in-scope endpoints it
+Phase 1b: extend `cross-tenant.test.ts` toward the 56 in-scope endpoints it
 never reaches, listed by file in `docs/isolation-coverage.md` (regenerate with
 `backend/scripts/isolation-coverage.ts`). New cases belong in the by-id block,
 whose near control is what makes a refusal mean something. Order by blast
@@ -376,9 +377,9 @@ checked against their documentation, and neither integration is enabled.
 
 ## Open risks
 
-1. **67 in-scope endpoints are never reached by the cross-tenant harness**
+1. **56 in-scope endpoints are never reached by the cross-tenant harness**
    (`docs/isolation-coverage.md`). Five defects were found in or around the
-   first 81 examined; none in the 67 positive-control cases added on 2026-10-29.
+   first 81 examined, and a sixth — lab results and admissions storing other clinics' references — in the positive-control cases added on 2026-10-29.
 2. **`User.passwordPlain` may still hold plaintext credentials in production.**
    Unverified this session; needs a connection the session does not hold.
 3. **10 reported missing foreign keys** are unverified against the live schema.
