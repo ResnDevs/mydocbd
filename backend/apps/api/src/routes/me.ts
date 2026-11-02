@@ -14,6 +14,7 @@ import { saveUserPushToken } from '../services/push.js';
 import { getTeleconsultRoom } from '../services/teleconsult.js';
 import { patientBloodDonorSchema } from '@connected-care/backend-shared';
 import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 const patientNotificationPrefsSchema = z.object({
   smsAppointments: z.boolean().optional(),
@@ -78,12 +79,8 @@ export async function meRoutes(app: FastifyInstance) {
     if (!data) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Image required' } });
     const buffer = await data.toBuffer();
     const storageKey = await saveUpload(buffer, data.filename);
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    settings[`avatar:patient:${profile.patientId}`] = storageKey;
-    await prisma.organization.update({
-      where: { id: request.user.orgId },
-      data: { settings: settings as Prisma.InputJsonValue },
+    await changeOrgSettings(request.user.orgId, async (settings) => {
+      settings[`avatar:patient:${profile.patientId}`] = storageKey;
     });
     return { ok: true, avatarUrl: `/api/v1/avatars/${encodeURIComponent(storageKey)}` };
   });
@@ -173,13 +170,9 @@ export async function meRoutes(app: FastifyInstance) {
 
   app.put('/me/notification-prefs', { preHandler: requireRole('patient') }, async (request) => {
     const body = patientNotificationPrefsSchema.parse(request.body);
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    const prev = (settings[`patientPrefs:${request.user.sub}`] as Record<string, boolean>) ?? {};
-    settings[`patientPrefs:${request.user.sub}`] = { ...prev, ...body };
-    await prisma.organization.update({
-      where: { id: request.user.orgId },
-      data: { settings: settings as Prisma.InputJsonValue },
+    const settings = await changeOrgSettings(request.user.orgId, async (settings) => {
+      const prev = (settings[`patientPrefs:${request.user.sub}`] as Record<string, boolean>) ?? {};
+      settings[`patientPrefs:${request.user.sub}`] = { ...prev, ...body };
     });
     return settings[`patientPrefs:${request.user.sub}`];
   });
@@ -639,15 +632,11 @@ export async function meRoutes(app: FastifyInstance) {
     const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
     if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Profile not found' } });
     const body = familyMemberSchema.parse(request.body);
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    const key = await getFamilyKey(profile.patientId);
-    const existing = Array.isArray(settings[key]) ? (settings[key] as Array<Record<string, unknown>>) : [];
     const member = { id: `fam_${Date.now()}`, ...body };
-    settings[key] = [...existing, member];
-    await prisma.organization.update({
-      where: { id: request.user.orgId },
-      data: { settings: settings as Prisma.InputJsonValue },
+    const key = await getFamilyKey(profile.patientId);
+    await changeOrgSettings(request.user.orgId, async (settings) => {
+      const existing = Array.isArray(settings[key]) ? (settings[key] as Array<Record<string, unknown>>) : [];
+      settings[key] = [...existing, member];
     });
     return member;
   });
@@ -702,18 +691,14 @@ export async function meRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string };
     const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub } });
     if (!profile) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Profile not found' } });
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    const key = await getFamilyKey(profile.patientId);
-    const existing = Array.isArray(settings[key]) ? (settings[key] as Array<{ id: string }>) : [];
-    const next = existing.filter((m) => m.id !== id);
-    if (next.length === existing.length) {
-      return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Family member not found' } });
-    }
-    settings[key] = next;
-    await prisma.organization.update({
-      where: { id: request.user.orgId },
-      data: { settings: settings as Prisma.InputJsonValue },
+    await changeOrgSettings(request.user.orgId, async (settings) => {
+      const key = await getFamilyKey(profile.patientId);
+      const existing = Array.isArray(settings[key]) ? (settings[key] as Array<{ id: string }>) : [];
+      const next = existing.filter((m) => m.id !== id);
+      if (next.length === existing.length) {
+        throw Object.assign(new Error('Family member not found'), { statusCode: 404 });
+      }
+      settings[key] = next;
     });
     return { ok: true };
   });

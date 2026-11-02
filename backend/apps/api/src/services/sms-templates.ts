@@ -1,5 +1,6 @@
 import { prisma } from '@connected-care/db';
 import { getPlatformOrgId } from './integrations.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 /** Catalogue of transactional SMS templates. `{{var}}` placeholders are filled at send
  *  time. Defaults below ship ready-to-use; the backend console can override each body
@@ -79,11 +80,10 @@ export async function listSmsTemplates() {
 export async function saveSmsTemplate(key: SmsTemplateKey, body: string) {
   const platformId = await getPlatformOrgId();
   if (!platformId) throw Object.assign(new Error('Platform org not configured'), { statusCode: 400 });
-  const org = await prisma.organization.findUnique({ where: { id: platformId }, select: { settings: true } });
-  const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-  const templates = { ...((settings['sms:templates'] as Record<string, string> | undefined) ?? {}) };
-  if (body.trim()) templates[key] = body.trim();
-  else delete templates[key];
-  settings['sms:templates'] = templates;
-  await prisma.organization.update({ where: { id: platformId }, data: { settings: settings as object } });
+  await changeOrgSettings(platformId, async (settings) => {
+    const templates = { ...((settings['sms:templates'] as Record<string, string> | undefined) ?? {}) };
+    if (body.trim()) templates[key] = body.trim();
+    else delete templates[key];
+    settings['sms:templates'] = templates;
+  });
 }

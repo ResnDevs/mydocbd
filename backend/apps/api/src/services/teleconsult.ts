@@ -3,6 +3,7 @@ import type { Prisma } from '@connected-care/db';
 import { prisma } from '@connected-care/db';
 import { loadEnv } from '@connected-care/backend-shared';
 import { buildJitsiRoomJwt } from '../lib/jitsi-jwt.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 export type TeleconsultRoom = {
   provider: 'daily' | 'jitsi';
@@ -25,12 +26,8 @@ async function loadStoredRoom(orgId: string, appointmentId: string): Promise<Sto
 }
 
 async function saveStoredRoom(orgId: string, appointmentId: string, room: StoredRoom) {
-  const org = await prisma.organization.findUnique({ where: { id: orgId } });
-  const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-  settings[`teleconsult:${appointmentId}`] = room;
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { settings: settings as Prisma.InputJsonValue },
+  await changeOrgSettings(orgId, async (settings) => {
+    settings[`teleconsult:${appointmentId}`] = room;
   });
 }
 

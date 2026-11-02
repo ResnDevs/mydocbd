@@ -1,6 +1,7 @@
 import { prisma, Prisma } from '@connected-care/db';
 import { loadEnv } from '@connected-care/backend-shared';
 import { describeLlm, isLlmConfigured } from './llm.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 export interface PaymentIntegration {
   provider: 'sslcommerz';
@@ -222,16 +223,9 @@ export async function getAiModel(orgId?: string | null) {
 }
 
 async function mergeOrgSettings(orgId: string, patch: Partial<OrgSettings>) {
-  const org = await prisma.organization.findUnique({ where: { id: orgId } });
-  const current = (org?.settings as OrgSettings) ?? {};
-  const next = {
-    ...current,
-    ...patch,
-    integrations: { ...current.integrations, ...patch.integrations },
-  };
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { settings: next as unknown as Prisma.InputJsonValue },
+  await changeOrgSettings(orgId, (settings) => {
+    const current = settings as OrgSettings;
+    Object.assign(settings, { ...patch, integrations: { ...current.integrations, ...patch.integrations } });
   });
   return getIntegrationSettings(orgId);
 }

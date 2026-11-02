@@ -15,6 +15,7 @@ import { assertOwnPatientOrStaff } from '../lib/record-access.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { isPlatformAdminUser, patientWhereById } from '../lib/platform-admin.js';
 import { mimeFromName, readUpload, saveUpload } from '../services/storage.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 const patientPatchSchema = z.object({
   name: z.string().min(1).optional(),
@@ -322,10 +323,9 @@ export async function patientRoutes(app: FastifyInstance) {
     if (!data) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Image required' } });
     const buffer = await data.toBuffer();
     const storageKey = await saveUpload(buffer, data.filename);
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    settings[`avatar:patient:${id}`] = storageKey;
-    await prisma.organization.update({ where: { id: request.user.orgId }, data: { settings: settings as Prisma.InputJsonValue } });
+    await changeOrgSettings(request.user.orgId, async (settings) => {
+      settings[`avatar:patient:${id}`] = storageKey;
+    });
     return { ok: true, avatarUrl: `/api/v1/avatars/${encodeURIComponent(storageKey)}` };
   });
 
@@ -371,14 +371,10 @@ export async function patientRoutes(app: FastifyInstance) {
       await prisma.patient.delete({ where: { id } });
     }
 
-    const org = await prisma.organization.findUnique({ where: { id: existing.organizationId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    delete settings[`avatar:patient:${id}`];
-    delete settings[`family:patient:${id}`];
-    if (profile) delete settings[`pushTokens:${profile.userId}`];
-    await prisma.organization.update({
-      where: { id: existing.organizationId },
-      data: { settings: settings as Prisma.InputJsonValue },
+    await changeOrgSettings(existing.organizationId, async (settings) => {
+      delete settings[`avatar:patient:${id}`];
+      delete settings[`family:patient:${id}`];
+      if (profile) delete settings[`pushTokens:${profile.userId}`];
     });
 
     await prisma.auditLog.create({

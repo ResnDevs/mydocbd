@@ -7,6 +7,7 @@ import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
 import { parsePagination } from '../lib/pagination.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 export async function assistantRoutes(app: FastifyInstance) {
   app.get('/chambers', { preHandler: requireAuth }, async (request) => {
@@ -110,16 +111,12 @@ export async function assistantRoutes(app: FastifyInstance) {
 
   app.put('/assistants/prefs', { preHandler: requireRole('assistant', 'admin') }, async (request) => {
     const body = request.body as { printToken?: boolean; smsReminders?: boolean };
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    settings[`assistant:${request.user.sub}`] = {
-      printToken: body.printToken ?? true,
-      smsReminders: body.smsReminders ?? true,
-    };
-    if (body.smsReminders !== undefined) settings.appointmentReminders = body.smsReminders;
-    await prisma.organization.update({
-      where: { id: request.user.orgId },
-      data: { settings: settings as Prisma.InputJsonValue },
+    await changeOrgSettings(request.user.orgId, async (settings) => {
+      settings[`assistant:${request.user.sub}`] = {
+        printToken: body.printToken ?? true,
+        smsReminders: body.smsReminders ?? true,
+      };
+      if (body.smsReminders !== undefined) settings.appointmentReminders = body.smsReminders;
     });
     return { ok: true };
   });

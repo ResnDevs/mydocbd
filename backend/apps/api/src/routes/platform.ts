@@ -253,7 +253,8 @@ export async function platformRoutes(app: FastifyInstance) {
         ...(body.supportPhone !== undefined && { supportPhone: body.supportPhone }),
       },
     });
-    return org;
+    // Not the whole row: its settings carry the clinic's own credentials.
+    return { id: org.id, slug: org.slug, name: org.name, supportPhone: org.supportPhone, timezone: org.timezone };
   });
 
   app.get('/platform/messages', { preHandler: platformGuard }, async () => {

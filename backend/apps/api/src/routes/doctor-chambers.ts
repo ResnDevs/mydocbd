@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma, Prisma } from '@connected-care/db';
 import { requireRole } from '../plugins/auth-guard.js';
 import { saveUpload } from '../services/storage.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 const MAX_CHAMBERS = 10;
 
@@ -57,10 +58,9 @@ export async function doctorChamberRoutes(app: FastifyInstance) {
     const data = await request.file();
     if (!data) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Logo image required' } });
     const storageKey = await saveUpload(await data.toBuffer(), data.filename);
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    settings[chamberLogoKey(id)] = storageKey;
-    await prisma.organization.update({ where: { id: request.user.orgId }, data: { settings: settings as Prisma.InputJsonValue } });
+    await changeOrgSettings(request.user.orgId, async (settings) => {
+      settings[chamberLogoKey(id)] = storageKey;
+    });
     return { ok: true, logoUrl: `/api/v1/avatars/${encodeURIComponent(storageKey)}` };
   });
 

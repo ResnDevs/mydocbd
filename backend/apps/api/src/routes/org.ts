@@ -6,6 +6,7 @@ import { requirePermission } from '../plugins/permissions.js';
 import { getOrgSubscriptionState } from '../lib/subscription.js';
 import { saveUpload } from '../services/storage.js';
 import { notifyUser } from '../services/push.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 const createOrgDoctorSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -207,10 +208,9 @@ export async function orgRoutes(app: FastifyInstance) {
     const data = await request.file();
     if (!data) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Logo image required' } });
     const storageKey = await saveUpload(await data.toBuffer(), data.filename);
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    settings['logo:org'] = storageKey;
-    await prisma.organization.update({ where: { id: request.user.orgId }, data: { settings: settings as Prisma.InputJsonValue } });
+    await changeOrgSettings(request.user.orgId, async (settings) => {
+      settings['logo:org'] = storageKey;
+    });
     return { ok: true, logoUrl: `/api/v1/avatars/${encodeURIComponent(storageKey)}` };
   });
 

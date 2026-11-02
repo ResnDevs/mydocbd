@@ -8,6 +8,7 @@ import { getQueuePayload } from '../services/queue.js';
 import { sendSms } from '../services/sms.js';
 import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
 import { saveUpload } from '../services/storage.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 function formatTimeAgo(date: Date): string {
   const mins = Math.floor((Date.now() - date.getTime()) / 60000);
@@ -36,10 +37,9 @@ export async function dashboardRoutes(app: FastifyInstance) {
   }
 
   async function setDoctorPrefs(orgId: string, userId: string, notifications: typeof defaultNotifications) {
-    const org = await prisma.organization.findUnique({ where: { id: orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    settings[`doctor:${userId}`] = { notifications };
-    await prisma.organization.update({ where: { id: orgId }, data: { settings: settings as Prisma.InputJsonValue } });
+    await changeOrgSettings(orgId, async (settings) => {
+      settings[`doctor:${userId}`] = { notifications };
+    });
   }
 
   app.get('/doctor/profile', { preHandler: requireRole('doctor') }, async (request, reply) => {
@@ -84,12 +84,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (!data) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Signature image required' } });
     const buffer = await data.toBuffer();
     const storageKey = await saveUpload(buffer, data.filename);
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    settings[`signature:doctor:${request.user.sub}`] = storageKey;
-    await prisma.organization.update({
-      where: { id: request.user.orgId },
-      data: { settings: settings as Prisma.InputJsonValue },
+    await changeOrgSettings(request.user.orgId, async (settings) => {
+      settings[`signature:doctor:${request.user.sub}`] = storageKey;
     });
     return { ok: true, signatureUrl: `/api/v1/avatars/${encodeURIComponent(storageKey)}` };
   });
@@ -99,12 +95,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (!data) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Image required' } });
     const buffer = await data.toBuffer();
     const storageKey = await saveUpload(buffer, data.filename);
-    const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-    settings[`avatar:doctor:${request.user.sub}`] = storageKey;
-    await prisma.organization.update({
-      where: { id: request.user.orgId },
-      data: { settings: settings as Prisma.InputJsonValue },
+    await changeOrgSettings(request.user.orgId, async (settings) => {
+      settings[`avatar:doctor:${request.user.sub}`] = storageKey;
     });
     return { ok: true, avatarUrl: `/api/v1/avatars/${encodeURIComponent(storageKey)}` };
   });

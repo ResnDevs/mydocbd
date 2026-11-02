@@ -2,6 +2,7 @@ import type { Prisma } from '@connected-care/db';
 import { prisma } from '@connected-care/db';
 import { getIntegrationSettings, getPlatformOrgId } from './integrations.js';
 import { parseServiceAccountJson, sendFcmV1, type FcmServiceAccount } from '../lib/fcm-v1.js';
+import { changeOrgSettings } from '../lib/org-settings.js';
 
 export type WebPushSubscription = {
   endpoint: string;
@@ -105,16 +106,12 @@ export async function saveUserPushToken(
     },
   });
 
-  const org = await prisma.organization.findUnique({ where: { id: orgId } });
-  const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-  const key = `pushTokens:${userId}`;
-  const list = (settings[key] as PushDevice[]) ?? [];
-  const entry: PushDevice = { token, platform, at: new Date().toISOString() };
-  if (subscription) entry.subscription = subscription;
-  settings[key] = [entry, ...list.filter((d) => d.token !== token)].slice(0, 8);
-  await prisma.organization.update({
-    where: { id: orgId },
-    data: { settings: settings as Prisma.InputJsonValue },
+  await changeOrgSettings(orgId, async (settings) => {
+    const key = `pushTokens:${userId}`;
+    const list = (settings[key] as PushDevice[]) ?? [];
+    const entry: PushDevice = { token, platform, at: new Date().toISOString() };
+    if (subscription) entry.subscription = subscription;
+    settings[key] = [entry, ...list.filter((d) => d.token !== token)].slice(0, 8);
   });
 }
 

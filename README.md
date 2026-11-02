@@ -179,7 +179,9 @@ What is actually enforced, rather than a checklist:
   Not every write; reading the code is the way to know which.
 
 Known gaps are listed under "Open risks" in `docs/COMPLETION-PLAN.md`, among them
-an unset backend IP allowlist and Jitsi rooms that are not JWT-signed.
+an unset backend IP allowlist. Teleconsultation refuses to open a room in
+production until `DAILY_API_KEY` or a self-hosted Jitsi with signed JWTs is
+configured — a public `meet.jit.si` room is never handed out there.
 
 ## Deployment
 

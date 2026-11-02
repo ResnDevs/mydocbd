@@ -1,3 +1,5 @@
+import { prisma, type Prisma } from '@connected-care/db';
+
 /**
  * Organization.settings is one JSON blob holding two kinds of thing: what an
  * administrator edits on the settings page, and what the server keeps for
@@ -31,4 +33,26 @@ export function mergeEditableSettings(current: unknown, incoming: Record<string,
     throw Object.assign(new Error(`Not editable here: ${refused.join(', ')}`), { statusCode: 400 });
   }
   return { ...((current ?? {}) as Record<string, unknown>), ...incoming };
+}
+
+/**
+ * Changes Organization.settings under a row lock, and is the only way to write
+ * it. Eighteen writers each read the value, changed one key and wrote the whole
+ * of it back, so writers that met kept only the change that landed last: ten
+ * patients saving their preferences together kept one, and a doctor's
+ * signature, a logo, a push token or a settings-page save could vanish without
+ * an error. `change` edits the copy it is given; throw from it to refuse.
+ */
+export async function changeOrgSettings(
+  orgId: string,
+  change: (settings: Record<string, unknown>) => void | Promise<void>,
+): Promise<Record<string, unknown>> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "Organization" WHERE "id" = ${orgId} FOR UPDATE`;
+    const org = await tx.organization.findUnique({ where: { id: orgId }, select: { settings: true } });
+    const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
+    await change(settings);
+    await tx.organization.update({ where: { id: orgId }, data: { settings: settings as Prisma.InputJsonValue } });
+    return settings;
+  });
 }

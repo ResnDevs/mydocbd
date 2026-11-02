@@ -3,7 +3,7 @@ import { cmsRevertSchema, contentQuerySchema, contentUpdateSchema, featureFlagsS
 import { prisma, type Prisma } from '@connected-care/db';
 import { resolveContent, resolveTheme } from '../services/cms.js';
 import { requirePermission } from '../plugins/permissions.js';
-import { editableSettings, mergeEditableSettings } from '../lib/org-settings.js';
+import { editableSettings, mergeEditableSettings, changeOrgSettings } from '../lib/org-settings.js';
 
 export async function cmsRoutes(app: FastifyInstance) {
   app.get('/content', async (request) => {
@@ -42,15 +42,11 @@ export async function cmsRoutes(app: FastifyInstance) {
       },
     });
     if (existing) {
-      const org = await prisma.organization.findUnique({ where: { id: request.user.orgId } });
-      const settings = { ...((org?.settings ?? {}) as Record<string, unknown>) };
-      const histKey = `cmsHistory:${body.locale}:${key}`;
-      const revisions = (settings[histKey] as Array<{ version: number; value: string; savedAt: string }>) ?? [];
-      revisions.unshift({ version: existing.version, value: existing.value, savedAt: new Date().toISOString() });
-      settings[histKey] = revisions.slice(0, 20);
-      await prisma.organization.update({
-        where: { id: request.user.orgId },
-        data: { settings: settings as Prisma.InputJsonValue },
+      await changeOrgSettings(request.user.orgId, async (settings) => {
+        const histKey = `cmsHistory:${body.locale}:${key}`;
+        const revisions = (settings[histKey] as Array<{ version: number; value: string; savedAt: string }>) ?? [];
+        revisions.unshift({ version: existing.version, value: existing.value, savedAt: new Date().toISOString() });
+        settings[histKey] = revisions.slice(0, 20);
       });
     }
     const entry = await prisma.contentEntry.upsert({
@@ -114,12 +110,10 @@ export async function cmsRoutes(app: FastifyInstance) {
 
   app.put('/admin/settings', { preHandler: requirePermission('org:administer') }, async (request) => {
     const body = settingsUpdateSchema.parse(request.body);
-    const current = await prisma.organization.findUnique({ where: { id: request.user.orgId }, select: { settings: true } });
-    const org = await prisma.organization.update({
-      where: { id: request.user.orgId },
-      data: { settings: mergeEditableSettings(current?.settings, body.settings) as Prisma.InputJsonValue },
+    const saved = await changeOrgSettings(request.user.orgId, (settings) => {
+      Object.assign(settings, mergeEditableSettings(settings, body.settings));
     });
-    return { settings: editableSettings(org.settings) };
+    return { settings: editableSettings(saved) };
   });
 
   app.get('/admin/theme', { preHandler: requirePermission('org:read') }, async (request) => {

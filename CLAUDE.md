@@ -51,6 +51,9 @@ Prisma 5.22 against PostgreSQL (Supabase in production). Migrations live in
 - **Never point a check script or test at production.** They create and delete
   organisations, users and patients. Use a scratch database. The one exception
   is `backend/scripts/check-integrity.ts`, which only reads.
+- Write `Organization.settings` only through `changeOrgSettings`
+  (`lib/org-settings.ts`). It is one JSON value with many writers; reading it,
+  changing a key and writing it back lets concurrent writers erase each other.
 - Delete an organisation with `deleteOrganization` (`lib/organization.ts`), not
   `prisma.organization.delete`: RESTRICT keys under beds and chambers fail the
   bare cascade for any clinic that has admitted or booked anyone.
