@@ -118,6 +118,8 @@ model Organization {
   bloodEmailLogs      BloodEmailLog[]
   labOrders           LabOrder[]
   inventoryItems      InventoryItem[]
+  stockBatches        StockBatch[]
+  stockMovements      StockMovement[]
   medicalCertificates MedicalCertificate[]
   pharmacyOrders      PharmacyOrder[]
   vaccinationRecords  VaccinationRecord[]
@@ -1350,6 +1352,8 @@ model InventoryItem {
   updatedAt      DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  batches      StockBatch[]
+  movements    StockMovement[]
 
   @@index([organizationId, name])
   @@index([organizationId, chamberId])
@@ -1652,4 +1656,59 @@ model UserTwoFactor {
   updatedAt    DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// One delivery of a stock item, with its own expiry. Dispensing takes from the
+/// batch that expires first and never from one that has expired; stock with no
+/// batch is what was counted before batches existed.
+model StockBatch {
+  id             String    @id @default(cuid())
+  organizationId String
+  itemId         String
+  batchNo        String
+  expiresAt      DateTime?
+  /// What is left of this delivery.
+  quantity       Int
+  receivedQty    Int
+  receivedAt     DateTime  @default(now())
+  supplier       String?
+  unitCostBdt    Int?
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  item         InventoryItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  movements    StockMovement[]
+
+  @@unique([itemId, batchNo])
+  @@index([organizationId, expiresAt])
+}
+
+/// Every change to a stock level: why, by whom, against what, and the item's
+/// quantity afterwards. Written by lib/stock.ts and nothing else, so the last
+/// row's balanceAfter is the item's quantity.
+model StockMovement {
+  id             String   @id @default(cuid())
+  /// Order of writing. createdAt cannot give it: Postgres stamps every row in a
+  /// transaction with the transaction's start, and one dispense across two
+  /// batches writes two rows.
+  seq            Int      @default(autoincrement())
+  organizationId String
+  itemId         String
+  batchId        String?
+  /// The change actually made, after any floor at zero.
+  delta          Int
+  balanceAfter   Int
+  /// opening | receive | dispense | adjust | expire
+  reason         String
+  refType        String?
+  refId          String?
+  note           String?
+  actorId        String?
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  item         InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  batch        StockBatch?   @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([itemId, seq])
+  @@index([organizationId, createdAt])
 }

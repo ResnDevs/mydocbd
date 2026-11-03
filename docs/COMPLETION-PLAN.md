@@ -29,7 +29,7 @@ what the `revision` field makes visible.
 |---|---|---|---|---|---|---|
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
-| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 190 tests, 171 of 226 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 55 in-scope endpoints never reached; most act only on the caller's own organisation |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 195 tests, 176 of 231 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 55 in-scope endpoints never reached; most act only on the caller's own organisation |
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
@@ -38,11 +38,11 @@ what the `revision` field makes visible.
 | 4b | Backups and scheduled jobs | assumed working | the real state, documented and made honest | 9 guard tests, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Supabase plan/PITR unverifiable from here; scheduler and `CRON_SECRET` are the user's decision |
 | 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
 | 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | none | NOT STARTED | scope: each is a module, not a task |
-| 6b | Pharmacy & inventory depth | 6 endpoints, permission-gated | batch, expiry, FEFO, ledger | guard + body-validation only | PARTIALLY IMPLEMENTED | — |
+| 6b | Pharmacy & inventory depth | 6 endpoints, permission-gated | batch, expiry, FEFO, ledger | `stock.test.ts` 5, mutation-proven; 5 cross-tenant cases; 2 integrity rules; exercised by hand in the browser | IMPLEMENTED, TESTS INCOMPLETE | no automated UI test; procurement (requisitions, purchase orders) and count approval not started |
 | 7 | README contradictions | stale claims | matches the repository | every factual claim checked against the code or production | COMPLETE | — |
 | 7b | `graphify-out/` decision | untracked, undecided | ignored or tracked, with a reason | n/a | COMPLETE | gitignored: generated, unread by the build, machine-local paths, 7 MB rewritten per rebuild; regeneration in CLAUDE.md. One `.gitignore` line to reverse if a committed graph is wanted for other checkouts |
 | 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
-| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings); `scripts/check-integrity.ts`, a read-only checker of 10 rules, each shown to fire (`integrity-check.test.ts`) | PARTIALLY IMPLEMENTED | not yet run against production (needs the owner's database access) |
+| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings); `scripts/check-integrity.ts`, a read-only checker of 12 rules, each shown to fire (`integrity-check.test.ts`) | PARTIALLY IMPLEMENTED | not yet run against production (needs the owner's database access) |
 | 9 | Test and build matrix | 5 check scripts, no runner | runner plus a recorded matrix | see below | PARTIALLY IMPLEMENTED | no CI wiring (Actions minutes limited by the user) |
 | 11 | Payment integrity | client could mark its own payment paid four ways | paid only on the gateway's word about this payment | `payment-integrity.test.ts` 14, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Nagad/Rocket binding unverified; production demo checkout needs the user's `ALLOW_DEMO_PAYMENTS` decision |
 | 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | IMPLEMENTED, TESTS INCOMPLETE | `/health` now reports `revision`; no automated smoke suite |
@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 286 passed |
+| `npm run test:db` | 296 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |

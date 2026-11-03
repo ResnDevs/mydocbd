@@ -95,6 +95,27 @@ export function rules(prisma: PrismaClient): Rule[] {
         WHERE "quantity" < 0 AND (${org}::text IS NULL OR "organizationId" = ${org})`,
     },
     {
+      rule: 'stock-ledger-balances',
+      why: 'every stock change writes a ledger row; a count the ledger does not add up to changed without one',
+      query: (org) => prisma.$queryRaw`
+        SELECT i."id", 'quantity ' || i."quantity" || ', ledger sums to ' || SUM(m."delta") || ', last balance ' ||
+               (SELECT m2."balanceAfter" FROM "StockMovement" m2 WHERE m2."itemId" = i."id" ORDER BY m2."seq" DESC LIMIT 1) AS detail
+        FROM "InventoryItem" i JOIN "StockMovement" m ON m."itemId" = i."id"
+        WHERE ${org}::text IS NULL OR i."organizationId" = ${org}
+        GROUP BY i."id"
+        HAVING SUM(m."delta") <> i."quantity"
+            OR (SELECT m2."balanceAfter" FROM "StockMovement" m2 WHERE m2."itemId" = i."id" ORDER BY m2."seq" DESC LIMIT 1) <> i."quantity"`,
+    },
+    {
+      rule: 'batches-within-stock',
+      why: 'batches are part of the count; batches holding more than the item says is on the shelf means one of them is wrong',
+      query: (org) => prisma.$queryRaw`
+        SELECT i."id", 'batches hold ' || SUM(b."quantity") || ' of a count of ' || i."quantity" AS detail
+        FROM "InventoryItem" i JOIN "StockBatch" b ON b."itemId" = i."id"
+        WHERE ${org}::text IS NULL OR i."organizationId" = ${org}
+        GROUP BY i."id" HAVING SUM(b."quantity") > i."quantity"`,
+    },
+    {
       rule: 'verified-order-has-verified-results',
       why: 'nothing is released to a patient until verified; an order signed off with unsigned results releases them unchecked',
       query: (org) => prisma.$queryRaw`

@@ -10,11 +10,11 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**405 endpoints** across 42 route files.
+**410 endpoints** across 42 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 208 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 213 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 84 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
@@ -22,7 +22,7 @@ is, because only it runs two organisations against the real handlers.
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
-## ORG_SCOPED (208)
+## ORG_SCOPED (213)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -135,10 +135,15 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/drugs/lookup` | `requireAuth` | query | drug | user.orgId | [drugs.ts:140](../backend/apps/api/src/routes/drugs.ts#L140) |
 | GET | `/api/v1/drugs/prices` | `requireAuth` | — | drug | user.orgId | [drugs.ts:196](../backend/apps/api/src/routes/drugs.ts#L196) |
 | GET | `/api/v1/drugs/stats` | `requireAuth` | — | drug | organizationId, user.orgId | [drugs.ts:124](../backend/apps/api/src/routes/drugs.ts#L124) |
-| GET | `/api/v1/inventory` | `requirePermission('inventory:read')` + requireActiveSubscription | query | inventoryItem | organizationId, user.orgId | [inventory.ts:9](../backend/apps/api/src/routes/inventory.ts#L9) |
-| POST | `/api/v1/inventory` | `requirePermission('inventory:administer')` + requireActiveSubscription | body | inventoryItem | organizationId, user.orgId | [inventory.ts:50](../backend/apps/api/src/routes/inventory.ts#L50) |
-| DELETE | `/api/v1/inventory/:id` | `requirePermission('inventory:administer')` + requireActiveSubscription | params | inventoryItem | organizationId, user.orgId | [inventory.ts:146](../backend/apps/api/src/routes/inventory.ts#L146) |
-| PATCH | `/api/v1/inventory/:id` | `requirePermission('inventory:adjust')` + requireActiveSubscription | params, body | — | organizationId, user.orgId | [inventory.ts:91](../backend/apps/api/src/routes/inventory.ts#L91) |
+| GET | `/api/v1/inventory` | `requirePermission('inventory:read')` + requireActiveSubscription | query | inventoryItem | organizationId, user.orgId | [inventory.ts:10](../backend/apps/api/src/routes/inventory.ts#L10) |
+| POST | `/api/v1/inventory` | `requirePermission('inventory:administer')` + requireActiveSubscription | body | — | organizationId, user.orgId | [inventory.ts:51](../backend/apps/api/src/routes/inventory.ts#L51) |
+| DELETE | `/api/v1/inventory/:id` | `requirePermission('inventory:administer')` + requireActiveSubscription | params | inventoryItem | organizationId, user.orgId | [inventory.ts:253](../backend/apps/api/src/routes/inventory.ts#L253) |
+| PATCH | `/api/v1/inventory/:id` | `requirePermission('inventory:adjust')` + requireActiveSubscription | params, query, body | inventoryItem, stockBatch, stockMovement | organizationId, user.orgId | [inventory.ts:98](../backend/apps/api/src/routes/inventory.ts#L98) |
+| GET | `/api/v1/inventory/:id/batches` | `requirePermission('inventory:read')` + requireActiveSubscription | params | inventoryItem, stockBatch | organizationId, user.orgId | [inventory.ts:148](../backend/apps/api/src/routes/inventory.ts#L148) |
+| POST | `/api/v1/inventory/:id/batches` | `requirePermission('inventory:adjust')` + requireActiveSubscription | params, body | — | user.orgId | [inventory.ts:175](../backend/apps/api/src/routes/inventory.ts#L175) |
+| GET | `/api/v1/inventory/:id/movements` | `requirePermission('inventory:read')` + requireActiveSubscription | params, query | inventoryItem, stockMovement | organizationId, user.orgId | [inventory.ts:196](../backend/apps/api/src/routes/inventory.ts#L196) |
+| POST | `/api/v1/inventory/expired/write-off` | `requirePermission('inventory:adjust')` + requireActiveSubscription | — | — | user.orgId | [inventory.ts:249](../backend/apps/api/src/routes/inventory.ts#L249) |
+| GET | `/api/v1/inventory/expiring` | `requirePermission('inventory:read')` + requireActiveSubscription | query | stockBatch | organizationId, user.orgId | [inventory.ts:224](../backend/apps/api/src/routes/inventory.ts#L224) |
 | GET | `/api/v1/invoices` | `requirePermission('invoice:read')` | query | invoice | organizationId, user.orgId | [billing.ts:249](../backend/apps/api/src/routes/billing.ts#L249) |
 | POST | `/api/v1/invoices` | `requirePermission('invoice:create')` | body | patient, invoice | organizationId, user.orgId | [billing.ts:137](../backend/apps/api/src/routes/billing.ts#L137) |
 | GET | `/api/v1/invoices/:id` | `requirePermission('invoice:read')` | params | invoice | organizationId, user.orgId | [billing.ts:269](../backend/apps/api/src/routes/billing.ts#L269) |
@@ -204,8 +209,8 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/patients/:patientId/intake/:id/reviewed` | `requirePermission('intake:review')` | params | intakeForm | organizationId, user.orgId | [intake.ts:90](../backend/apps/api/src/routes/intake.ts#L90) |
 | GET | `/api/v1/patients/:patientId/prescriptions/draft` | `requirePermission('prescription:read')` | params | patient, doctorProfile, prescription, refillRequest +1 | organizationId, user.orgId | [prescriptions.ts:441](../backend/apps/api/src/routes/prescriptions.ts#L441) |
 | GET | `/api/v1/patients/search` | `requireAuth` | query | patient | organizationId, user.orgId | [patients.ts:75](../backend/apps/api/src/routes/patients.ts#L75) |
-| GET | `/api/v1/pharmacy/orders` | `requirePermission('pharmacy:read')` + requireActiveSubscription | query | pharmacyOrder, prescription | organizationId, user.orgId | [pharmacy.ts:20](../backend/apps/api/src/routes/pharmacy.ts#L20) |
-| PATCH | `/api/v1/pharmacy/orders/:id` | `requirePermission('pharmacy:dispense')` + requireActiveSubscription | params, body | pharmacyOrder, prescription, inventoryItem, patientProfile | organizationId, user.orgId | [pharmacy.ts:67](../backend/apps/api/src/routes/pharmacy.ts#L67) |
+| GET | `/api/v1/pharmacy/orders` | `requirePermission('pharmacy:read')` + requireActiveSubscription | query | pharmacyOrder, prescription | organizationId, user.orgId | [pharmacy.ts:21](../backend/apps/api/src/routes/pharmacy.ts#L21) |
+| PATCH | `/api/v1/pharmacy/orders/:id` | `requirePermission('pharmacy:dispense')` + requireActiveSubscription | params, body | pharmacyOrder, prescription, inventoryItem, patientProfile | organizationId, user.orgId | [pharmacy.ts:68](../backend/apps/api/src/routes/pharmacy.ts#L68) |
 | POST | `/api/v1/prescriptions` | `requirePermission('prescription:create')` | body | patient, doctorProfile, prescription | organizationId, user.orgId | [prescriptions.ts:125](../backend/apps/api/src/routes/prescriptions.ts#L125) |
 | GET | `/api/v1/prescriptions/:id` | `requireAuth` | params | prescription | organizationId, user.orgId | [prescriptions.ts:481](../backend/apps/api/src/routes/prescriptions.ts#L481) |
 | PUT | `/api/v1/prescriptions/:id` | `requirePermission('prescription:update')` | params, body | doctorProfile, prescription, prescriptionLine | organizationId, user.orgId | [prescriptions.ts:165](../backend/apps/api/src/routes/prescriptions.ts#L165) |

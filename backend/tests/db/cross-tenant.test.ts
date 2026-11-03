@@ -970,6 +970,14 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.labTest.count({ where: { parentId: id } }),
     },
     {
+      label: "receive a batch into the clinic's stock item",
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Stocked`, quantity: 0 } })).id,
+      url: (id) => `/inventory/${id}/batches`,
+      payload: () => ({ batchNo: `B${Date.now()}${++seq}`, quantity: 5 }),
+      snapshot: (id) => prisma.stockBatch.count({ where: { itemId: id } }),
+    },
+    {
       label: 'bill a patient at the desk',
       role: 'assistant', method: 'POST',
       seed: patientIn,
@@ -1078,6 +1086,18 @@ describe('by-id reads, each proved against its own clinic as well', () => {
     } },
     { label: "a patient's extracted report values", role: 'doctor', refuse: true, seed: async (t) => ({ url: `/patients/${t.patientId}/report-values`, text: '' }) },
     { label: "a doctor's availability", role: 'admin', refuse: true, seed: async (t) => ({ url: `/doctors/${t.doctorId}/availability`, text: '' }) },
+    { label: "a stock item's batches", role: 'admin', seed: async (t) => {
+      const item = await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name: 'Batched', quantity: 3 } });
+      const batchNo = `${tagOf(t)}-LOT-${++seq}`;
+      await prisma.stockBatch.create({ data: { organizationId: t.orgId, itemId: item.id, batchNo, quantity: 3, receivedQty: 3 } });
+      return { url: `/inventory/${item.id}/batches`, text: batchNo };
+    } },
+    { label: "a stock item's ledger", role: 'admin', seed: async (t) => {
+      const item = await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name: 'Ledgered', quantity: 2 } });
+      const note = `${tagOf(t)} ledger note ${++seq}`;
+      await prisma.stockMovement.create({ data: { organizationId: t.orgId, itemId: item.id, delta: 2, balanceAfter: 2, reason: 'opening', note } });
+      return { url: `/inventory/${item.id}/movements`, text: note };
+    } },
     { label: 'a custom role', role: 'admin', seed: async (t) => {
       const name = `${tagOf(t)} Readable Role ${++seq}`;
       const role = await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
@@ -1180,6 +1200,12 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
     ['the drug catalogue', { url: (shared) => `/drugs?q=${encodeURIComponent(shared)}`, role: 'doctor', seed: async (t, shared) => {
       const name = `${tagOf(t)} ${shared}`;
       await prisma.drug.create({ data: { organizationId: t.orgId, name, generic: 'listgeneric', strength: '5mg', form: 'tablet', manufacturer: 'L' } });
+      return name;
+    } }],
+    ['expiring stock', { url: '/inventory/expiring?days=30', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Expiring Item');
+      const item = await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name, quantity: 4 } });
+      await prisma.stockBatch.create({ data: { organizationId: t.orgId, itemId: item.id, batchNo: `EXP${++seq}`, quantity: 4, receivedQty: 4, expiresAt: new Date(Date.now() + 5 * 86_400_000) } });
       return name;
     } }],
     ['site content', { url: '/admin/content?locale=en', role: 'admin', seed: async (t) => {
@@ -1725,6 +1751,18 @@ describe('writes that spread a parsed body', () => {
     // The declared fields still update.
     const after = await prisma.drug.findUniqueOrThrow({ where: { id: drug.id } });
     expect(after.name).toBe('Renamed');
+  });
+
+  it("writing off expired stock leaves the other clinic's alone", async () => {
+    const expired = async (t: Tenant) => {
+      const item = await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Lapsed`, quantity: 3 } });
+      return prisma.stockBatch.create({ data: { organizationId: t.orgId, itemId: item.id, batchNo: `L${Date.now()}${++seq}`, quantity: 3, receivedQty: 3, expiresAt: new Date(Date.now() - 86_400_000) } });
+    };
+    const [own, theirs] = [await expired(near), await expired(far)];
+    const res = await call('POST', '/inventory/expired/write-off', 'admin');
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await prisma.stockBatch.findUniqueOrThrow({ where: { id: own.id } })).quantity).toBe(0);
+    expect((await prisma.stockBatch.findUniqueOrThrow({ where: { id: theirs.id } })).quantity).toBe(3);
   });
 
   it("a prescription line cannot name the other clinic's private drug", async () => {

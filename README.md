@@ -161,8 +161,8 @@ What is actually enforced, rather than a checklist:
   Clinic administrators cannot confer platform authority or raise their own, and
   platform authority needs both the permission and the platform identity
   ([`docs/decisions/0010`](docs/decisions/0010-delegation-cannot-escalate.md)).
-- **Tenant isolation** is tested by a two-organisation harness that reaches 171
-  of the 226 endpoints that need it ([`docs/isolation-coverage.md`](docs/isolation-coverage.md),
+- **Tenant isolation** is tested by a two-organisation harness that reaches 176
+  of the 231 endpoints that need it ([`docs/isolation-coverage.md`](docs/isolation-coverage.md),
   generated). The other 55 are read as scoped but not yet
   tested. [`docs/tenant-isolation-audit.md`](docs/tenant-isolation-audit.md)
   lists the defects it found and every endpoint's status.

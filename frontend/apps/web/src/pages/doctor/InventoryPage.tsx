@@ -15,6 +15,145 @@ type InventoryRow = {
   updatedAt: string;
 };
 
+type Batch = {
+  id: string;
+  batchNo: string;
+  expiresAt: string | null;
+  expired: boolean;
+  quantity: number;
+  receivedQty: number;
+  supplier: string | null;
+};
+
+type Movement = { id: string; at: string; reason: string; delta: number; balanceAfter: number; batchNo: string | null; note: string | null };
+
+type ExpiringBatch = { id: string; itemId: string; itemName: string; unit: string; batchNo: string; quantity: number; expiresAt: string; expired: boolean };
+
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Batches, deliveries and the ledger for one item. */
+function StockDetail({ itemId, unit }: { itemId: string; unit: string }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const [batchNo, setBatchNo] = useState('');
+  const [qty, setQty] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [supplier, setSupplier] = useState('');
+
+  const batches = useQuery({
+    queryKey: ['inventory-batches', itemId],
+    queryFn: () => apiFetch<{ batches: Batch[]; unbatched: number }>(`/inventory/${itemId}/batches`),
+  });
+  const ledger = useQuery({
+    queryKey: ['inventory-ledger', itemId],
+    queryFn: () => apiFetch<{ movements: Movement[] }>(`/inventory/${itemId}/movements?limit=10`),
+  });
+
+  const receive = useMutation({
+    mutationFn: () =>
+      apiFetch(`/inventory/${itemId}/batches`, {
+        method: 'POST',
+        body: JSON.stringify({
+          batchNo: batchNo.trim(),
+          quantity: Number(qty),
+          // Usable through the printed date: the end of that day.
+          expiresAt: expiry ? new Date(`${expiry}T23:59:59`).toISOString() : null,
+          supplier: supplier.trim() || null,
+        }),
+      }),
+    onSuccess: () => {
+      showToast('Delivery received');
+      setBatchNo('');
+      setQty('');
+      setExpiry('');
+      setSupplier('');
+      void qc.invalidateQueries({ queryKey: ['inventory'] });
+      void qc.invalidateQueries({ queryKey: ['inventory-batches', itemId] });
+      void qc.invalidateQueries({ queryKey: ['inventory-ledger', itemId] });
+      void qc.invalidateQueries({ queryKey: ['inventory-expiring'] });
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not receive'),
+  });
+
+  return (
+    <div style={{ flexBasis: '100%', display: 'grid', gap: 12, paddingTop: 8, borderTop: '1px dashed var(--color-border)' }}>
+      <div>
+        <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Batches · dispensed soonest-expiring first; expired stock is never dispensed</div>
+        {batches.isLoading ? (
+          <p className="muted">Loading…</p>
+        ) : (
+          <div style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+            {(batches.data?.batches ?? []).map((b) => (
+              <div key={b.id} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <strong>{b.batchNo}</strong>
+                <span>
+                  {b.quantity} of {b.receivedQty} {unit}
+                </span>
+                <span className="muted">{b.expiresAt ? `expires ${day(b.expiresAt)}` : 'no expiry'}</span>
+                {b.expired && b.quantity > 0 ? <Badge variant="danger">Expired</Badge> : null}
+                {b.supplier ? <span className="muted">· {b.supplier}</span> : null}
+              </div>
+            ))}
+            {batches.data && batches.data.unbatched > 0 ? (
+              <div className="muted">
+                {batches.data.unbatched} {unit} without a batch (counted before batches were recorded)
+              </div>
+            ) : null}
+            {batches.data && batches.data.batches.length === 0 && batches.data.unbatched === 0 ? <div className="muted">Nothing in stock</div> : null}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+        <div className="auth-field" style={{ flex: '1 1 120px' }}>
+          <label>Batch no.</label>
+          <input className="input" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="AX2041" />
+        </div>
+        <div className="auth-field" style={{ width: 90 }}>
+          <label>Qty</label>
+          <input className="input" type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
+        </div>
+        <div className="auth-field" style={{ width: 150 }}>
+          <label>Expiry</label>
+          <input className="input" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+        </div>
+        <div className="auth-field" style={{ flex: '1 1 120px' }}>
+          <label>Supplier</label>
+          <input className="input" value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Optional" />
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          disabled={!batchNo.trim() || !(Number(qty) > 0) || receive.isPending}
+          onClick={() => receive.mutate()}
+        >
+          Receive delivery
+        </button>
+      </div>
+
+      <div>
+        <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Recent movements</div>
+        <div style={{ display: 'grid', gap: 6, fontSize: 12 }}>
+          {(ledger.data?.movements ?? []).map((m) => (
+            <div key={m.id}>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <span className="muted" style={{ minWidth: 90 }}>{day(m.at)}</span>
+                <span style={{ minWidth: 70 }}>{m.reason}</span>
+                <span style={{ minWidth: 40, color: m.delta < 0 ? 'var(--color-danger, #c44)' : undefined }}>{m.delta > 0 ? `+${m.delta}` : m.delta}</span>
+                <span className="muted">→ {m.balanceAfter}</span>
+                {m.batchNo ? <span className="muted">· {m.batchNo}</span> : null}
+              </div>
+              {/* Its own line: wrapped inline, it read as part of the row below. */}
+              {m.note ? <div className="muted" style={{ paddingLeft: 12 }}>{m.note}</div> : null}
+            </div>
+          ))}
+          {ledger.data && ledger.data.movements.length === 0 ? <span className="muted">No movements recorded</span> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function InventoryPage() {
   const { showToast } = useToast();
   const qc = useQueryClient();
@@ -23,6 +162,25 @@ export default function InventoryPage() {
   const [quantity, setQuantity] = useState('0');
   const [reorderAt, setReorderAt] = useState('10');
   const [lowOnly, setLowOnly] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+
+  const expiring = useQuery({
+    queryKey: ['inventory-expiring'],
+    queryFn: () => apiFetch<{ batches: ExpiringBatch[] }>('/inventory/expiring?days=60'),
+  });
+  const writeOff = useMutation({
+    mutationFn: () => apiFetch<{ batches: number; units: number }>('/inventory/expired/write-off', { method: 'POST' }),
+    onSuccess: (r) => {
+      showToast(r.units ? `Wrote off ${r.units} expired units` : 'Nothing expired to write off');
+      void qc.invalidateQueries({ queryKey: ['inventory'] });
+      void qc.invalidateQueries({ queryKey: ['inventory-expiring'] });
+      void qc.invalidateQueries({ queryKey: ['inventory-batches'] });
+      void qc.invalidateQueries({ queryKey: ['inventory-ledger'] });
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Write-off failed'),
+  });
+  const expiringRows = expiring.data?.batches ?? [];
+  const expiredCount = expiringRows.filter((b) => b.expired).length;
 
   const { data, isLoading } = useQuery({
     queryKey: ['inventory', lowOnly],
@@ -53,7 +211,11 @@ export default function InventoryPage() {
   const adjust = useMutation({
     mutationFn: ({ id, delta }: { id: string; delta: number }) =>
       apiFetch(`/inventory/${id}`, { method: 'PATCH', body: JSON.stringify({ delta }) }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['inventory'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['inventory'] });
+      void qc.invalidateQueries({ queryKey: ['inventory-batches'] });
+      void qc.invalidateQueries({ queryKey: ['inventory-ledger'] });
+    },
     onError: (e) => showToast(e instanceof Error ? e.message : 'Update failed'),
   });
 
@@ -79,6 +241,39 @@ export default function InventoryPage() {
           </button>
         }
       />
+
+      {expiringRows.length > 0 ? (
+        <Card style={{ marginBottom: 16 }}>
+          <div className="card-h" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3>Expiring within 60 days</h3>
+            {expiredCount > 0 ? (
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                disabled={writeOff.isPending}
+                onClick={() => {
+                  if (window.confirm(`Write off ${expiredCount} expired batch${expiredCount === 1 ? '' : 'es'}? The stock leaves the count.`)) writeOff.mutate();
+                }}
+              >
+                Write off expired ({expiredCount})
+              </button>
+            ) : null}
+          </div>
+          <div style={{ padding: 12, display: 'grid', gap: 4, fontSize: 13 }}>
+            {expiringRows.map((b) => (
+              <div key={b.id} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <strong>{b.itemName}</strong>
+                <span className="muted">batch {b.batchNo}</span>
+                <span>
+                  {b.quantity} {b.unit}
+                </span>
+                <span className="muted">{day(b.expiresAt)}</span>
+                {b.expired ? <Badge variant="danger">Expired</Badge> : <Badge>Expiring</Badge>}
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
 
       <Card style={{ marginBottom: 16 }}>
         <div className="card-h">
@@ -149,6 +344,9 @@ export default function InventoryPage() {
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="btn btn-soft btn-sm" onClick={() => setOpen((v) => (v === item.id ? null : item.id))}>
+                      {open === item.id ? 'Hide batches' : 'Batches'}
+                    </button>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => adjust.mutate({ id: item.id, delta: -1 })}>
                       −1
                     </button>
@@ -168,6 +366,7 @@ export default function InventoryPage() {
                       Remove
                     </button>
                   </div>
+                  {open === item.id ? <StockDetail itemId={item.id} unit={item.unit} /> : null}
                 </div>
               ))}
             </div>

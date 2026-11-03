@@ -51,6 +51,10 @@ beforeAll(async () => {
     await prisma.appointment.create({ data: { patientId: d.patient, doctorId: d.doctor, chamberId: d.chamber, slotAt, status: 'confirmed' as never } });
   }
   await prisma.inventoryItem.create({ data: { organizationId: d.org, name: 'Below zero', quantity: -1 } });
+  // Counted 5, ledger says 3; and batches holding 9 of a count of 5.
+  const drifted = await prisma.inventoryItem.create({ data: { organizationId: d.org, name: 'Drifted', quantity: 5 } });
+  await prisma.stockMovement.create({ data: { organizationId: d.org, itemId: drifted.id, delta: 3, balanceAfter: 3, reason: 'opening' } });
+  await prisma.stockBatch.create({ data: { organizationId: d.org, itemId: drifted.id, batchNo: 'OVER', quantity: 9, receivedQty: 9 } });
   const order = await prisma.labOrder.create({ data: { organizationId: d.org, patientId: d.patient, orderedById: d.doctorUser, tests: ['Hb'], verifiedAt: new Date() } });
   await prisma.labResult.create({ data: { orderId: order.id, analyte: 'Hb', value: '12' } });
   await prisma.payment.create({ data: { organizationId: d.org, tranId: `CC-INTEG-${stamp}`, amountBdt: 100, status: 'success' } });
@@ -63,7 +67,10 @@ beforeAll(async () => {
   const bed = await prisma.bed.create({ data: { organizationId: c.org, wardId: c.ward, label: 'In use', status: 'occupied' } });
   await prisma.admission.create({ data: { organizationId: c.org, patientId: c.patient, bedId: bed.id, wardId: c.ward } });
   await prisma.appointment.create({ data: { patientId: c.patient, doctorId: c.doctor, chamberId: c.chamber, slotAt, status: 'confirmed' as never } });
-  await prisma.inventoryItem.create({ data: { organizationId: c.org, name: 'Stocked', quantity: 4 } });
+  const stocked = await prisma.inventoryItem.create({ data: { organizationId: c.org, name: 'Stocked', quantity: 4 } });
+  await prisma.stockMovement.create({ data: { organizationId: c.org, itemId: stocked.id, delta: 1, balanceAfter: 1, reason: 'opening' } });
+  await prisma.stockMovement.create({ data: { organizationId: c.org, itemId: stocked.id, delta: 3, balanceAfter: 4, reason: 'receive' } });
+  await prisma.stockBatch.create({ data: { organizationId: c.org, itemId: stocked.id, batchNo: 'FITS', quantity: 3, receivedQty: 3 } });
   const ok = await prisma.labOrder.create({ data: { organizationId: c.org, patientId: c.patient, orderedById: c.doctorUser, tests: ['Hb'], verifiedAt: new Date() } });
   await prisma.labResult.create({ data: { orderId: ok.id, analyte: 'Hb', value: '13', verifiedAt: new Date() } });
   await prisma.payment.create({ data: { organizationId: c.org, tranId: `CC-INTEG-${stamp}-c`, amountBdt: 100, status: 'success', paidAt: new Date() } });

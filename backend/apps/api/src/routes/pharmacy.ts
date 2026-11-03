@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission, hasPermission } from '../plugins/permissions.js';
 import { notifyUser } from '../services/push.js';
+import { takeStock } from '../lib/stock.js';
 
 const STATUSES = ['pending', 'preparing', 'ready', 'dispensed', 'cancelled'] as const;
 
@@ -127,11 +128,13 @@ export async function pharmacyRoutes(app: FastifyInstance) {
             },
           });
           if (item) {
-            // Decremented in the database, not from the quantity read above:
-            // two orders dispensed together each wrote the same "one less".
-            await prisma.inventoryItem.updateMany({
-              where: { id: item.id, quantity: { gt: 0 } },
-              data: { quantity: { decrement: 1 } },
+            // Through the stock ledger: first-expiry-first-out across the
+            // item's batches, never an expired one, under the item's lock.
+            await takeStock(request.user.orgId, item.id, 1, 'dispense', {
+              refType: 'pharmacyOrder',
+              refId: id,
+              actorId: request.user.sub,
+              note: line.name,
             });
           }
         }

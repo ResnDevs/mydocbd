@@ -1,0 +1,184 @@
+import { prisma, type Prisma } from '@connected-care/db';
+
+/**
+ * Every change to a stock level goes through here.
+ *
+ * Each one runs under the item's row lock and writes a StockMovement with the
+ * balance it leaves, so the last movement's balanceAfter is the item's quantity
+ * and a count that disagrees with the shelf can be traced to who moved what.
+ *
+ * Batches carry expiry. Dispensing takes from the batch that expires first and
+ * never from one that has expired; stock with no batch -- what was on the shelf
+ * before batches existed, or a count found more than the batches account for --
+ * is used after them. Expired stock leaves only by being written off.
+ */
+
+type Tx = Prisma.TransactionClient;
+export type StockRef = { refType?: string; refId?: string; note?: string; actorId?: string };
+
+const notFound = () => Object.assign(new Error('Item not found'), { statusCode: 404 });
+
+async function lockItem(tx: Tx, orgId: string, itemId: string) {
+  await tx.$executeRaw`SELECT 1 FROM "InventoryItem" WHERE "id" = ${itemId} FOR UPDATE`;
+  const item = await tx.inventoryItem.findFirst({ where: { id: itemId, organizationId: orgId } });
+  if (!item) throw notFound();
+  return item;
+}
+
+/** Applies `delta` to the item and writes the movement. Returns the new balance. */
+async function record(
+  tx: Tx,
+  item: { id: string; organizationId: string; quantity: number },
+  delta: number,
+  reason: string,
+  ref: StockRef,
+  batchId?: string,
+) {
+  const balanceAfter = item.quantity + delta;
+  await tx.inventoryItem.update({ where: { id: item.id }, data: { quantity: balanceAfter } });
+  await tx.stockMovement.create({
+    data: { organizationId: item.organizationId, itemId: item.id, batchId, delta, balanceAfter, reason, ...ref },
+  });
+  item.quantity = balanceAfter;
+  return balanceAfter;
+}
+
+const isExpired = (b: { expiresAt: Date | null }, now: Date) => b.expiresAt !== null && b.expiresAt <= now;
+
+/** The ledger's first row for an item created with stock already on hand. */
+export async function openStock(tx: Tx, item: { id: string; organizationId: string; quantity: number }, ref: StockRef) {
+  await tx.stockMovement.create({
+    data: { organizationId: item.organizationId, itemId: item.id, delta: item.quantity, balanceAfter: item.quantity, reason: 'opening', ...ref },
+  });
+}
+
+/** A delivery: a new batch, or more of one already received with the same expiry. */
+export async function receiveStock(
+  orgId: string,
+  itemId: string,
+  delivery: { batchNo: string; expiresAt?: Date | null; quantity: number; supplier?: string | null; unitCostBdt?: number | null },
+  ref: StockRef,
+) {
+  return prisma.$transaction(async (tx) => {
+    const item = await lockItem(tx, orgId, itemId);
+    const existing = await tx.stockBatch.findUnique({ where: { itemId_batchNo: { itemId, batchNo: delivery.batchNo } } });
+    const expiry = delivery.expiresAt ?? null;
+    if (existing && (existing.expiresAt?.getTime() ?? null) !== (expiry?.getTime() ?? null)) {
+      // One batch number with two expiry dates is a typing mistake, and
+      // accepting it would put stock under the wrong date.
+      throw Object.assign(new Error(`Batch ${delivery.batchNo} is already recorded with a different expiry`), { statusCode: 409 });
+    }
+    const batch = existing
+      ? await tx.stockBatch.update({
+          where: { id: existing.id },
+          data: { quantity: { increment: delivery.quantity }, receivedQty: { increment: delivery.quantity } },
+        })
+      : await tx.stockBatch.create({
+          data: {
+            organizationId: orgId,
+            itemId,
+            batchNo: delivery.batchNo,
+            expiresAt: expiry,
+            quantity: delivery.quantity,
+            receivedQty: delivery.quantity,
+            supplier: delivery.supplier ?? null,
+            unitCostBdt: delivery.unitCostBdt ?? null,
+          },
+        });
+    const balance = await record(tx, item, delivery.quantity, 'receive', ref, batch.id);
+    return { batch, quantity: balance };
+  });
+}
+
+/**
+ * Takes up to `quantity` units off the shelf and says how many it could take.
+ *
+ * Dispensing draws batches first-expiry-first-out, skipping expired ones, then
+ * unbatched stock. An adjustment -- breakage, a count that came up short --
+ * cannot say which batch it hit, so it draws unbatched stock first and then
+ * batches by expiry, expired ones included.
+ */
+async function take(tx: Tx, item: { id: string; organizationId: string; quantity: number }, quantity: number, reason: 'dispense' | 'adjust', ref: StockRef) {
+  const now = new Date();
+  const batches = await tx.stockBatch.findMany({
+    where: { itemId: item.id, quantity: { gt: 0 } },
+    orderBy: [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { receivedAt: 'asc' }],
+  });
+  const batched = batches.reduce((s, b) => s + b.quantity, 0);
+  let unbatched = Math.max(0, item.quantity - batched);
+  let left = quantity;
+
+  const fromUnbatched = async () => {
+    const n = Math.min(left, unbatched);
+    if (n > 0) {
+      await record(tx, item, -n, reason, ref);
+      unbatched -= n;
+      left -= n;
+    }
+  };
+  const fromBatches = async (usable: typeof batches) => {
+    for (const b of usable) {
+      // Bounded by the item's own count too, so batches that somehow add up to
+      // more than the shelf cannot take it below zero.
+      const n = Math.min(left, b.quantity, item.quantity);
+      if (n <= 0) break;
+      await tx.stockBatch.update({ where: { id: b.id }, data: { quantity: { decrement: n } } });
+      await record(tx, item, -n, reason, ref, b.id);
+      left -= n;
+    }
+  };
+
+  if (reason === 'dispense') {
+    await fromBatches(batches.filter((b) => !isExpired(b, now)));
+    await fromUnbatched();
+  } else {
+    await fromUnbatched();
+    await fromBatches(batches);
+  }
+  return { taken: quantity - left, shortfall: left, quantity: item.quantity };
+}
+
+export async function takeStock(orgId: string, itemId: string, quantity: number, reason: 'dispense' | 'adjust', ref: StockRef) {
+  return prisma.$transaction(async (tx) => take(tx, await lockItem(tx, orgId, itemId), quantity, reason, ref));
+}
+
+/** A signed correction: more goes in unbatched, less comes out as an adjustment. */
+export async function changeStock(orgId: string, itemId: string, delta: number, ref: StockRef) {
+  return prisma.$transaction(async (tx) => {
+    const item = await lockItem(tx, orgId, itemId);
+    if (delta < 0) return (await take(tx, item, -delta, 'adjust', ref)).quantity;
+    return delta === 0 ? item.quantity : record(tx, item, delta, 'adjust', ref);
+  });
+}
+
+/** Sets the count to what a physical count found. The difference is taken under the lock. */
+export async function countStock(orgId: string, itemId: string, quantity: number, ref: StockRef) {
+  return prisma.$transaction(async (tx) => {
+    const item = await lockItem(tx, orgId, itemId);
+    const delta = quantity - item.quantity;
+    if (delta < 0) return (await take(tx, item, -delta, 'adjust', ref)).quantity;
+    return delta === 0 ? item.quantity : record(tx, item, delta, 'adjust', ref);
+  });
+}
+
+/** Writes off what is left of every expired batch in the organisation. */
+export async function writeOffExpired(orgId: string, ref: StockRef) {
+  const now = new Date();
+  const expired = await prisma.stockBatch.findMany({
+    where: { organizationId: orgId, quantity: { gt: 0 }, expiresAt: { lte: now } },
+    select: { id: true, itemId: true },
+  });
+  let units = 0;
+  for (const { id, itemId } of expired) {
+    units += await prisma.$transaction(async (tx) => {
+      const item = await lockItem(tx, orgId, itemId);
+      // Re-read under the lock: a dispense may have run since the list above.
+      const batch = await tx.stockBatch.findUniqueOrThrow({ where: { id } });
+      if (batch.quantity === 0) return 0;
+      await tx.stockBatch.update({ where: { id }, data: { quantity: 0 } });
+      await record(tx, item, -batch.quantity, 'expire', ref, id);
+      return batch.quantity;
+    });
+  }
+  return { batches: expired.length, units };
+}

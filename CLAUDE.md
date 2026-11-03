@@ -54,6 +54,9 @@ Prisma 5.22 against PostgreSQL (Supabase in production). Migrations live in
 - Write `Organization.settings` only through `changeOrgSettings`
   (`lib/org-settings.ts`). It is one JSON value with many writers; reading it,
   changing a key and writing it back lets concurrent writers erase each other.
+- Change a stock quantity only through `lib/stock.ts`. Every change writes a
+  ledger row under the item's lock, and `check-integrity.ts` checks that the
+  ledger adds up to the count; a direct write breaks both.
 - Delete an organisation with `deleteOrganization` (`lib/organization.ts`), not
   `prisma.organization.delete`: RESTRICT keys under beds and chambers fail the
   bare cascade for any clinic that has admitted or booked anyone.
