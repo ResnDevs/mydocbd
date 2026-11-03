@@ -179,6 +179,34 @@ export function rules(prisma: PrismaClient): Rule[] {
         WHERE r."organizationId" <> e."organizationId" AND (${org}::text IS NULL OR r."organizationId" = ${org})`,
     },
     {
+      rule: 'issued-blood-was-screened-and-matched',
+      why: 'a unit goes to a patient only after every screening test came back negative and a compatible crossmatch for that patient',
+      query: (org) => prisma.$queryRaw`
+        SELECT i."id", 'unit ' || u."unitNo" || ' issued' ||
+               CASE WHEN NOT COALESCE(u."screening"->>'hiv' = 'negative' AND u."screening"->>'hbsag' = 'negative' AND u."screening"->>'hcv' = 'negative'
+                                      AND u."screening"->>'syphilis' = 'negative' AND u."screening"->>'malaria' = 'negative', false)
+                    THEN ' without a clean screen' ELSE '' END ||
+               CASE WHEN NOT EXISTS (SELECT 1 FROM "BloodCrossmatch" c WHERE c."unitId" = u."id" AND c."patientId" = i."patientId" AND c."result" = 'compatible')
+                    THEN ' without a compatible crossmatch' ELSE '' END AS detail
+        FROM "BloodIssue" i JOIN "BloodUnit" u ON u."id" = i."unitId"
+        WHERE (${org}::text IS NULL OR i."organizationId" = ${org})
+          AND (NOT COALESCE(u."screening"->>'hiv' = 'negative' AND u."screening"->>'hbsag' = 'negative' AND u."screening"->>'hcv' = 'negative'
+                            AND u."screening"->>'syphilis' = 'negative' AND u."screening"->>'malaria' = 'negative', false)
+               OR NOT EXISTS (SELECT 1 FROM "BloodCrossmatch" c WHERE c."unitId" = u."id" AND c."patientId" = i."patientId" AND c."result" = 'compatible'))`,
+    },
+    {
+      rule: 'blood-records-in-units-clinic',
+      why: "a crossmatch or issue belongs to the unit's clinic and to one of its patients; anything else moves blood between clinics on paper",
+      query: (org) => prisma.$queryRaw`
+        SELECT c."id", 'crossmatch across organisations' AS detail
+        FROM "BloodCrossmatch" c JOIN "BloodUnit" u ON u."id" = c."unitId" JOIN "Patient" p ON p."id" = c."patientId"
+        WHERE (c."organizationId" <> u."organizationId" OR p."organizationId" <> u."organizationId") AND (${org}::text IS NULL OR c."organizationId" = ${org})
+        UNION ALL
+        SELECT i."id", 'issue across organisations'
+        FROM "BloodIssue" i JOIN "BloodUnit" u ON u."id" = i."unitId" JOIN "Patient" p ON p."id" = i."patientId"
+        WHERE (i."organizationId" <> u."organizationId" OR p."organizationId" <> u."organizationId") AND (${org}::text IS NULL OR i."organizationId" = ${org})`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

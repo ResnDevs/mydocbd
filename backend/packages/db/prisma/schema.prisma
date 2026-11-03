@@ -118,6 +118,9 @@ model Organization {
   bloodEmailLogs      BloodEmailLog[]
   labOrders           LabOrder[]
   imagingOrders       ImagingOrder[]
+  bloodUnits          BloodUnit[]
+  bloodCrossmatches   BloodCrossmatch[]
+  bloodIssues         BloodIssue[]
   inventoryItems      InventoryItem[]
   stockBatches        StockBatch[]
   equipment           Equipment[]
@@ -284,6 +287,9 @@ model Patient {
   refillRequests      RefillRequest[]
   labOrders           LabOrder[]
   imagingOrders       ImagingOrder[]
+  reservedBloodUnits  BloodUnit[]
+  bloodCrossmatches   BloodCrossmatch[]
+  bloodIssues         BloodIssue[]
   medicalCertificates MedicalCertificate[]
   pharmacyOrders      PharmacyOrder[]
   vaccinationRecords  VaccinationRecord[]
@@ -982,6 +988,7 @@ model BloodDonor {
   updatedAt      DateTime               @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  units        BloodUnit[]
 
   @@index([organizationId, bloodGroup])
   @@index([organizationId, district])
@@ -2020,4 +2027,88 @@ model Payslip {
 
   @@unique([runId, employeeId])
   @@index([employeeId])
+}
+
+/// The blood bank: units from collection to transfusion.
+///
+///   quarantine --screen--> available --compatible crossmatch--> reserved --release--> issued
+///
+/// A unit is quarantined until every mandatory screening test is recorded; one
+/// reactive result discards it. A compatible crossmatch reserves it for one
+/// patient, and only a transfusion officer -- not whoever did the crossmatch --
+/// releases it, and never once it has expired. This records the workflow; it is
+/// not a validated blood bank system and needs specialist and regulatory review
+/// before clinical use.
+model BloodUnit {
+  id                   String    @id @default(cuid())
+  organizationId       String
+  unitNo               String
+  donorId              String?
+  donorName            String?
+  /// A+ | A- | B+ | B- | AB+ | AB- | O+ | O-
+  bloodGroup           String
+  /// whole_blood | packed_red_cells | platelets | plasma | cryoprecipitate
+  component            String
+  volumeMl             Int
+  collectedAt          DateTime
+  expiresAt            DateTime
+  /// quarantine | available | reserved | issued | discarded | expired
+  status               String    @default("quarantine")
+  /// { hiv, hbsag, hcv, syphilis, malaria }: negative | reactive
+  screening            Json?
+  screenedAt           DateTime?
+  screenedById         String?
+  screenedByName       String?
+  reservedForPatientId String?
+  discardReason        String?
+  receivedById         String
+  createdAt            DateTime  @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  donor        BloodDonor?       @relation(fields: [donorId], references: [id], onDelete: SetNull)
+  reservedFor  Patient?          @relation(fields: [reservedForPatientId], references: [id], onDelete: SetNull)
+  crossmatches BloodCrossmatch[]
+  issue        BloodIssue?
+
+  @@unique([organizationId, unitNo])
+  @@index([organizationId, status, bloodGroup])
+}
+
+model BloodCrossmatch {
+  id             String   @id @default(cuid())
+  organizationId String
+  unitId         String
+  patientId      String
+  /// compatible | incompatible
+  result         String
+  notes          String?
+  testedById     String
+  testedByName   String
+  testedAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  unit         BloodUnit    @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([unitId])
+  @@index([patientId])
+}
+
+/// A unit released for transfusion. One per unit.
+model BloodIssue {
+  id             String   @id @default(cuid())
+  organizationId String
+  unitId         String   @unique
+  patientId      String
+  crossmatchId   String
+  issuedById     String
+  issuedByName   String
+  issuedAt       DateTime @default(now())
+  notes          String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  unit         BloodUnit    @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
 }

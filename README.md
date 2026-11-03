@@ -48,8 +48,8 @@ evidence.
 | | |
 |---|---|
 | **Working** | Patient registry, appointments and slots, live queue, prescriptions with SMS share links, clinical documents (referrals, certificates, consents), lab orders through result verification, billing and invoices, wards, beds and admissions, the blood donor directory, CMS content in English and Bengali, role-based access with 142 permissions and 90 preset roles, and the role administration console |
-| **Partial** | Pharmacy and inventory (batches, expiry, first-expiry-first-out dispensing and a stock ledger; no procurement), equipment and maintenance (service schedule, faults, repairs; no spare parts or contracts), radiology (order, perform, report and sign, with the signed report released to the patient; no image storage, PACS/DICOM link or billing), accounting (chart of accounts, balanced double-entry journals corrected only by reversal, trial balance, period close, invoice-payment import; no payables or receivables sub-ledgers, statements or bank reconciliation), HR and payroll (employees, attendance, leave decided by someone other than the requester, monthly payroll approved by someone other than its preparer and posted to the ledger; no leave balances, statutory deductions or bank transfers) |
-| **Not started** | Operation theatre and ICU, a blood bank workflow (the donor directory is not one) |
+| **Partial** | Pharmacy and inventory (batches, expiry, first-expiry-first-out dispensing and a stock ledger; no procurement), equipment and maintenance (service schedule, faults, repairs; no spare parts or contracts), radiology (order, perform, report and sign, with the signed report released to the patient; no image storage, PACS/DICOM link or billing), accounting (chart of accounts, balanced double-entry journals corrected only by reversal, trial balance, period close, invoice-payment import; no payables or receivables sub-ledgers, statements or bank reconciliation), HR and payroll (employees, attendance, leave decided by someone other than the requester, monthly payroll approved by someone other than its preparer and posted to the ledger; no leave balances, statutory deductions or bank transfers), the blood bank workflow (units received into quarantine, five-test screening, ABO/Rh-checked crossmatch that reserves a unit, release by a second person, expiry; **not** a validated transfusion system and not for clinical use without specialist and regulatory review) |
+| **Not started** | Operation theatre and ICU |
 
 Three things that look present and are not, in production today:
 
@@ -161,8 +161,8 @@ What is actually enforced, rather than a checklist:
   Clinic administrators cannot confer platform authority or raise their own, and
   platform authority needs both the permission and the platform identity
   ([`docs/decisions/0010`](docs/decisions/0010-delegation-cannot-escalate.md)).
-- **Tenant isolation** is tested by a two-organisation harness that reaches 211
-  of the 272 endpoints that need it ([`docs/isolation-coverage.md`](docs/isolation-coverage.md),
+- **Tenant isolation** is tested by a two-organisation harness that reaches 219
+  of the 282 endpoints that need it ([`docs/isolation-coverage.md`](docs/isolation-coverage.md),
   generated). The other 55 are read as scoped but not yet
   tested. [`docs/tenant-isolation-audit.md`](docs/tenant-isolation-audit.md)
   lists the defects it found and every endpoint's status.

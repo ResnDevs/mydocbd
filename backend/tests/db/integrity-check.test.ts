@@ -100,6 +100,20 @@ beforeAll(async () => {
 
   await prisma.payrollRun.create({ data: { organizationId: d.org, period: '2000-01', status: 'approved', netBdt: 500, preparedById: 'x', preparedByName: 'x' } }); // never posted
   await prisma.attendanceRecord.create({ data: { organizationId: d.org, employeeId: cE.id, date: daysAgo(4), status: 'absent', recordedById: 'x' } }); // the other clinic's employee
+
+  // Blood: an issued unit screened clean and crossmatched for its patient.
+  const clean5 = { hiv: 'negative', hbsag: 'negative', hcv: 'negative', syphilis: 'negative', malaria: 'negative' };
+  const unit = (org: string, unitNo: string, screening?: object) =>
+    prisma.bloodUnit.create({
+      data: { organizationId: org, unitNo, bloodGroup: 'O-', component: 'packed_red_cells', volumeMl: 300, collectedAt: daysAgo(2), expiresAt: daysAgo(-20), status: 'issued', receivedById: 'x', ...(screening && { screening }) },
+    });
+  const cUnit = await unit(c.org, 'C-1', clean5);
+  const cMatch = await prisma.bloodCrossmatch.create({ data: { organizationId: c.org, unitId: cUnit.id, patientId: c.patient, result: 'compatible', testedById: 'x', testedByName: 'x' } });
+  await prisma.bloodIssue.create({ data: { organizationId: c.org, unitId: cUnit.id, patientId: c.patient, crossmatchId: cMatch.id, issuedById: 'y', issuedByName: 'y' } });
+
+  const dUnit = await unit(d.org, 'D-1'); // never screened, never crossmatched
+  await prisma.bloodIssue.create({ data: { organizationId: d.org, unitId: dUnit.id, patientId: d.patient, crossmatchId: 'none', issuedById: 'y', issuedByName: 'y' } });
+  await prisma.bloodCrossmatch.create({ data: { organizationId: d.org, unitId: dUnit.id, patientId: c.patient, result: 'incompatible', testedById: 'x', testedByName: 'x' } }); // the other clinic's patient
 });
 
 afterAll(async () => {

@@ -118,6 +118,7 @@ const ImagingPage = lazy(() => import('./pages/shared/ImagingPage'));
 const LedgerPage = lazy(() => import('./pages/admin/LedgerPage'));
 const HrPage = lazy(() => import('./pages/shared/HrPage'));
 const MyHrPage = lazy(() => import('./pages/shared/MyHrPage'));
+const BloodBankPage = lazy(() => import('./pages/shared/BloodBankPage'));
 const AdminChambers = lazy(() => import('./pages/admin/ChambersPage'));
 const AdminAudit = lazy(() => import('./pages/admin/AuditPage'));
 const AdminSettings = lazy(() => import('./pages/admin/SettingsPage'));
@@ -222,6 +223,7 @@ export default function App() {
         <Route path="/app/labs" element={<LabOrdersPage />} />
         <Route path="/app/imaging" element={<ImagingPage portal="doctor" />} />
         <Route path="/app/my-hr" element={<MyHrPage portal="doctor" />} />
+        <Route path="/app/blood-bank" element={<BloodBankPage portal="doctor" />} />
         <Route path="/app/inventory" element={<InventoryPage />} />
         <Route path="/app/analytics" element={<AnalyticsPage />} />
         <Route path="/app/ai" element={<AiChatPage />} />
@@ -246,6 +248,7 @@ export default function App() {
           <Route path="/desk/labs" element={<AssistantLabOrders />} />
           <Route path="/desk/imaging" element={<ImagingPage portal="desk" />} />
           <Route path="/desk/hr" element={<HrPage portal="desk" />} />
+          <Route path="/desk/blood-bank" element={<BloodBankPage portal="desk" />} />
           <Route path="/desk/my-hr" element={<MyHrPage portal="desk" />} />
           <Route path="/desk/pharmacy" element={<AssistantPharmacy />} />
           <Route path="/desk/equipment" element={<EquipmentPage portal="desk" />} />
@@ -274,6 +277,7 @@ export default function App() {
         <Route path="/admin/equipment" element={<EquipmentPage portal="admin" />} />
         <Route path="/admin/ledger" element={<LedgerPage />} />
         <Route path="/admin/hr" element={<HrPage portal="admin" />} />
+        <Route path="/admin/blood-bank" element={<BloodBankPage portal="admin" />} />
         <Route path="/admin/my-hr" element={<MyHrPage portal="admin" />} />
         <Route path="/admin/chambers" element={<AdminChambers />} />
         <Route path="/admin/drugs" element={<AdminDrugs />} />
@@ -298,6 +302,7 @@ export default function App() {
       <Route element={<PortalAuthLayout role="lab" loginRole="lab_tech" />}>
         <Route path="/lab" element={<LabWorklist />} />
         <Route path="/lab/orders/:id" element={<LabOrder />} />
+        <Route path="/lab/blood-bank" element={<BloodBankPage portal="lab" />} />
         <Route path="/lab/*" element={<Navigate to="/lab" replace />} />
       </Route>
 

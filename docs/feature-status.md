@@ -44,7 +44,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | 16 | Reports & analytics | IN PROGRESS | dashboard 15 |
 | 17 | Audit, security, compliance | IN PROGRESS | `AuditLog` model and writes exist; reading and exporting it are separate permissions; append-only enforcement unverified |
 | 18 | Integrations & background jobs | IN PROGRESS | integrations 17, ai 3. No HL7, ASTM, DICOM or FHIR |
-| 19 | Blood bank | IN PROGRESS | blood-support 14. Generic records, not the donor/component/compatibility/traceability module the spec specifies |
+| 19 | Blood bank | IN PROGRESS | blood-support 14 (the donor directory), and the workflow, 10 endpoints: a unit received into quarantine with a component shelf life, crediting its donor; all five screening tests (HIV, HBsAg, HCV, syphilis, malaria) required, one reactive result discarding it; a crossmatch the server refuses to call compatible where ABO/Rh forbids it (red cells and plasma), which reserves the unit for one patient; release by a transfusion officer (`blood:release`) who did not do the crossmatch, to the patient it is reserved for, never once expired; return to stock, discard, an expiry sweep and the issuable stock by group. Every transition is a conditional claim. Pages at `/admin/blood-bank`, `/desk/blood-bank`, `/app/blood-bank` and `/lab/blood-bank` (`blood-bank.test.ts` 6, `blood-compatibility.test.ts` 4; 2 integrity rules). **Not clinically usable without specialist and regulatory review**: no antibody screen or antiglobulin crossmatch, no platelet or cryoprecipitate group rules, no bedside verification or transfusion reaction record, no cold-chain or storage temperature log |
 
 ## Cross-cutting gaps
 
@@ -235,7 +235,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
    and blood-support (9) done. The identity-scoped files are finished by design.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
-3. Widen the vitest suites: the cross-tenant harness reaches 211 of the 272 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
+3. Widen the vitest suites: the cross-tenant harness reaches 219 of the 282 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
 5. Procurement. Accounting next needs payables, receivables and statements; HR needs leave balances and statutory deductions.
-6. OT/ICU, blood bank rework. Radiology needs image storage and billing.
+6. OT/ICU. Radiology needs image storage and billing; the blood bank needs specialist review before clinical use.

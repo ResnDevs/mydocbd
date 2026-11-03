@@ -10,11 +10,11 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**456 endpoints** across 46 route files.
+**466 endpoints** across 47 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 254 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 264 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 89 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
@@ -22,7 +22,7 @@ is, because only it runs two organisations against the real handlers.
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
-## ORG_SCOPED (254)
+## ORG_SCOPED (264)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -108,6 +108,16 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/billing/services` | `requirePermission('pricelist:read')` | — | serviceItem | organizationId, user.orgId | [billing.ts:92](../backend/apps/api/src/routes/billing.ts#L92) |
 | POST | `/api/v1/billing/services` | `requirePermission('pricelist:administer')` | body | serviceItem | organizationId, user.orgId | [billing.ts:100](../backend/apps/api/src/routes/billing.ts#L100) |
 | GET | `/api/v1/billing/subscription` | `requireRole('doctor', 'admin')` | — | organizationSubscription | organizationId, user.orgId | [payments.ts:38](../backend/apps/api/src/routes/payments.ts#L38) |
+| GET | `/api/v1/blood/stock` | `requirePermission('blood:read')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:115](../backend/apps/api/src/routes/blood-bank.ts#L115) |
+| GET | `/api/v1/blood/units` | `requirePermission('blood:read')` + requireActiveSubscription | query | bloodUnit | organizationId, user.orgId | [blood-bank.ts:101](../backend/apps/api/src/routes/blood-bank.ts#L101) |
+| POST | `/api/v1/blood/units` | `requirePermission('blood:administer')` + requireActiveSubscription | body | bloodDonor | organizationId, user.orgId | [blood-bank.ts:147](../backend/apps/api/src/routes/blood-bank.ts#L147) |
+| GET | `/api/v1/blood/units/:id` | `requirePermission('blood:read')` + requireActiveSubscription | params | bloodUnit | organizationId, user.orgId | [blood-bank.ts:128](../backend/apps/api/src/routes/blood-bank.ts#L128) |
+| POST | `/api/v1/blood/units/:id/crossmatch` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit, patient | organizationId, user.orgId | [blood-bank.ts:215](../backend/apps/api/src/routes/blood-bank.ts#L215) |
+| POST | `/api/v1/blood/units/:id/discard` | `requirePermission('blood:administer')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:271](../backend/apps/api/src/routes/blood-bank.ts#L271) |
+| POST | `/api/v1/blood/units/:id/release` | `requirePermission('blood:release')` + requireActiveSubscription | params, body | bloodUnit, bloodCrossmatch | organizationId, user.orgId | [blood-bank.ts:243](../backend/apps/api/src/routes/blood-bank.ts#L243) |
+| POST | `/api/v1/blood/units/:id/screen` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:195](../backend/apps/api/src/routes/blood-bank.ts#L195) |
+| POST | `/api/v1/blood/units/:id/unreserve` | `requirePermission('blood:administer')` + requireActiveSubscription | params | bloodUnit | user.orgId | [blood-bank.ts:265](../backend/apps/api/src/routes/blood-bank.ts#L265) |
+| POST | `/api/v1/blood/units/expire` | `requirePermission('blood:administer')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:279](../backend/apps/api/src/routes/blood-bank.ts#L279) |
 | GET | `/api/v1/chambers` | `requireAuth` | params, query, body | doctorProfile, chamber, assistantProfile, doctorAssistantLink +3 | organizationId, user.orgId | [assistants.ts:13](../backend/apps/api/src/routes/assistants.ts#L13) |
 | GET | `/api/v1/chambers/:id/checkin-code` | `requirePermission('checkin:administer')` | params | chamber | organizationId, user.orgId | [checkin.ts:167](../backend/apps/api/src/routes/checkin.ts#L167) |
 | POST | `/api/v1/chambers/:id/checkin-code` | `requirePermission('checkin:administer')` | params, body | chamber, auditLog | organizationId, user.orgId | [checkin.ts:181](../backend/apps/api/src/routes/checkin.ts#L181) |

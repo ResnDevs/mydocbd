@@ -42,6 +42,7 @@ import { equipmentRoutes } from '../../apps/api/src/routes/equipment.js';
 import { imagingRoutes } from '../../apps/api/src/routes/imaging.js';
 import { ledgerRoutes } from '../../apps/api/src/routes/ledger.js';
 import { hrRoutes } from '../../apps/api/src/routes/hr.js';
+import { bloodBankRoutes } from '../../apps/api/src/routes/blood-bank.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -380,6 +381,7 @@ beforeAll(async () => {
       await imagingRoutes(api);
       await ledgerRoutes(api);
       await hrRoutes(api);
+      await bloodBankRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -507,6 +509,14 @@ let seq = 0;
 const phone = () => `017${String(Date.now() % 100000).padStart(5, '0')}${String(++seq).padStart(3, '0')}`;
 const tagOf = (t: Tenant) => (t === far ? MARKER : 'OWN');
 
+
+/** A blood unit of a tenant, ten days from expiry. */
+const unitIn = async (t: Tenant, status: string, extra: Record<string, unknown> = {}) =>
+  (await prisma.bloodUnit.create({
+    data: { organizationId: t.orgId, unitNo: `${tagOf(t)}-U-${++seq}`, bloodGroup: 'O-', component: 'packed_red_cells', volumeMl: 300, collectedAt: new Date(), expiresAt: new Date(Date.now() + 10 * 86_400_000), status, receivedById: 'x', ...extra },
+  })).id;
+/** The caller's own unit for a case whose seeded id is the other side's patient. */
+const unitForPatient = new Map<string, string>();
 /** An employee of a tenant, named so a leak of them is visible. */
 const employeeIn = async (t: Tenant, what = 'Employee') =>
   (await prisma.employee.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} ${what} ${++seq}`, designation: 'Nurse', joinedAt: new Date('2020-01-01'), basicBdt: 20_000 } })).id;
@@ -1123,6 +1133,70 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.payrollRun.findUnique({ where: { id }, select: { status: true, approvedById: true } }),
     },
     {
+      label: 'receive a blood unit from a donor',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.bloodDonor.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} donor`, mobile: `0133${Date.now().toString().slice(-6)}${++seq}`, bloodGroup: 'O-' } })).id,
+      url: () => '/blood/units',
+      payload: (_t, id) => ({ unitNo: `XT-${++seq}`, donorId: id, bloodGroup: 'O-', component: 'plasma', volumeMl: 200, collectedAt: new Date().toISOString() }),
+      snapshot: async (id) => ({ donor: await prisma.bloodDonor.findUnique({ where: { id }, select: { donationCount: true } }), units: await prisma.bloodUnit.count({ where: { donorId: id } }) }),
+    },
+    {
+      label: 'screen a blood unit',
+      role: 'admin', method: 'POST',
+      seed: (t) => unitIn(t, 'quarantine'),
+      url: (id) => `/blood/units/${id}/screen`,
+      payload: () => ({ hiv: 'negative', hbsag: 'negative', hcv: 'negative', syphilis: 'negative', malaria: 'negative' }),
+      snapshot: (id) => prisma.bloodUnit.findUnique({ where: { id }, select: { status: true, screenedAt: true } }),
+    },
+    {
+      label: 'crossmatch a blood unit',
+      role: 'admin', method: 'POST',
+      seed: (t) => unitIn(t, 'available'),
+      url: (id) => `/blood/units/${id}/crossmatch`,
+      // Always the caller's own patient; "incompatible" is recordable whatever the groups.
+      payload: () => ({ patientId: near.patientId, result: 'incompatible' }),
+      snapshot: (id) => prisma.bloodCrossmatch.count({ where: { unitId: id } }),
+    },
+    {
+      label: 'crossmatch a patient against a unit',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        unitForPatient.set(t.patientId, await unitIn(near, 'available'));
+        return t.patientId;
+      },
+      url: (id) => `/blood/units/${unitForPatient.get(id)}/crossmatch`,
+      payload: (_t, id) => ({ patientId: id, result: 'incompatible' }),
+      snapshot: (id) => prisma.bloodCrossmatch.count({ where: { patientId: id } }),
+    },
+    {
+      label: 'release a blood unit',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const id = await unitIn(t, 'reserved', { reservedForPatientId: t.patientId });
+        await prisma.bloodCrossmatch.create({ data: { organizationId: t.orgId, unitId: id, patientId: t.patientId, result: 'compatible', testedById: 'x', testedByName: 'x' } });
+        return id;
+      },
+      url: (id) => `/blood/units/${id}/release`,
+      payload: (t) => ({ patientId: t.patientId }),
+      snapshot: async (id) => ({ unit: await prisma.bloodUnit.findUnique({ where: { id }, select: { status: true } }), issues: await prisma.bloodIssue.count({ where: { unitId: id } }) }),
+    },
+    {
+      label: 'return a reserved blood unit',
+      role: 'admin', method: 'POST',
+      seed: (t) => unitIn(t, 'reserved', { reservedForPatientId: t.patientId }),
+      url: (id) => `/blood/units/${id}/unreserve`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.bloodUnit.findUnique({ where: { id }, select: { status: true, reservedForPatientId: true } }),
+    },
+    {
+      label: 'discard a blood unit',
+      role: 'admin', method: 'POST',
+      seed: (t) => unitIn(t, 'available'),
+      url: (id) => `/blood/units/${id}/discard`,
+      payload: () => ({ reason: 'Discarded by an outsider' }),
+      snapshot: (id) => prisma.bloodUnit.findUnique({ where: { id }, select: { status: true, discardReason: true } }),
+    },
+    {
       label: 'bill a patient at the desk',
       role: 'assistant', method: 'POST',
       seed: patientIn,
@@ -1137,8 +1211,8 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     receptionistPreset = (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'receptionist' } })).id;
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
-    // Likewise performing, reporting and signing imaging, keeping the ledger, and HR.
-    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer'] } } });
+    // Likewise performing, reporting and signing imaging, keeping the ledger, HR, and releasing blood.
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
       for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
@@ -1285,6 +1359,11 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const run = await prisma.payrollRun.create({ data: { organizationId: t.orgId, period: `${1900 + seq}-03`, preparedById: 'x', preparedByName } });
       return { url: `/hr/payroll/runs/${run.id}`, text: preparedByName };
     } },
+    { label: 'a blood unit', role: 'admin', seed: async (t) => {
+      const id = await unitIn(t, 'available');
+      const u = await prisma.bloodUnit.findUniqueOrThrow({ where: { id } });
+      return { url: `/blood/units/${id}`, text: u.unitNo };
+    } },
     { label: 'a custom role', role: 'admin', seed: async (t) => {
       const name = `${tagOf(t)} Readable Role ${++seq}`;
       const role = await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
@@ -1388,6 +1467,10 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       const name = `${tagOf(t)} ${shared}`;
       await prisma.drug.create({ data: { organizationId: t.orgId, name, generic: 'listgeneric', strength: '5mg', form: 'tablet', manufacturer: 'L' } });
       return name;
+    } }],
+    ['blood units', { url: '/blood/units', role: 'admin', seed: async (t) => {
+      const id = await unitIn(t, 'available');
+      return (await prisma.bloodUnit.findUniqueOrThrow({ where: { id } })).unitNo;
     } }],
     ['the employee register', { url: '/hr/employees', role: 'admin', seed: async (t) => {
       const name = named(t, 'Employee');
