@@ -42,6 +42,7 @@ import { bloodSupportRoutes } from './routes/blood-support.js';
 import { labOrderRoutes } from './routes/lab-orders.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { equipmentRoutes } from './routes/equipment.js';
+import { imagingRoutes } from './routes/imaging.js';
 import { pharmacyRoutes } from './routes/pharmacy.js';
 import { vaccinationRoutes } from './routes/vaccinations.js';
 import { setupRoutes } from './routes/setup.js';
@@ -301,6 +302,7 @@ await app.register(
     await labOrderRoutes(api);
     await inventoryRoutes(api);
     await equipmentRoutes(api);
+    await imagingRoutes(api);
     await pharmacyRoutes(api);
     await vaccinationRoutes(api);
     await cronRoutes(api);

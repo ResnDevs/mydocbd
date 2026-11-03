@@ -117,6 +117,7 @@ model Organization {
   bloodContacts       BloodContactSubmission[]
   bloodEmailLogs      BloodEmailLog[]
   labOrders           LabOrder[]
+  imagingOrders       ImagingOrder[]
   inventoryItems      InventoryItem[]
   stockBatches        StockBatch[]
   equipment           Equipment[]
@@ -274,6 +275,7 @@ model Patient {
   medicationReminders MedicationReminder[]
   refillRequests      RefillRequest[]
   labOrders           LabOrder[]
+  imagingOrders       ImagingOrder[]
   medicalCertificates MedicalCertificate[]
   pharmacyOrders      PharmacyOrder[]
   vaccinationRecords  VaccinationRecord[]
@@ -1765,4 +1767,48 @@ model EquipmentServiceRecord {
   equipment    Equipment    @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
 
   @@index([equipmentId, performedAt])
+}
+
+/// An imaging study, from the order to the signed report.
+/// ordered -> performed (technician) -> reported (radiologist) -> signed.
+/// A signed report is final: nothing changes it, and only then does the patient
+/// see it. Who did each step is kept by name as well as id, as on a paper form,
+/// so the record reads the same after a staff account changes.
+model ImagingOrder {
+  id               String    @id @default(cuid())
+  organizationId   String
+  patientId        String
+  /// xray | ultrasound | ct | mri | ecg | mammography | other
+  modality         String
+  studyName        String
+  bodyPart         String?
+  clinicalNotes    String?
+  /// routine | urgent
+  priority         String    @default("routine")
+  /// ordered | performed | reported | signed | cancelled
+  status           String    @default("ordered")
+  orderedById      String
+  orderedByName    String
+  performedAt      DateTime?
+  performedById    String?
+  performedByName  String?
+  technicianNotes  String?
+  /// An accession number or PACS reference for the images.
+  studyRef         String?
+  findings         String?
+  impression       String?
+  reportedAt       DateTime?
+  reportedById     String?
+  reportedByName   String?
+  signedAt         DateTime?
+  signedById       String?
+  signedByName     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status, createdAt])
+  @@index([patientId, createdAt])
 }

@@ -33,7 +33,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | 5 | Clinical records & encounters | IN PROGRESS | prescriptions 12, clinical-docs 8, patient-health 9, intake 4. No draft/signed/amended state machine |
 | 6 | Admissions & beds | COMPLETE | hospital 15; one-admission-per-bed and per-patient enforced by partial unique indexes; guards migrated to permissions with per-role HTTP parity checks |
 | 7 | Laboratory & pathology | IN PROGRESS | lab 8, lab-orders 5. Accession → result → verify → release works; guards migrated to permissions and verification is now delegable. **No QC records, no analyzer interface, no report versioning.** Since 2026-10-30 an order creates an item per test, matched to the clinic's catalogue by code or name and priced from it, so the worksheet expands panels and a lab order can be billed (`tests/db/lab-flow.test.ts`); orders placed before then have no items |
-| 8 | Radiology & imaging | NOT STARTED | no models, no routes |
+| 8 | Radiology & imaging | IN PROGRESS | `ImagingOrder` and 8 endpoints: a doctor orders (`imaging:create`), the technician performs (`imaging:perform`), the radiologist reports and may rewrite until signing (`imaging:report`), and signs (`imaging:sign`); each step is a conditional claim on the status it leaves, so two people cannot both sign. The patient reads only signed reports, through `/me/imaging`. Pages at `/app/imaging`, `/desk/imaging` and the patient's Scans & X-rays (`imaging.test.ts` 7). No image storage or viewer, no PACS/DICOM link, no report templates, no billing of studies |
 | 9 | Pharmacy | IN PROGRESS | pharmacy 2, drugs 9. Dispensing draws stock first-expiry-first-out across batches, never an expired one, through the stock ledger, and an order deducts once however often it is marked dispensed (`stock.test.ts`, `concurrency.test.ts`). No controlled-drug register, no returns |
 | 10 | Inventory & procurement | IN PROGRESS | 9 endpoints. Batches with expiry and supplier, deliveries received into them, an expiring-stock list and write-off, and a stock ledger every change writes (`lib/stock.ts`); the clinic inventory page shows batches, receives deliveries and lists recent movements. No requisition, purchase order or physical-count approval (`stockcount:*` exist in the catalogue, unused). `PATCH` still mixes a stock movement and catalogue fields in one body |
 | 11 | Billing & payments | IN PROGRESS | billing 10 (guards migrated to permissions), payments 11 (SaaS subscription, deliberately left on role guards). No cashier shifts, reconciliation, or credit notes |
@@ -235,7 +235,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
    and blood-support (9) done. The identity-scoped files are finished by design.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
-3. Widen the vitest suites: the cross-tenant harness reaches 181 of the 237 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
+3. Widen the vitest suites: the cross-tenant harness reaches 188 of the 244 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
 5. Procurement, then accounting, then HR.
-6. Radiology, OT/ICU, blood bank rework.
+6. OT/ICU, blood bank rework. Radiology needs image storage and billing.

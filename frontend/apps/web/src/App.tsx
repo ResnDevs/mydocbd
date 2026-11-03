@@ -114,6 +114,7 @@ const AdminDoctors = lazy(() => import('./pages/admin/DoctorsPage'));
 const AdminStaff = lazy(() => import('./pages/admin/StaffPage'));
 const AdminRoles = lazy(() => import('./pages/admin/RolesPage'));
 const EquipmentPage = lazy(() => import('./pages/shared/EquipmentPage'));
+const ImagingPage = lazy(() => import('./pages/shared/ImagingPage'));
 const AdminChambers = lazy(() => import('./pages/admin/ChambersPage'));
 const AdminAudit = lazy(() => import('./pages/admin/AuditPage'));
 const AdminSettings = lazy(() => import('./pages/admin/SettingsPage'));
@@ -136,6 +137,7 @@ const PatientDesktopRoute = lazy(() => import('./pages/patient/PatientPortalPage
 const PatientPortalRedirect = lazy(() => import('./pages/patient/PatientPortalPage').then((m) => ({ default: m.PatientPortalRedirect })));
 const PatientHelpRoute = lazy(() => import('./pages/patient/PatientHelpPage').then((m) => ({ default: m.PatientHelpRoute })));
 const MyAdmissionRoute = lazy(() => import('./pages/patient/MyAdmissionPage').then((m) => ({ default: m.MyAdmissionRoute })));
+const MyImagingRoute = lazy(() => import('./pages/patient/MyImagingPage').then((m) => ({ default: m.MyImagingRoute })));
 const PortalFaqRedirect = lazy(() => import('./pages/shared/PortalFaqRedirect').then((m) => ({ default: m.PortalFaqRedirect })));
 const BloodLayout = lazy(() => import('./pages/blood/BloodLayout').then((m) => ({ default: m.BloodLayout })));
 const BloodHomePage = lazy(() => import('./pages/blood/BloodHomePage'));
@@ -197,6 +199,7 @@ export default function App() {
         <Route index element={<PatientDesktopRoute />} />
         <Route path="help" element={<PatientHelpRoute />} />
         <Route path="my-bed" element={<MyAdmissionRoute />} />
+        <Route path="imaging" element={<MyImagingRoute />} />
         <Route path=":screen" element={<PatientDesktopRoute />} />
       </Route>
       <Route path="/faq" element={<PortalFaqRedirect />} />
@@ -214,6 +217,7 @@ export default function App() {
         <Route path="/app/drugs" element={<DrugSearchPage />} />
         <Route path="/app/follow-ups" element={<FollowUpsPage />} />
         <Route path="/app/labs" element={<LabOrdersPage />} />
+        <Route path="/app/imaging" element={<ImagingPage portal="doctor" />} />
         <Route path="/app/inventory" element={<InventoryPage />} />
         <Route path="/app/analytics" element={<AnalyticsPage />} />
         <Route path="/app/ai" element={<AiChatPage />} />
@@ -236,6 +240,7 @@ export default function App() {
           <Route path="/desk/messages" element={<AssistantMessages />} />
           <Route path="/desk/upload" element={<AssistantUpload />} />
           <Route path="/desk/labs" element={<AssistantLabOrders />} />
+          <Route path="/desk/imaging" element={<ImagingPage portal="desk" />} />
           <Route path="/desk/pharmacy" element={<AssistantPharmacy />} />
           <Route path="/desk/equipment" element={<EquipmentPage portal="desk" />} />
           <Route path="/desk/vaccines" element={<AssistantVaccines />} />

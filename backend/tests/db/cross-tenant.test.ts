@@ -39,6 +39,7 @@ import { searchRoutes } from '../../apps/api/src/routes/search.js';
 import { cmsRoutes } from '../../apps/api/src/routes/cms.js';
 import { checkinRoutes } from '../../apps/api/src/routes/checkin.js';
 import { equipmentRoutes } from '../../apps/api/src/routes/equipment.js';
+import { imagingRoutes } from '../../apps/api/src/routes/imaging.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -374,6 +375,7 @@ beforeAll(async () => {
       await cmsRoutes(api);
       await checkinRoutes(api);
       await equipmentRoutes(api);
+      await imagingRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -992,6 +994,30 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot,
     })),
     {
+      label: 'order imaging for a patient',
+      role: 'admin', method: 'POST',
+      seed: patientIn,
+      url: () => '/imaging/orders',
+      payload: (_t, id) => ({ patientId: id, modality: 'xray', studyName: 'Chest X-ray' }),
+      snapshot: (id) => prisma.imagingOrder.count({ where: { patientId: id } }),
+    },
+    ...([
+      ['perform', 'ordered', {}],
+      ['report', 'performed', { findings: 'Outsider findings', impression: 'Outsider impression' }],
+      ['sign', 'reported', undefined],
+      ['cancel', 'ordered', undefined],
+    ] as const).map(([step, from, body]): Case => ({
+      label: `${step} an imaging study`,
+      role: 'admin', method: step === 'report' ? 'PUT' : 'POST',
+      seed: async (t) =>
+        (await prisma.imagingOrder.create({
+          data: { organizationId: t.orgId, patientId: t.patientId, modality: 'ct', studyName: `${tagOf(t)} CT head`, status: from, orderedById: 'x', orderedByName: `${tagOf(t)} Doctor` },
+        })).id,
+      url: (id) => `/imaging/orders/${id}/${step}`,
+      payload: body === undefined ? undefined : () => body,
+      snapshot: (id) => prisma.imagingOrder.findUnique({ where: { id }, select: { status: true, findings: true } }),
+    })),
+    {
       label: 'bill a patient at the desk',
       role: 'assistant', method: 'POST',
       seed: patientIn,
@@ -1006,10 +1032,11 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     receptionistPreset = (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'receptionist' } })).id;
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
-    const engineer = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'biomedical_engineer' } });
+    // Likewise performing, reporting and signing imaging.
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
-      await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: engineer.id } });
+      for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
     }
     // Desk billing bills against the assistant's working doctor and chamber.
     const desk = await prisma.assistantProfile.findUniqueOrThrow({ where: { userId: near.assistantUserId } });
@@ -1125,6 +1152,11 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       await prisma.equipmentServiceRecord.create({ data: { organizationId: t.orgId, equipmentId: e.id, kind: 'inspection', notes: `${tagOf(t)} inspected` } });
       return { url: `/equipment/${e.id}`, text: name };
     } },
+    { label: 'an imaging study', role: 'admin', seed: async (t) => {
+      const studyName = `${tagOf(t)} MRI spine ${++seq}`;
+      const o = await prisma.imagingOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, modality: 'mri', studyName, orderedById: 'x', orderedByName: 'Dr' } });
+      return { url: `/imaging/orders/${o.id}`, text: studyName };
+    } },
     { label: 'a custom role', role: 'admin', seed: async (t) => {
       const name = `${tagOf(t)} Readable Role ${++seq}`;
       const role = await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
@@ -1228,6 +1260,11 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       const name = `${tagOf(t)} ${shared}`;
       await prisma.drug.create({ data: { organizationId: t.orgId, name, generic: 'listgeneric', strength: '5mg', form: 'tablet', manufacturer: 'L' } });
       return name;
+    } }],
+    ['the imaging worklist', { url: '/imaging/orders?open=1', role: 'admin', seed: async (t) => {
+      const studyName = named(t, 'Ultrasound');
+      await prisma.imagingOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, modality: 'ultrasound', studyName, orderedById: 'x', orderedByName: 'Dr' } });
+      return studyName;
     } }],
     ['equipment', { url: '/equipment', role: 'admin', seed: async (t) => {
       const name = named(t, 'Defibrillator');

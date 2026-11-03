@@ -10,19 +10,19 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**416 endpoints** across 43 route files.
+**424 endpoints** across 44 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 219 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 226 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
-| IDENTITY | 84 | subject resolved from the session (own profile, own records, or no database access) |
+| IDENTITY | 85 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
 | PUBLIC_OR_TOKEN | 35 | no session guard: public, or authorized by a token in the URL |
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
-## ORG_SCOPED (219)
+## ORG_SCOPED (226)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -141,6 +141,13 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/equipment/:id` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment | organizationId, user.orgId | [equipment.ts:138](../backend/apps/api/src/routes/equipment.ts#L138) |
 | POST | `/api/v1/equipment/:id/faults` | `requirePermission('equipment:read')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:163](../backend/apps/api/src/routes/equipment.ts#L163) |
 | POST | `/api/v1/equipment/:id/service` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:179](../backend/apps/api/src/routes/equipment.ts#L179) |
+| GET | `/api/v1/imaging/orders` | `requirePermission('imaging:read')` + requireActiveSubscription | query | imagingOrder | organizationId, user.orgId | [imaging.ts:100](../backend/apps/api/src/routes/imaging.ts#L100) |
+| POST | `/api/v1/imaging/orders` | `requirePermission('imaging:create')` + requireActiveSubscription | body | patient, imagingOrder | organizationId, user.orgId | [imaging.ts:69](../backend/apps/api/src/routes/imaging.ts#L69) |
+| GET | `/api/v1/imaging/orders/:id` | `requirePermission('imaging:read')` + requireActiveSubscription | params | imagingOrder | organizationId, user.orgId | [imaging.ts:122](../backend/apps/api/src/routes/imaging.ts#L122) |
+| POST | `/api/v1/imaging/orders/:id/cancel` | `requirePermission('imaging:create')` + requireActiveSubscription | params | — | user.orgId | [imaging.ts:175](../backend/apps/api/src/routes/imaging.ts#L175) |
+| POST | `/api/v1/imaging/orders/:id/perform` | `requirePermission('imaging:perform')` + requireActiveSubscription | params, body | — | user.orgId | [imaging.ts:132](../backend/apps/api/src/routes/imaging.ts#L132) |
+| PUT | `/api/v1/imaging/orders/:id/report` | `requirePermission('imaging:report')` + requireActiveSubscription | params, body | — | user.orgId | [imaging.ts:151](../backend/apps/api/src/routes/imaging.ts#L151) |
+| POST | `/api/v1/imaging/orders/:id/sign` | `requirePermission('imaging:sign')` + requireActiveSubscription | params | — | user.orgId | [imaging.ts:168](../backend/apps/api/src/routes/imaging.ts#L168) |
 | GET | `/api/v1/inventory` | `requirePermission('inventory:read')` + requireActiveSubscription | query | inventoryItem | organizationId, user.orgId | [inventory.ts:10](../backend/apps/api/src/routes/inventory.ts#L10) |
 | POST | `/api/v1/inventory` | `requirePermission('inventory:administer')` + requireActiveSubscription | body | — | organizationId, user.orgId | [inventory.ts:51](../backend/apps/api/src/routes/inventory.ts#L51) |
 | DELETE | `/api/v1/inventory/:id` | `requirePermission('inventory:administer')` + requireActiveSubscription | params | inventoryItem | organizationId, user.orgId | [inventory.ts:253](../backend/apps/api/src/routes/inventory.ts#L253) |
@@ -257,7 +264,7 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/patients/:patientId/messages` | `requireAuth` | params | directMessage | ownership helper | [messages.ts:93](../backend/apps/api/src/routes/messages.ts#L93) |
 | POST | `/api/v1/patients/:patientId/messages` | `requireAuth` | params, body | directMessage, user, patientProfile | organizationId, ownership helper | [messages.ts:109](../backend/apps/api/src/routes/messages.ts#L109) |
 
-## IDENTITY (84)
+## IDENTITY (85)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -308,6 +315,7 @@ is, because only it runs two organisations against the real handlers.
 | POST | `/api/v1/me/family` | `requireRole('patient')` | body | patientProfile | user.orgId | [me.ts:631](../backend/apps/api/src/routes/me.ts#L631) |
 | DELETE | `/api/v1/me/family/:id` | `requireRole('patient')` | params | patientProfile | user.orgId | [me.ts:690](../backend/apps/api/src/routes/me.ts#L690) |
 | GET | `/api/v1/me/history` | `requireRole('patient')` | — | patientProfile, historyEvent | — | [me.ts:337](../backend/apps/api/src/routes/me.ts#L337) |
+| GET | `/api/v1/me/imaging` | `requireRole('patient')` | — | patientProfile, imagingOrder | organizationId, user.orgId | [imaging.ts:181](../backend/apps/api/src/routes/imaging.ts#L181) |
 | GET | `/api/v1/me/intake` | `requireRole('patient')` | — | patientProfile, intakeForm | — | [intake.ts:65](../backend/apps/api/src/routes/intake.ts#L65) |
 | POST | `/api/v1/me/intake` | `requireRole('patient')` | body | patientProfile, intakeForm | organizationId, user.orgId | [intake.ts:43](../backend/apps/api/src/routes/intake.ts#L43) |
 | GET | `/api/v1/me/lab-orders` | `requireRole('patient')` | — | patientProfile, labOrder | organizationId, user.orgId | [lab-orders.ts:192](../backend/apps/api/src/routes/lab-orders.ts#L192) |

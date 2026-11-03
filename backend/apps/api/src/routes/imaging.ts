@@ -1,0 +1,202 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { prisma } from '@connected-care/db';
+import { z } from 'zod';
+import { requireActiveSubscription, requireRole } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
+
+/**
+ * Radiology: an imaging study from the order to the signed report.
+ *
+ *   ordered --perform--> performed --report--> reported --sign--> signed
+ *
+ * Each step is a different person's (imaging:create / perform / report / sign)
+ * and each is claimed with a conditional update on the status it moves from,
+ * so two people cannot both perform a study or both sign it. A report can be
+ * rewritten until it is signed and never after; the patient sees it only once
+ * it is signed.
+ */
+
+const MODALITIES = ['xray', 'ultrasound', 'ct', 'mri', 'ecg', 'mammography', 'other'] as const;
+const STATUSES = ['ordered', 'performed', 'reported', 'signed', 'cancelled'] as const;
+const READ = [requirePermission('imaging:read'), requireActiveSubscription];
+
+type Order = Awaited<ReturnType<typeof prisma.imagingOrder.findFirstOrThrow>>;
+const iso = (d: Date | null) => d?.toISOString() ?? null;
+const actor = (request: FastifyRequest) => ({ id: request.user.sub, name: request.user.name ?? 'Staff' });
+
+function serialize(o: Order & { patient?: { id: string; name: string; age: number; sex: string } }) {
+  return {
+    id: o.id,
+    patient: o.patient ?? { id: o.patientId },
+    modality: o.modality,
+    studyName: o.studyName,
+    bodyPart: o.bodyPart,
+    clinicalNotes: o.clinicalNotes,
+    priority: o.priority,
+    status: o.status,
+    orderedByName: o.orderedByName,
+    createdAt: o.createdAt.toISOString(),
+    performedAt: iso(o.performedAt),
+    performedByName: o.performedByName,
+    technicianNotes: o.technicianNotes,
+    studyRef: o.studyRef,
+    findings: o.findings,
+    impression: o.impression,
+    reportedAt: iso(o.reportedAt),
+    reportedByName: o.reportedByName,
+    signedAt: iso(o.signedAt),
+    signedByName: o.signedByName,
+  };
+}
+
+const conflict = (message: string) => Object.assign(new Error(message), { statusCode: 409 });
+const notFound = () => Object.assign(new Error('Imaging order not found'), { statusCode: 404 });
+
+/**
+ * Moves an order from one of `from` to its next status, if it is this
+ * clinic's and still in `from`. Throws 404 for another clinic's order and 409
+ * when someone else got there first.
+ */
+async function advance(orgId: string, id: string, from: string[], data: Record<string, unknown>) {
+  const moved = await prisma.imagingOrder.updateMany({ where: { id, organizationId: orgId, status: { in: from } }, data });
+  if (moved.count === 1) return prisma.imagingOrder.findUniqueOrThrow({ where: { id }, include: { patient: { select: { id: true, name: true, age: true, sex: true } } } });
+  const existing = await prisma.imagingOrder.findFirst({ where: { id, organizationId: orgId }, select: { status: true } });
+  if (!existing) throw notFound();
+  throw conflict(`This study is ${existing.status}`);
+}
+
+export async function imagingRoutes(app: FastifyInstance) {
+  app.post('/imaging/orders', { preHandler: [requirePermission('imaging:create'), requireActiveSubscription] }, async (request, reply) => {
+    const body = z
+      .object({
+        patientId: z.string().trim().min(1),
+        modality: z.enum(MODALITIES),
+        studyName: z.string().trim().min(2).max(120),
+        bodyPart: z.string().trim().max(80).optional().nullable(),
+        clinicalNotes: z.string().trim().max(2000).optional().nullable(),
+        priority: z.enum(['routine', 'urgent']).default('routine'),
+      })
+      .parse(request.body);
+    const patient = await prisma.patient.findFirst({ where: { id: body.patientId, organizationId: request.user.orgId }, select: { id: true } });
+    if (!patient) return reply.code(404).send({ error: { message: 'Patient not found' } });
+    const who = actor(request);
+    const order = await prisma.imagingOrder.create({
+      data: {
+        organizationId: request.user.orgId,
+        patientId: patient.id,
+        modality: body.modality,
+        studyName: body.studyName,
+        bodyPart: body.bodyPart ?? null,
+        clinicalNotes: body.clinicalNotes ?? null,
+        priority: body.priority,
+        orderedById: who.id,
+        orderedByName: who.name,
+      },
+    });
+    return reply.status(201).send(serialize(order));
+  });
+
+  /** The worklist. Urgent first, then oldest first. */
+  app.get('/imaging/orders', { preHandler: READ }, async (request) => {
+    const q = z
+      .object({
+        status: z.enum(STATUSES).optional(),
+        /** Open work: ordered, performed or reported. */
+        open: z.enum(['1', 'true']).optional(),
+        patientId: z.string().optional(),
+      })
+      .parse(request.query);
+    const rows = await prisma.imagingOrder.findMany({
+      where: {
+        organizationId: request.user.orgId,
+        ...(q.status ? { status: q.status } : q.open ? { status: { in: ['ordered', 'performed', 'reported'] } } : {}),
+        ...(q.patientId ? { patientId: q.patientId } : {}),
+      },
+      include: { patient: { select: { id: true, name: true, age: true, sex: true } } },
+      orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
+      take: 300,
+    });
+    return { orders: rows.map(serialize) };
+  });
+
+  app.get('/imaging/orders/:id', { preHandler: READ }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const order = await prisma.imagingOrder.findFirst({
+      where: { id, organizationId: request.user.orgId },
+      include: { patient: { select: { id: true, name: true, age: true, sex: true } } },
+    });
+    if (!order) throw notFound();
+    return serialize(order);
+  });
+
+  app.post('/imaging/orders/:id/perform', { preHandler: [requirePermission('imaging:perform'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({ technicianNotes: z.string().trim().max(2000).optional().nullable(), studyRef: z.string().trim().max(120).optional().nullable() })
+      .parse(request.body ?? {});
+    const who = actor(request);
+    return serialize(
+      await advance(request.user.orgId, id, ['ordered'], {
+        status: 'performed',
+        performedAt: new Date(),
+        performedById: who.id,
+        performedByName: who.name,
+        technicianNotes: body.technicianNotes ?? null,
+        studyRef: body.studyRef ?? null,
+      }),
+    );
+  });
+
+  /** Write or rewrite the report. Allowed until it is signed. */
+  app.put('/imaging/orders/:id/report', { preHandler: [requirePermission('imaging:report'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ findings: z.string().trim().min(3).max(10_000), impression: z.string().trim().min(3).max(4000) }).parse(request.body);
+    const who = actor(request);
+    return serialize(
+      await advance(request.user.orgId, id, ['performed', 'reported'], {
+        status: 'reported',
+        findings: body.findings,
+        impression: body.impression,
+        reportedAt: new Date(),
+        reportedById: who.id,
+        reportedByName: who.name,
+      }),
+    );
+  });
+
+  /** Sign and release. Final: the report cannot change after this. */
+  app.post('/imaging/orders/:id/sign', { preHandler: [requirePermission('imaging:sign'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const who = actor(request);
+    return serialize(await advance(request.user.orgId, id, ['reported'], { status: 'signed', signedAt: new Date(), signedById: who.id, signedByName: who.name }));
+  });
+
+  /** Cancel an order nobody has acted on yet. */
+  app.post('/imaging/orders/:id/cancel', { preHandler: [requirePermission('imaging:create'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    return serialize(await advance(request.user.orgId, id, ['ordered'], { status: 'cancelled' }));
+  });
+
+  /** A patient's own studies: signed reports only, and only theirs. */
+  app.get('/me/imaging', { preHandler: requireRole('patient') }, async (request) => {
+    // The caller's patient record comes from the session, never the request.
+    const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub }, select: { patientId: true } });
+    if (!profile) return { studies: [] };
+    const rows = await prisma.imagingOrder.findMany({
+      where: { patientId: profile.patientId, organizationId: request.user.orgId, status: 'signed' },
+      orderBy: { signedAt: 'desc' },
+    });
+    return {
+      studies: rows.map((o) => ({
+        id: o.id,
+        modality: o.modality,
+        studyName: o.studyName,
+        bodyPart: o.bodyPart,
+        findings: o.findings,
+        impression: o.impression,
+        signedAt: iso(o.signedAt),
+        signedByName: o.signedByName,
+      })),
+    };
+  });
+}
