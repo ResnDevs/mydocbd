@@ -90,6 +90,16 @@ beforeAll(async () => {
   await entry(d.org, [{ accountId: dA.id, debitBdt: 70 }, { accountId: cA.id, creditBdt: 70 }], { createdAt: daysAgo(15) }); // the other clinic's account
   await prisma.ledgerPeriod.create({ data: { organizationId: d.org, closedThrough: daysAgo(10), closedById: 'x', closedAt: daysAgo(9) } });
   await entry(d.org, [{ accountId: dA.id, debitBdt: 5 }, { accountId: dB.id, creditBdt: 5 }]); // dated before the close, posted today
+
+  // HR: approved payroll posted to the ledger, and attendance kept in the employee's clinic.
+  const employee = (org: string) => prisma.employee.create({ data: { organizationId: org, name: 'Emp', designation: 'Nurse', joinedAt: daysAgo(400), basicBdt: 500 } });
+  const cE = await employee(c.org);
+  const cRun = await prisma.payrollRun.create({ data: { organizationId: c.org, period: '2000-01', status: 'approved', netBdt: 500, preparedById: 'x', preparedByName: 'x' } });
+  await entry(c.org, [{ accountId: cA.id, debitBdt: 500 }, { accountId: cB.id, creditBdt: 500 }], { entryDate: new Date(), source: 'payroll', sourceRef: cRun.id });
+  await prisma.attendanceRecord.create({ data: { organizationId: c.org, employeeId: cE.id, date: daysAgo(3), status: 'present', recordedById: 'x' } });
+
+  await prisma.payrollRun.create({ data: { organizationId: d.org, period: '2000-01', status: 'approved', netBdt: 500, preparedById: 'x', preparedByName: 'x' } }); // never posted
+  await prisma.attendanceRecord.create({ data: { organizationId: d.org, employeeId: cE.id, date: daysAgo(4), status: 'absent', recordedById: 'x' } }); // the other clinic's employee
 });
 
 afterAll(async () => {

@@ -151,6 +151,34 @@ export function rules(prisma: PrismaClient): Rule[] {
         WHERE e."entryDate" <= p."closedThrough" AND e."createdAt" > p."closedAt" AND (${org}::text IS NULL OR e."organizationId" = ${org})`,
     },
     {
+      rule: 'approved-payroll-is-in-the-ledger',
+      why: "approving payroll posts its net to Salaries; an approved run the ledger does not match is a cost the books do not show",
+      query: (org) => prisma.$queryRaw`
+        SELECT r."id", 'payroll ' || r."period" || ' approved at ' || r."netBdt" || ', ledger has ' || COALESCE(SUM(l."debitBdt"), 0) AS detail
+        FROM "PayrollRun" r
+        LEFT JOIN "JournalEntry" e ON e."organizationId" = r."organizationId" AND e."source" = 'payroll' AND e."sourceRef" = r."id"
+        LEFT JOIN "JournalLine" l ON l."entryId" = e."id"
+        WHERE r."status" = 'approved' AND (${org}::text IS NULL OR r."organizationId" = ${org})
+        GROUP BY r."id"
+        HAVING COALESCE(SUM(l."debitBdt"), 0) <> r."netBdt"`,
+    },
+    {
+      rule: 'hr-records-in-employees-clinic',
+      why: "attendance, leave and payslips belong to their employee's clinic; one filed under another clinic is seen and paid by the wrong one",
+      query: (org) => prisma.$queryRaw`
+        SELECT a."id", 'attendance under another organisation than its employee' AS detail
+        FROM "AttendanceRecord" a JOIN "Employee" e ON e."id" = a."employeeId"
+        WHERE a."organizationId" <> e."organizationId" AND (${org}::text IS NULL OR a."organizationId" = ${org})
+        UNION ALL
+        SELECT lr."id", 'leave under another organisation than its employee'
+        FROM "LeaveRequest" lr JOIN "Employee" e ON e."id" = lr."employeeId"
+        WHERE lr."organizationId" <> e."organizationId" AND (${org}::text IS NULL OR lr."organizationId" = ${org})
+        UNION ALL
+        SELECT ps."id", 'payslip in a run of another organisation than its employee'
+        FROM "Payslip" ps JOIN "PayrollRun" r ON r."id" = ps."runId" JOIN "Employee" e ON e."id" = ps."employeeId"
+        WHERE r."organizationId" <> e."organizationId" AND (${org}::text IS NULL OR r."organizationId" = ${org})`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

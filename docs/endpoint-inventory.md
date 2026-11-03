@@ -10,19 +10,19 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**436 endpoints** across 45 route files.
+**456 endpoints** across 46 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 238 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 254 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
-| IDENTITY | 85 | subject resolved from the session (own profile, own records, or no database access) |
+| IDENTITY | 89 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
 | PUBLIC_OR_TOKEN | 35 | no session guard: public, or authorized by a token in the URL |
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
-## ORG_SCOPED (238)
+## ORG_SCOPED (254)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -141,6 +141,22 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/equipment/:id` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment | organizationId, user.orgId | [equipment.ts:138](../backend/apps/api/src/routes/equipment.ts#L138) |
 | POST | `/api/v1/equipment/:id/faults` | `requirePermission('equipment:read')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:163](../backend/apps/api/src/routes/equipment.ts#L163) |
 | POST | `/api/v1/equipment/:id/service` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:179](../backend/apps/api/src/routes/equipment.ts#L179) |
+| GET | `/api/v1/hr/attendance` | `requirePermission('attendance:read')` + requireActiveSubscription | query | employee, attendanceRecord | organizationId, user.orgId | [hr.ts:321](../backend/apps/api/src/routes/hr.ts#L321) |
+| PUT | `/api/v1/hr/attendance` | `requirePermission('attendance:update')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:336](../backend/apps/api/src/routes/hr.ts#L336) |
+| GET | `/api/v1/hr/employees` | `requirePermission('employee:read')` + requireActiveSubscription | query | employee | organizationId, user.orgId | [hr.ts:243](../backend/apps/api/src/routes/hr.ts#L243) |
+| POST | `/api/v1/hr/employees` | `requirePermission('employee:administer')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:253](../backend/apps/api/src/routes/hr.ts#L253) |
+| PATCH | `/api/v1/hr/employees/:id` | `requirePermission('employee:administer')` + requireActiveSubscription | params, body | employee | organizationId, user.orgId | [hr.ts:278](../backend/apps/api/src/routes/hr.ts#L278) |
+| GET | `/api/v1/hr/employees/:id/attendance` | `requirePermission('attendance:read')` + requireActiveSubscription | params, query | employee, attendanceRecord | organizationId, user.orgId | [hr.ts:362](../backend/apps/api/src/routes/hr.ts#L362) |
+| GET | `/api/v1/hr/leave` | `requirePermission('leave:approve', 'employee:read')` + requireActiveSubscription | query | leaveRequest | organizationId, user.orgId | [hr.ts:380](../backend/apps/api/src/routes/hr.ts#L380) |
+| POST | `/api/v1/hr/leave` | `requirePermission('leave:submit')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:392](../backend/apps/api/src/routes/hr.ts#L392) |
+| POST | `/api/v1/hr/leave/:id/approve` | `requirePermission('leave:approve')` + requireActiveSubscription | params | — | user.orgId | [hr.ts:399](../backend/apps/api/src/routes/hr.ts#L399) |
+| POST | `/api/v1/hr/leave/:id/reject` | `requirePermission('leave:approve')` + requireActiveSubscription | params | — | user.orgId | [hr.ts:400](../backend/apps/api/src/routes/hr.ts#L400) |
+| GET | `/api/v1/hr/payroll/runs` | `requirePermission('payroll:run', 'payroll:approve') + requireRole(...STAFF)` + requireActiveSubscription | — | payrollRun | organizationId, user.orgId | [hr.ts:440](../backend/apps/api/src/routes/hr.ts#L440) |
+| POST | `/api/v1/hr/payroll/runs` | `requirePermission('payroll:run') + requireRole(...STAFF)` + requireActiveSubscription | body | — | organizationId, user.orgId | [hr.ts:468](../backend/apps/api/src/routes/hr.ts#L468) |
+| GET | `/api/v1/hr/payroll/runs/:id` | `requirePermission('payroll:run', 'payroll:approve') + requireRole(...STAFF)` + requireActiveSubscription | params | payrollRun | organizationId, user.orgId | [hr.ts:445](../backend/apps/api/src/routes/hr.ts#L445) |
+| POST | `/api/v1/hr/payroll/runs/:id/approve` | `requirePermission('payroll:approve')` + requireActiveSubscription | params | payrollRun, employee, payslip | organizationId, user.orgId | [hr.ts:505](../backend/apps/api/src/routes/hr.ts#L505) |
+| POST | `/api/v1/hr/payroll/runs/:id/recalculate` | `requirePermission('payroll:run') + requireRole(...STAFF)` + requireActiveSubscription | params | payrollRun | organizationId, user.orgId | [hr.ts:487](../backend/apps/api/src/routes/hr.ts#L487) |
+| GET | `/api/v1/hr/staff-accounts` | `requirePermission('employee:administer')` + requireActiveSubscription | — | user | organizationId, user.orgId | [hr.ts:308](../backend/apps/api/src/routes/hr.ts#L308) |
 | GET | `/api/v1/imaging/orders` | `requirePermission('imaging:read')` + requireActiveSubscription | query | imagingOrder | organizationId, user.orgId | [imaging.ts:100](../backend/apps/api/src/routes/imaging.ts#L100) |
 | POST | `/api/v1/imaging/orders` | `requirePermission('imaging:create')` + requireActiveSubscription | body | patient, imagingOrder | organizationId, user.orgId | [imaging.ts:69](../backend/apps/api/src/routes/imaging.ts#L69) |
 | GET | `/api/v1/imaging/orders/:id` | `requirePermission('imaging:read')` + requireActiveSubscription | params | imagingOrder | organizationId, user.orgId | [imaging.ts:122](../backend/apps/api/src/routes/imaging.ts#L122) |
@@ -173,18 +189,18 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/lab/tests` | `requirePermission('labtest:read')` | query | labTest | organizationId, user.orgId | [lab.ts:33](../backend/apps/api/src/routes/lab.ts#L33) |
 | POST | `/api/v1/lab/tests` | `requirePermission('labtest:administer')` | body | labTest | organizationId, user.orgId | [lab.ts:86](../backend/apps/api/src/routes/lab.ts#L86) |
 | GET | `/api/v1/lab/worklist` | `requirePermission('worklist:read')` | query | labOrder | organizationId, user.orgId | [lab.ts:125](../backend/apps/api/src/routes/lab.ts#L125) |
-| GET | `/api/v1/ledger/accounts` | `requirePermission('ledger:read')` + requireActiveSubscription | — | — | user.orgId | [ledger.ts:153](../backend/apps/api/src/routes/ledger.ts#L153) |
-| POST | `/api/v1/ledger/accounts` | `requirePermission('ledger:post')` + requireActiveSubscription | body | ledgerAccount | organizationId, user.orgId | [ledger.ts:158](../backend/apps/api/src/routes/ledger.ts#L158) |
-| PATCH | `/api/v1/ledger/accounts/:id` | `requirePermission('ledger:post')` + requireActiveSubscription | params, body | ledgerAccount | organizationId, user.orgId | [ledger.ts:177](../backend/apps/api/src/routes/ledger.ts#L177) |
-| GET | `/api/v1/ledger/accounts/:id/ledger` | `requirePermission('ledger:read')` + requireActiveSubscription | params, query | ledgerAccount, journalLine | organizationId, user.orgId | [ledger.ts:191](../backend/apps/api/src/routes/ledger.ts#L191) |
-| GET | `/api/v1/ledger/entries` | `requirePermission('ledger:read')` + requireActiveSubscription | query | journalEntry | organizationId, user.orgId | [ledger.ts:220](../backend/apps/api/src/routes/ledger.ts#L220) |
-| POST | `/api/v1/ledger/entries` | `requirePermission('ledger:post')` + requireActiveSubscription | body | ledgerAccount, journalEntry | organizationId, user.orgId | [ledger.ts:242](../backend/apps/api/src/routes/ledger.ts#L242) |
-| GET | `/api/v1/ledger/entries/:id` | `requirePermission('ledger:read')` + requireActiveSubscription | params | journalEntry | organizationId, user.orgId | [ledger.ts:234](../backend/apps/api/src/routes/ledger.ts#L234) |
-| POST | `/api/v1/ledger/entries/:id/reverse` | `requirePermission('ledger:post')` + requireActiveSubscription | params, body | journalEntry | organizationId, user.orgId | [ledger.ts:270](../backend/apps/api/src/routes/ledger.ts#L270) |
-| POST | `/api/v1/ledger/import-payments` | `requirePermission('ledger:post')` + requireActiveSubscription | — | ledgerAccount | organizationId, user.orgId | [ledger.ts:351](../backend/apps/api/src/routes/ledger.ts#L351) |
-| GET | `/api/v1/ledger/period` | `requirePermission('ledger:read')` + requireActiveSubscription | — | ledgerPeriod | organizationId, user.orgId | [ledger.ts:320](../backend/apps/api/src/routes/ledger.ts#L320) |
-| POST | `/api/v1/ledger/period/close` | `requirePermission('fiscalperiod:close')` + requireActiveSubscription | body | — | organizationId, user.orgId | [ledger.ts:326](../backend/apps/api/src/routes/ledger.ts#L326) |
-| GET | `/api/v1/ledger/trial-balance` | `requirePermission('ledger:read')` + requireActiveSubscription | query | — | user.orgId | [ledger.ts:303](../backend/apps/api/src/routes/ledger.ts#L303) |
+| GET | `/api/v1/ledger/accounts` | `requirePermission('ledger:read')` + requireActiveSubscription | — | — | user.orgId | [ledger.ts:89](../backend/apps/api/src/routes/ledger.ts#L89) |
+| POST | `/api/v1/ledger/accounts` | `requirePermission('ledger:post')` + requireActiveSubscription | body | ledgerAccount | organizationId, user.orgId | [ledger.ts:94](../backend/apps/api/src/routes/ledger.ts#L94) |
+| PATCH | `/api/v1/ledger/accounts/:id` | `requirePermission('ledger:post')` + requireActiveSubscription | params, body | ledgerAccount | organizationId, user.orgId | [ledger.ts:113](../backend/apps/api/src/routes/ledger.ts#L113) |
+| GET | `/api/v1/ledger/accounts/:id/ledger` | `requirePermission('ledger:read')` + requireActiveSubscription | params, query | ledgerAccount, journalLine | organizationId, user.orgId | [ledger.ts:127](../backend/apps/api/src/routes/ledger.ts#L127) |
+| GET | `/api/v1/ledger/entries` | `requirePermission('ledger:read')` + requireActiveSubscription | query | journalEntry | organizationId, user.orgId | [ledger.ts:156](../backend/apps/api/src/routes/ledger.ts#L156) |
+| POST | `/api/v1/ledger/entries` | `requirePermission('ledger:post')` + requireActiveSubscription | body | ledgerAccount, journalEntry | organizationId, user.orgId | [ledger.ts:178](../backend/apps/api/src/routes/ledger.ts#L178) |
+| GET | `/api/v1/ledger/entries/:id` | `requirePermission('ledger:read')` + requireActiveSubscription | params | journalEntry | organizationId, user.orgId | [ledger.ts:170](../backend/apps/api/src/routes/ledger.ts#L170) |
+| POST | `/api/v1/ledger/entries/:id/reverse` | `requirePermission('ledger:post')` + requireActiveSubscription | params, body | journalEntry | organizationId, user.orgId | [ledger.ts:206](../backend/apps/api/src/routes/ledger.ts#L206) |
+| POST | `/api/v1/ledger/import-payments` | `requirePermission('ledger:post')` + requireActiveSubscription | — | ledgerAccount | organizationId, user.orgId | [ledger.ts:287](../backend/apps/api/src/routes/ledger.ts#L287) |
+| GET | `/api/v1/ledger/period` | `requirePermission('ledger:read')` + requireActiveSubscription | — | ledgerPeriod | organizationId, user.orgId | [ledger.ts:256](../backend/apps/api/src/routes/ledger.ts#L256) |
+| POST | `/api/v1/ledger/period/close` | `requirePermission('fiscalperiod:close')` + requireActiveSubscription | body | — | organizationId, user.orgId | [ledger.ts:262](../backend/apps/api/src/routes/ledger.ts#L262) |
+| GET | `/api/v1/ledger/trial-balance` | `requirePermission('ledger:read')` + requireActiveSubscription | query | — | user.orgId | [ledger.ts:239](../backend/apps/api/src/routes/ledger.ts#L239) |
 | GET | `/api/v1/messages/inbox` | `requirePermission('message:read')` | — | directMessage | organizationId, user.orgId | [messages.ts:57](../backend/apps/api/src/routes/messages.ts#L57) |
 | GET | `/api/v1/org/activity` | `requirePermission('report:read')` | — | appointment, appointmentRequest, prescription, chamber | organizationId, user.orgId | [org.ts:71](../backend/apps/api/src/routes/org.ts#L71) |
 | POST | `/api/v1/org/announcements` | `requirePermission('org:administer')` | body | user, notification | organizationId, user.orgId | [org.ts:174](../backend/apps/api/src/routes/org.ts#L174) |
@@ -276,7 +292,7 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/patients/:patientId/messages` | `requireAuth` | params | directMessage | ownership helper | [messages.ts:93](../backend/apps/api/src/routes/messages.ts#L93) |
 | POST | `/api/v1/patients/:patientId/messages` | `requireAuth` | params, body | directMessage, user, patientProfile | organizationId, ownership helper | [messages.ts:109](../backend/apps/api/src/routes/messages.ts#L109) |
 
-## IDENTITY (85)
+## IDENTITY (89)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -332,12 +348,16 @@ is, because only it runs two organisations against the real handlers.
 | POST | `/api/v1/me/intake` | `requireRole('patient')` | body | patientProfile, intakeForm | organizationId, user.orgId | [intake.ts:43](../backend/apps/api/src/routes/intake.ts#L43) |
 | GET | `/api/v1/me/lab-orders` | `requireRole('patient')` | — | patientProfile, labOrder | organizationId, user.orgId | [lab-orders.ts:192](../backend/apps/api/src/routes/lab-orders.ts#L192) |
 | POST | `/api/v1/me/lab-orders` | `requireRole('patient')` | body | patientProfile, labOrder | organizationId, user.orgId | [lab-orders.ts:219](../backend/apps/api/src/routes/lab-orders.ts#L219) |
+| GET | `/api/v1/me/leave` | `requireRole(...STAFF)` | — | employee, leaveRequest | organizationId, user.orgId | [hr.ts:409](../backend/apps/api/src/routes/hr.ts#L409) |
+| POST | `/api/v1/me/leave` | `requireRole(...STAFF)` | body | — | user.orgId | [hr.ts:416](../backend/apps/api/src/routes/hr.ts#L416) |
+| POST | `/api/v1/me/leave/:id/cancel` | `requireRole(...STAFF)` | params | leaveRequest | — | [hr.ts:424](../backend/apps/api/src/routes/hr.ts#L424) |
 | GET | `/api/v1/me/medicines` | `requireRole('patient')` | — | patientProfile, medicineDose, drug | organizationId | [me.ts:283](../backend/apps/api/src/routes/me.ts#L283) |
 | POST | `/api/v1/me/medicines/:doseId/taken` | `requireRole('patient')` | params | patientProfile, medicineDose | — | [me.ts:323](../backend/apps/api/src/routes/me.ts#L323) |
 | GET | `/api/v1/me/messages` | `requireRole('patient')` | — | patientProfile, directMessage | — | [messages.ts:146](../backend/apps/api/src/routes/messages.ts#L146) |
 | POST | `/api/v1/me/messages` | `requireRole('patient')` | body | patientProfile, patient, directMessage, user | organizationId | [messages.ts:162](../backend/apps/api/src/routes/messages.ts#L162) |
 | GET | `/api/v1/me/notification-prefs` | `requireRole('patient')` | — | organization | user.orgId | [me.ts:159](../backend/apps/api/src/routes/me.ts#L159) |
 | PUT | `/api/v1/me/notification-prefs` | `requireRole('patient')` | body | — | user.orgId | [me.ts:171](../backend/apps/api/src/routes/me.ts#L171) |
+| GET | `/api/v1/me/payslips` | `requireRole(...STAFF)` | — | employee, payslip | organizationId, user.orgId | [hr.ts:547](../backend/apps/api/src/routes/hr.ts#L547) |
 | GET | `/api/v1/me/permissions` | `requireAuth` | — | — | — | [roles.ts:426](../backend/apps/api/src/routes/roles.ts#L426) |
 | GET | `/api/v1/me/prescriptions` | `requireRole('patient')` | — | patientProfile, prescription, doctorProfile | — | [me.ts:371](../backend/apps/api/src/routes/me.ts#L371) |
 | GET | `/api/v1/me/prescriptions/:id` | `requireRole('patient')` | params | patientProfile, prescription, doctorProfile | organizationId, user.orgId | [me.ts:395](../backend/apps/api/src/routes/me.ts#L395) |

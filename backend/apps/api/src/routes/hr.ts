@@ -146,10 +146,9 @@ async function requestLeave(orgId: string, employeeId: string, body: z.infer<typ
 }
 
 /** Approves or rejects a pending request; never the decider's own. */
-async function decideLeave(request: FastifyRequest, decision: 'approved' | 'rejected') {
+async function decideLeave(request: FastifyRequest, orgId: string, decision: 'approved' | 'rejected') {
   const { id } = z.object({ id: z.string() }).parse(request.params);
   const { note } = z.object({ note: z.string().trim().max(300).optional() }).parse(request.body ?? {});
-  const orgId = request.user.orgId;
   const leave = await prisma.leaveRequest.findFirst({ where: { id, organizationId: orgId }, include: { employee: { select: { userId: true } } } });
   if (!leave) throw notFound('Leave request');
   if (leave.employee.userId === request.user.sub) throw forbidden('You cannot decide your own leave');
@@ -305,6 +304,17 @@ export async function hrRoutes(app: FastifyInstance) {
     }
   });
 
+  /** Staff accounts not yet linked to an employee: what HR may link a new record to. */
+  app.get('/hr/staff-accounts', { preHandler: [requirePermission('employee:administer'), requireActiveSubscription] }, async (request) => {
+    const rows = await prisma.user.findMany({
+      where: { organizationId: request.user.orgId, role: { not: 'patient' }, employee: null },
+      select: { id: true, name: true, role: true },
+      orderBy: { name: 'asc' },
+      take: 500,
+    });
+    return { accounts: rows };
+  });
+
   // ---- Attendance ---------------------------------------------------------
 
   /** The day's sheet: everyone employed on that date, with what was recorded. */
@@ -386,8 +396,8 @@ export async function hrRoutes(app: FastifyInstance) {
     return reply.status(201).send(serializeLeave(await requestLeave(request.user.orgId, employee.id, body, request.user.sub)));
   });
 
-  app.post('/hr/leave/:id/approve', { preHandler: [requirePermission('leave:approve'), requireActiveSubscription] }, (request) => decideLeave(request, 'approved'));
-  app.post('/hr/leave/:id/reject', { preHandler: [requirePermission('leave:approve'), requireActiveSubscription] }, (request) => decideLeave(request, 'rejected'));
+  app.post('/hr/leave/:id/approve', { preHandler: [requirePermission('leave:approve'), requireActiveSubscription] }, (request) => decideLeave(request, request.user.orgId, 'approved'));
+  app.post('/hr/leave/:id/reject', { preHandler: [requirePermission('leave:approve'), requireActiveSubscription] }, (request) => decideLeave(request, request.user.orgId, 'rejected'));
 
   /** The caller's own employee record, from the session. Never an id in the request. */
   const myEmployee = async (request: FastifyRequest) => {

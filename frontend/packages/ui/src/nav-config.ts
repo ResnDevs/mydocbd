@@ -23,6 +23,7 @@ export const doctorNav: NavItem[] = [
   { id: 'ai', label: 'AI Chat', icon: 'ai', href: '/app/ai' },
   { sec: 'Account' },
   { id: 'profile', label: 'Profile', icon: 'profile', href: '/app/profile' },
+  { id: 'my-hr', label: 'Leave & pay', icon: 'appts', href: '/app/my-hr' },
   { id: 'settings', label: 'Settings', icon: 'settings', href: '/app/settings' },
   { id: 'billing', label: 'Subscription', icon: 'rx', href: '/app/billing' },
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/app/faq' },
@@ -48,11 +49,13 @@ export const assistantNav: NavItem[] = [
   { id: 'billing', label: 'Billing', icon: 'billing', href: '/desk/billing' },
   { sec: 'Account' },
   { id: 'settings', label: 'Settings', icon: 'settings', href: '/desk/settings' },
+  { id: 'my-hr', label: 'Leave & pay', icon: 'appts', href: '/desk/my-hr' },
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/desk/help' },
   { sec: 'Ward' },
   { id: 'ward', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
   { id: 'admissions', label: 'Admissions', icon: 'patients', href: '/org/admissions' },
   { id: 'equipment', label: 'Equipment', icon: 'settings', href: '/desk/equipment' },
+  { id: 'hr', label: 'People', icon: 'staff', href: '/desk/hr' },
 ];
 
 export const patientNav: NavItem[] = [
@@ -159,6 +162,7 @@ export const adminNav: NavItem[] = [
   { id: 'chambers', label: 'Chambers', icon: 'chambers', href: '/admin/chambers' },
   { id: 'drugs', label: 'Medicine catalog', icon: 'drug', href: '/admin/drugs' },
   { id: 'equipment', label: 'Equipment', icon: 'settings', href: '/admin/equipment' },
+  { id: 'hr', label: 'People', icon: 'staff', href: '/admin/hr' },
   { sec: 'Blood support' },
   { id: 'blood-donors', label: 'Blood donors', icon: 'patients', href: '/admin/blood/donors' },
   { id: 'blood-requests', label: 'Blood requests', icon: 'help', href: '/admin/blood/requests' },
@@ -172,6 +176,7 @@ export const adminNav: NavItem[] = [
   { sec: 'System' },
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/admin/help' },
   { id: 'settings', label: 'Settings', icon: 'settings', href: '/admin/settings' },
+  { id: 'my-hr', label: 'Leave & pay', icon: 'appts', href: '/admin/my-hr' },
   { sec: 'Hospital' },
   { id: 'ward', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
   { id: 'admissions', label: 'Admissions', icon: 'patients', href: '/org/admissions' },

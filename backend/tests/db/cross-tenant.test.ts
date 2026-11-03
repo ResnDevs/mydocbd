@@ -41,6 +41,7 @@ import { checkinRoutes } from '../../apps/api/src/routes/checkin.js';
 import { equipmentRoutes } from '../../apps/api/src/routes/equipment.js';
 import { imagingRoutes } from '../../apps/api/src/routes/imaging.js';
 import { ledgerRoutes } from '../../apps/api/src/routes/ledger.js';
+import { hrRoutes } from '../../apps/api/src/routes/hr.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -378,6 +379,7 @@ beforeAll(async () => {
       await equipmentRoutes(api);
       await imagingRoutes(api);
       await ledgerRoutes(api);
+      await hrRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -504,6 +506,10 @@ describe("writing to the other organisation's records by id", () => {
 let seq = 0;
 const phone = () => `017${String(Date.now() % 100000).padStart(5, '0')}${String(++seq).padStart(3, '0')}`;
 const tagOf = (t: Tenant) => (t === far ? MARKER : 'OWN');
+
+/** An employee of a tenant, named so a leak of them is visible. */
+const employeeIn = async (t: Tenant, what = 'Employee') =>
+  (await prisma.employee.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} ${what} ${++seq}`, designation: 'Nurse', joinedAt: new Date('2020-01-01'), basicBdt: 20_000 } })).id;
 const soon = () => new Date(Date.now() + 3 * 86_400_000 + seq * 60_000);
 
 const doctorIn = async (t: Tenant) => {
@@ -1050,6 +1056,73 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.journalEntry.count({ where: { reversesId: id } }),
     },
     {
+      label: "link an employee to a clinic's staff account",
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.user.create({ data: { organizationId: t.orgId, phone: `0177${Date.now().toString().slice(-6)}${++seq}`, role: 'assistant' as never, name: `${tagOf(t)} staff` } })).id,
+      url: () => '/hr/employees',
+      payload: (_t, id) => ({ name: 'Linked employee', designation: 'Nurse', joinedAt: '2020-01-01', basicBdt: 1, userId: id }),
+      snapshot: (id) => prisma.employee.count({ where: { userId: id } }),
+    },
+    {
+      label: 'rename an employee',
+      role: 'admin', method: 'PATCH',
+      seed: (t) => employeeIn(t),
+      url: (id) => `/hr/employees/${id}`,
+      payload: () => ({ name: 'Renamed by an outsider', basicBdt: 1 }),
+      snapshot: (id) => prisma.employee.findUnique({ where: { id }, select: { name: true, basicBdt: true } }),
+    },
+    {
+      label: "record an employee's attendance",
+      role: 'admin', method: 'PUT',
+      seed: (t) => employeeIn(t),
+      url: () => '/hr/attendance',
+      payload: (_t, id) => ({ date: '2021-03-01', entries: [{ employeeId: id, status: 'absent' }] }),
+      snapshot: (id) => prisma.attendanceRecord.count({ where: { employeeId: id } }),
+    },
+    {
+      label: 'file leave for an employee',
+      role: 'admin', method: 'POST',
+      seed: (t) => employeeIn(t),
+      url: () => '/hr/leave',
+      payload: (_t, id) => ({ employeeId: id, kind: 'casual', fromDate: '2021-04-05', toDate: '2021-04-06', reason: 'Cross-tenant leave' }),
+      snapshot: (id) => prisma.leaveRequest.count({ where: { employeeId: id } }),
+    },
+    ...(['approve', 'reject'] as const).map((step): Case => ({
+      label: `${step} a leave request`,
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const employeeId = await employeeIn(t);
+        return (await prisma.leaveRequest.create({
+          data: { organizationId: t.orgId, employeeId, kind: 'sick', fromDate: new Date('2021-05-03'), toDate: new Date('2021-05-04'), days: 2, reason: `${tagOf(t)} leave`, requestedById: 'x' },
+        })).id;
+      },
+      url: (id) => `/hr/leave/${id}/${step}`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.leaveRequest.findUnique({ where: { id }, select: { status: true, decidedById: true } }),
+    })),
+    {
+      label: 'recalculate a payroll run',
+      role: 'admin', method: 'POST',
+      // A stale payslip the recalculation would replace: employees joined in 2020 are not paid for this month.
+      seed: async (t) => {
+        const employeeId = await employeeIn(t);
+        const run = await prisma.payrollRun.create({ data: { organizationId: t.orgId, period: `${1900 + ++seq}-01`, netBdt: 999, preparedById: 'x', preparedByName: 'x' } });
+        await prisma.payslip.create({ data: { runId: run.id, employeeId, basicBdt: 999, allowancesBdt: 0, grossBdt: 999, daysInMonth: 31, unpaidDays: 0, deductionBdt: 0, netBdt: 999 } });
+        return run.id;
+      },
+      url: (id) => `/hr/payroll/runs/${id}/recalculate`,
+      payload: () => ({}),
+      snapshot: async (id) => ({ run: await prisma.payrollRun.findUnique({ where: { id }, select: { netBdt: true } }), slips: await prisma.payslip.count({ where: { runId: id } }) }),
+    },
+    {
+      label: 'approve a payroll run',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.payrollRun.create({ data: { organizationId: t.orgId, period: `${1900 + ++seq}-02`, preparedById: 'x', preparedByName: 'x' } })).id,
+      url: (id) => `/hr/payroll/runs/${id}/approve`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.payrollRun.findUnique({ where: { id }, select: { status: true, approvedById: true } }),
+    },
+    {
       label: 'bill a patient at the desk',
       role: 'assistant', method: 'POST',
       seed: patientIn,
@@ -1064,8 +1137,8 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     receptionistPreset = (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'receptionist' } })).id;
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
-    // Likewise performing, reporting and signing imaging, and keeping the ledger.
-    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant'] } } });
+    // Likewise performing, reporting and signing imaging, keeping the ledger, and HR.
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
       for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
@@ -1202,6 +1275,16 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const a = await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name, type: 'asset' } });
       return { url: `/ledger/accounts/${a.id}/ledger`, text: name };
     } },
+    { label: "an employee's attendance", role: 'admin', seed: async (t) => {
+      const id = await employeeIn(t, 'Attendance employee');
+      const e = await prisma.employee.findUniqueOrThrow({ where: { id } });
+      return { url: `/hr/employees/${id}/attendance?month=2021-03`, text: e.name };
+    } },
+    { label: 'a payroll run', role: 'admin', seed: async (t) => {
+      const preparedByName = `${tagOf(t)} preparer ${++seq}`;
+      const run = await prisma.payrollRun.create({ data: { organizationId: t.orgId, period: `${1900 + seq}-03`, preparedById: 'x', preparedByName } });
+      return { url: `/hr/payroll/runs/${run.id}`, text: preparedByName };
+    } },
     { label: 'a custom role', role: 'admin', seed: async (t) => {
       const name = `${tagOf(t)} Readable Role ${++seq}`;
       const role = await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
@@ -1305,6 +1388,32 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       const name = `${tagOf(t)} ${shared}`;
       await prisma.drug.create({ data: { organizationId: t.orgId, name, generic: 'listgeneric', strength: '5mg', form: 'tablet', manufacturer: 'L' } });
       return name;
+    } }],
+    ['the employee register', { url: '/hr/employees', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Employee');
+      await prisma.employee.create({ data: { organizationId: t.orgId, name, designation: 'Nurse', joinedAt: new Date('2020-01-01'), basicBdt: 1 } });
+      return name;
+    } }],
+    ['staff accounts HR may link', { url: '/hr/staff-accounts', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Unlinked staff');
+      await prisma.user.create({ data: { organizationId: t.orgId, phone: `0176${Date.now().toString().slice(-6)}${++seq}`, role: 'assistant' as never, name } });
+      return name;
+    } }],
+    ['the attendance sheet', { url: '/hr/attendance?date=2025-01-01', role: 'admin', seed: async (t) => {
+      const name = named(t, 'On the sheet');
+      await prisma.employee.create({ data: { organizationId: t.orgId, name, designation: 'Nurse', joinedAt: new Date('2020-01-01'), basicBdt: 1 } });
+      return name;
+    } }],
+    ['leave requests', { url: '/hr/leave', role: 'admin', seed: async (t) => {
+      const reason = named(t, 'Leave');
+      const employeeId = await employeeIn(t);
+      await prisma.leaveRequest.create({ data: { organizationId: t.orgId, employeeId, kind: 'casual', fromDate: new Date('2021-06-01'), toDate: new Date('2021-06-01'), days: 1, reason, requestedById: 'x' } });
+      return reason;
+    } }],
+    ['payroll runs', { url: '/hr/payroll/runs', role: 'admin', seed: async (t) => {
+      const preparedByName = named(t, 'Payroll');
+      await prisma.payrollRun.create({ data: { organizationId: t.orgId, period: `${1900 + ++seq}-04`, preparedById: 'x', preparedByName } });
+      return preparedByName;
     } }],
     ['the chart of accounts', { url: '/ledger/accounts', role: 'admin', seed: async (t) => {
       const name = named(t, 'Account');
