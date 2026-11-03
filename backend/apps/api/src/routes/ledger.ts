@@ -3,6 +3,7 @@ import { Prisma, prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
+import { ACCOUNT_TYPES as TYPES, ensureChart, lockLedger, postEntry, ymd, type AccountType } from '../lib/ledger.js';
 
 /**
  * The general ledger: a chart of accounts and double-entry journals.
@@ -18,29 +19,6 @@ import { requirePermission } from '../plugins/permissions.js';
  * per source, so a second import -- or two at once -- posts nothing twice.
  */
 
-const TYPES = ['asset', 'liability', 'equity', 'income', 'expense'] as const;
-type AccountType = (typeof TYPES)[number];
-
-/** The chart every clinic starts with. Payment import posts to these codes. */
-const DEFAULT_CHART: Array<[string, string, AccountType]> = [
-  ['1000', 'Cash in hand', 'asset'],
-  ['1010', 'Bank', 'asset'],
-  ['1020', 'Mobile money (bKash, Nagad, Rocket)', 'asset'],
-  ['1100', 'Patient receivables', 'asset'],
-  ['1200', 'Medicine and supplies stock', 'asset'],
-  ['1500', 'Equipment', 'asset'],
-  ['2000', 'Supplier payables', 'liability'],
-  ['2100', 'Salaries payable', 'liability'],
-  ['3000', 'Owner capital', 'equity'],
-  ['3100', 'Retained earnings', 'equity'],
-  ['4000', 'Patient service income', 'income'],
-  ['4100', 'Pharmacy sales', 'income'],
-  ['5000', 'Salaries', 'expense'],
-  ['5100', 'Rent', 'expense'],
-  ['5200', 'Utilities', 'expense'],
-  ['5300', 'Medical supplies', 'expense'],
-  ['5400', 'Equipment maintenance', 'expense'],
-];
 const PAYMENT_ACCOUNT: Record<string, string> = { cash: '1000', bkash: '1020', nagad: '1020', rocket: '1020', card: '1010' };
 const INCOME_ACCOUNT = '4000';
 
@@ -53,7 +31,6 @@ const notFound = (what: string) => Object.assign(new Error(`${what} not found`),
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
 /** The calendar date of an instant in the clinic's own timezone. */
 const dateIn = (instant: Date, timeZone: string) => toDate(new Intl.DateTimeFormat('en-CA', { timeZone }).format(instant));
 const actor = (request: FastifyRequest) => ({ id: request.user.sub, name: request.user.name ?? 'Staff' });
@@ -61,13 +38,6 @@ const actor = (request: FastifyRequest) => ({ id: request.user.sub, name: reques
 async function timezoneOf(orgId: string) {
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true } });
   return org?.timezone || 'Asia/Dhaka';
-}
-
-async function ensureChart(orgId: string) {
-  await prisma.ledgerAccount.createMany({
-    data: DEFAULT_CHART.map(([code, name, type]) => ({ organizationId: orgId, code, name, type, system: true })),
-    skipDuplicates: true,
-  });
 }
 
 /** Debit-normal accounts grow with debits; the rest with credits. */
@@ -87,40 +57,6 @@ async function balances(orgId: string, asOf?: Date) {
     const debit = byAccount.get(a.id)?.debitBdt ?? 0;
     const credit = byAccount.get(a.id)?.creditBdt ?? 0;
     return { id: a.id, code: a.code, name: a.name, type: a.type, system: a.system, active: a.active, debit, credit, balance: normalBalance(a.type, debit, credit) };
-  });
-}
-
-/** Serialises posting and closing for one clinic. Transaction-scoped, so it works through the pooler. */
-const lockLedger = (tx: Prisma.TransactionClient, orgId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ledger:${orgId}`}))`;
-
-type Line = { accountId: string; debitBdt: number; creditBdt: number; memo?: string | null };
-
-/**
- * Posts one entry. The caller has checked that it balances and that its
- * accounts are this clinic's; this refuses a date the books are closed for,
- * under the lock a close also takes.
- */
-async function postEntry(
-  tx: Prisma.TransactionClient,
-  orgId: string,
-  entry: { entryDate: Date; memo: string; source: string; sourceRef?: string; reversesId?: string; lines: Line[] },
-  who: { id: string; name: string },
-) {
-  await lockLedger(tx, orgId);
-  const period = await tx.ledgerPeriod.findUnique({ where: { organizationId: orgId } });
-  if (period && entry.entryDate <= period.closedThrough) throw conflict(`The books are closed through ${ymd(period.closedThrough)}`);
-  return tx.journalEntry.create({
-    data: {
-      organizationId: orgId,
-      entryDate: entry.entryDate,
-      memo: entry.memo,
-      source: entry.source,
-      sourceRef: entry.sourceRef ?? null,
-      reversesId: entry.reversesId ?? null,
-      postedById: who.id,
-      postedByName: who.name,
-      lines: { create: entry.lines.map((l) => ({ accountId: l.accountId, debitBdt: l.debitBdt, creditBdt: l.creditBdt, memo: l.memo ?? null })) },
-    },
   });
 }
 

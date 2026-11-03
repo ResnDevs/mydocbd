@@ -125,6 +125,10 @@ model Organization {
   ledgerAccounts      LedgerAccount[]
   journalEntries      JournalEntry[]
   ledgerPeriod        LedgerPeriod?
+  employees           Employee[]
+  attendance          AttendanceRecord[]
+  leaveRequests       LeaveRequest[]
+  payrollRuns         PayrollRun[]
   stockMovements      StockMovement[]
   medicalCertificates MedicalCertificate[]
   pharmacyOrders      PharmacyOrder[]
@@ -156,6 +160,7 @@ model User {
   assistantProfile AssistantProfile?
   patientProfile   PatientProfile?
   twoFactor        UserTwoFactor?
+  employee         Employee?
   notifications    Notification[]
 
   accessRoles  UserAccessRole[] @relation("grantee")
@@ -1894,4 +1899,125 @@ model LedgerPeriod {
   closedAt       DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+/// Human resources: the people a clinic employs, their attendance and leave,
+/// and the monthly payroll worked out from them.
+///
+/// An employee may be linked to the staff account they sign in with, which is
+/// how they request their own leave and read their own payslips. Salary is
+/// whole taka a month, as everywhere else.
+model Employee {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String?  @unique
+  name           String
+  designation    String
+  department     String?
+  phone          String?
+  joinedAt       DateTime @db.Date
+  basicBdt       Int
+  allowancesBdt  Int      @default(0)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  attendance   AttendanceRecord[]
+  leave        LeaveRequest[]
+  payslips     Payslip[]
+
+  @@index([organizationId, active])
+}
+
+/// One employee's day. A half day counts as half an absence in payroll; leave
+/// is written here when it is approved.
+model AttendanceRecord {
+  id             String   @id @default(cuid())
+  organizationId String
+  employeeId     String
+  date           DateTime @db.Date
+  /// present | absent | half_day | leave | holiday
+  status         String
+  note           String?
+  recordedById   String
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([organizationId, date])
+}
+
+model LeaveRequest {
+  id             String    @id @default(cuid())
+  organizationId String
+  employeeId     String
+  /// casual | sick | earned | maternity | unpaid
+  kind           String
+  fromDate       DateTime  @db.Date
+  toDate         DateTime  @db.Date
+  days           Int
+  reason         String
+  /// pending | approved | rejected | cancelled
+  status         String    @default("pending")
+  requestedById  String
+  decidedById    String?
+  decidedByName  String?
+  decidedAt      DateTime?
+  decisionNote   String?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([employeeId, fromDate])
+}
+
+/// One month's payroll. Prepared as a draft that can be recalculated, then
+/// approved by someone other than the person who prepared it; approval posts
+/// the salary cost to the ledger and freezes the month's attendance and leave.
+model PayrollRun {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// YYYY-MM
+  period         String
+  /// draft | approved
+  status         String    @default("draft")
+  grossBdt       Int       @default(0)
+  deductionsBdt  Int       @default(0)
+  netBdt         Int       @default(0)
+  preparedById   String
+  preparedByName String
+  approvedById   String?
+  approvedByName String?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payslips     Payslip[]
+
+  @@unique([organizationId, period])
+}
+
+model Payslip {
+  id            String @id @default(cuid())
+  runId         String
+  employeeId    String
+  basicBdt      Int
+  allowancesBdt Int
+  grossBdt      Int
+  daysInMonth   Int
+  /// Absences, half days at one half, unpaid leave, and days before joining.
+  unpaidDays    Float
+  deductionBdt  Int
+  netBdt        Int
+
+  run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, employeeId])
+  @@index([employeeId])
 }
