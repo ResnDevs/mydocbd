@@ -119,6 +119,8 @@ model Organization {
   labOrders           LabOrder[]
   inventoryItems      InventoryItem[]
   stockBatches        StockBatch[]
+  equipment           Equipment[]
+  equipmentRecords    EquipmentServiceRecord[]
   stockMovements      StockMovement[]
   medicalCertificates MedicalCertificate[]
   pharmacyOrders      PharmacyOrder[]
@@ -1711,4 +1713,56 @@ model StockMovement {
 
   @@index([itemId, seq])
   @@index([organizationId, createdAt])
+}
+
+/// A piece of equipment the clinic maintains: a ventilator, an autoclave, an
+/// ECG machine. Service is due every `serviceIntervalDays`; a fault takes it out
+/// of service until a repair is recorded.
+model Equipment {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  name                String
+  category            String    @default("general")
+  serialNo            String?
+  manufacturer        String?
+  model               String?
+  location            String?
+  /// in_service | under_maintenance | out_of_service | retired
+  status              String    @default("in_service")
+  purchasedAt         DateTime?
+  warrantyUntil       DateTime?
+  serviceIntervalDays Int?
+  lastServiceAt       DateTime?
+  nextServiceDue      DateTime?
+  notes               String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  records      EquipmentServiceRecord[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, nextServiceDue])
+}
+
+/// What happened to a piece of equipment: a fault reported, a preventive
+/// service, a repair, a calibration, an inspection.
+model EquipmentServiceRecord {
+  id             String    @id @default(cuid())
+  organizationId String
+  equipmentId    String
+  /// fault | preventive | repair | calibration | inspection
+  kind           String
+  performedAt    DateTime  @default(now())
+  /// Technician or vendor, as written on the job sheet.
+  performedBy    String?
+  costBdt        Int?
+  notes          String?
+  recordedById   String?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  equipment    Equipment    @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  @@index([equipmentId, performedAt])
 }

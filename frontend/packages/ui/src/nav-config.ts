@@ -50,6 +50,7 @@ export const assistantNav: NavItem[] = [
   { sec: 'Ward' },
   { id: 'ward', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
   { id: 'admissions', label: 'Admissions', icon: 'patients', href: '/org/admissions' },
+  { id: 'equipment', label: 'Equipment', icon: 'settings', href: '/desk/equipment' },
 ];
 
 export const patientNav: NavItem[] = [
@@ -154,6 +155,7 @@ export const adminNav: NavItem[] = [
   { id: 'roles', label: 'Roles & permissions', icon: 'audit', href: '/admin/roles' },
   { id: 'chambers', label: 'Chambers', icon: 'chambers', href: '/admin/chambers' },
   { id: 'drugs', label: 'Medicine catalog', icon: 'drug', href: '/admin/drugs' },
+  { id: 'equipment', label: 'Equipment', icon: 'settings', href: '/admin/equipment' },
   { sec: 'Blood support' },
   { id: 'blood-donors', label: 'Blood donors', icon: 'patients', href: '/admin/blood/donors' },
   { id: 'blood-requests', label: 'Blood requests', icon: 'help', href: '/admin/blood/requests' },

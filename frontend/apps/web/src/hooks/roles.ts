@@ -139,3 +139,16 @@ export function useRevokeGrant() {
     apiFetch(`/admin/users/${vars.userId}/roles/${vars.grantId}`, { method: 'DELETE' }),
   );
 }
+
+/**
+ * What the signed-in user may do, for deciding which controls to offer. Only a
+ * convenience: the API decides, and a control shown in error still gets a 403.
+ */
+export function useMyPermissions() {
+  const q = useQuery({
+    queryKey: ['my-permissions'],
+    queryFn: () => apiFetch<{ role: string; permissions: string[] }>('/me/permissions'),
+    staleTime: 5 * 60_000,
+  });
+  return { can: (key: string) => Boolean(q.data?.permissions.includes(key)), isLoading: q.isLoading };
+}

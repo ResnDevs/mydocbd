@@ -48,8 +48,8 @@ evidence.
 | | |
 |---|---|
 | **Working** | Patient registry, appointments and slots, live queue, prescriptions with SMS share links, clinical documents (referrals, certificates, consents), lab orders through result verification, billing and invoices, wards, beds and admissions, the blood donor directory, CMS content in English and Bengali, role-based access with 142 permissions and 90 preset roles, and the role administration console |
-| **Partial** | Pharmacy and inventory (permission-gated stock and dispensing, but no batches, expiry, FEFO or stock ledger) |
-| **Not started** | Radiology and imaging, accounting and general ledger, HR and payroll, equipment and maintenance, operation theatre and ICU, a blood bank workflow (the donor directory is not one) |
+| **Partial** | Pharmacy and inventory (batches, expiry, first-expiry-first-out dispensing and a stock ledger; no procurement), equipment and maintenance (service schedule, faults, repairs; no spare parts or contracts) |
+| **Not started** | Radiology and imaging, accounting and general ledger, HR and payroll, operation theatre and ICU, a blood bank workflow (the donor directory is not one) |
 
 Three things that look present and are not, in production today:
 
@@ -161,8 +161,8 @@ What is actually enforced, rather than a checklist:
   Clinic administrators cannot confer platform authority or raise their own, and
   platform authority needs both the permission and the platform identity
   ([`docs/decisions/0010`](docs/decisions/0010-delegation-cannot-escalate.md)).
-- **Tenant isolation** is tested by a two-organisation harness that reaches 176
-  of the 231 endpoints that need it ([`docs/isolation-coverage.md`](docs/isolation-coverage.md),
+- **Tenant isolation** is tested by a two-organisation harness that reaches 181
+  of the 237 endpoints that need it ([`docs/isolation-coverage.md`](docs/isolation-coverage.md),
   generated). The other 55 are read as scoped but not yet
   tested. [`docs/tenant-isolation-audit.md`](docs/tenant-isolation-audit.md)
   lists the defects it found and every endpoint's status.

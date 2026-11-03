@@ -39,7 +39,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | 11 | Billing & payments | IN PROGRESS | billing 10 (guards migrated to permissions), payments 11 (SaaS subscription, deliberately left on role guards). No cashier shifts, reconciliation, or credit notes |
 | 12 | Accounting & finance | NOT STARTED | no chart of accounts, journals, or fiscal periods |
 | 13 | Human resources & payroll | NOT STARTED | nothing |
-| 14 | Equipment & facility ops | NOT STARTED | nothing |
+| 14 | Equipment & facility ops | IN PROGRESS | equipment 7 endpoints: register, a service schedule with overdue flags, faults that take an item out of service (reported by anyone with `equipment:read`), service records by the engineer (`equipment:administer`) that return it and set the next date, retirement. Pages at `/admin/equipment` and `/desk/equipment` (`equipment.test.ts` 7). No spare parts, no vendor contracts, no facility work orders |
 | 15 | Notifications | IN PROGRESS | notifications 4, push 1, messages 5. No delivery/retry/idempotency guarantees |
 | 16 | Reports & analytics | IN PROGRESS | dashboard 15 |
 | 17 | Audit, security, compliance | IN PROGRESS | `AuditLog` model and writes exist; reading and exporting it are separate permissions; append-only enforcement unverified |
@@ -235,7 +235,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
    and blood-support (9) done. The identity-scoped files are finished by design.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
-3. Widen the vitest suites: the cross-tenant harness reaches 176 of the 231 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
+3. Widen the vitest suites: the cross-tenant harness reaches 181 of the 237 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
 5. Procurement, then accounting, then HR.
 6. Radiology, OT/ICU, blood bank rework.

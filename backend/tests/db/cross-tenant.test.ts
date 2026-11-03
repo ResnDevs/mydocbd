@@ -38,6 +38,7 @@ import { vaccinationRoutes } from '../../apps/api/src/routes/vaccinations.js';
 import { searchRoutes } from '../../apps/api/src/routes/search.js';
 import { cmsRoutes } from '../../apps/api/src/routes/cms.js';
 import { checkinRoutes } from '../../apps/api/src/routes/checkin.js';
+import { equipmentRoutes } from '../../apps/api/src/routes/equipment.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -372,6 +373,7 @@ beforeAll(async () => {
       await searchRoutes(api);
       await cmsRoutes(api);
       await checkinRoutes(api);
+      await equipmentRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -977,6 +979,18 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       payload: () => ({ batchNo: `B${Date.now()}${++seq}`, quantity: 5 }),
       snapshot: (id) => prisma.stockBatch.count({ where: { itemId: id } }),
     },
+    ...([
+      ['PATCH', 'move a piece of equipment', (id: string) => `/equipment/${id}`, () => ({ location: 'Moved by outsider' }), (id: string) => prisma.equipment.findUnique({ where: { id }, select: { location: true } })],
+      ['POST', 'report an equipment fault', (id: string) => `/equipment/${id}/faults`, () => ({ notes: 'Outsider fault' }), (id: string) => prisma.equipment.findUnique({ where: { id }, select: { status: true } })],
+      ['POST', 'record equipment service', (id: string) => `/equipment/${id}/service`, () => ({ kind: 'inspection' }), (id: string) => prisma.equipmentServiceRecord.count({ where: { equipmentId: id } })],
+    ] as const).map(([method, label, url, payload, snapshot]): Case => ({
+      label,
+      role: 'admin', method,
+      seed: async (t) => (await prisma.equipment.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Autoclave`, location: 'CSSD' } })).id,
+      url,
+      payload,
+      snapshot,
+    })),
     {
       label: 'bill a patient at the desk',
       role: 'assistant', method: 'POST',
@@ -990,6 +1004,13 @@ describe('by-id writes, each proved against its own clinic as well', () => {
   let receptionistPreset = '';
   beforeAll(async () => {
     receptionistPreset = (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'receptionist' } })).id;
+    // Servicing equipment is an engineer's permission; both clinics' admins get
+    // it, so the near control can succeed and the far refusal is tenancy.
+    const engineer = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'biomedical_engineer' } });
+    for (const t of [near, far]) {
+      const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
+      await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: engineer.id } });
+    }
     // Desk billing bills against the assistant's working doctor and chamber.
     const desk = await prisma.assistantProfile.findUniqueOrThrow({ where: { userId: near.assistantUserId } });
     await prisma.assistantContext.upsert({
@@ -1098,6 +1119,12 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       await prisma.stockMovement.create({ data: { organizationId: t.orgId, itemId: item.id, delta: 2, balanceAfter: 2, reason: 'opening', note } });
       return { url: `/inventory/${item.id}/movements`, text: note };
     } },
+    { label: 'a piece of equipment and its history', role: 'admin', seed: async (t) => {
+      const name = `${tagOf(t)} ECG ${++seq}`;
+      const e = await prisma.equipment.create({ data: { organizationId: t.orgId, name } });
+      await prisma.equipmentServiceRecord.create({ data: { organizationId: t.orgId, equipmentId: e.id, kind: 'inspection', notes: `${tagOf(t)} inspected` } });
+      return { url: `/equipment/${e.id}`, text: name };
+    } },
     { label: 'a custom role', role: 'admin', seed: async (t) => {
       const name = `${tagOf(t)} Readable Role ${++seq}`;
       const role = await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
@@ -1200,6 +1227,11 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
     ['the drug catalogue', { url: (shared) => `/drugs?q=${encodeURIComponent(shared)}`, role: 'doctor', seed: async (t, shared) => {
       const name = `${tagOf(t)} ${shared}`;
       await prisma.drug.create({ data: { organizationId: t.orgId, name, generic: 'listgeneric', strength: '5mg', form: 'tablet', manufacturer: 'L' } });
+      return name;
+    } }],
+    ['equipment', { url: '/equipment', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Defibrillator');
+      await prisma.equipment.create({ data: { organizationId: t.orgId, name } });
       return name;
     } }],
     ['expiring stock', { url: '/inventory/expiring?days=30', role: 'admin', seed: async (t) => {

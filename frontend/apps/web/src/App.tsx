@@ -113,6 +113,7 @@ const AdminBilling = lazy(() => import('./pages/admin/BillingPage'));
 const AdminDoctors = lazy(() => import('./pages/admin/DoctorsPage'));
 const AdminStaff = lazy(() => import('./pages/admin/StaffPage'));
 const AdminRoles = lazy(() => import('./pages/admin/RolesPage'));
+const EquipmentPage = lazy(() => import('./pages/shared/EquipmentPage'));
 const AdminChambers = lazy(() => import('./pages/admin/ChambersPage'));
 const AdminAudit = lazy(() => import('./pages/admin/AuditPage'));
 const AdminSettings = lazy(() => import('./pages/admin/SettingsPage'));
@@ -236,6 +237,7 @@ export default function App() {
           <Route path="/desk/upload" element={<AssistantUpload />} />
           <Route path="/desk/labs" element={<AssistantLabOrders />} />
           <Route path="/desk/pharmacy" element={<AssistantPharmacy />} />
+          <Route path="/desk/equipment" element={<EquipmentPage portal="desk" />} />
           <Route path="/desk/vaccines" element={<AssistantVaccines />} />
           <Route path="/desk/patients" element={<AssistantPatients />} />
           <Route path="/desk/patients/:id" element={<AssistantPatientDetail />} />
@@ -258,6 +260,7 @@ export default function App() {
         <Route path="/admin/doctors" element={<AdminDoctors />} />
         <Route path="/admin/staff" element={<AdminStaff />} />
         <Route path="/admin/roles" element={<AdminRoles />} />
+        <Route path="/admin/equipment" element={<EquipmentPage portal="admin" />} />
         <Route path="/admin/chambers" element={<AdminChambers />} />
         <Route path="/admin/drugs" element={<AdminDrugs />} />
         <Route path="/admin/users" element={<PlatformOnly><PlatformUsersPage /></PlatformOnly>} />

@@ -10,11 +10,11 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**410 endpoints** across 42 route files.
+**416 endpoints** across 43 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 213 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 219 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 84 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
@@ -22,7 +22,7 @@ is, because only it runs two organisations against the real handlers.
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
-## ORG_SCOPED (213)
+## ORG_SCOPED (219)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -135,6 +135,12 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/drugs/lookup` | `requireAuth` | query | drug | user.orgId | [drugs.ts:140](../backend/apps/api/src/routes/drugs.ts#L140) |
 | GET | `/api/v1/drugs/prices` | `requireAuth` | — | drug | user.orgId | [drugs.ts:196](../backend/apps/api/src/routes/drugs.ts#L196) |
 | GET | `/api/v1/drugs/stats` | `requireAuth` | — | drug | organizationId, user.orgId | [drugs.ts:124](../backend/apps/api/src/routes/drugs.ts#L124) |
+| GET | `/api/v1/equipment` | `requirePermission('equipment:read')` + requireActiveSubscription | query | equipment | organizationId, user.orgId | [equipment.ts:68](../backend/apps/api/src/routes/equipment.ts#L68) |
+| POST | `/api/v1/equipment` | `requirePermission('equipment:administer')` + requireActiveSubscription | body | equipment | organizationId, user.orgId | [equipment.ts:94](../backend/apps/api/src/routes/equipment.ts#L94) |
+| GET | `/api/v1/equipment/:id` | `requirePermission('equipment:read')` + requireActiveSubscription | params | equipment | organizationId, user.orgId | [equipment.ts:117](../backend/apps/api/src/routes/equipment.ts#L117) |
+| PATCH | `/api/v1/equipment/:id` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment | organizationId, user.orgId | [equipment.ts:138](../backend/apps/api/src/routes/equipment.ts#L138) |
+| POST | `/api/v1/equipment/:id/faults` | `requirePermission('equipment:read')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:163](../backend/apps/api/src/routes/equipment.ts#L163) |
+| POST | `/api/v1/equipment/:id/service` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:179](../backend/apps/api/src/routes/equipment.ts#L179) |
 | GET | `/api/v1/inventory` | `requirePermission('inventory:read')` + requireActiveSubscription | query | inventoryItem | organizationId, user.orgId | [inventory.ts:10](../backend/apps/api/src/routes/inventory.ts#L10) |
 | POST | `/api/v1/inventory` | `requirePermission('inventory:administer')` + requireActiveSubscription | body | — | organizationId, user.orgId | [inventory.ts:51](../backend/apps/api/src/routes/inventory.ts#L51) |
 | DELETE | `/api/v1/inventory/:id` | `requirePermission('inventory:administer')` + requireActiveSubscription | params | inventoryItem | organizationId, user.orgId | [inventory.ts:253](../backend/apps/api/src/routes/inventory.ts#L253) |
