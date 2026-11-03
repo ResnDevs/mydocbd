@@ -207,6 +207,38 @@ export function rules(prisma: PrismaClient): Rule[] {
         WHERE (i."organizationId" <> u."organizationId" OR p."organizationId" <> u."organizationId") AND (${org}::text IS NULL OR i."organizationId" = ${org})`,
     },
     {
+      rule: 'theatre-bookings-do-not-overlap',
+      why: 'one theatre holds one operation at a time; two live bookings that overlap put two teams in the same room',
+      query: (org) => prisma.$queryRaw`
+        SELECT a."id", 'overlaps case ' || b."id" || ' in the same theatre' AS detail
+        FROM "SurgeryCase" a JOIN "SurgeryCase" b
+          ON b."theatreId" = a."theatreId" AND b."id" > a."id"
+         AND b."scheduledStart" < a."scheduledEnd" AND b."scheduledEnd" > a."scheduledStart"
+        WHERE a."status" IN ('scheduled', 'in_progress') AND b."status" IN ('scheduled', 'in_progress')
+          AND (${org}::text IS NULL OR a."organizationId" = ${org})`,
+    },
+    {
+      rule: 'operation-followed-the-checklist',
+      why: 'an operation starts only after sign in and time out, and is completed only after sign out',
+      query: (org) => prisma.$queryRaw`
+        SELECT "id", "status" || ' without ' ||
+               concat_ws(', ', CASE WHEN "signInAt" IS NULL THEN 'sign in' END, CASE WHEN "timeOutAt" IS NULL THEN 'time out' END,
+                         CASE WHEN "status" = 'completed' AND "signOutAt" IS NULL THEN 'sign out' END) AS detail
+        FROM "SurgeryCase"
+        WHERE ("status" IN ('in_progress', 'completed') AND ("signInAt" IS NULL OR "timeOutAt" IS NULL)
+               OR "status" = 'completed' AND "signOutAt" IS NULL)
+          AND (${org}::text IS NULL OR "organizationId" = ${org})`,
+    },
+    {
+      rule: 'observation-matches-its-admission',
+      why: "an observation set is charted against one admission; a different patient or clinic puts one person's vital signs on another's chart",
+      query: (org) => prisma.$queryRaw`
+        SELECT o."id", 'observation for another patient or clinic than its admission' AS detail
+        FROM "Observation" o JOIN "Admission" a ON a."id" = o."admissionId"
+        WHERE (o."patientId" <> a."patientId" OR o."organizationId" <> a."organizationId")
+          AND (${org}::text IS NULL OR o."organizationId" = ${org})`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

@@ -1,0 +1,360 @@
+import { useState, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
+import { AdminPortal } from '../../layouts/AdminPortal';
+import { AssistantPortal } from '../../layouts/AssistantPortal';
+import { DoctorPortal } from '../../layouts/DoctorPortal';
+import { apiFetch } from '../../lib/api';
+import { useMyPermissions } from '../../hooks/roles';
+
+type Theatre = { id: string; name: string; active: boolean };
+type Case = {
+  id: string;
+  theatre: { id: string; name: string };
+  patient: { id: string; name: string; age: number; sex: string; blood: string };
+  procedure: string;
+  surgeonName: string;
+  anaesthetistName: string | null;
+  scheduledStart: string;
+  scheduledEnd: string;
+  status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+  signInAt: string | null;
+  signInByName: string | null;
+  timeOutAt: string | null;
+  timeOutByName: string | null;
+  signOutAt: string | null;
+  signOutByName: string | null;
+  cancelReason: string | null;
+};
+
+/** WHO surgical safety checklist. `true` where "not applicable" is a valid answer. */
+const PHASES: Array<{ path: 'sign-in' | 'time-out' | 'sign-out'; title: string; items: Array<[string, string, boolean]> }> = [
+  {
+    path: 'sign-in',
+    title: 'Sign in — before anaesthesia',
+    items: [
+      ['identityConfirmed', 'Patient has confirmed identity, site, procedure and consent', false],
+      ['siteMarked', 'Site marked', true],
+      ['consentSigned', 'Consent signed', false],
+      ['anaesthesiaCheckComplete', 'Anaesthesia machine and medication check complete', false],
+      ['pulseOximeterOn', 'Pulse oximeter on the patient and working', false],
+      ['allergiesChecked', 'Known allergies checked', false],
+      ['airwayRiskAssessed', 'Difficult airway or aspiration risk assessed', false],
+      ['bloodLossRiskAssessed', 'Risk of >500 ml blood loss assessed', false],
+    ],
+  },
+  {
+    path: 'time-out',
+    title: 'Time out — before skin incision',
+    items: [
+      ['teamIntroduced', 'All team members introduced by name and role', false],
+      ['patientSiteProcedureConfirmed', 'Patient, site and procedure confirmed', false],
+      ['antibioticProphylaxisGiven', 'Antibiotic prophylaxis given in the last 60 minutes', true],
+      ['criticalEventsReviewed', 'Anticipated critical events reviewed', false],
+      ['imagingDisplayed', 'Essential imaging displayed', true],
+    ],
+  },
+  {
+    path: 'sign-out',
+    title: 'Sign out — before the patient leaves the theatre',
+    items: [
+      ['procedureRecorded', 'Name of the procedure recorded', false],
+      ['countsCorrect', 'Instrument, sponge and needle counts correct', false],
+      ['specimensLabelled', 'Specimens labelled', true],
+      ['equipmentProblemsAddressed', 'Equipment problems addressed', false],
+      ['recoveryConcernsReviewed', 'Key concerns for recovery reviewed', false],
+    ],
+  },
+];
+const STATUS_BADGE = { scheduled: 'yellow', in_progress: 'blue', completed: 'success', cancelled: 'muted' } as const;
+const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+
+type Portal = 'admin' | 'desk' | 'doctor';
+function Frame({ portal, children }: { portal: Portal; children: ReactNode }) {
+  const props = { activePage: 'theatre', title: 'Operation theatre' };
+  if (portal === 'admin') return <AdminPortal {...props}>{children}</AdminPortal>;
+  if (portal === 'doctor') return <DoctorPortal {...props}>{children}</DoctorPortal>;
+  return <AssistantPortal {...props}>{children}</AssistantPortal>;
+}
+
+/** The next checklist phase, item by item. The server refuses the phase while any item is answered "no". */
+function Checklist({ c, onDone }: { c: Case; onDone: () => void }) {
+  const { showToast } = useToast();
+  const phase = !c.signInAt ? PHASES[0]! : !c.timeOutAt ? PHASES[1]! : c.status === 'in_progress' && !c.signOutAt ? PHASES[2]! : null;
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const record = useMutation({
+    mutationFn: () => apiFetch(`/theatre/cases/${c.id}/checklist/${phase!.path}`, { method: 'POST', body: JSON.stringify(answers) }),
+    onSuccess: () => {
+      showToast(`${phase!.title.split(' —')[0]} recorded`);
+      setAnswers({});
+      onDone();
+    },
+    onError: (e) => showToast(errorText(e, 'The checklist could not be recorded')),
+  });
+  if (!phase) return null;
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <strong style={{ fontSize: 13 }}>{phase.title}</strong>
+      {phase.items.map(([key, label, naAllowed]) => (
+        <div key={key} style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <span>{label}</span>
+          <span style={{ display: 'flex', gap: 4 }}>
+            {(['yes', ...(naAllowed ? ['na'] : []), 'no'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={`btn btn-sm ${answers[key] === v ? (v === 'no' ? 'btn-danger' : 'btn-primary') : 'btn-soft'}`}
+                onClick={() => setAnswers((a) => ({ ...a, [key]: v }))}
+              >
+                {v === 'na' ? 'N/A' : v === 'yes' ? 'Yes' : 'No'}
+              </button>
+            ))}
+          </span>
+        </div>
+      ))}
+      <div>
+        <button type="button" className="btn btn-primary btn-sm" disabled={phase.items.some(([k]) => !answers[k]) || record.isPending} onClick={() => record.mutate()}>
+          Record {phase.title.split(' —')[0].toLowerCase()}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CaseRow({ c, can }: { c: Case; can: (key: string) => boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['theatre'] });
+  const act = useMutation({
+    mutationFn: ({ path, body }: { path: string; body?: unknown }) => apiFetch(`/theatre/cases/${c.id}/${path}`, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+    onSuccess: (_d, v) => {
+      showToast(v.path === 'start' ? 'Operation started' : v.path === 'complete' ? 'Operation completed' : 'Operation cancelled');
+      refresh();
+    },
+    onError: (e) => showToast(errorText(e, 'Could not update the case')),
+  });
+  const live = c.status === 'scheduled' || c.status === 'in_progress';
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', border: '1px solid var(--color-border)', borderRadius: 10 }}>
+      <div>
+        <strong>{c.procedure}</strong>
+        <span className="muted">
+          {' '}
+          · {c.patient.name}, {c.patient.age}
+          {c.patient.sex} · {c.patient.blood}
+        </span>
+        <div style={{ fontSize: 13, marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Badge variant={STATUS_BADGE[c.status]}>{c.status.replace('_', ' ')}</Badge>
+          <span className="muted">
+            {c.theatre.name} · {time(c.scheduledStart)}–{new Date(c.scheduledEnd).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · {c.surgeonName}
+            {c.anaesthetistName ? ` · anaesthesia ${c.anaesthetistName}` : ''}
+          </span>
+        </div>
+        <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+          {c.signInAt ? `Signed in by ${c.signInByName}` : 'Not signed in'}
+          {c.timeOutAt ? ` · time out by ${c.timeOutByName}` : ''}
+          {c.signOutAt ? ` · signed out by ${c.signOutByName}` : ''}
+          {c.cancelReason ? ` · cancelled: ${c.cancelReason}` : ''}
+        </div>
+      </div>
+      {live && (can('theatre:checklist') || can('theatre:schedule')) ? (
+        <button type="button" className="btn btn-soft btn-sm" onClick={() => setOpen((v) => !v)}>
+          {open ? 'Hide' : 'Open'}
+        </button>
+      ) : null}
+      {open && live ? (
+        <div style={{ flexBasis: '100%', display: 'grid', gap: 10, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
+          {can('theatre:checklist') ? <Checklist key={`${c.signInAt}-${c.timeOutAt}-${c.signOutAt}`} c={c} onDone={refresh} /> : null}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {can('theatre:checklist') && c.status === 'scheduled' && c.signInAt && c.timeOutAt ? (
+              <button type="button" className="btn btn-primary btn-sm" disabled={act.isPending} onClick={() => act.mutate({ path: 'start' })}>
+                Start operation
+              </button>
+            ) : null}
+            {can('theatre:checklist') && c.status === 'in_progress' && c.signOutAt ? (
+              <button type="button" className="btn btn-primary btn-sm" disabled={act.isPending} onClick={() => act.mutate({ path: 'complete' })}>
+                Patient has left theatre
+              </button>
+            ) : null}
+            {can('theatre:schedule') && c.status === 'scheduled' ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={act.isPending}
+                onClick={() => {
+                  const reason = window.prompt('Why is this operation cancelled?');
+                  if (reason && reason.trim().length >= 3) act.mutate({ path: 'cancel', body: { reason: reason.trim() } });
+                }}
+              >
+                Cancel operation
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export default function TheatrePage({ portal }: { portal: Portal }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const { can, isLoading } = useMyPermissions();
+  const canRead = can('theatre:read');
+  const [day, setDay] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const [newTheatre, setNewTheatre] = useState('');
+  const [form, setForm] = useState({ theatreId: '', patientId: '', procedure: '', surgeonName: '', anaesthetistName: '', start: '', end: '' });
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const theatres = useQuery({ queryKey: ['theatre', 'theatres'], queryFn: async () => (await apiFetch<{ theatres: Theatre[] }>('/theatres')).theatres, enabled: canRead });
+  const from = new Date(`${day}T00:00:00`);
+  const cases = useQuery({
+    queryKey: ['theatre', 'cases', day],
+    queryFn: async () =>
+      (await apiFetch<{ cases: Case[] }>(`/theatre/cases?from=${from.toISOString()}&to=${new Date(from.getTime() + 86_400_000).toISOString()}`)).cases,
+    enabled: canRead,
+  });
+  const patients = useQuery({
+    queryKey: ['theatre', 'patients'],
+    queryFn: async () => (await apiFetch<{ items: Array<{ id: string; name: string }> }>('/patients?limit=500')).items,
+    enabled: can('theatre:schedule'),
+  });
+
+  const addTheatre = useMutation({
+    mutationFn: () => apiFetch('/theatres', { method: 'POST', body: JSON.stringify({ name: newTheatre.trim() }) }),
+    onSuccess: () => {
+      setNewTheatre('');
+      void qc.invalidateQueries({ queryKey: ['theatre'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not add the theatre')),
+  });
+  const book = useMutation({
+    mutationFn: () =>
+      apiFetch('/theatre/cases', {
+        method: 'POST',
+        body: JSON.stringify({
+          theatreId: form.theatreId,
+          patientId: form.patientId,
+          procedure: form.procedure.trim(),
+          surgeonName: form.surgeonName.trim(),
+          anaesthetistName: form.anaesthetistName.trim() || null,
+          scheduledStart: new Date(form.start).toISOString(),
+          scheduledEnd: new Date(form.end).toISOString(),
+        }),
+      }),
+    onSuccess: () => {
+      showToast('Operation booked');
+      setForm((f) => ({ ...f, procedure: '', start: '', end: '' }));
+      void qc.invalidateQueries({ queryKey: ['theatre'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not book the theatre')),
+  });
+
+  const live = (theatres.data ?? []).filter((t) => t.active);
+  return (
+    <Frame portal={portal}>
+      <PageHeader
+        title="Operation theatre"
+        subtitle="The theatre schedule and the surgical safety checklist"
+        actions={<input className="input" type="date" value={day} onChange={(e) => setDay(e.target.value)} style={{ width: 170 }} />}
+      />
+      {isLoading ? null : !canRead ? (
+        <Card>
+          <p className="muted" style={{ padding: 24, textAlign: 'center' }}>
+            The theatre schedule is kept by the theatre team. Ask your administrator for a theatre role.
+          </p>
+        </Card>
+      ) : (
+        <>
+          {can('theatre:administer') ? (
+            <Card style={{ marginBottom: 16 }}>
+              <div style={{ padding: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span className="muted">Theatres:</span>
+                {(theatres.data ?? []).map((t) => (
+                  <Badge key={t.id} variant={t.active ? 'blue' : 'muted'}>
+                    {t.name}
+                  </Badge>
+                ))}
+                <input className="input" style={{ width: 160 }} value={newTheatre} onChange={(e) => setNewTheatre(e.target.value)} placeholder="OT-2" />
+                <button type="button" className="btn btn-soft btn-sm" disabled={!newTheatre.trim() || addTheatre.isPending} onClick={() => addTheatre.mutate()}>
+                  Add theatre
+                </button>
+              </div>
+            </Card>
+          ) : null}
+
+          {can('theatre:schedule') ? (
+            <Card style={{ marginBottom: 16 }}>
+              <div className="card-h">
+                <h3>Book an operation</h3>
+              </div>
+              <div style={{ padding: 16, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+                <div className="auth-field" style={{ width: 140 }}>
+                  <label>Theatre</label>
+                  <select className="input" value={form.theatreId} onChange={set('theatreId')}>
+                    <option value="">Choose…</option>
+                    {live.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="auth-field" style={{ flex: '1 1 200px' }}>
+                  <label>Patient</label>
+                  <select className="input" value={form.patientId} onChange={set('patientId')}>
+                    <option value="">Choose a patient…</option>
+                    {(patients.data ?? []).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {p.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="auth-field" style={{ flex: '1 1 200px' }}>
+                  <label>Procedure</label>
+                  <input className="input" value={form.procedure} onChange={set('procedure')} />
+                </div>
+                <div className="auth-field" style={{ flex: '1 1 150px' }}>
+                  <label>Surgeon</label>
+                  <input className="input" value={form.surgeonName} onChange={set('surgeonName')} />
+                </div>
+                <div className="auth-field" style={{ flex: '1 1 150px' }}>
+                  <label>Anaesthetist</label>
+                  <input className="input" value={form.anaesthetistName} onChange={set('anaesthetistName')} />
+                </div>
+                <div className="auth-field" style={{ width: 200 }}>
+                  <label>Starts</label>
+                  <input className="input" type="datetime-local" value={form.start} onChange={set('start')} />
+                </div>
+                <div className="auth-field" style={{ width: 200 }}>
+                  <label>Ends</label>
+                  <input className="input" type="datetime-local" value={form.end} onChange={set('end')} />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!form.theatreId || !form.patientId || form.procedure.trim().length < 2 || form.surgeonName.trim().length < 2 || !form.start || !form.end || book.isPending}
+                  onClick={() => book.mutate()}
+                >
+                  Book
+                </button>
+              </div>
+            </Card>
+          ) : null}
+
+          <Card>
+            <div style={{ padding: 12, display: 'grid', gap: 8 }}>
+              {cases.data && cases.data.length === 0 ? <p className="muted" style={{ textAlign: 'center', padding: 24 }}>Nothing booked on this day</p> : null}
+              {(cases.data ?? []).map((c) => (
+                <CaseRow key={c.id} c={c} can={can} />
+              ))}
+            </div>
+          </Card>
+        </>
+      )}
+    </Frame>
+  );
+}

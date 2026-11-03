@@ -1,0 +1,304 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { Prisma, prisma } from '@connected-care/db';
+import { z } from 'zod';
+import { requireActiveSubscription } from '../plugins/auth-guard.js';
+import { requirePermission } from '../plugins/permissions.js';
+
+/**
+ * Operating theatres: the schedule and the WHO surgical safety checklist.
+ *
+ *   scheduled --sign in--> --time out--> --start--> in_progress --sign out--> --complete--> completed
+ *
+ * Bookings in one theatre do not overlap; the check runs under the theatre's
+ * lock, so two bookings made at once cannot both take the same slot. A case
+ * cannot start before both sign in and time out are recorded, nor complete
+ * before sign out, and each phase is recorded once. An item answered "no"
+ * stops the phase: the checklist exists to stop the operation until it is put
+ * right, so the server will not record it as done.
+ */
+
+const READ = [requirePermission('theatre:read'), requireActiveSubscription];
+const SCHEDULE = [requirePermission('theatre:schedule'), requireActiveSubscription];
+const CHECKLIST = [requirePermission('theatre:checklist'), requireActiveSubscription];
+
+/** Each phase's items; `true` where "not applicable" is a valid answer. */
+const PHASES = {
+  signIn: {
+    identityConfirmed: false,
+    siteMarked: true,
+    consentSigned: false,
+    anaesthesiaCheckComplete: false,
+    pulseOximeterOn: false,
+    allergiesChecked: false,
+    airwayRiskAssessed: false,
+    bloodLossRiskAssessed: false,
+  },
+  timeOut: {
+    teamIntroduced: false,
+    patientSiteProcedureConfirmed: false,
+    antibioticProphylaxisGiven: true,
+    criticalEventsReviewed: false,
+    imagingDisplayed: true,
+  },
+  signOut: {
+    procedureRecorded: false,
+    countsCorrect: false,
+    specimensLabelled: true,
+    equipmentProblemsAddressed: false,
+    recoveryConcernsReviewed: false,
+  },
+} as const;
+type Phase = keyof typeof PHASES;
+const PHASE_PATH: Record<string, Phase> = { 'sign-in': 'signIn', 'time-out': 'timeOut', 'sign-out': 'signOut' };
+
+const conflict = (message: string) => Object.assign(new Error(message), { statusCode: 409 });
+const badRequest = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
+const notFound = (what: string) => Object.assign(new Error(`${what} not found`), { statusCode: 404 });
+const actor = (request: FastifyRequest) => ({ id: request.user.sub, name: request.user.name ?? 'Staff' });
+
+const caseInclude = { theatre: { select: { id: true, name: true } }, patient: { select: { id: true, name: true, age: true, sex: true, blood: true } } } as const;
+type CaseRow = Prisma.SurgeryCaseGetPayload<{ include: typeof caseInclude }>;
+const iso = (d: Date | null) => d?.toISOString() ?? null;
+const serializeCase = (c: CaseRow) => ({
+  id: c.id,
+  theatre: c.theatre,
+  patient: c.patient,
+  procedure: c.procedure,
+  surgeonName: c.surgeonName,
+  anaesthetistName: c.anaesthetistName,
+  scheduledStart: c.scheduledStart.toISOString(),
+  scheduledEnd: c.scheduledEnd.toISOString(),
+  status: c.status,
+  checklist: c.checklist,
+  signInAt: iso(c.signInAt),
+  signInByName: c.signInByName,
+  timeOutAt: iso(c.timeOutAt),
+  timeOutByName: c.timeOutByName,
+  signOutAt: iso(c.signOutAt),
+  signOutByName: c.signOutByName,
+  startedAt: iso(c.startedAt),
+  endedAt: iso(c.endedAt),
+  cancelReason: c.cancelReason,
+  notes: c.notes,
+});
+
+/** Serialises bookings for one theatre. Transaction-scoped, so it works through the pooler. */
+const lockTheatre = (tx: Prisma.TransactionClient, theatreId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`theatre:${theatreId}`}))`;
+
+/** Refuses a booking that overlaps another live case in the same theatre. Call under lockTheatre. */
+async function assertSlotFree(tx: Prisma.TransactionClient, theatreId: string, start: Date, end: Date, exceptId?: string) {
+  const clash = await tx.surgeryCase.findFirst({
+    where: { theatreId, status: { in: ['scheduled', 'in_progress'] }, scheduledStart: { lt: end }, scheduledEnd: { gt: start }, ...(exceptId && { id: { not: exceptId } }) },
+    select: { procedure: true, scheduledStart: true, scheduledEnd: true },
+  });
+  if (clash) throw conflict(`The theatre is booked for ${clash.procedure} from ${clash.scheduledStart.toISOString()} to ${clash.scheduledEnd.toISOString()}`);
+}
+
+const times = (start: string, end: string) => {
+  const s = new Date(start);
+  const e = new Date(end);
+  if (e <= s) throw badRequest('An operation ends after it starts');
+  if (e.getTime() - s.getTime() > 24 * 3_600_000) throw badRequest('A booking is at most 24 hours');
+  return { s, e };
+};
+
+/** Explains why a transition did not happen, from the case as it now is. */
+async function refuse(orgId: string, id: string, step: string): Promise<never> {
+  const c = await prisma.surgeryCase.findFirst({ where: { id, organizationId: orgId } });
+  if (!c) throw notFound('Case');
+  if (c.status === 'cancelled' || c.status === 'completed') throw conflict(`This case is ${c.status}`);
+  const missing = [!c.signInAt && 'sign in', !c.timeOutAt && 'time out', c.status === 'in_progress' && !c.signOutAt && 'sign out'].filter(Boolean);
+  throw conflict(`Cannot ${step}: the case is ${c.status.replace('_', ' ')}${missing.length ? `, ${missing.join(' and ')} not recorded` : ''}`);
+}
+
+export async function theatreRoutes(app: FastifyInstance) {
+  app.get('/theatres', { preHandler: READ }, async (request) => {
+    const rows = await prisma.theatre.findMany({ where: { organizationId: request.user.orgId }, orderBy: { name: 'asc' } });
+    return { theatres: rows.map((t) => ({ id: t.id, name: t.name, active: t.active })) };
+  });
+
+  app.post('/theatres', { preHandler: [requirePermission('theatre:administer'), requireActiveSubscription] }, async (request, reply) => {
+    const { name } = z.object({ name: z.string().trim().min(1).max(60) }).parse(request.body);
+    try {
+      const t = await prisma.theatre.create({ data: { organizationId: request.user.orgId, name } });
+      return reply.status(201).send({ id: t.id, name: t.name, active: t.active });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw conflict(`${name} already exists`);
+      throw err;
+    }
+  });
+
+  app.patch('/theatres/:id', { preHandler: [requirePermission('theatre:administer'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ name: z.string().trim().min(1).max(60).optional(), active: z.boolean().optional() }).parse(request.body);
+    const t = await prisma.theatre.findFirst({ where: { id, organizationId: request.user.orgId } });
+    if (!t) throw notFound('Theatre');
+    const u = await prisma.theatre.update({ where: { id: t.id }, data: { ...(body.name !== undefined && { name: body.name }), ...(body.active !== undefined && { active: body.active }) } });
+    return { id: u.id, name: u.name, active: u.active };
+  });
+
+  /** The schedule: by default from yesterday to a week ahead. */
+  app.get('/theatre/cases', { preHandler: READ }, async (request) => {
+    const q = z.object({ from: z.string().datetime().optional(), to: z.string().datetime().optional(), theatreId: z.string().optional() }).parse(request.query);
+    const from = q.from ? new Date(q.from) : new Date(Date.now() - 86_400_000);
+    const to = q.to ? new Date(q.to) : new Date(Date.now() + 7 * 86_400_000);
+    const rows = await prisma.surgeryCase.findMany({
+      where: { organizationId: request.user.orgId, scheduledStart: { lt: to }, scheduledEnd: { gt: from }, ...(q.theatreId && { theatreId: q.theatreId }) },
+      include: caseInclude,
+      orderBy: { scheduledStart: 'asc' },
+      take: 500,
+    });
+    return { cases: rows.map(serializeCase) };
+  });
+
+  app.get('/theatre/cases/:id', { preHandler: READ }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const c = await prisma.surgeryCase.findFirst({ where: { id, organizationId: request.user.orgId }, include: caseInclude });
+    if (!c) throw notFound('Case');
+    return serializeCase(c);
+  });
+
+  app.post('/theatre/cases', { preHandler: SCHEDULE }, async (request, reply) => {
+    const body = z
+      .object({
+        theatreId: z.string().min(1),
+        patientId: z.string().min(1),
+        procedure: z.string().trim().min(2).max(200),
+        surgeonName: z.string().trim().min(2).max(120),
+        anaesthetistName: z.string().trim().max(120).optional().nullable(),
+        scheduledStart: z.string().datetime(),
+        scheduledEnd: z.string().datetime(),
+        notes: z.string().trim().max(1000).optional().nullable(),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const { s, e } = times(body.scheduledStart, body.scheduledEnd);
+    const [theatre, patient] = await Promise.all([
+      prisma.theatre.findFirst({ where: { id: body.theatreId, organizationId: orgId, active: true }, select: { id: true } }),
+      prisma.patient.findFirst({ where: { id: body.patientId, organizationId: orgId }, select: { id: true } }),
+    ]);
+    if (!theatre) throw notFound('Theatre');
+    if (!patient) throw notFound('Patient');
+    const created = await prisma.$transaction(async (tx) => {
+      await lockTheatre(tx, theatre.id);
+      await assertSlotFree(tx, theatre.id, s, e);
+      return tx.surgeryCase.create({
+        data: {
+          organizationId: orgId,
+          theatreId: theatre.id,
+          patientId: patient.id,
+          procedure: body.procedure,
+          surgeonName: body.surgeonName,
+          anaesthetistName: body.anaesthetistName ?? null,
+          scheduledStart: s,
+          scheduledEnd: e,
+          notes: body.notes ?? null,
+          bookedById: request.user.sub,
+        },
+        include: caseInclude,
+      });
+    });
+    return reply.status(201).send(serializeCase(created));
+  });
+
+  /** Move or amend a booking that has not begun its checklist. */
+  app.patch('/theatre/cases/:id', { preHandler: SCHEDULE }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        theatreId: z.string().min(1).optional(),
+        procedure: z.string().trim().min(2).max(200).optional(),
+        surgeonName: z.string().trim().min(2).max(120).optional(),
+        anaesthetistName: z.string().trim().max(120).optional().nullable(),
+        scheduledStart: z.string().datetime().optional(),
+        scheduledEnd: z.string().datetime().optional(),
+        notes: z.string().trim().max(1000).optional().nullable(),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const current = await prisma.surgeryCase.findFirst({ where: { id, organizationId: orgId } });
+    if (!current) throw notFound('Case');
+    if (current.status !== 'scheduled' || current.signInAt) throw conflict('Only a booking whose checklist has not begun can be changed');
+    const theatreId = body.theatreId ?? current.theatreId;
+    if (body.theatreId && !(await prisma.theatre.findFirst({ where: { id: body.theatreId, organizationId: orgId, active: true }, select: { id: true } }))) throw notFound('Theatre');
+    const { s, e } = times(body.scheduledStart ?? current.scheduledStart.toISOString(), body.scheduledEnd ?? current.scheduledEnd.toISOString());
+    const updated = await prisma.$transaction(async (tx) => {
+      await lockTheatre(tx, theatreId);
+      await assertSlotFree(tx, theatreId, s, e, id);
+      const moved = await tx.surgeryCase.updateMany({
+        where: { id, organizationId: orgId, status: 'scheduled', signInAt: null },
+        data: {
+          theatreId,
+          scheduledStart: s,
+          scheduledEnd: e,
+          ...(body.procedure !== undefined && { procedure: body.procedure }),
+          ...(body.surgeonName !== undefined && { surgeonName: body.surgeonName }),
+          ...(body.anaesthetistName !== undefined && { anaesthetistName: body.anaesthetistName }),
+          ...(body.notes !== undefined && { notes: body.notes }),
+        },
+      });
+      if (moved.count !== 1) throw conflict('Only a booking whose checklist has not begun can be changed');
+      return tx.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude });
+    });
+    return serializeCase(updated);
+  });
+
+  app.post('/theatre/cases/:id/cancel', { preHandler: SCHEDULE }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { reason } = z.object({ reason: z.string().trim().min(3).max(300) }).parse(request.body);
+    const moved = await prisma.surgeryCase.updateMany({ where: { id, organizationId: request.user.orgId, status: 'scheduled' }, data: { status: 'cancelled', cancelReason: reason } });
+    if (moved.count !== 1) await refuse(request.user.orgId, id, 'cancel');
+    return serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude }));
+  });
+
+  /** Record one checklist phase. Every item must be confirmed, or not applicable where that is allowed. */
+  app.post('/theatre/cases/:id/checklist/:phase', { preHandler: CHECKLIST }, async (request) => {
+    const params = z.object({ id: z.string(), phase: z.enum(['sign-in', 'time-out', 'sign-out']) }).parse(request.params);
+    const phase = PHASE_PATH[params.phase]!;
+    const items = PHASES[phase];
+    const answers = z.object(Object.fromEntries(Object.keys(items).map((k) => [k, z.enum(['yes', 'no', 'na'])]))).parse(request.body) as Record<string, 'yes' | 'no' | 'na'>;
+    const notDone = Object.entries(items).filter(([k, naAllowed]) => !(answers[k] === 'yes' || (naAllowed && answers[k] === 'na'))).map(([k]) => k);
+    if (notDone.length) throw conflict(`The checklist stops here until these are put right: ${notDone.join(', ')}`);
+
+    const orgId = request.user.orgId;
+    const existing = await prisma.surgeryCase.findFirst({ where: { id: params.id, organizationId: orgId }, select: { checklist: true } });
+    if (!existing) throw notFound('Case');
+    const who = actor(request);
+    const at = new Date();
+    // The phase's own timestamp is the claim: a phase is recorded once, in order.
+    const where: Prisma.SurgeryCaseWhereInput =
+      phase === 'signIn'
+        ? { status: 'scheduled', signInAt: null }
+        : phase === 'timeOut'
+          ? { status: 'scheduled', signInAt: { not: null }, timeOutAt: null }
+          : { status: 'in_progress', signOutAt: null };
+    const stamp =
+      phase === 'signIn' ? { signInAt: at, signInByName: who.name } : phase === 'timeOut' ? { timeOutAt: at, timeOutByName: who.name } : { signOutAt: at, signOutByName: who.name };
+    const checklist = { ...((existing.checklist ?? {}) as Record<string, unknown>), [phase]: { ...answers, by: who.name, at: at.toISOString() } };
+    const moved = await prisma.surgeryCase.updateMany({ where: { id: params.id, organizationId: orgId, ...where }, data: { ...stamp, checklist: checklist as Prisma.InputJsonValue } });
+    if (moved.count !== 1) await refuse(orgId, params.id, `record ${params.phase.replace('-', ' ')}`);
+    return serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id: params.id }, include: caseInclude }));
+  });
+
+  /** The first incision: only after sign in and time out. */
+  app.post('/theatre/cases/:id/start', { preHandler: CHECKLIST }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const moved = await prisma.surgeryCase.updateMany({
+      where: { id, organizationId: request.user.orgId, status: 'scheduled', signInAt: { not: null }, timeOutAt: { not: null } },
+      data: { status: 'in_progress', startedAt: new Date() },
+    });
+    if (moved.count !== 1) await refuse(request.user.orgId, id, 'start');
+    return serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude }));
+  });
+
+  /** The patient leaves the theatre: only after sign out. */
+  app.post('/theatre/cases/:id/complete', { preHandler: CHECKLIST }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const moved = await prisma.surgeryCase.updateMany({
+      where: { id, organizationId: request.user.orgId, status: 'in_progress', signOutAt: { not: null } },
+      data: { status: 'completed', endedAt: new Date() },
+    });
+    if (moved.count !== 1) await refuse(request.user.orgId, id, 'complete');
+    return serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude }));
+  });
+}

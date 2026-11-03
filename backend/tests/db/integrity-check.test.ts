@@ -114,6 +114,33 @@ beforeAll(async () => {
   const dUnit = await unit(d.org, 'D-1'); // never screened, never crossmatched
   await prisma.bloodIssue.create({ data: { organizationId: d.org, unitId: dUnit.id, patientId: d.patient, crossmatchId: 'none', issuedById: 'y', issuedByName: 'y' } });
   await prisma.bloodCrossmatch.create({ data: { organizationId: d.org, unitId: dUnit.id, patientId: c.patient, result: 'incompatible', testedById: 'x', testedByName: 'x' } }); // the other clinic's patient
+
+  // Theatre and observations.
+  const hours = (h: number) => new Date(Date.UTC(2032, 0, 1, h));
+  const surgery = (org: string, theatreId: string, patientId: string, from: number, to: number, extra: Record<string, unknown> = {}) =>
+    prisma.surgeryCase.create({ data: { organizationId: org, theatreId, patientId, procedure: 'Op', surgeonName: 'S', scheduledStart: hours(from), scheduledEnd: hours(to), bookedById: 'x', ...extra } });
+  const done = { status: 'completed', signInAt: hours(0), timeOutAt: hours(0), signOutAt: hours(1) };
+  const cT = await prisma.theatre.create({ data: { organizationId: c.org, name: 'OT' } });
+  await surgery(c.org, cT.id, c.patient, 1, 2);
+  await surgery(c.org, cT.id, c.patient, 2, 3, done);
+  const admitted = async (org: string, ward: string, patient: string) => {
+    const bed = await prisma.bed.create({ data: { organizationId: org, wardId: ward, label: `Obs-${org.slice(-4)}`, status: 'occupied' } });
+    return prisma.admission.create({ data: { organizationId: org, patientId: patient, bedId: bed.id, wardId: ward } });
+  };
+  const obs = (org: string, admissionId: string, patientId: string) =>
+    prisma.observation.create({
+      data: { organizationId: org, admissionId, patientId, respiratoryRate: 16, spo2: 98, onOxygen: false, systolicBp: 120, heartRate: 70, consciousness: 'A', temperature: 37, news2: 0, redFlag: false, recordedById: 'x', recordedByName: 'x' },
+    });
+  const cAdm = await admitted(c.org, c.ward, (await prisma.patient.create({ data: { id: `P-INTEG-obs-${stamp}`, organizationId: c.org, name: 'Obs', init: 'O', age: 40, sex: 'F', blood: 'O+', phone: `0167${stamp.slice(-7)}` } })).id);
+  await obs(c.org, cAdm.id, cAdm.patientId);
+
+  const dT = await prisma.theatre.create({ data: { organizationId: d.org, name: 'OT' } });
+  await surgery(d.org, dT.id, d.patient, 1, 3);
+  await surgery(d.org, dT.id, d.patient, 2, 4); // overlaps the one before
+  await surgery(d.org, dT.id, d.patient, 5, 6, { ...done, signOutAt: null }); // completed without sign out
+  const dObsPatient = await prisma.patient.create({ data: { id: `P-INTEG-obsd-${stamp}`, organizationId: d.org, name: 'Obs', init: 'O', age: 40, sex: 'F', blood: 'O+', phone: `0166${stamp.slice(-7)}` } });
+  const dAdm = await admitted(d.org, d.ward, dObsPatient.id);
+  await obs(d.org, dAdm.id, d.patient); // charted against someone else's admission
 });
 
 afterAll(async () => {

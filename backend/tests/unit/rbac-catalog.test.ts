@@ -109,6 +109,7 @@ describe('role presets', () => {
       'prescription:create',
       'prescription:update',
       'prescription:issue',
+      'theatre:checklist',
     ];
     for (const key of withheld) {
       expect(LEGACY_ROLE_PRESETS.backend_admin, key).not.toContain(key);
@@ -124,6 +125,7 @@ describe('role presets', () => {
       'prescription:create',
       'prescription:update',
       'prescription:issue',
+      'theatre:checklist',
     ]);
     const held = new Set(LEGACY_ROLE_PRESETS.backend_admin);
     const missing = PERMISSION_KEYS.filter((k) => !withheld.has(k) && !held.has(k));

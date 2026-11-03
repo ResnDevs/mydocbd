@@ -168,6 +168,12 @@ export const PERMISSIONS: PermissionDef[] = [
   p('payroll:run', 'Human resources', 'Run payroll', true),
   p('payroll:approve', 'Human resources', 'Approve payroll', true),
 
+  // ── Operating theatre ─────────────────────────────────────────────────────
+  p('theatre:read', 'Theatre', 'View the theatre schedule'),
+  p('theatre:schedule', 'Theatre', 'Book, move and cancel operations'),
+  p('theatre:checklist', 'Theatre', 'Complete the surgical safety checklist and run a case'),
+  p('theatre:administer', 'Theatre', 'Maintain operating theatres'),
+
   // ── Operations ────────────────────────────────────────────────────────────
   p('equipment:read', 'Operations', 'View equipment and assets'),
   p('equipment:administer', 'Operations', 'Maintain equipment and service records'),

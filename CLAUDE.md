@@ -12,7 +12,7 @@ contract: `03-api-contract.md`, flows: `04-flows.md`).
 ## Layout
 
 ```
-backend/apps/api            Fastify 5 API, 466 endpoints in 47 route files
+backend/apps/api            Fastify 5 API, 480 endpoints in 49 route files
 backend/packages/db         Prisma schema, migrations, RBAC catalogue and seed
 backend/packages/shared     zod schemas, env parsing
 backend/scripts             check-*.ts suites, inventory, migration helpers
@@ -77,7 +77,7 @@ Prisma 5.22 against PostgreSQL (Supabase in production). Migrations live in
 
 Two layers, deliberately:
 
-1. **Permissions** (`requirePermission`, 142 keys in
+1. **Permissions** (`requirePermission`, 146 keys in
    `backend/packages/db/src/rbac/catalog.ts`, 90 preset roles in `roles.ts`).
    155 guard call sites. This is the layer to use for new work.
 2. **`requireRole`**, 98 remaining call sites, all identity-scoped: own profile,

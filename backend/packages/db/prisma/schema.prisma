@@ -121,6 +121,9 @@ model Organization {
   bloodUnits          BloodUnit[]
   bloodCrossmatches   BloodCrossmatch[]
   bloodIssues         BloodIssue[]
+  theatres            Theatre[]
+  surgeryCases        SurgeryCase[]
+  observations        Observation[]
   inventoryItems      InventoryItem[]
   stockBatches        StockBatch[]
   equipment           Equipment[]
@@ -290,6 +293,8 @@ model Patient {
   reservedBloodUnits  BloodUnit[]
   bloodCrossmatches   BloodCrossmatch[]
   bloodIssues         BloodIssue[]
+  surgeryCases        SurgeryCase[]
+  observations        Observation[]
   medicalCertificates MedicalCertificate[]
   pharmacyOrders      PharmacyOrder[]
   vaccinationRecords  VaccinationRecord[]
@@ -1546,6 +1551,7 @@ model Admission {
   ward            Ward           @relation(fields: [wardId], references: [id])
   admittingDoctor DoctorProfile? @relation(fields: [admittingDoctorId], references: [id], onDelete: SetNull)
   transfers       BedTransfer[]
+  observations    Observation[]
 
   @@index([organizationId, status])
   @@index([patientId, status])
@@ -2111,4 +2117,88 @@ model BloodIssue {
   patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
   @@index([patientId])
+}
+
+/// Operating theatres and the cases booked into them.
+///
+/// A case moves scheduled -> in_progress -> completed (or cancelled while still
+/// scheduled), and the WHO surgical safety checklist gates it: sign in before
+/// anaesthesia, time out before the first incision (start), sign out before the
+/// patient leaves the room (complete). Bookings in one theatre do not overlap.
+model Theatre {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  cases        SurgeryCase[]
+
+  @@unique([organizationId, name])
+}
+
+model SurgeryCase {
+  id               String    @id @default(cuid())
+  organizationId   String
+  theatreId        String
+  patientId        String
+  procedure        String
+  surgeonName      String
+  anaesthetistName String?
+  scheduledStart   DateTime
+  scheduledEnd     DateTime
+  /// scheduled | in_progress | completed | cancelled
+  status           String    @default("scheduled")
+  /// The checklist answers, by phase: { signIn: {...}, timeOut: {...}, signOut: {...} }
+  checklist        Json      @default("{}")
+  signInAt         DateTime?
+  signInByName     String?
+  timeOutAt        DateTime?
+  timeOutByName    String?
+  signOutAt        DateTime?
+  signOutByName    String?
+  startedAt        DateTime?
+  endedAt          DateTime?
+  cancelReason     String?
+  notes            String?
+  bookedById       String
+  createdAt        DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  theatre      Theatre      @relation(fields: [theatreId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, scheduledStart])
+  @@index([theatreId, scheduledStart])
+}
+
+/// An observation set on an admitted patient, with its NEWS2 early warning
+/// score worked out when it is recorded. Vital readings elsewhere carry no
+/// respiratory rate, oxygen or consciousness, which the score needs.
+model Observation {
+  id              String   @id @default(cuid())
+  organizationId  String
+  admissionId     String
+  patientId       String
+  respiratoryRate Int
+  spo2            Int
+  onOxygen        Boolean
+  systolicBp      Int
+  heartRate       Int
+  /// A (alert) | C (new confusion) | V (voice) | P (pain) | U (unresponsive)
+  consciousness   String
+  temperature     Float
+  news2           Int
+  /// Any single parameter scoring 3, which calls for urgent review on its own.
+  redFlag         Boolean
+  recordedById    String
+  recordedByName  String
+  recordedAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  admission    Admission    @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([admissionId, recordedAt])
 }

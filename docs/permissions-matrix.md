@@ -12,7 +12,7 @@ Effective permissions for a caller are the union of the preset matching their
 because they must be a superset of what `requireRole` already allows - narrowing
 them would revoke access that works today.
 
-## Catalogue — 142 permissions across 18 domains
+## Catalogue — 146 permissions across 19 domains
 
 Permissions marked † carry clinical or financial authority and are subject to
 separation of duties.
@@ -249,13 +249,22 @@ separation of duties.
 | `queue:update` | Call, skip or pause the queue |
 | `slot:administer` | Create and remove bookable appointment slots |
 
+### Theatre
+
+| permission | what it allows |
+|---|---|
+| `theatre:administer` | Maintain operating theatres |
+| `theatre:checklist` | Complete the surgical safety checklist and run a case |
+| `theatre:read` | View the theatre schedule |
+| `theatre:schedule` | Book, move and cancel operations |
+
 ## Identity presets — 7 roles
 
 | UserRole | permissions |
 |---|---:|
-| `backend_admin` | 136 |
+| `backend_admin` | 139 |
 | `org_owner` | 38 |
-| `admin` | 103 |
+| `admin` | 106 |
 | `doctor` | 77 |
 | `assistant` | 49 |
 | `lab_tech` | 20 |
@@ -269,7 +278,7 @@ Technician both work the bench and differ by `result:verify`.
 
 | role | portal | permissions | description |
 |---|---|---:|---|
-| System Owner | `backend_admin` | 136 | Platform operator across all tenants. |
+| System Owner | `backend_admin` | 139 | Platform operator across all tenants. |
 | Hospital Director | `org_owner` | 18 | Accountable for the facility. |
 | CEO | `org_owner` | 5 | Executive oversight, reporting only. |
 | Medical Director | `admin` | 34 | Clinical governance. |
@@ -288,7 +297,7 @@ Technician both work the bench and differ by `result:verify`.
 | Physician | `doctor` | 30 | Outpatient and inpatient care. |
 | Specialist | `doctor` | 30 | Specialty consultation. |
 | Consultant | `doctor` | 36 | Senior consultation and sign-off. |
-| Surgeon | `doctor` | 37 | Operative care. |
+| Surgeon | `doctor` | 40 | Operative care. |
 | Medical Officer | `doctor` | 36 | Ward and clinic duties. |
 | Duty Doctor | `doctor` | 37 | On-shift cover. |
 | Head Nurse | `assistant` | 16 | Leads the nursing team. |
@@ -302,8 +311,8 @@ Technician both work the bench and differ by `result:verify`.
 | Discharge Officer | `assistant` | 4 | Processes discharges. |
 | Bed Manager | `assistant` | 4 | Allocates beds. |
 | Ward Manager | `assistant` | 5 | Runs a ward. |
-| Operation Theatre Manager | `assistant` | 4 | Theatre scheduling and resources. |
-| OT Nurse | `assistant` | 14 | Perioperative nursing. |
+| Operation Theatre Manager | `assistant` | 8 | Theatre scheduling and resources. |
+| OT Nurse | `assistant` | 16 | Perioperative nursing. |
 | Ambulance Operator | `assistant` | 2 | Transport dispatch. |
 | Housekeeping Supervisor | `assistant` | 2 | Cleaning and bed turnaround. |
 | Maintenance Officer | `assistant` | 3 | Facility maintenance. |

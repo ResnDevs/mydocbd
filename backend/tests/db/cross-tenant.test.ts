@@ -43,6 +43,8 @@ import { imagingRoutes } from '../../apps/api/src/routes/imaging.js';
 import { ledgerRoutes } from '../../apps/api/src/routes/ledger.js';
 import { hrRoutes } from '../../apps/api/src/routes/hr.js';
 import { bloodBankRoutes } from '../../apps/api/src/routes/blood-bank.js';
+import { theatreRoutes } from '../../apps/api/src/routes/theatre.js';
+import { observationRoutes } from '../../apps/api/src/routes/observations.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -382,6 +384,8 @@ beforeAll(async () => {
       await ledgerRoutes(api);
       await hrRoutes(api);
       await bloodBankRoutes(api);
+      await theatreRoutes(api);
+      await observationRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -517,6 +521,22 @@ const unitIn = async (t: Tenant, status: string, extra: Record<string, unknown> 
   })).id;
 /** The caller's own unit for a case whose seeded id is the other side's patient. */
 const unitForPatient = new Map<string, string>();
+
+/** A theatre of a tenant, and a case booked in it an hour from now. */
+const theatreIn = async (t: Tenant) => (await prisma.theatre.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} OT ${++seq}` } })).id;
+const caseIn = async (t: Tenant, extra: Record<string, unknown> = {}) =>
+  (await prisma.surgeryCase.create({
+    data: { organizationId: t.orgId, theatreId: await theatreIn(t), patientId: t.patientId, procedure: `${tagOf(t)} appendicectomy ${++seq}`, surgeonName: 'Dr S', scheduledStart: new Date(Date.now() + 3_600_000), scheduledEnd: new Date(Date.now() + 7_200_000), bookedById: 'x', ...extra },
+  })).id;
+/** A current admission of a tenant's patient, in critical care on a ward named for the tenant. */
+const criticalAdmissionIn = async (t: Tenant) => {
+  const ward = await prisma.ward.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} ward ${++seq}`, kind: 'icu' } });
+  const bed = await prisma.bed.create({ data: { organizationId: t.orgId, wardId: ward.id, label: `B${seq}`, status: 'occupied' } });
+  // A patient holds one current admission at a time, so each gets its own.
+  return (await prisma.admission.create({ data: { organizationId: t.orgId, patientId: await patientIn(t), wardId: ward.id, bedId: bed.id } })).id;
+};
+const theatreForPatient = new Map<string, string>();
+const hourAhead = (n: number) => new Date(Date.now() + (100 + n) * 3_600_000).toISOString();
 /** An employee of a tenant, named so a leak of them is visible. */
 const employeeIn = async (t: Tenant, what = 'Employee') =>
   (await prisma.employee.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} ${what} ${++seq}`, designation: 'Nurse', joinedAt: new Date('2020-01-01'), basicBdt: 20_000 } })).id;
@@ -1197,6 +1217,81 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.bloodUnit.findUnique({ where: { id }, select: { status: true, discardReason: true } }),
     },
     {
+      label: 'rename a theatre',
+      role: 'admin', method: 'PATCH',
+      seed: (t) => theatreIn(t),
+      url: (id) => `/theatres/${id}`,
+      payload: () => ({ name: `Renamed ${++seq}` }),
+      snapshot: (id) => prisma.theatre.findUnique({ where: { id }, select: { name: true, active: true } }),
+    },
+    {
+      label: 'book a theatre',
+      role: 'admin', method: 'POST',
+      seed: (t) => theatreIn(t),
+      url: () => '/theatre/cases',
+      payload: (_t, id) => ({ theatreId: id, patientId: near.patientId, procedure: 'Hernia repair', surgeonName: 'Dr S', scheduledStart: hourAhead(++seq * 3), scheduledEnd: hourAhead(seq * 3 + 1) }),
+      snapshot: (id) => prisma.surgeryCase.count({ where: { theatreId: id } }),
+    },
+    {
+      label: 'book a patient into a theatre',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        theatreForPatient.set(t.patientId, await theatreIn(near));
+        return t.patientId;
+      },
+      url: () => '/theatre/cases',
+      payload: (_t, id) => ({ theatreId: theatreForPatient.get(id), patientId: id, procedure: 'Hernia repair', surgeonName: 'Dr S', scheduledStart: hourAhead(++seq * 3), scheduledEnd: hourAhead(seq * 3 + 1) }),
+      snapshot: (id) => prisma.surgeryCase.count({ where: { patientId: id } }),
+    },
+    {
+      label: 'move a surgical booking',
+      role: 'admin', method: 'PATCH',
+      seed: (t) => caseIn(t),
+      url: (id) => `/theatre/cases/${id}`,
+      payload: () => ({ scheduledStart: hourAhead(++seq * 3), scheduledEnd: hourAhead(seq * 3 + 1) }),
+      snapshot: (id) => prisma.surgeryCase.findUnique({ where: { id }, select: { scheduledStart: true } }),
+    },
+    {
+      label: 'cancel an operation',
+      role: 'admin', method: 'POST',
+      seed: (t) => caseIn(t),
+      url: (id) => `/theatre/cases/${id}/cancel`,
+      payload: () => ({ reason: 'Cancelled by an outsider' }),
+      snapshot: (id) => prisma.surgeryCase.findUnique({ where: { id }, select: { status: true } }),
+    },
+    {
+      label: 'sign a patient in for surgery',
+      role: 'admin', method: 'POST',
+      seed: (t) => caseIn(t),
+      url: (id) => `/theatre/cases/${id}/checklist/sign-in`,
+      payload: () => ({ identityConfirmed: 'yes', siteMarked: 'na', consentSigned: 'yes', anaesthesiaCheckComplete: 'yes', pulseOximeterOn: 'yes', allergiesChecked: 'yes', airwayRiskAssessed: 'yes', bloodLossRiskAssessed: 'yes' }),
+      snapshot: (id) => prisma.surgeryCase.findUnique({ where: { id }, select: { signInAt: true, checklist: true } }),
+    },
+    {
+      label: 'start an operation',
+      role: 'admin', method: 'POST',
+      seed: (t) => caseIn(t, { signInAt: new Date(), timeOutAt: new Date() }),
+      url: (id) => `/theatre/cases/${id}/start`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.surgeryCase.findUnique({ where: { id }, select: { status: true } }),
+    },
+    {
+      label: 'complete an operation',
+      role: 'admin', method: 'POST',
+      seed: (t) => caseIn(t, { status: 'in_progress', signInAt: new Date(), timeOutAt: new Date(), startedAt: new Date(), signOutAt: new Date() }),
+      url: (id) => `/theatre/cases/${id}/complete`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.surgeryCase.findUnique({ where: { id }, select: { status: true } }),
+    },
+    {
+      label: "record a patient's observations",
+      role: 'admin', method: 'POST',
+      seed: (t) => criticalAdmissionIn(t),
+      url: (id) => `/admissions/${id}/observations`,
+      payload: () => ({ respiratoryRate: 16, spo2: 98, onOxygen: false, systolicBp: 120, heartRate: 70, consciousness: 'A', temperature: 37 }),
+      snapshot: (id) => prisma.observation.count({ where: { admissionId: id } }),
+    },
+    {
       label: 'bill a patient at the desk',
       role: 'assistant', method: 'POST',
       seed: patientIn,
@@ -1211,8 +1306,8 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     receptionistPreset = (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'receptionist' } })).id;
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
-    // Likewise performing, reporting and signing imaging, keeping the ledger, HR, and releasing blood.
-    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer'] } } });
+    // Likewise performing, reporting and signing imaging, keeping the ledger, HR, releasing blood, and the surgical checklist.
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
       for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
@@ -1364,6 +1459,15 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const u = await prisma.bloodUnit.findUniqueOrThrow({ where: { id } });
       return { url: `/blood/units/${id}`, text: u.unitNo };
     } },
+    { label: 'a surgical case', role: 'admin', seed: async (t) => {
+      const id = await caseIn(t);
+      return { url: `/theatre/cases/${id}`, text: (await prisma.surgeryCase.findUniqueOrThrow({ where: { id } })).procedure };
+    } },
+    { label: "an admission's observation chart", role: 'admin', seed: async (t) => {
+      const id = await criticalAdmissionIn(t);
+      const a = await prisma.admission.findUniqueOrThrow({ where: { id }, include: { ward: true } });
+      return { url: `/admissions/${id}/observations`, text: a.ward.name };
+    } },
     { label: 'a custom role', role: 'admin', seed: async (t) => {
       const name = `${tagOf(t)} Readable Role ${++seq}`;
       const role = await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
@@ -1467,6 +1571,18 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       const name = `${tagOf(t)} ${shared}`;
       await prisma.drug.create({ data: { organizationId: t.orgId, name, generic: 'listgeneric', strength: '5mg', form: 'tablet', manufacturer: 'L' } });
       return name;
+    } }],
+    ['theatres', { url: '/theatres', role: 'admin', seed: async (t) => {
+      const id = await theatreIn(t);
+      return (await prisma.theatre.findUniqueOrThrow({ where: { id } })).name;
+    } }],
+    ['the theatre schedule', { url: '/theatre/cases', role: 'admin', seed: async (t) => {
+      const id = await caseIn(t);
+      return (await prisma.surgeryCase.findUniqueOrThrow({ where: { id } })).procedure;
+    } }],
+    ['the observation board', { url: '/observations/board?all=1', role: 'admin', seed: async (t) => {
+      const id = await criticalAdmissionIn(t);
+      return (await prisma.admission.findUniqueOrThrow({ where: { id }, include: { ward: true } })).ward.name;
     } }],
     ['blood units', { url: '/blood/units', role: 'admin', seed: async (t) => {
       const id = await unitIn(t, 'available');

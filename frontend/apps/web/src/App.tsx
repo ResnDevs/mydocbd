@@ -119,6 +119,8 @@ const LedgerPage = lazy(() => import('./pages/admin/LedgerPage'));
 const HrPage = lazy(() => import('./pages/shared/HrPage'));
 const MyHrPage = lazy(() => import('./pages/shared/MyHrPage'));
 const BloodBankPage = lazy(() => import('./pages/shared/BloodBankPage'));
+const TheatrePage = lazy(() => import('./pages/shared/TheatrePage'));
+const CriticalCarePage = lazy(() => import('./pages/shared/CriticalCarePage'));
 const AdminChambers = lazy(() => import('./pages/admin/ChambersPage'));
 const AdminAudit = lazy(() => import('./pages/admin/AuditPage'));
 const AdminSettings = lazy(() => import('./pages/admin/SettingsPage'));
@@ -224,6 +226,8 @@ export default function App() {
         <Route path="/app/imaging" element={<ImagingPage portal="doctor" />} />
         <Route path="/app/my-hr" element={<MyHrPage portal="doctor" />} />
         <Route path="/app/blood-bank" element={<BloodBankPage portal="doctor" />} />
+        <Route path="/app/theatre" element={<TheatrePage portal="doctor" />} />
+        <Route path="/app/critical-care" element={<CriticalCarePage portal="doctor" />} />
         <Route path="/app/inventory" element={<InventoryPage />} />
         <Route path="/app/analytics" element={<AnalyticsPage />} />
         <Route path="/app/ai" element={<AiChatPage />} />
@@ -249,6 +253,8 @@ export default function App() {
           <Route path="/desk/imaging" element={<ImagingPage portal="desk" />} />
           <Route path="/desk/hr" element={<HrPage portal="desk" />} />
           <Route path="/desk/blood-bank" element={<BloodBankPage portal="desk" />} />
+          <Route path="/desk/theatre" element={<TheatrePage portal="desk" />} />
+          <Route path="/desk/critical-care" element={<CriticalCarePage portal="desk" />} />
           <Route path="/desk/my-hr" element={<MyHrPage portal="desk" />} />
           <Route path="/desk/pharmacy" element={<AssistantPharmacy />} />
           <Route path="/desk/equipment" element={<EquipmentPage portal="desk" />} />
@@ -278,6 +284,8 @@ export default function App() {
         <Route path="/admin/ledger" element={<LedgerPage />} />
         <Route path="/admin/hr" element={<HrPage portal="admin" />} />
         <Route path="/admin/blood-bank" element={<BloodBankPage portal="admin" />} />
+        <Route path="/admin/theatre" element={<TheatrePage portal="admin" />} />
+        <Route path="/admin/critical-care" element={<CriticalCarePage portal="admin" />} />
         <Route path="/admin/my-hr" element={<MyHrPage portal="admin" />} />
         <Route path="/admin/chambers" element={<AdminChambers />} />
         <Route path="/admin/drugs" element={<AdminDrugs />} />

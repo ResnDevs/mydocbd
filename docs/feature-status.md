@@ -1,7 +1,7 @@
 # Feature status
 
 Scored against the master build spec's 19 domains. Measured from the code, not
-from recollection. Updated 2026-10-29 (sizes, identity, laboratory and next steps; the other rows are as of 2026-10-22).
+from recollection. Updated 2026-11-03 (rows 8–14 and 19–21, the functional modules); 2026-10-29 (sizes, identity, laboratory and next steps; the other rows are as of 2026-10-22).
 
 Statuses: **COMPLETE** · **IN PROGRESS** · **BARELY STARTED** · **NOT STARTED**
 
@@ -26,7 +26,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 
 | # | domain | status | evidence |
 |---|---|---|---|
-| 1 | Identity & access | IN PROGRESS | auth 23, admin-mgmt 21, platform 43, roles 11 endpoints. 142 permissions, 90 presets, 155 `requirePermission` call sites; the 98 remaining `requireRole` sites are identity-scoped by design. Role administration console at `/admin/roles`, no automated UI test. Delegation cannot escalate (`docs/decisions/0010`) |
+| 1 | Identity & access | IN PROGRESS | auth 23, admin-mgmt 21, platform 43, roles 11 endpoints. 146 permissions, 90 presets, 155 `requirePermission` call sites; the 98 remaining `requireRole` sites are identity-scoped by design. Role administration console at `/admin/roles`, no automated UI test. Delegation cannot escalate (`docs/decisions/0010`) |
 | 2 | Organization & facility config | IN PROGRESS | org 8, setup 3, doctor-chambers 5. Departments/wards exist; multi-branch not modelled |
 | 3 | Patient registry | IN PROGRESS | patients 19 (8 tiered routes migrated to permissions; the `requireAuth` ones intentionally left, they scope inside the handler), me 23. No merge/duplicate-detection workflow |
 | 4 | Scheduling & queues | COMPLETE | appointments 17, queue 9, availability 7, checkin 4; 22 staff routes migrated to permissions, `/me/*` patient routes left identity-scoped |
@@ -45,6 +45,8 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | 17 | Audit, security, compliance | IN PROGRESS | `AuditLog` model and writes exist; reading and exporting it are separate permissions; append-only enforcement unverified |
 | 18 | Integrations & background jobs | IN PROGRESS | integrations 17, ai 3. No HL7, ASTM, DICOM or FHIR |
 | 19 | Blood bank | IN PROGRESS | blood-support 14 (the donor directory), and the workflow, 10 endpoints: a unit received into quarantine with a component shelf life, crediting its donor; all five screening tests (HIV, HBsAg, HCV, syphilis, malaria) required, one reactive result discarding it; a crossmatch the server refuses to call compatible where ABO/Rh forbids it (red cells and plasma), which reserves the unit for one patient; release by a transfusion officer (`blood:release`) who did not do the crossmatch, to the patient it is reserved for, never once expired; return to stock, discard, an expiry sweep and the issuable stock by group. Every transition is a conditional claim. Pages at `/admin/blood-bank`, `/desk/blood-bank`, `/app/blood-bank` and `/lab/blood-bank` (`blood-bank.test.ts` 6, `blood-compatibility.test.ts` 4; 2 integrity rules). **Not clinically usable without specialist and regulatory review**: no antibody screen or antiglobulin crossmatch, no platelet or cryoprecipitate group rules, no bedside verification or transfusion reaction record, no cold-chain or storage temperature log |
+| 20 | Operation theatre | IN PROGRESS | 11 endpoints and 4 new permissions (`theatre:read/schedule/checklist/administer`; the checklist withheld from platform staff). Theatres; cases booked without overlaps under a per-theatre lock; the WHO surgical safety checklist (sign in, time out, sign out) recorded once per phase, in order, refusing any item answered "no", gating the start of the operation and its completion; a booking fixed once its checklist begins; cancellation frees the slot. Pages at `/admin/theatre`, `/desk/theatre`, `/app/theatre` (`theatre.test.ts` 5; 2 integrity rules). No anaesthesia record, theatre stock or implant register, no recovery-room handover, no surgeon double-booking check |
+| 21 | Critical care | IN PROGRESS | 3 endpoints: observation sets on a current admission (respiratory rate, SpO2, oxygen, systolic BP, pulse, consciousness, temperature) scored with NEWS2 (SpO2 scale 1) and its response band as they are recorded, and a board of ICU, CCU and HDU patients (or every ward) ranked by the latest score. Pages at `/admin/critical-care`, `/desk/critical-care`, `/app/critical-care` (`observations.test.ts` 3, `news2.test.ts` 48 band edges; 1 integrity rule). Supports clinical judgement only: no scale 2, no escalation alerts, no fluid balance, ventilator or infusion charts |
 
 ## Cross-cutting gaps
 
@@ -235,7 +237,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
    and blood-support (9) done. The identity-scoped files are finished by design.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
-3. Widen the vitest suites: the cross-tenant harness reaches 219 of the 282 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
+3. Widen the vitest suites: the cross-tenant harness reaches 232 of the 296 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
 5. Procurement. Accounting next needs payables, receivables and statements; HR needs leave balances and statutory deductions.
-6. OT/ICU. Radiology needs image storage and billing; the blood bank needs specialist review before clinical use.
+6. Depth over breadth: radiology needs image storage and billing, the theatre an anaesthesia record and theatre stock, critical care fluid-balance and ventilator charts, and the blood bank specialist review before clinical use.
