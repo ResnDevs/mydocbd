@@ -16,6 +16,7 @@ import { deleteOrganization } from '../../apps/api/src/lib/organization.js';
  * but checked row by row in the middle of the cascade. Any clinic that had ever
  * admitted a patient, moved one between beds or booked an appointment could
  * not be deleted, and the platform console answered 500.
+ * Journal lines, keyed to their accounts, are the same trap.
  */
 const prisma = new PrismaClient();
 let app: FastifyInstance;
@@ -65,6 +66,17 @@ async function usedClinic(label: string) {
   );
   const admission = await prisma.admission.create({ data: { organizationId: org.id, patientId: patient.id, bedId: bedB!.id, wardId: ward.id } });
   await prisma.bedTransfer.create({ data: { admissionId: admission.id, fromBedId: bedA!.id, toBedId: bedB!.id } });
+  // Ledger postings and a reversal: each journal line holds a key on its account.
+  const [cash, income] = await Promise.all(
+    (['asset', 'income'] as const).map((type, i) => prisma.ledgerAccount.create({ data: { organizationId: org.id, code: `${i}000`, name: type, type } })),
+  );
+  const posted = { organizationId: org.id, entryDate: new Date(), postedById: doctorUser.id, postedByName: 'Doc' };
+  const fee = await prisma.journalEntry.create({
+    data: { ...posted, memo: 'Fee', lines: { create: [{ accountId: cash!.id, debitBdt: 500 }, { accountId: income!.id, creditBdt: 500 }] } },
+  });
+  await prisma.journalEntry.create({
+    data: { ...posted, memo: 'Undo fee', source: 'reversal', reversesId: fee.id, lines: { create: [{ accountId: income!.id, debitBdt: 500 }, { accountId: cash!.id, creditBdt: 500 }] } },
+  });
   return org;
 }
 

@@ -10,6 +10,10 @@ import { prisma } from '@connected-care/db';
  * the cascade, so a plain delete failed for any clinic that had ever admitted a
  * patient, moved one between beds or booked an appointment. The rows that hold
  * those keys go first, in one transaction with the organisation itself.
+ *
+ * Journal lines hold such a key on their account. The cascade reaches the
+ * accounts before it reaches the entries that own the lines, so the entries
+ * go first too.
  */
 export async function deleteOrganization(id: string) {
   await prisma.$transaction(async (tx) => {
@@ -18,6 +22,7 @@ export async function deleteOrganization(id: string) {
     });
     await tx.admission.deleteMany({ where: { OR: [{ organizationId: id }, { bed: { organizationId: id } }, { ward: { organizationId: id } }] } });
     await tx.appointment.deleteMany({ where: { chamber: { organizationId: id } } });
+    await tx.journalEntry.deleteMany({ where: { organizationId: id } });
     await tx.organization.delete({ where: { id } });
   });
 }

@@ -125,6 +125,32 @@ export function rules(prisma: PrismaClient): Rule[] {
         GROUP BY o."id"`,
     },
     {
+      rule: 'journal-entry-balances',
+      why: 'double entry: an entry whose debits and credits differ, or that has one side only, puts the trial balance out',
+      query: (org) => prisma.$queryRaw`
+        SELECT e."id", 'debits ' || COALESCE(SUM(l."debitBdt"), 0) || ', credits ' || COALESCE(SUM(l."creditBdt"), 0) || ', ' || COUNT(l."id") || ' line(s)' AS detail
+        FROM "JournalEntry" e LEFT JOIN "JournalLine" l ON l."entryId" = e."id"
+        WHERE ${org}::text IS NULL OR e."organizationId" = ${org}
+        GROUP BY e."id"
+        HAVING COALESCE(SUM(l."debitBdt"), 0) <> COALESCE(SUM(l."creditBdt"), 0) OR COUNT(l."id") < 2`,
+    },
+    {
+      rule: 'journal-line-account-in-clinic',
+      why: "a line posted to another clinic's account moves money between two sets of books",
+      query: (org) => prisma.$queryRaw`
+        SELECT l."id", 'entry ' || e."id" || ' posts to an account of another organisation' AS detail
+        FROM "JournalLine" l JOIN "JournalEntry" e ON e."id" = l."entryId" JOIN "LedgerAccount" a ON a."id" = l."accountId"
+        WHERE a."organizationId" <> e."organizationId" AND (${org}::text IS NULL OR e."organizationId" = ${org})`,
+    },
+    {
+      rule: 'nothing-posted-into-a-closed-period',
+      why: 'a closed period is final; an entry dated inside it but posted after the close changes figures already reported',
+      query: (org) => prisma.$queryRaw`
+        SELECT e."id", 'dated ' || e."entryDate" || ', posted ' || e."createdAt" || ', books closed through ' || p."closedThrough" || ' at ' || p."closedAt" AS detail
+        FROM "JournalEntry" e JOIN "LedgerPeriod" p ON p."organizationId" = e."organizationId"
+        WHERE e."entryDate" <= p."closedThrough" AND e."createdAt" > p."closedAt" AND (${org}::text IS NULL OR e."organizationId" = ${org})`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

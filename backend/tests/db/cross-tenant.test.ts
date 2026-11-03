@@ -40,6 +40,7 @@ import { cmsRoutes } from '../../apps/api/src/routes/cms.js';
 import { checkinRoutes } from '../../apps/api/src/routes/checkin.js';
 import { equipmentRoutes } from '../../apps/api/src/routes/equipment.js';
 import { imagingRoutes } from '../../apps/api/src/routes/imaging.js';
+import { ledgerRoutes } from '../../apps/api/src/routes/ledger.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -376,6 +377,7 @@ beforeAll(async () => {
       await checkinRoutes(api);
       await equipmentRoutes(api);
       await imagingRoutes(api);
+      await ledgerRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -1018,6 +1020,36 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.imagingOrder.findUnique({ where: { id }, select: { status: true, findings: true } }),
     })),
     {
+      label: 'post a journal entry to an account',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name: `${tagOf(t)} Suspense`, type: 'asset' } })).id,
+      url: () => '/ledger/entries',
+      // One account on both sides balances, so the near control posts.
+      payload: (_t, id) => ({ memo: 'Cross-tenant entry', lines: [{ accountId: id, debitBdt: 10 }, { accountId: id, creditBdt: 10 }] }),
+      snapshot: (id) => prisma.journalLine.count({ where: { accountId: id } }),
+    },
+    {
+      label: 'rename a ledger account',
+      role: 'admin', method: 'PATCH',
+      seed: async (t) => (await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name: `${tagOf(t)} Petty cash`, type: 'asset' } })).id,
+      url: (id) => `/ledger/accounts/${id}`,
+      payload: () => ({ name: 'Renamed by an outsider' }),
+      snapshot: (id) => prisma.ledgerAccount.findUnique({ where: { id }, select: { name: true, active: true } }),
+    },
+    {
+      label: 'reverse a journal entry',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const a = await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name: `${tagOf(t)} Clearing`, type: 'asset' } });
+        return (await prisma.journalEntry.create({
+          data: { organizationId: t.orgId, entryDate: new Date(), memo: `${tagOf(t)} entry`, postedById: 'x', postedByName: 'x', lines: { create: [{ accountId: a.id, debitBdt: 5 }, { accountId: a.id, creditBdt: 5 }] } },
+        })).id;
+      },
+      url: (id) => `/ledger/entries/${id}/reverse`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.journalEntry.count({ where: { reversesId: id } }),
+    },
+    {
       label: 'bill a patient at the desk',
       role: 'assistant', method: 'POST',
       seed: patientIn,
@@ -1032,8 +1064,8 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     receptionistPreset = (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'receptionist' } })).id;
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
-    // Likewise performing, reporting and signing imaging.
-    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist'] } } });
+    // Likewise performing, reporting and signing imaging, and keeping the ledger.
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
       for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
@@ -1157,6 +1189,19 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const o = await prisma.imagingOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, modality: 'mri', studyName, orderedById: 'x', orderedByName: 'Dr' } });
       return { url: `/imaging/orders/${o.id}`, text: studyName };
     } },
+    { label: 'a journal entry', role: 'admin', seed: async (t) => {
+      const memo = `${tagOf(t)} journal ${++seq}`;
+      const a = await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name: 'Clearing', type: 'asset' } });
+      const e = await prisma.journalEntry.create({
+        data: { organizationId: t.orgId, entryDate: new Date(), memo, postedById: 'x', postedByName: 'x', lines: { create: [{ accountId: a.id, debitBdt: 5 }, { accountId: a.id, creditBdt: 5 }] } },
+      });
+      return { url: `/ledger/entries/${e.id}`, text: memo };
+    } },
+    { label: "an account's ledger", role: 'admin', seed: async (t) => {
+      const name = `${tagOf(t)} ledger account ${++seq}`;
+      const a = await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name, type: 'asset' } });
+      return { url: `/ledger/accounts/${a.id}/ledger`, text: name };
+    } },
     { label: 'a custom role', role: 'admin', seed: async (t) => {
       const name = `${tagOf(t)} Readable Role ${++seq}`;
       const role = await prisma.accessRole.create({ data: { organizationId: t.orgId, name, preset: false } });
@@ -1260,6 +1305,24 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       const name = `${tagOf(t)} ${shared}`;
       await prisma.drug.create({ data: { organizationId: t.orgId, name, generic: 'listgeneric', strength: '5mg', form: 'tablet', manufacturer: 'L' } });
       return name;
+    } }],
+    ['the chart of accounts', { url: '/ledger/accounts', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Account');
+      await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name, type: 'expense' } });
+      return name;
+    } }],
+    ['the trial balance', { url: '/ledger/trial-balance', role: 'admin', seed: async (t) => {
+      const name = named(t, 'TB account');
+      await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name, type: 'expense' } });
+      return name;
+    } }],
+    ['the journal', { url: '/ledger/entries', role: 'admin', seed: async (t) => {
+      const memo = named(t, 'Journal');
+      const a = await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name: 'Clearing', type: 'asset' } });
+      await prisma.journalEntry.create({
+        data: { organizationId: t.orgId, entryDate: new Date(), memo, postedById: 'x', postedByName: 'x', lines: { create: [{ accountId: a.id, debitBdt: 5 }, { accountId: a.id, creditBdt: 5 }] } },
+      });
+      return memo;
     } }],
     ['the imaging worklist', { url: '/imaging/orders?open=1', role: 'admin', seed: async (t) => {
       const studyName = named(t, 'Ultrasound');

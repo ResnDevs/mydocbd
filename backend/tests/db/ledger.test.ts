@@ -1,0 +1,226 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
+import jwt from '@fastify/jwt';
+import { PrismaClient } from '@prisma/client';
+import { seedRbac } from '@connected-care/db';
+import { ledgerRoutes } from '../../apps/api/src/routes/ledger.js';
+import { deleteOrganization } from '../../apps/api/src/lib/organization.js';
+
+/**
+ * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
+ * database, never production.
+ *
+ * The general ledger: entries balance or are refused, are undone only by a
+ * single reversal, cannot land in a closed period, and invoice payments are
+ * imported once however often the import runs.
+ */
+const prisma = new PrismaClient();
+let app: FastifyInstance;
+let orgId: string;
+let otherOrgId: string;
+let patientId: string;
+const tokens: Record<'accountant' | 'cfo' | 'admin' | 'owner', string> = {} as never;
+const stamp = `${Date.now()}`;
+let seq = 0;
+
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+beforeAll(async () => {
+  await seedRbac(prisma);
+  app = Fastify({ logger: false });
+  await app.register(jwt, { secret: process.env.JWT_SECRET ?? 'check-secret', sign: { expiresIn: '7d' } });
+  app.setErrorHandler((err, _req, reply) => {
+    const issues = (err as { issues?: unknown[] }).issues;
+    if (issues) return reply.status(400).send({ error: 'Invalid input' });
+    if (typeof err.statusCode === 'number') return reply.status(err.statusCode).send({ error: err.message });
+    return reply.status(500).send({ error: 'Internal Server Error', message: err.message });
+  });
+  await app.register(async (api) => ledgerRoutes(api), { prefix: '/api/v1' });
+  await app.ready();
+
+  orgId = (await prisma.organization.create({ data: { slug: `ledger-${stamp}`, name: 'Ledger Clinic', timezone: 'Asia/Dhaka' } })).id;
+  const user = async (key: keyof typeof tokens, role: string, preset?: string) => {
+    const u = await prisma.user.create({ data: { organizationId: orgId, phone: `016${stamp.slice(-6)}${++seq}`, role: role as never, name: key } });
+    if (preset) {
+      const r = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: preset } });
+      await prisma.userAccessRole.create({ data: { userId: u.id, roleId: r.id } });
+    }
+    tokens[key] = app.jwt.sign({ sub: u.id, orgId, role: role as never, name: key });
+  };
+  await user('accountant', 'admin', 'accountant');
+  await user('cfo', 'admin', 'cfo');
+  await user('admin', 'admin');
+  await user('owner', 'org_owner');
+  patientId = (
+    await prisma.patient.create({
+      data: { id: `P-GL-${stamp}`, organizationId: orgId, name: 'Ledger Patient', init: 'LP', age: 40, sex: 'F', blood: 'O+', phone: `0139${stamp.slice(-7)}` },
+    })
+  ).id;
+
+  // Another clinic's takings, which no import of this clinic's may touch.
+  otherOrgId = (await prisma.organization.create({ data: { slug: `ledger-other-${stamp}`, name: 'Other Clinic', timezone: 'Asia/Dhaka' } })).id;
+  const other = await prisma.patient.create({
+    data: { id: `P-GL-O-${stamp}`, organizationId: otherOrgId, name: 'Other Patient', init: 'OP', age: 30, sex: 'M', blood: 'A+', phone: `0138${stamp.slice(-7)}` },
+  });
+  await prisma.invoice.create({
+    data: { organizationId: otherOrgId, patientId: other.id, number: `GL-O-${stamp}`, status: 'paid', totalBdt: 4321, paidBdt: 4321, payments: { create: [{ amountBdt: 4321, method: 'cash' }] } },
+  });
+});
+
+afterAll(async () => {
+  await app?.close();
+  // Postings, reversals and their account keys must not stop the clinic being deleted.
+  if (orgId) await deleteOrganization(orgId);
+  if (otherOrgId) await deleteOrganization(otherOrgId);
+  await prisma.$disconnect();
+});
+
+const call = (method: string, url: string, who: keyof typeof tokens, payload?: unknown) => {
+  const opts: InjectOptions = { method: method as InjectOptions['method'], url: `/api/v1${url}`, headers: { authorization: `Bearer ${tokens[who]}` } };
+  if (payload !== undefined) opts.payload = payload as InjectOptions['payload'];
+  return app.inject(opts);
+};
+type Account = { id: string; code: string; balance: number; debit: number; credit: number };
+const accounts = async () => {
+  const res = await call('GET', '/ledger/accounts', 'accountant');
+  expect(res.statusCode, res.body).toBe(200);
+  return Object.fromEntries((res.json().accounts as Account[]).map((a) => [a.code, a])) as Record<string, Account>;
+};
+const post = (who: keyof typeof tokens, entryDate: string, memo: string, lines: Array<[string, number, number]>) =>
+  call('POST', '/ledger/entries', who, { entryDate, memo, lines: lines.map(([accountId, debitBdt, creditBdt]) => ({ accountId, debitBdt, creditBdt })) });
+const invoice = async (status: string, payments: Array<{ amountBdt: number; method: string; receivedAt?: Date }>) =>
+  prisma.invoice.create({
+    data: {
+      organizationId: orgId,
+      patientId,
+      number: `GL-${stamp}-${++seq}`,
+      status,
+      totalBdt: 2000,
+      paidBdt: payments.reduce((s, p) => s + p.amountBdt, 0),
+      payments: { create: payments },
+    },
+  });
+
+describe('the general ledger', () => {
+  let chart: Record<string, Account>;
+  let capital: string;
+  let rent: string;
+
+  it('starts every clinic on the default chart, which the accountant can add to', async () => {
+    chart = await accounts();
+    for (const code of ['1000', '1010', '1020', '3000', '4000', '5100']) expect(chart[code]).toBeDefined();
+    const added = await call('POST', '/ledger/accounts', 'accountant', { code: '5500', name: 'Cleaning', type: 'expense' });
+    expect(added.statusCode, added.body).toBe(201);
+    expect((await call('POST', '/ledger/accounts', 'accountant', { code: '5500', name: 'Again', type: 'expense' })).statusCode).toBe(409);
+    // A clinic administrator without a finance role sees none of it.
+    expect((await call('GET', '/ledger/accounts', 'admin')).statusCode).toBe(403);
+  });
+
+  it('posts an entry only if it balances and every account is this clinic\'s and in use', async () => {
+    const [bank, owner, rentAcc] = [chart['1010'].id, chart['3000'].id, chart['5100'].id];
+    expect((await post('accountant', daysAgo(40), 'Unbalanced', [[bank, 1000, 0], [owner, 0, 999]])).statusCode).toBe(400);
+    expect((await post('accountant', daysAgo(40), 'Both sides', [[bank, 1000, 1000], [owner, 1000, 1000]])).statusCode).toBe(400);
+    expect((await post('accountant', daysAgo(40), 'One line', [[bank, 0, 0]])).statusCode).toBe(400);
+    expect((await post('accountant', daysAgo(40), 'Unknown', [[bank, 10, 0], ['no-such-account', 0, 10]])).statusCode).toBe(400);
+
+    const spare = (await call('POST', '/ledger/accounts', 'accountant', { code: '5600', name: 'Spare', type: 'expense' })).json().id as string;
+    expect((await call('PATCH', `/ledger/accounts/${spare}`, 'accountant', { active: false })).statusCode).toBe(200);
+    expect((await post('accountant', daysAgo(40), 'Retired account', [[spare, 10, 0], [bank, 0, 10]])).statusCode).toBe(400);
+    expect((await call('PATCH', `/ledger/accounts/${bank}`, 'accountant', { active: false })).statusCode).toBe(409);
+
+    // The owner reads the books but does not write them.
+    expect((await post('owner', daysAgo(40), 'Owner entry', [[bank, 10, 0], [owner, 0, 10]])).statusCode).toBe(403);
+
+    const c = await post('accountant', daysAgo(40), 'Owner puts in capital', [[bank, 100_000, 0], [owner, 0, 100_000]]);
+    expect(c.statusCode, c.body).toBe(201);
+    capital = c.json().id;
+    const r = await post('accountant', daysAgo(35), 'October rent', [[rentAcc, 20_000, 0], [bank, 0, 20_000]]);
+    expect(r.statusCode, r.body).toBe(201);
+    rent = r.json().id;
+    expect(r.json()).toMatchObject({ total: 20_000, source: 'manual', postedByName: 'accountant' });
+    expect(await prisma.journalLine.count({ where: { entry: { organizationId: orgId } } })).toBe(4);
+  });
+
+  it('balances the trial balance and runs each account from its opening balance', async () => {
+    const tb = (await call('GET', '/ledger/trial-balance', 'owner')).json();
+    expect(tb.totals).toEqual({ debit: 120_000, credit: 120_000, balanced: true });
+    expect(tb.netIncome).toBe(-20_000);
+
+    const bank = (await call('GET', `/ledger/accounts/${chart['1010'].id}/ledger?from=${daysAgo(38)}`, 'accountant')).json();
+    expect(bank.openingBalance).toBe(100_000);
+    expect(bank.lines.map((l: { balance: number }) => l.balance)).toEqual([80_000]);
+    expect(bank.closingBalance).toBe(80_000);
+  });
+
+  it('undoes an entry with one reversal, and never reverses a reversal', async () => {
+    const both = await Promise.all([call('POST', `/ledger/entries/${rent}/reverse`, 'accountant', {}), call('POST', `/ledger/entries/${rent}/reverse`, 'accountant', {})]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    const reversal = both.find((r) => r.statusCode === 201)!.json();
+    expect(reversal.lines.find((l: { code: string }) => l.code === '5100')).toMatchObject({ debit: 0, credit: 20_000 });
+    expect(reversal.reverses.id).toBe(rent);
+    expect((await call('POST', `/ledger/entries/${reversal.id}/reverse`, 'accountant', {})).statusCode).toBe(409);
+
+    expect((await call('GET', `/ledger/entries/${rent}`, 'accountant')).json().reversedBy.id).toBe(reversal.id);
+    expect((await accounts())['5100'].balance).toBe(0);
+  });
+
+  it('imports each invoice payment once, however often and however concurrently it runs', async () => {
+    await invoice('partly_paid', [
+      { amountBdt: 500, method: 'cash' },
+      { amountBdt: 300, method: 'bkash' },
+    ]);
+    // A voided invoice's money is not income.
+    await invoice('void', [{ amountBdt: 999, method: 'cash' }]);
+
+    const first = await call('POST', '/ledger/import-payments', 'accountant');
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.json()).toEqual({ posted: 2, skippedClosed: 0 });
+    expect(await prisma.journalEntry.count({ where: { source: 'invoicePayment', lines: { some: { debitBdt: 4321 } } } })).toBe(0);
+    expect((await call('POST', '/ledger/import-payments', 'accountant')).json()).toEqual({ posted: 0, skippedClosed: 0 });
+
+    await invoice('paid', [{ amountBdt: 1200, method: 'card' }]);
+    const twice = await Promise.all([call('POST', '/ledger/import-payments', 'accountant'), call('POST', '/ledger/import-payments', 'accountant')]);
+    expect(twice.map((r) => r.json().posted).sort()).toEqual([0, 1]);
+
+    const after = await accounts();
+    expect([after['1000'].balance, after['1020'].balance, after['1010'].balance, after['4000'].balance]).toEqual([500, 300, 101_200, 2000]);
+  });
+
+  it('closes the books forward only, and nothing lands in a closed period', async () => {
+    expect((await call('POST', '/ledger/period/close', 'accountant', { through: daysAgo(30) })).statusCode).toBe(403);
+    expect((await call('POST', '/ledger/period/close', 'cfo', { through: daysAgo(0) })).statusCode).toBe(400);
+    const closed = await call('POST', '/ledger/period/close', 'cfo', { through: daysAgo(30) });
+    expect(closed.statusCode, closed.body).toBe(200);
+    expect((await call('POST', '/ledger/period/close', 'cfo', { through: daysAgo(35) })).statusCode).toBe(409);
+
+    const [bank, owner] = [chart['1010'].id, chart['3000'].id];
+    expect((await post('accountant', daysAgo(31), 'Backdated', [[bank, 10, 0], [owner, 0, 10]])).statusCode).toBe(409);
+    expect((await call('POST', `/ledger/entries/${capital}/reverse`, 'accountant', { entryDate: daysAgo(31) })).statusCode).toBe(409);
+
+    await invoice('paid', [{ amountBdt: 700, method: 'cash', receivedAt: new Date(Date.now() - 32 * 86_400_000) }]);
+    expect((await call('POST', '/ledger/import-payments', 'accountant')).json()).toEqual({ posted: 0, skippedClosed: 1 });
+    expect((await call('GET', '/ledger/period', 'owner')).json().closedThrough).toBe(daysAgo(30));
+  });
+
+  it('makes an entry wait for a close in progress, then refuses it', async () => {
+    // Hold the ledger lock while moving the close forward to cover the entry's
+    // date. A post that reads the period without the lock sees the old close
+    // and goes through.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+    const closing = prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ledger:${orgId}`}))`;
+      await tx.ledgerPeriod.update({ where: { organizationId: orgId }, data: { closedThrough: new Date(`${daysAgo(20)}T00:00:00.000Z`) } });
+      locked();
+      await held;
+    });
+    await lockTaken;
+    const pending = post('accountant', daysAgo(25), 'Racing the close', [[chart['1010'].id, 10, 0], [chart['3000'].id, 0, 10]]);
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await closing;
+    expect((await pending).statusCode).toBe(409);
+  });
+});

@@ -74,6 +74,22 @@ beforeAll(async () => {
   const ok = await prisma.labOrder.create({ data: { organizationId: c.org, patientId: c.patient, orderedById: c.doctorUser, tests: ['Hb'], verifiedAt: new Date() } });
   await prisma.labResult.create({ data: { orderId: ok.id, analyte: 'Hb', value: '13', verifiedAt: new Date() } });
   await prisma.payment.create({ data: { organizationId: c.org, tranId: `CC-INTEG-${stamp}-c`, amountBdt: 100, status: 'success', paidAt: new Date() } });
+
+  // The ledger: balanced entries on the clinic's own accounts, all posted before
+  // the books were closed over their dates.
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+  const account = (org: string, code: string) => prisma.ledgerAccount.create({ data: { organizationId: org, code, name: code, type: 'asset' } });
+  const entry = (org: string, lines: Array<{ accountId: string; debitBdt?: number; creditBdt?: number }>, extra: Record<string, unknown> = {}) =>
+    prisma.journalEntry.create({ data: { organizationId: org, entryDate: daysAgo(20), memo: 'Entry', postedById: 'x', postedByName: 'x', lines: { create: lines }, ...extra } });
+  const [cA, cB] = [await account(c.org, '1000'), await account(c.org, '1010')];
+  await entry(c.org, [{ accountId: cA.id, debitBdt: 100 }, { accountId: cB.id, creditBdt: 100 }], { createdAt: daysAgo(15) });
+  await prisma.ledgerPeriod.create({ data: { organizationId: c.org, closedThrough: daysAgo(10), closedById: 'x', closedAt: daysAgo(9) } });
+
+  const [dA, dB] = [await account(d.org, '1000'), await account(d.org, '1010')];
+  await entry(d.org, [{ accountId: dA.id, debitBdt: 100 }, { accountId: dB.id, creditBdt: 90 }], { createdAt: daysAgo(15) }); // does not balance
+  await entry(d.org, [{ accountId: dA.id, debitBdt: 70 }, { accountId: cA.id, creditBdt: 70 }], { createdAt: daysAgo(15) }); // the other clinic's account
+  await prisma.ledgerPeriod.create({ data: { organizationId: d.org, closedThrough: daysAgo(10), closedById: 'x', closedAt: daysAgo(9) } });
+  await entry(d.org, [{ accountId: dA.id, debitBdt: 5 }, { accountId: dB.id, creditBdt: 5 }]); // dated before the close, posted today
 });
 
 afterAll(async () => {

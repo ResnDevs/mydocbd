@@ -37,7 +37,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
 | 9 | Pharmacy | IN PROGRESS | pharmacy 2, drugs 9. Dispensing draws stock first-expiry-first-out across batches, never an expired one, through the stock ledger, and an order deducts once however often it is marked dispensed (`stock.test.ts`, `concurrency.test.ts`). No controlled-drug register, no returns |
 | 10 | Inventory & procurement | IN PROGRESS | 9 endpoints. Batches with expiry and supplier, deliveries received into them, an expiring-stock list and write-off, and a stock ledger every change writes (`lib/stock.ts`); the clinic inventory page shows batches, receives deliveries and lists recent movements. No requisition, purchase order or physical-count approval (`stockcount:*` exist in the catalogue, unused). `PATCH` still mixes a stock movement and catalogue fields in one body |
 | 11 | Billing & payments | IN PROGRESS | billing 10 (guards migrated to permissions), payments 11 (SaaS subscription, deliberately left on role guards). No cashier shifts, reconciliation, or credit notes |
-| 12 | Accounting & finance | NOT STARTED | no chart of accounts, journals, or fiscal periods |
+| 12 | Accounting & finance | IN PROGRESS | general ledger, 12 endpoints: a default chart of accounts per clinic, manual journal entries that must balance and use the clinic's own active accounts, entries never edited but undone by one reversal, a trial balance with net income, each account's ledger with a running balance, period close (`fiscalperiod:close`, forward only) that nothing may be posted into, and a repeatable import of invoice payments that posts each once. Posting and closing share a per-clinic lock. Page at `/admin/ledger` (`ledger.test.ts` 7; 3 integrity rules). No payables or receivables sub-ledgers, no balance sheet or income statement beyond the trial balance, no bank reconciliation, no cost centres; voiding an invoice after its payment was imported needs a manual reversal |
 | 13 | Human resources & payroll | NOT STARTED | nothing |
 | 14 | Equipment & facility ops | IN PROGRESS | equipment 7 endpoints: register, a service schedule with overdue flags, faults that take an item out of service (reported by anyone with `equipment:read`), service records by the engineer (`equipment:administer`) that return it and set the next date, retirement. Pages at `/admin/equipment` and `/desk/equipment` (`equipment.test.ts` 7). No spare parts, no vendor contracts, no facility work orders |
 | 15 | Notifications | IN PROGRESS | notifications 4, push 1, messages 5. No delivery/retry/idempotency guarantees |
@@ -235,7 +235,7 @@ codebase is IN PROGRESS, because automated test coverage is thin (see Testing).
    and blood-support (9) done. The identity-scoped files are finished by design.
    Note scheduling needs self-service handling first — `appointment:create` on a
    patient would otherwise let them book for anyone.
-3. Widen the vitest suites: the cross-tenant harness reaches 188 of the 244 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
+3. Widen the vitest suites: the cross-tenant harness reaches 196 of the 256 in-scope endpoints (`docs/isolation-coverage.md`, generated); most of the rest act only on the caller's own organisation. Then service-level tests per domain.
 4. Pharmacy and inventory properly (batch, expiry, FEFO, ledger).
-5. Procurement, then accounting, then HR.
+5. Procurement, then HR. Accounting next needs payables, receivables and statements.
 6. OT/ICU, blood bank rework. Radiology needs image storage and billing.

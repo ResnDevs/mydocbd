@@ -122,6 +122,9 @@ model Organization {
   stockBatches        StockBatch[]
   equipment           Equipment[]
   equipmentRecords    EquipmentServiceRecord[]
+  ledgerAccounts      LedgerAccount[]
+  journalEntries      JournalEntry[]
+  ledgerPeriod        LedgerPeriod?
   stockMovements      StockMovement[]
   medicalCertificates MedicalCertificate[]
   pharmacyOrders      PharmacyOrder[]
@@ -1355,7 +1358,7 @@ model InventoryItem {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   batches      StockBatch[]
   movements    StockMovement[]
 
@@ -1750,18 +1753,18 @@ model Equipment {
 /// What happened to a piece of equipment: a fault reported, a preventive
 /// service, a repair, a calibration, an inspection.
 model EquipmentServiceRecord {
-  id             String    @id @default(cuid())
+  id             String   @id @default(cuid())
   organizationId String
   equipmentId    String
   /// fault | preventive | repair | calibration | inspection
   kind           String
-  performedAt    DateTime  @default(now())
+  performedAt    DateTime @default(now())
   /// Technician or vendor, as written on the job sheet.
   performedBy    String?
   costBdt        Int?
   notes          String?
   recordedById   String?
-  createdAt      DateTime  @default(now())
+  createdAt      DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   equipment    Equipment    @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
@@ -1775,40 +1778,120 @@ model EquipmentServiceRecord {
 /// see it. Who did each step is kept by name as well as id, as on a paper form,
 /// so the record reads the same after a staff account changes.
 model ImagingOrder {
-  id               String    @id @default(cuid())
-  organizationId   String
-  patientId        String
+  id              String    @id @default(cuid())
+  organizationId  String
+  patientId       String
   /// xray | ultrasound | ct | mri | ecg | mammography | other
-  modality         String
-  studyName        String
-  bodyPart         String?
-  clinicalNotes    String?
+  modality        String
+  studyName       String
+  bodyPart        String?
+  clinicalNotes   String?
   /// routine | urgent
-  priority         String    @default("routine")
+  priority        String    @default("routine")
   /// ordered | performed | reported | signed | cancelled
-  status           String    @default("ordered")
-  orderedById      String
-  orderedByName    String
-  performedAt      DateTime?
-  performedById    String?
-  performedByName  String?
-  technicianNotes  String?
+  status          String    @default("ordered")
+  orderedById     String
+  orderedByName   String
+  performedAt     DateTime?
+  performedById   String?
+  performedByName String?
+  technicianNotes String?
   /// An accession number or PACS reference for the images.
-  studyRef         String?
-  findings         String?
-  impression       String?
-  reportedAt       DateTime?
-  reportedById     String?
-  reportedByName   String?
-  signedAt         DateTime?
-  signedById       String?
-  signedByName     String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  studyRef        String?
+  findings        String?
+  impression      String?
+  reportedAt      DateTime?
+  reportedById    String?
+  reportedByName  String?
+  signedAt        DateTime?
+  signedById      String?
+  signedByName    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, status, createdAt])
   @@index([patientId, createdAt])
+}
+
+/// The general ledger: a chart of accounts and double-entry journals.
+///
+/// A posted entry is never edited or deleted. A mistake is corrected by a
+/// reversal, which is itself an entry, so the books always show what was
+/// recorded and when it was undone. Amounts are whole taka, as in billing.
+model LedgerAccount {
+  id             String   @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  /// asset | liability | equity | income | expense
+  type           String
+  /// One of the default chart; payment import posts to these, so they cannot be retired.
+  system         Boolean  @default(false)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lines        JournalLine[]
+
+  @@unique([organizationId, code])
+}
+
+model JournalEntry {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// Display number and a total order: createdAt is the transaction's start
+  /// time and does not separate entries posted together.
+  seq            Int      @default(autoincrement())
+  entryDate      DateTime @db.Date
+  memo           String
+  /// manual | reversal | invoicePayment
+  source         String   @default("manual")
+  /// What an imported entry came from (an InvoicePayment id). Unique per
+  /// source, so importing twice cannot post a payment twice.
+  sourceRef      String?
+  /// The entry this one undoes. Unique: an entry is reversed at most once.
+  reversesId     String?  @unique
+  postedById     String
+  postedByName   String
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lines        JournalLine[]
+  reverses     JournalEntry? @relation("Reversal", fields: [reversesId], references: [id], onDelete: NoAction)
+  reversedBy   JournalEntry? @relation("Reversal")
+
+  @@unique([organizationId, source, sourceRef])
+  @@index([organizationId, entryDate])
+}
+
+/// One side of an entry: a debit or a credit, never both (a CHECK in the
+/// migration). An account with postings cannot be deleted; deleteOrganization
+/// removes the entries first, because the organisation's cascade reaches the
+/// accounts before the lines.
+model JournalLine {
+  id        String  @id @default(cuid())
+  entryId   String
+  accountId String
+  debitBdt  Int     @default(0)
+  creditBdt Int     @default(0)
+  memo      String?
+
+  entry   JournalEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account LedgerAccount @relation(fields: [accountId], references: [id], onDelete: NoAction)
+
+  @@index([entryId])
+  @@index([accountId])
+}
+
+/// The books are closed through this date: nothing may be posted on or before it.
+model LedgerPeriod {
+  organizationId String   @id
+  closedThrough  DateTime @db.Date
+  closedById     String
+  closedAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }

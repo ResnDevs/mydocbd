@@ -59,7 +59,7 @@ function markdown() {
   for (const e of [...missing].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)) {
     lines.push(
       `| ${e.method} | \`${e.path}\` | ${e.idSources.join(', ') || '—'} | ${e.classification} | ` +
-        `[${e.file}.ts:${e.line}](../backend/apps/api/src/routes/${e.file}.ts#L${e.line}) |`,
+        `[${e.file.split('/').pop()}:${e.line}](../${e.file}#L${e.line}) |`,
     );
   }
   lines.push('', `## Exercised (${covered.length})`, '', '| method | path |', '|---|---|');

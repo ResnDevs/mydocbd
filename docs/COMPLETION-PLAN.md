@@ -29,7 +29,7 @@ what the `revision` field makes visible.
 |---|---|---|---|---|---|---|
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
-| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 207 tests, 188 of 244 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 56 in-scope endpoints never reached; most act only on the caller's own organisation |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 215 tests, 196 of 256 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 60 in-scope endpoints never reached; most act only on the caller's own organisation |
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
@@ -37,12 +37,12 @@ what the `revision` field makes visible.
 | 4 | Specification documents | 6 of 10 present | the 4 the repo names as missing | n/a | COMPLETE | all four written; they describe the code, so they are reviewed rather than tested |
 | 4b | Backups and scheduled jobs | assumed working | the real state, documented and made honest | 9 guard tests, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Supabase plan/PITR unverifiable from here; scheduler and `CRON_SECRET` are the user's decision |
 | 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
-| 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | equipment: `equipment.test.ts` 7, 5 cross-tenant cases; radiology: `imaging.test.ts` 7, 7 cross-tenant cases; all mutation-proven | PARTIALLY IMPLEMENTED | equipment and radiology done; GL, HR/payroll, OT/ICU and the blood bank workflow not started |
+| 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | equipment: `equipment.test.ts` 7, 5 cross-tenant cases; radiology: `imaging.test.ts` 7, 7 cross-tenant cases; general ledger: `ledger.test.ts` 7, 8 cross-tenant cases, 3 integrity rules; all mutation-proven | PARTIALLY IMPLEMENTED | equipment, radiology and the general ledger done; HR/payroll, OT/ICU and the blood bank workflow not started |
 | 6b | Pharmacy & inventory depth | 6 endpoints, permission-gated | batch, expiry, FEFO, ledger | `stock.test.ts` 5, mutation-proven; 5 cross-tenant cases; 2 integrity rules; exercised by hand in the browser | IMPLEMENTED, TESTS INCOMPLETE | no automated UI test; procurement (requisitions, purchase orders) and count approval not started |
 | 7 | README contradictions | stale claims | matches the repository | every factual claim checked against the code or production | COMPLETE | — |
 | 7b | `graphify-out/` decision | untracked, undecided | ignored or tracked, with a reason | n/a | COMPLETE | gitignored: generated, unread by the build, machine-local paths, 7 MB rewritten per rebuild; regeneration in CLAUDE.md. One `.gitignore` line to reverse if a committed graph is wanted for other checkouts |
 | 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
-| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings); `scripts/check-integrity.ts`, a read-only checker of 12 rules, each shown to fire (`integrity-check.test.ts`) | PARTIALLY IMPLEMENTED | not yet run against production (needs the owner's database access) |
+| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings); `scripts/check-integrity.ts`, a read-only checker of 15 rules, each shown to fire (`integrity-check.test.ts`) | PARTIALLY IMPLEMENTED | not yet run against production (needs the owner's database access) |
 | 9 | Test and build matrix | 5 check scripts, no runner | runner plus a recorded matrix | see below | PARTIALLY IMPLEMENTED | no CI wiring (Actions minutes limited by the user) |
 | 11 | Payment integrity | client could mark its own payment paid four ways | paid only on the gateway's word about this payment | `payment-integrity.test.ts` 14, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Nagad/Rocket binding unverified; production demo checkout needs the user's `ALLOW_DEMO_PAYMENTS` decision |
 | 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | IMPLEMENTED, TESTS INCOMPLETE | `/health` now reports `revision`; no automated smoke suite |
@@ -55,7 +55,7 @@ Commands and results from this session, against a scratch database
 | command | result |
 |---|---|
 | `npm test` | 38 passed |
-| `npm run test:db` | 322 passed |
+| `npm run test:db` | 337 passed |
 | `npx tsx scripts/check-rbac.ts` | all checks passed (30) |
 | `npx tsx scripts/check-roles-api.ts` | all checks passed (28) |
 | `npx tsx scripts/check-route-guards.ts` | all checks passed (663) |
@@ -128,7 +128,7 @@ reuse the token.
 
 ## Next task, precisely
 
-Phase 1b: extend `cross-tenant.test.ts` toward the 56 in-scope endpoints it
+Phase 1b: extend `cross-tenant.test.ts` toward the 60 in-scope endpoints it
 never reaches, listed by file in `docs/isolation-coverage.md` (regenerate with
 `backend/scripts/isolation-coverage.ts`). New cases belong in the by-id block,
 whose near control is what makes a refusal mean something. Order by blast
@@ -444,7 +444,7 @@ checked against their documentation, and neither integration is enabled.
 
 ## Open risks
 
-1. **56 in-scope endpoints are never reached by the cross-tenant harness**
+1. **60 in-scope endpoints are never reached by the cross-tenant harness**
    (`docs/isolation-coverage.md`). Five defects were found in or around the
    first 81 examined, and a sixth — lab results and admissions storing other clinics' references — in the positive-control cases added on 2026-10-29.
 2. **`User.passwordPlain` may still hold plaintext credentials in production.**
@@ -452,8 +452,8 @@ checked against their documentation, and neither integration is enabled.
 3. **10 reported missing foreign keys** are unverified against the live schema.
 4. **No CI.** Every suite is manual, and a commit that breaks them is accepted.
    The user has limited GitHub Actions minutes, so this needs their decision.
-5. **Four functional modules do not exist.** Accounting/GL, HR/payroll, OT/ICU
-   and the blood bank workflow. (Equipment and maintenance, and radiology, were
-   built on 2026-11-03.) The blood bank in particular
+5. **Three functional modules do not exist.** HR/payroll, OT/ICU and the blood
+   bank workflow. (Equipment and maintenance, radiology and the general ledger
+   were built on 2026-11-03.) The blood bank in particular
    must not be described as clinically usable without specialist and regulatory
    review.

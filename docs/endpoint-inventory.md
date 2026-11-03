@@ -10,11 +10,11 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**424 endpoints** across 44 route files.
+**436 endpoints** across 45 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 226 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 238 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 85 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
@@ -22,7 +22,7 @@ is, because only it runs two organisations against the real handlers.
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | UNKNOWN | 2 | **unresolved** — the reader could not decide; must not be assumed safe |
 
-## ORG_SCOPED (226)
+## ORG_SCOPED (238)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -173,6 +173,18 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/lab/tests` | `requirePermission('labtest:read')` | query | labTest | organizationId, user.orgId | [lab.ts:33](../backend/apps/api/src/routes/lab.ts#L33) |
 | POST | `/api/v1/lab/tests` | `requirePermission('labtest:administer')` | body | labTest | organizationId, user.orgId | [lab.ts:86](../backend/apps/api/src/routes/lab.ts#L86) |
 | GET | `/api/v1/lab/worklist` | `requirePermission('worklist:read')` | query | labOrder | organizationId, user.orgId | [lab.ts:125](../backend/apps/api/src/routes/lab.ts#L125) |
+| GET | `/api/v1/ledger/accounts` | `requirePermission('ledger:read')` + requireActiveSubscription | — | — | user.orgId | [ledger.ts:153](../backend/apps/api/src/routes/ledger.ts#L153) |
+| POST | `/api/v1/ledger/accounts` | `requirePermission('ledger:post')` + requireActiveSubscription | body | ledgerAccount | organizationId, user.orgId | [ledger.ts:158](../backend/apps/api/src/routes/ledger.ts#L158) |
+| PATCH | `/api/v1/ledger/accounts/:id` | `requirePermission('ledger:post')` + requireActiveSubscription | params, body | ledgerAccount | organizationId, user.orgId | [ledger.ts:177](../backend/apps/api/src/routes/ledger.ts#L177) |
+| GET | `/api/v1/ledger/accounts/:id/ledger` | `requirePermission('ledger:read')` + requireActiveSubscription | params, query | ledgerAccount, journalLine | organizationId, user.orgId | [ledger.ts:191](../backend/apps/api/src/routes/ledger.ts#L191) |
+| GET | `/api/v1/ledger/entries` | `requirePermission('ledger:read')` + requireActiveSubscription | query | journalEntry | organizationId, user.orgId | [ledger.ts:220](../backend/apps/api/src/routes/ledger.ts#L220) |
+| POST | `/api/v1/ledger/entries` | `requirePermission('ledger:post')` + requireActiveSubscription | body | ledgerAccount, journalEntry | organizationId, user.orgId | [ledger.ts:242](../backend/apps/api/src/routes/ledger.ts#L242) |
+| GET | `/api/v1/ledger/entries/:id` | `requirePermission('ledger:read')` + requireActiveSubscription | params | journalEntry | organizationId, user.orgId | [ledger.ts:234](../backend/apps/api/src/routes/ledger.ts#L234) |
+| POST | `/api/v1/ledger/entries/:id/reverse` | `requirePermission('ledger:post')` + requireActiveSubscription | params, body | journalEntry | organizationId, user.orgId | [ledger.ts:270](../backend/apps/api/src/routes/ledger.ts#L270) |
+| POST | `/api/v1/ledger/import-payments` | `requirePermission('ledger:post')` + requireActiveSubscription | — | ledgerAccount | organizationId, user.orgId | [ledger.ts:351](../backend/apps/api/src/routes/ledger.ts#L351) |
+| GET | `/api/v1/ledger/period` | `requirePermission('ledger:read')` + requireActiveSubscription | — | ledgerPeriod | organizationId, user.orgId | [ledger.ts:320](../backend/apps/api/src/routes/ledger.ts#L320) |
+| POST | `/api/v1/ledger/period/close` | `requirePermission('fiscalperiod:close')` + requireActiveSubscription | body | — | organizationId, user.orgId | [ledger.ts:326](../backend/apps/api/src/routes/ledger.ts#L326) |
+| GET | `/api/v1/ledger/trial-balance` | `requirePermission('ledger:read')` + requireActiveSubscription | query | — | user.orgId | [ledger.ts:303](../backend/apps/api/src/routes/ledger.ts#L303) |
 | GET | `/api/v1/messages/inbox` | `requirePermission('message:read')` | — | directMessage | organizationId, user.orgId | [messages.ts:57](../backend/apps/api/src/routes/messages.ts#L57) |
 | GET | `/api/v1/org/activity` | `requirePermission('report:read')` | — | appointment, appointmentRequest, prescription, chamber | organizationId, user.orgId | [org.ts:71](../backend/apps/api/src/routes/org.ts#L71) |
 | POST | `/api/v1/org/announcements` | `requirePermission('org:administer')` | body | user, notification | organizationId, user.orgId | [org.ts:174](../backend/apps/api/src/routes/org.ts#L174) |

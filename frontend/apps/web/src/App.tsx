@@ -115,6 +115,7 @@ const AdminStaff = lazy(() => import('./pages/admin/StaffPage'));
 const AdminRoles = lazy(() => import('./pages/admin/RolesPage'));
 const EquipmentPage = lazy(() => import('./pages/shared/EquipmentPage'));
 const ImagingPage = lazy(() => import('./pages/shared/ImagingPage'));
+const LedgerPage = lazy(() => import('./pages/admin/LedgerPage'));
 const AdminChambers = lazy(() => import('./pages/admin/ChambersPage'));
 const AdminAudit = lazy(() => import('./pages/admin/AuditPage'));
 const AdminSettings = lazy(() => import('./pages/admin/SettingsPage'));
@@ -266,6 +267,7 @@ export default function App() {
         <Route path="/admin/staff" element={<AdminStaff />} />
         <Route path="/admin/roles" element={<AdminRoles />} />
         <Route path="/admin/equipment" element={<EquipmentPage portal="admin" />} />
+        <Route path="/admin/ledger" element={<LedgerPage />} />
         <Route path="/admin/chambers" element={<AdminChambers />} />
         <Route path="/admin/drugs" element={<AdminDrugs />} />
         <Route path="/admin/users" element={<PlatformOnly><PlatformUsersPage /></PlatformOnly>} />

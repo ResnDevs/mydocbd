@@ -166,6 +166,7 @@ export const adminNav: NavItem[] = [
   { id: 'blood-emails', label: 'Email logs', icon: 'history', href: '/admin/blood/emails' },
   { sec: 'Revenue' },
   { id: 'billing', label: 'Subscriptions', icon: 'billing', href: '/admin/billing' },
+  { id: 'ledger', label: 'Accounts', icon: 'billing', href: '/admin/ledger' },
   { sec: 'Safety' },
   { id: 'audit', label: 'Audit Logs', icon: 'audit', href: '/admin/audit' },
   { sec: 'System' },
