@@ -25,8 +25,13 @@ type Unit = {
   discardReason: string | null;
 };
 type UnitDetail = Unit & {
-  crossmatches: Array<{ id: string; patient: { id: string; name: string; blood: string }; result: string; testedByName: string; testedAt: string }>;
-  issue: { patient: { id: string; name: string }; issuedByName: string; issuedAt: string } | null;
+  crossmatches: Array<{ id: string; patient: { id: string; name: string; blood: string }; result: string; method: string; antibodyScreen: string; testedByName: string; testedAt: string }>;
+  issue: {
+    patient: { id: string; name: string };
+    issuedByName: string;
+    issuedAt: string;
+    transfusion: { checkedByName: string; secondCheckerName: string; startedAt: string; completedAt: string | null; reaction: string; reactionNotes: string | null } | null;
+  } | null;
 };
 
 const GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -78,12 +83,14 @@ function UnitActions({ unit, can }: { unit: Unit; can: (key: string) => boolean 
   const [screen, setScreen] = useState<Record<string, string>>({});
   const [patientId, setPatientId] = useState('');
   const [reason, setReason] = useState('');
+  const [serology, setSerology] = useState({ antibodyScreen: 'not_done', method: 'immediate_spin' });
+  const [tx, setTx] = useState({ secondCheckerName: '', reaction: 'none', reactionNotes: '' });
   const canTest = can('blood:read') && (can('blood:administer') || can('result:enter'));
 
   const act = useMutation({
-    mutationFn: ({ path, body }: { path: string; body?: unknown }) => apiFetch(`/blood/units/${unit.id}/${path}`, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+    mutationFn: ({ path, body, method }: { path: string; body?: unknown; method?: 'POST' | 'PATCH' }) => apiFetch(`/blood/units/${unit.id}/${path}`, { method: method ?? 'POST', body: JSON.stringify(body ?? {}) }),
     onSuccess: (_d, v) => {
-      showToast({ screen: 'Screening recorded', crossmatch: 'Crossmatch recorded', release: 'Released for transfusion', unreserve: 'Returned to stock', discard: 'Unit discarded' }[v.path] ?? 'Done');
+      showToast({ screen: 'Screening recorded', crossmatch: 'Crossmatch recorded', release: 'Released for transfusion', unreserve: 'Returned to stock', discard: 'Unit discarded', transfusion: 'Transfusion recorded' }[v.path] ?? 'Done');
       void qc.invalidateQueries({ queryKey: ['blood'] });
     },
     onError: (e) => showToast(errorText(e, 'Could not update the unit')),
@@ -125,10 +132,25 @@ function UnitActions({ unit, can }: { unit: Unit; can: (key: string) => boolean 
               ))}
             </select>
           </div>
-          <button type="button" className="btn btn-primary btn-sm" disabled={!patientId || act.isPending} onClick={() => act.mutate({ path: 'crossmatch', body: { patientId, result: 'compatible' } })}>
+          <div className="auth-field" style={{ width: 150 }}>
+            <label>Antibody screen</label>
+            <select className="input" value={serology.antibodyScreen} onChange={(e) => setSerology((x) => ({ ...x, antibodyScreen: e.target.value }))}>
+              <option value="not_done">Not done</option>
+              <option value="negative">Negative</option>
+              <option value="positive">Positive</option>
+            </select>
+          </div>
+          <div className="auth-field" style={{ width: 150 }}>
+            <label>Method</label>
+            <select className="input" value={serology.method} onChange={(e) => setSerology((x) => ({ ...x, method: e.target.value }))}>
+              <option value="immediate_spin">Immediate spin</option>
+              <option value="antiglobulin">Antiglobulin</option>
+            </select>
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!patientId || act.isPending} onClick={() => act.mutate({ path: 'crossmatch', body: { patientId, result: 'compatible', ...serology } })}>
             Compatible — reserve
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!patientId || act.isPending} onClick={() => act.mutate({ path: 'crossmatch', body: { patientId, result: 'incompatible' } })}>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!patientId || act.isPending} onClick={() => act.mutate({ path: 'crossmatch', body: { patientId, result: 'incompatible', ...serology } })}>
             Incompatible
           </button>
         </div>
@@ -161,6 +183,46 @@ function UnitActions({ unit, can }: { unit: Unit; can: (key: string) => boolean 
         </div>
       ) : null}
 
+      {unit.status === 'issued' && (can('blood:release') || can('vitals:create')) && detail.data && !detail.data.issue?.transfusion ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+          <div className="auth-field" style={{ flex: '1 1 200px' }}>
+            <label>Second bedside checker</label>
+            <input className="input" value={tx.secondCheckerName} onChange={(e) => setTx((x) => ({ ...x, secondCheckerName: e.target.value }))} />
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={tx.secondCheckerName.trim().length < 2 || act.isPending}
+            onClick={() => act.mutate({ path: 'transfusion', body: { secondCheckerName: tx.secondCheckerName.trim(), startedAt: new Date().toISOString() } })}
+          >
+            Start transfusion
+          </button>
+        </div>
+      ) : null}
+      {detail.data?.issue?.transfusion && (can('blood:release') || can('vitals:create')) ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+          {!detail.data.issue.transfusion.completedAt ? (
+            <button type="button" className="btn btn-soft btn-sm" disabled={act.isPending} onClick={() => act.mutate({ path: 'transfusion', method: 'PATCH', body: { completedAt: new Date().toISOString() } })}>
+              Transfusion finished
+            </button>
+          ) : null}
+          <select className="input" style={{ width: 140 }} value={tx.reaction} onChange={(e) => setTx((x) => ({ ...x, reaction: e.target.value }))}>
+            {['none', 'febrile', 'allergic', 'haemolytic', 'taco', 'trali', 'other'].map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
+          <input className="input" style={{ flex: '1 1 200px' }} placeholder="What happened" value={tx.reactionNotes} onChange={(e) => setTx((x) => ({ ...x, reactionNotes: e.target.value }))} />
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={tx.reaction === 'none' || tx.reactionNotes.trim().length < 3 || act.isPending}
+            onClick={() => act.mutate({ path: 'transfusion', method: 'PATCH', body: { reaction: tx.reaction, reactionNotes: tx.reactionNotes.trim() } })}
+          >
+            Record reaction
+          </button>
+        </div>
+      ) : null}
+
       {['quarantine', 'available', 'reserved'].includes(unit.status) && can('blood:administer') ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
           <div className="auth-field" style={{ flex: '1 1 220px' }}>
@@ -178,12 +240,19 @@ function UnitActions({ unit, can }: { unit: Unit; can: (key: string) => boolean 
           <div className="muted" style={{ fontSize: 12 }}>History</div>
           {detail.data.crossmatches.map((c) => (
             <div key={c.id} className="muted">
-              {when(c.testedAt)} · crossmatch {c.result} for {c.patient.name} ({c.patient.blood}) by {c.testedByName}
+              {when(c.testedAt)} · crossmatch {c.result} ({c.method.replace('_', ' ')}, antibody screen {c.antibodyScreen.replace('_', ' ')}) for {c.patient.name} ({c.patient.blood}) by {c.testedByName}
             </div>
           ))}
           {detail.data.issue ? (
             <div>
               {when(detail.data.issue.issuedAt)} · <strong>issued</strong> to {detail.data.issue.patient.name} by {detail.data.issue.issuedByName}
+            </div>
+          ) : null}
+          {detail.data.issue?.transfusion ? (
+            <div>
+              {when(detail.data.issue.transfusion.startedAt)} · <strong>transfused</strong>, checked by {detail.data.issue.transfusion.checkedByName} and {detail.data.issue.transfusion.secondCheckerName}
+              {detail.data.issue.transfusion.completedAt ? ` · finished ${when(detail.data.issue.transfusion.completedAt)}` : ' · running'}
+              {detail.data.issue.transfusion.reaction !== 'none' ? ` · reaction: ${detail.data.issue.transfusion.reaction} — ${detail.data.issue.transfusion.reactionNotes ?? ''}` : ''}
             </div>
           ) : null}
         </div>

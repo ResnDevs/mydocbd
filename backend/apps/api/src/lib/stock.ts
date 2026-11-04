@@ -52,42 +52,45 @@ export async function openStock(tx: Tx, item: { id: string; organizationId: stri
   });
 }
 
+export type Delivery = { batchNo: string; expiresAt?: Date | null; quantity: number; supplier?: string | null; unitCostBdt?: number | null };
+
 /** A delivery: a new batch, or more of one already received with the same expiry. */
-export async function receiveStock(
-  orgId: string,
-  itemId: string,
-  delivery: { batchNo: string; expiresAt?: Date | null; quantity: number; supplier?: string | null; unitCostBdt?: number | null },
-  ref: StockRef,
-) {
-  return prisma.$transaction(async (tx) => {
-    const item = await lockItem(tx, orgId, itemId);
-    const existing = await tx.stockBatch.findUnique({ where: { itemId_batchNo: { itemId, batchNo: delivery.batchNo } } });
-    const expiry = delivery.expiresAt ?? null;
-    if (existing && (existing.expiresAt?.getTime() ?? null) !== (expiry?.getTime() ?? null)) {
-      // One batch number with two expiry dates is a typing mistake, and
-      // accepting it would put stock under the wrong date.
-      throw Object.assign(new Error(`Batch ${delivery.batchNo} is already recorded with a different expiry`), { statusCode: 409 });
-    }
-    const batch = existing
-      ? await tx.stockBatch.update({
-          where: { id: existing.id },
-          data: { quantity: { increment: delivery.quantity }, receivedQty: { increment: delivery.quantity } },
-        })
-      : await tx.stockBatch.create({
-          data: {
-            organizationId: orgId,
-            itemId,
-            batchNo: delivery.batchNo,
-            expiresAt: expiry,
-            quantity: delivery.quantity,
-            receivedQty: delivery.quantity,
-            supplier: delivery.supplier ?? null,
-            unitCostBdt: delivery.unitCostBdt ?? null,
-          },
-        });
-    const balance = await record(tx, item, delivery.quantity, 'receive', ref, batch.id);
-    return { batch, quantity: balance };
-  });
+export async function receiveStock(orgId: string, itemId: string, delivery: Delivery, ref: StockRef) {
+  return prisma.$transaction((tx) => receiveStockIn(tx, orgId, itemId, delivery, ref));
+}
+
+/**
+ * The same, inside a caller's transaction: a goods receipt moves stock, the
+ * purchase order and the ledger together or not at all.
+ */
+export async function receiveStockIn(tx: Tx, orgId: string, itemId: string, delivery: Delivery, ref: StockRef) {
+  const item = await lockItem(tx, orgId, itemId);
+  const existing = await tx.stockBatch.findUnique({ where: { itemId_batchNo: { itemId, batchNo: delivery.batchNo } } });
+  const expiry = delivery.expiresAt ?? null;
+  if (existing && (existing.expiresAt?.getTime() ?? null) !== (expiry?.getTime() ?? null)) {
+    // One batch number with two expiry dates is a typing mistake, and
+    // accepting it would put stock under the wrong date.
+    throw Object.assign(new Error(`Batch ${delivery.batchNo} is already recorded with a different expiry`), { statusCode: 409 });
+  }
+  const batch = existing
+    ? await tx.stockBatch.update({
+        where: { id: existing.id },
+        data: { quantity: { increment: delivery.quantity }, receivedQty: { increment: delivery.quantity } },
+      })
+    : await tx.stockBatch.create({
+        data: {
+          organizationId: orgId,
+          itemId,
+          batchNo: delivery.batchNo,
+          expiresAt: expiry,
+          quantity: delivery.quantity,
+          receivedQty: delivery.quantity,
+          supplier: delivery.supplier ?? null,
+          unitCostBdt: delivery.unitCostBdt ?? null,
+        },
+      });
+  const balance = await record(tx, item, delivery.quantity, 'receive', ref, batch.id);
+  return { batch, quantity: balance };
 }
 
 /**
@@ -140,6 +143,11 @@ async function take(tx: Tx, item: { id: string; organizationId: string; quantity
 
 export async function takeStock(orgId: string, itemId: string, quantity: number, reason: 'dispense' | 'adjust', ref: StockRef) {
   return prisma.$transaction(async (tx) => take(tx, await lockItem(tx, orgId, itemId), quantity, reason, ref));
+}
+
+/** The same, inside a caller's transaction, so a shortfall can undo whatever else it was part of. */
+export async function takeStockIn(tx: Tx, orgId: string, itemId: string, quantity: number, reason: 'dispense' | 'adjust', ref: StockRef) {
+  return take(tx, await lockItem(tx, orgId, itemId), quantity, reason, ref);
 }
 
 /** A signed correction: more goes in unbatched, less comes out as an adjustment. */

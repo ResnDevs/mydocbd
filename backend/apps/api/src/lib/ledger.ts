@@ -2,13 +2,13 @@ import { prisma, type Prisma } from '@connected-care/db';
 
 /**
  * Posting to the general ledger, shared by the ledger's own routes and by the
- * modules that post into it (payroll).
+ * modules that post into it (payroll, procurement).
  */
 
 export const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'income', 'expense'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
-/** The chart every clinic starts with. Imports and payroll post to these codes. */
+/** The chart every clinic starts with. Imports, payroll and procurement post to these codes. */
 export const DEFAULT_CHART: Array<[string, string, AccountType]> = [
   ['1000', 'Cash in hand', 'asset'],
   ['1010', 'Bank', 'asset'],
@@ -18,6 +18,8 @@ export const DEFAULT_CHART: Array<[string, string, AccountType]> = [
   ['1500', 'Equipment', 'asset'],
   ['2000', 'Supplier payables', 'liability'],
   ['2100', 'Salaries payable', 'liability'],
+  ['2200', 'Provident fund payable', 'liability'],
+  ['2300', 'Tax withheld payable', 'liability'],
   ['3000', 'Owner capital', 'equity'],
   ['3100', 'Retained earnings', 'equity'],
   ['4000', 'Patient service income', 'income'],

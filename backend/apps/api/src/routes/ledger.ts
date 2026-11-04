@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Prisma, prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
-import { requirePermission } from '../plugins/permissions.js';
+import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
 import { ACCOUNT_TYPES as TYPES, ensureChart, lockLedger, postEntry, ymd, type AccountType } from '../lib/ledger.js';
 
 /**
@@ -251,6 +251,90 @@ export async function ledgerRoutes(app: FastifyInstance) {
       expenses: sum('expense'),
       netIncome: sum('income') - sum('expense'),
     };
+  });
+
+  /**
+   * The income statement for a period and the balance sheet at its end.
+   * Earnings not yet closed to retained earnings are shown on the balance
+   * sheet as the year's result, so assets equal liabilities plus equity.
+   */
+  app.get('/ledger/statements', { preHandler: READ }, async (request) => {
+    const q = z.object({ from: day, to: day }).parse(request.query);
+    const from = toDate(q.from);
+    const to = toDate(q.to);
+    if (to < from) throw badRequest('The period ends before it starts');
+    const orgId = request.user.orgId;
+    await ensureChart(orgId);
+    const [period, closing] = await Promise.all([
+      prisma.journalLine.groupBy({ by: ['accountId'], where: { entry: { organizationId: orgId, entryDate: { gte: from, lte: to } } }, _sum: { debitBdt: true, creditBdt: true } }),
+      balances(orgId, to),
+    ]);
+    const byAccount = new Map(period.map((r) => [r.accountId, r._sum]));
+    const accounts = closing.map((a) => ({ id: a.id, code: a.code, name: a.name, type: a.type }));
+    const movement = (type: AccountType) =>
+      accounts
+        .filter((a) => a.type === type)
+        .map((a) => ({ ...a, amount: normalBalance(type, byAccount.get(a.id)?.debitBdt ?? 0, byAccount.get(a.id)?.creditBdt ?? 0) }))
+        .filter((a) => a.amount !== 0);
+    const income = movement('income');
+    const expenses = movement('expense');
+    const totalIncome = income.reduce((t, a) => t + a.amount, 0);
+    const totalExpenses = expenses.reduce((t, a) => t + a.amount, 0);
+
+    const at = (type: AccountType) => closing.filter((a) => a.type === type && a.balance !== 0).map((a) => ({ id: a.id, code: a.code, name: a.name, amount: a.balance }));
+    const sum = (rows: Array<{ amount: number }>) => rows.reduce((t, r) => t + r.amount, 0);
+    const assets = at('asset');
+    const liabilities = at('liability');
+    const equity = at('equity');
+    const earnings = sum(at('income')) - sum(at('expense'));
+    return {
+      from: q.from,
+      to: q.to,
+      incomeStatement: { income, expenses, totalIncome, totalExpenses, netProfit: totalIncome - totalExpenses },
+      balanceSheet: {
+        assets,
+        liabilities,
+        equity,
+        totalAssets: sum(assets),
+        totalLiabilities: sum(liabilities),
+        totalEquity: sum(equity),
+        earnings,
+        balanced: sum(assets) === sum(liabilities) + sum(equity) + earnings,
+      },
+    };
+  });
+
+  /**
+   * What patients owe, from billing: issued invoices not fully paid, aged from
+   * the date they were issued. Billing does not post invoices to the ledger --
+   * payments are imported as they arrive -- so this reads the invoices.
+   */
+  app.get('/ledger/receivables', { preHandler: [requireAnyPermission('ledger:read', 'invoice:read'), requireActiveSubscription] }, async (request) => {
+    const rows = await prisma.invoice.findMany({
+      where: { organizationId: request.user.orgId, status: { in: ['issued', 'partly_paid'] } },
+      select: { id: true, number: true, totalBdt: true, paidBdt: true, issuedAt: true, createdAt: true, patient: { select: { id: true, name: true } } },
+      orderBy: { createdAt: 'asc' },
+      take: 2000,
+    });
+    const now = Date.now();
+    const BUCKETS = [
+      ['0-30', 30],
+      ['31-60', 60],
+      ['61-90', 90],
+      ['90+', Infinity],
+    ] as const;
+    const buckets = Object.fromEntries(BUCKETS.map(([k]) => [k, 0])) as Record<(typeof BUCKETS)[number][0], number>;
+    const invoices = rows
+      .map((r) => {
+        const since = r.issuedAt ?? r.createdAt;
+        const days = Math.floor((now - since.getTime()) / 86_400_000);
+        const due = r.totalBdt - r.paidBdt;
+        const bucket = BUCKETS.find(([, upTo]) => days <= upTo)![0];
+        return { id: r.id, number: r.number, patient: r.patient, totalBdt: r.totalBdt, paidBdt: r.paidBdt, dueBdt: due, days, bucket };
+      })
+      .filter((r) => r.dueBdt > 0);
+    for (const r of invoices) buckets[r.bucket] += r.dueBdt;
+    return { buckets, totalDueBdt: invoices.reduce((t, r) => t + r.dueBdt, 0), invoices: invoices.sort((a, b) => b.days - a.days).slice(0, 300) };
   });
 
   app.get('/ledger/period', { preHandler: READ }, async (request) => {

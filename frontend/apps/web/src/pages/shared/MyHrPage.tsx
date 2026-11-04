@@ -7,7 +7,7 @@ import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { apiFetch } from '../../lib/api';
 
 type Leave = { id: string; kind: string; fromDate: string; toDate: string; days: number; reason: string; status: string; decidedByName: string | null; decisionNote: string | null };
-type Payslip = { period: string; grossBdt: number; unpaidDays: number; deductionBdt: number; netBdt: number };
+type Payslip = { period: string; grossBdt: number; unpaidDays: number; deductionBdt: number; pfBdt: number; taxBdt: number; netBdt: number };
 
 const KINDS: Array<[string, string]> = [
   ['casual', 'Casual'],
@@ -34,6 +34,7 @@ export default function MyHrPage({ portal }: { portal: 'doctor' | 'desk' | 'admi
   const qc = useQueryClient();
   const leave = useQuery({ queryKey: ['my-leave'], queryFn: () => apiFetch<{ linked: boolean; requests: Leave[] }>('/me/leave') });
   const pay = useQuery({ queryKey: ['my-payslips'], queryFn: () => apiFetch<{ linked: boolean; payslips: Payslip[] }>('/me/payslips') });
+  const balance = useQuery({ queryKey: ['my-leave-balance'], queryFn: () => apiFetch<{ year: number; balances: Array<{ kind: string; allowed: number; taken: number; pending: number; remaining: number }> }>('/me/leave-balance') });
   const [kind, setKind] = useState('casual');
   const [fromDate, setFrom] = useState(todayIso());
   const [toDate, setTo] = useState(todayIso());
@@ -45,12 +46,16 @@ export default function MyHrPage({ portal }: { portal: 'doctor' | 'desk' | 'admi
       showToast('Leave requested');
       setReason('');
       void qc.invalidateQueries({ queryKey: ['my-leave'] });
+      void qc.invalidateQueries({ queryKey: ['my-leave-balance'] });
     },
     onError: (e) => showToast(e instanceof Error ? e.message : 'Could not request leave'),
   });
   const cancel = useMutation({
     mutationFn: (id: string) => apiFetch(`/me/leave/${id}/cancel`, { method: 'POST', body: '{}' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['my-leave'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['my-leave'] });
+      void qc.invalidateQueries({ queryKey: ['my-leave-balance'] });
+    },
     onError: (e) => showToast(e instanceof Error ? e.message : 'Could not withdraw the request'),
   });
 
@@ -66,6 +71,20 @@ export default function MyHrPage({ portal }: { portal: 'doctor' | 'desk' | 'admi
         </Card>
       ) : (
         <>
+          <Card style={{ marginBottom: 16 }}>
+            <div className="card-h">
+              <h3>Leave left in {balance.data?.year ?? ''}</h3>
+            </div>
+            <div style={{ padding: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {(balance.data?.balances ?? []).map((b) => (
+                <div key={b.kind} style={{ padding: '8px 12px', border: '1px solid var(--color-border)', borderRadius: 10, minWidth: 110 }}>
+                  <div className="muted" style={{ textTransform: 'capitalize' }}>{b.kind}</div>
+                  <strong>{b.remaining}</strong> <span className="muted">of {b.allowed}</span>
+                  {b.pending ? <div className="muted" style={{ fontSize: 12 }}>{b.pending} pending</div> : null}
+                </div>
+              ))}
+            </div>
+          </Card>
           <Card style={{ marginBottom: 16 }}>
             <div className="card-h">
               <h3>Request leave</h3>
@@ -137,6 +156,8 @@ export default function MyHrPage({ portal }: { portal: 'doctor' | 'desk' | 'admi
                   <span className="muted">
                     Gross {taka(p.grossBdt)}
                     {p.deductionBdt ? ` · ${p.unpaidDays} unpaid day${p.unpaidDays === 1 ? '' : 's'}, −${taka(p.deductionBdt)}` : ''}
+                    {p.pfBdt ? ` · PF −${taka(p.pfBdt)}` : ''}
+                    {p.taxBdt ? ` · tax −${taka(p.taxBdt)}` : ''}
                   </span>
                   <strong style={{ textAlign: 'right' }}>{taka(p.netBdt)}</strong>
                 </div>

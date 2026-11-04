@@ -22,7 +22,16 @@ type Obs = {
   recordedByName: string;
   recordedAt: string;
 };
-type Row = { admissionId: string; patient: { id: string; name: string; age: number; sex: string }; ward: string; wardKind: string; bed: string; latest: Obs | null };
+type Row = {
+  admissionId: string;
+  patient: { id: string; name: string; age: number; sex: string };
+  ward: string;
+  wardKind: string;
+  bed: string;
+  latest: Obs | null;
+  ventilation: { mode: string; fio2: number; peep: number | null } | null;
+  fluidBalance24hMl: number;
+};
 
 const RISK_BADGE = { low: 'success', 'low-medium': 'yellow', medium: 'orange', high: 'danger' } as const;
 const RISK_LABEL = { low: 'Low', 'low-medium': 'Low–medium (single red score)', medium: 'Medium: urgent review', high: 'High: emergency response' } as const;
@@ -118,6 +127,125 @@ function Chart({ admissionId, canRecord }: { admissionId: string; canRecord: boo
   );
 }
 
+const IN_ROUTES = ['iv', 'oral', 'blood', 'feed'];
+const OUT_ROUTES = ['urine', 'drain', 'vomit', 'aspirate', 'stool', 'other'];
+
+/** Fluid in and out, and the balance over the last day. */
+function Fluids({ admissionId, canRecord }: { admissionId: string; canRecord: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const [f, setF] = useState({ direction: 'in', route: 'iv', volumeMl: '' });
+  const chart = useQuery({
+    queryKey: ['obs', 'fluids', admissionId],
+    queryFn: () => apiFetch<{ inMl: number; outMl: number; balanceMl: number; entries: Array<{ id: string; direction: string; route: string; volumeMl: number; recordedAt: string }> }>(`/admissions/${admissionId}/fluids`),
+  });
+  const add = useMutation({
+    mutationFn: () => apiFetch(`/admissions/${admissionId}/fluids`, { method: 'POST', body: JSON.stringify({ direction: f.direction, route: f.route, volumeMl: Number(f.volumeMl) }) }),
+    onSuccess: () => {
+      setF((x) => ({ ...x, volumeMl: '' }));
+      void qc.invalidateQueries({ queryKey: ['obs'] });
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not record the fluid'),
+  });
+  const d = chart.data;
+  return (
+    <div style={{ flexBasis: '100%', display: 'grid', gap: 6, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
+      <strong>
+        Fluid balance, last 24 h{d ? `: in ${d.inMl} ml · out ${d.outMl} ml · ${d.balanceMl > 0 ? '+' : ''}${d.balanceMl} ml` : ''}
+      </strong>
+      {canRecord ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="input" style={{ width: 90 }} value={f.direction} onChange={(e) => setF({ direction: e.target.value, route: e.target.value === 'in' ? 'iv' : 'urine', volumeMl: f.volumeMl })}>
+            <option value="in">In</option>
+            <option value="out">Out</option>
+          </select>
+          <select className="input" style={{ width: 120 }} value={f.route} onChange={(e) => setF((x) => ({ ...x, route: e.target.value }))}>
+            {(f.direction === 'in' ? IN_ROUTES : OUT_ROUTES).map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
+          <input className="input" style={{ width: 100 }} type="number" min={1} placeholder="ml" value={f.volumeMl} onChange={(e) => setF((x) => ({ ...x, volumeMl: e.target.value }))} />
+          <button type="button" className="btn btn-soft btn-sm" disabled={!(Number(f.volumeMl) > 0) || add.isPending} onClick={() => add.mutate()}>
+            Record
+          </button>
+        </div>
+      ) : null}
+      <div className="muted" style={{ display: 'grid', gap: 2 }}>
+        {(d?.entries ?? []).slice(0, 10).map((e) => (
+          <div key={e.id}>
+            {when(e.recordedAt)} · {e.direction} {e.route} {e.volumeMl} ml
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const MODES = ['VC-AC', 'PC-AC', 'SIMV', 'PSV', 'CPAP', 'BiPAP', 'HFNC'];
+
+/** Ventilator and respiratory-support settings as charted. */
+function Ventilation({ admissionId, canRecord }: { admissionId: string; canRecord: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const [v, setV] = useState({ mode: 'CPAP', fio2: '', peep: '', tidalVolumeMl: '', setRate: '', pressureSupport: '' });
+  const chart = useQuery({
+    queryKey: ['obs', 'vent', admissionId],
+    queryFn: () => apiFetch<{ settings: Array<{ id: string; mode: string; fio2: number; peep: number | null; tidalVolumeMl: number | null; setRate: number | null; pressureSupport: number | null; recordedAt: string }> }>(`/admissions/${admissionId}/ventilation`),
+  });
+  const n = (x: string) => (x === '' ? null : Number(x));
+  const add = useMutation({
+    mutationFn: () =>
+      apiFetch(`/admissions/${admissionId}/ventilation`, {
+        method: 'POST',
+        body: JSON.stringify({ mode: v.mode, fio2: Number(v.fio2), peep: n(v.peep), tidalVolumeMl: n(v.tidalVolumeMl), setRate: n(v.setRate), pressureSupport: n(v.pressureSupport) }),
+      }),
+    onSuccess: () => {
+      setV((x) => ({ ...x, fio2: '', peep: '', tidalVolumeMl: '', setRate: '', pressureSupport: '' }));
+      void qc.invalidateQueries({ queryKey: ['obs'] });
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not record the setting'),
+  });
+  return (
+    <div style={{ flexBasis: '100%', display: 'grid', gap: 6, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
+      <strong>Ventilation</strong>
+      {canRecord ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="input" style={{ width: 100 }} value={v.mode} onChange={(e) => setV((x) => ({ ...x, mode: e.target.value }))}>
+            {MODES.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+          {(['fio2', 'peep', 'tidalVolumeMl', 'setRate', 'pressureSupport'] as const).map((k) => (
+            <input
+              key={k}
+              className="input"
+              style={{ width: 90 }}
+              type="number"
+              placeholder={{ fio2: 'FiO₂ %', peep: 'PEEP', tidalVolumeMl: 'Vt ml', setRate: 'Rate', pressureSupport: 'PS' }[k]}
+              value={v[k]}
+              onChange={(e) => setV((x) => ({ ...x, [k]: e.target.value }))}
+            />
+          ))}
+          <button type="button" className="btn btn-soft btn-sm" disabled={!(Number(v.fio2) >= 21) || add.isPending} onClick={() => add.mutate()}>
+            Record
+          </button>
+        </div>
+      ) : null}
+      <div className="muted" style={{ display: 'grid', gap: 2 }}>
+        {(chart.data?.settings ?? []).slice(0, 10).map((x) => (
+          <div key={x.id}>
+            {when(x.recordedAt)} · {x.mode} · FiO₂ {x.fio2}%{x.peep !== null ? ` · PEEP ${x.peep}` : ''}
+            {x.tidalVolumeMl !== null ? ` · Vt ${x.tidalVolumeMl}` : ''}
+            {x.setRate !== null ? ` · rate ${x.setRate}` : ''}
+            {x.pressureSupport !== null ? ` · PS ${x.pressureSupport}` : ''}
+          </div>
+        ))}
+        {chart.data && chart.data.settings.length === 0 ? <span>No settings charted</span> : null}
+      </div>
+    </div>
+  );
+}
+
 export default function CriticalCarePage({ portal }: { portal: Portal }) {
   const { can, isLoading } = useMyPermissions();
   const [all, setAll] = useState(false);
@@ -179,12 +307,20 @@ export default function CriticalCarePage({ portal }: { portal: Portal }) {
                     ) : (
                       <Badge variant="muted">No observations yet</Badge>
                     )}
+                    {r.ventilation ? <Badge variant="blue">{r.ventilation.mode} · FiO₂ {r.ventilation.fio2}%{r.ventilation.peep !== null ? ` · PEEP ${r.ventilation.peep}` : ''}</Badge> : null}
+                    <span className="muted">· 24 h balance {r.fluidBalance24hMl > 0 ? '+' : ''}{r.fluidBalance24hMl} ml</span>
                   </div>
                 </div>
                 <button type="button" className="btn btn-soft btn-sm" onClick={() => setOpen((v) => (v === r.admissionId ? null : r.admissionId))}>
                   {open === r.admissionId ? 'Hide' : 'Chart'}
                 </button>
-                {open === r.admissionId ? <Chart admissionId={r.admissionId} canRecord={can('vitals:create')} /> : null}
+                {open === r.admissionId ? (
+                  <>
+                    <Chart admissionId={r.admissionId} canRecord={can('vitals:create')} />
+                    <Fluids admissionId={r.admissionId} canRecord={can('vitals:create')} />
+                    <Ventilation admissionId={r.admissionId} canRecord={can('vitals:create')} />
+                  </>
+                ) : null}
               </div>
             ))}
           </div>

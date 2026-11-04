@@ -152,15 +152,15 @@ export function rules(prisma: PrismaClient): Rule[] {
     },
     {
       rule: 'approved-payroll-is-in-the-ledger',
-      why: "approving payroll posts its net to Salaries; an approved run the ledger does not match is a cost the books do not show",
+      why: "approving payroll posts what was earned to Salaries; an approved run the ledger does not match is a cost the books do not show",
       query: (org) => prisma.$queryRaw`
-        SELECT r."id", 'payroll ' || r."period" || ' approved at ' || r."netBdt" || ', ledger has ' || COALESCE(SUM(l."debitBdt"), 0) AS detail
+        SELECT r."id", 'payroll ' || r."period" || ' approved at a cost of ' || (r."grossBdt" - r."deductionsBdt") || ', ledger has ' || COALESCE(SUM(l."debitBdt"), 0) AS detail
         FROM "PayrollRun" r
         LEFT JOIN "JournalEntry" e ON e."organizationId" = r."organizationId" AND e."source" = 'payroll' AND e."sourceRef" = r."id"
         LEFT JOIN "JournalLine" l ON l."entryId" = e."id"
         WHERE r."status" = 'approved' AND (${org}::text IS NULL OR r."organizationId" = ${org})
         GROUP BY r."id"
-        HAVING COALESCE(SUM(l."debitBdt"), 0) <> r."netBdt"`,
+        HAVING COALESCE(SUM(l."debitBdt"), 0) <> r."grossBdt" - r."deductionsBdt"`,
     },
     {
       rule: 'hr-records-in-employees-clinic',
@@ -237,6 +237,35 @@ export function rules(prisma: PrismaClient): Rule[] {
         FROM "Observation" o JOIN "Admission" a ON a."id" = o."admissionId"
         WHERE (o."patientId" <> a."patientId" OR o."organizationId" <> a."organizationId")
           AND (${org}::text IS NULL OR o."organizationId" = ${org})`,
+    },
+    {
+      rule: 'purchase-order-adds-up',
+      why: "an order's received and paid figures are the sums of its receipts and payments; a line has received what its receipts say",
+      query: (org) => prisma.$queryRaw`
+        SELECT o."id", 'received ' || o."receivedBdt" || ' vs receipts ' || COALESCE((SELECT SUM(r."valueBdt") FROM "GoodsReceipt" r WHERE r."orderId" = o."id"), 0) ||
+               ', paid ' || o."paidBdt" || ' vs payments ' || COALESCE((SELECT SUM(p."amountBdt") FROM "SupplierPayment" p WHERE p."orderId" = o."id"), 0) AS detail
+        FROM "PurchaseOrder" o
+        WHERE (${org}::text IS NULL OR o."organizationId" = ${org})
+          AND (o."receivedBdt" <> COALESCE((SELECT SUM(r."valueBdt") FROM "GoodsReceipt" r WHERE r."orderId" = o."id"), 0)
+            OR o."paidBdt" <> COALESCE((SELECT SUM(p."amountBdt") FROM "SupplierPayment" p WHERE p."orderId" = o."id"), 0)
+            OR EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId" = o."id"
+                        AND l."receivedQty" <> COALESCE((SELECT SUM(g."quantity") FROM "GoodsReceiptLine" g WHERE g."orderLineId" = l."id"), 0)))`,
+    },
+    {
+      rule: 'procurement-in-the-ledger',
+      why: 'every goods receipt with a value and every supplier payment posts to the ledger; one that did not is stock or cash the books do not show',
+      query: (org) => prisma.$queryRaw`
+        SELECT r."id", 'goods receipt of ' || r."valueBdt" || ' not in the ledger' AS detail
+        FROM "GoodsReceipt" r
+        WHERE r."valueBdt" > 0 AND (${org}::text IS NULL OR r."organizationId" = ${org})
+          AND NOT EXISTS (SELECT 1 FROM "JournalEntry" e JOIN "JournalLine" l ON l."entryId" = e."id"
+                          WHERE e."source" = 'goodsReceipt' AND e."sourceRef" = r."id" AND l."debitBdt" = r."valueBdt")
+        UNION ALL
+        SELECT p."id", 'supplier payment of ' || p."amountBdt" || ' not in the ledger'
+        FROM "SupplierPayment" p
+        WHERE (${org}::text IS NULL OR p."organizationId" = ${org})
+          AND NOT EXISTS (SELECT 1 FROM "JournalEntry" e JOIN "JournalLine" l ON l."entryId" = e."id"
+                          WHERE e."source" = 'supplierPayment' AND e."sourceRef" = p."id" AND l."debitBdt" = p."amountBdt")`,
     },
     {
       rule: 'successful-payment-is-dated',

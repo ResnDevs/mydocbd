@@ -197,3 +197,42 @@ describe('the blood bank', () => {
     expect(stock.find((s) => s.bloodGroup === 'B+')).toBeUndefined();
   });
 });
+
+describe('serology and the transfusion itself', () => {
+  it('never passes a positive antibody screen as compatible on immediate spin', async () => {
+    const id = await screened('O-');
+    const match = (body: Record<string, unknown>) => call('POST', `/blood/units/${id}/crossmatch`, 'tech', { patientId: patients.aPos, result: 'compatible', ...body });
+    expect((await match({ antibodyScreen: 'positive' })).statusCode).toBe(409);
+    expect((await match({ antibodyScreen: 'positive', method: 'antiglobulin' })).statusCode).toBe(201);
+    const detail = (await call('GET', `/blood/units/${id}`, 'officer')).json();
+    expect(detail.crossmatches[0]).toMatchObject({ method: 'antiglobulin', antibodyScreen: 'positive' });
+  });
+
+  it('records the transfusion with a two-person bedside check, once, and a reaction found later', async () => {
+    const id = await screened('O+');
+    const notIssued = await call('POST', `/blood/units/${id}/transfusion`, 'transfusion', { secondCheckerName: 'Nurse Nila', startedAt: new Date().toISOString() });
+    expect(notIssued.statusCode).toBe(409);
+    await crossmatch(id, patients.aPos, 'compatible');
+    await call('POST', `/blood/units/${id}/release`, 'transfusion', { patientId: patients.aPos });
+
+    const start = { secondCheckerName: 'Nurse Nila', startedAt: new Date().toISOString() };
+    expect((await call('POST', `/blood/units/${id}/transfusion`, 'transfusion', { ...start, secondCheckerName: 'transfusion' })).statusCode).toBe(400);
+    expect((await call('POST', `/blood/units/${id}/transfusion`, 'transfusion', { ...start, reaction: 'allergic' })).statusCode).toBe(400);
+    expect((await call('POST', `/blood/units/${id}/transfusion`, 'tech', start)).statusCode).toBe(403);
+    expect((await call('POST', `/blood/units/${id}/transfusion`, 'transfusion', start)).statusCode).toBe(201);
+    expect((await call('POST', `/blood/units/${id}/transfusion`, 'transfusion', start)).statusCode).toBe(409);
+
+    const end = new Date(Date.now() + 3_600_000).toISOString();
+    expect((await call('PATCH', `/blood/units/${id}/transfusion`, 'officer', { completedAt: end })).statusCode).toBe(200);
+    expect((await call('PATCH', `/blood/units/${id}/transfusion`, 'officer', { completedAt: end })).statusCode).toBe(409);
+    expect((await call('PATCH', `/blood/units/${id}/transfusion`, 'officer', { reaction: 'febrile' })).statusCode).toBe(400);
+    expect((await call('PATCH', `/blood/units/${id}/transfusion`, 'officer', { reaction: 'febrile', reactionNotes: 'Temperature 38.4 at 40 minutes' })).statusCode).toBe(200);
+    expect((await call('GET', `/blood/units/${id}`, 'officer')).json().issue.transfusion).toMatchObject({
+      checkedByName: 'transfusion',
+      secondCheckerName: 'Nurse Nila',
+      reaction: 'febrile',
+      completedAt: end,
+    });
+  });
+});
+

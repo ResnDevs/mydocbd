@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
-import { prisma, type Prisma } from '@connected-care/db';
+import { Prisma, prisma } from '@connected-care/db';
 import { requirePermission } from '../plugins/permissions.js';
 import { acceptablePayment, computeInvoice, dueOf, formatInvoiceNumber, statusFor } from '../lib/invoice-math.js';
 
@@ -244,6 +244,65 @@ export async function billingRoutes(app: FastifyInstance) {
       include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: true, patient: { select: { name: true, phone: true } } },
     });
     return serialize(invoice);
+  });
+
+  /**
+   * Bill an imaging study, at a price-list item's price or one given at the
+   * desk. A study is billed once while that invoice stands -- a partial unique
+   * index, so two clerks billing at once cannot both succeed; voiding the
+   * invoice frees the study to be billed again.
+   */
+  app.post('/invoices/from-imaging-order/:id', { preHandler: INVOICE_CREATE }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({ serviceItemId: z.string().min(1).optional(), unitPriceBdt: z.number().int().min(0).max(10_000_000).optional() })
+      .refine((b) => (b.serviceItemId === undefined) !== (b.unitPriceBdt === undefined), 'Give a price-list item or a price, not both')
+      .parse(request.body ?? {});
+    const orgId = request.user.orgId;
+    const study = await prisma.imagingOrder.findFirst({ where: { id, organizationId: orgId }, select: { id: true, patientId: true, status: true, modality: true, studyName: true } });
+    if (!study) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Imaging order not found' } });
+    if (study.status === 'cancelled') return reply.status(409).send({ error: { code: 'CANCELLED', message: 'A cancelled study is not billed.' } });
+    let line = { description: `${study.modality.toUpperCase()} — ${study.studyName}`, unitPriceBdt: body.unitPriceBdt ?? 0, serviceItemId: undefined as string | undefined };
+    if (body.serviceItemId) {
+      const item = await prisma.serviceItem.findFirst({ where: { id: body.serviceItemId, organizationId: orgId, active: true }, select: { id: true, name: true, priceBdt: true } });
+      if (!item) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Price-list item not found' } });
+      line = { description: `${item.name} — ${study.studyName}`, unitPriceBdt: item.priceBdt, serviceItemId: item.id };
+    }
+    const already = async () => prisma.invoice.findFirst({ where: { imagingOrderId: id, voidedAt: null }, select: { number: true } });
+    const billed = await already();
+    if (billed) return reply.status(409).send({ error: { code: 'ALREADY_BILLED', message: `Already billed as ${billed.number}.` } });
+
+    const totals = computeInvoice([{ description: line.description, qty: 1, unitPriceBdt: line.unitPriceBdt }]);
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const todayCount = await prisma.invoice.count({ where: { organizationId: orgId, createdAt: { gte: dayStart } } });
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      try {
+        const invoice = await prisma.invoice.create({
+          data: {
+            organizationId: orgId,
+            patientId: study.patientId,
+            imagingOrderId: id,
+            number: formatInvoiceNumber(todayCount + attempt),
+            status: statusFor(totals.totalBdt, 0),
+            subtotalBdt: totals.subtotalBdt,
+            discountBdt: 0,
+            totalBdt: totals.totalBdt,
+            issuedById: request.user.sub,
+            issuedAt: new Date(),
+            lines: { create: [{ description: line.description, qty: 1, unitPriceBdt: line.unitPriceBdt, amountBdt: totals.totalBdt, serviceItemId: line.serviceItemId, sortOrder: 0 }] },
+          },
+          include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: true, patient: { select: { name: true, phone: true } } },
+        });
+        return reply.status(201).send(serialize(invoice));
+      } catch (err) {
+        if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') throw err;
+        // Either the study was billed in the meantime, or the number was taken: tell them apart.
+        const raced = await already();
+        if (raced) return reply.status(409).send({ error: { code: 'ALREADY_BILLED', message: `Already billed as ${raced.number}.` } });
+      }
+    }
+    return reply.status(500).send({ error: { code: 'NUMBER_CLASH', message: 'Could not allocate an invoice number.' } });
   });
 
   app.get('/invoices', { preHandler: INVOICE_READ }, async (request) => {

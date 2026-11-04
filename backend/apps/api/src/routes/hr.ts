@@ -14,10 +14,17 @@ import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
  * salary cost to the ledger and makes that month's attendance and leave final.
  * Every write that touches a month takes that month's lock, so an attendance
  * change cannot slip in while the month's payroll is being approved.
+ *
+ * Paid leave is drawn from a yearly allowance per kind; a request or an
+ * approval that would overdraw it is refused. Payroll withholds provident fund
+ * (a percent of the basic earned) and income tax (a monthly amount HR sets),
+ * and posts them to their own payable accounts.
  */
 
 const STATUSES = ['present', 'absent', 'half_day', 'leave', 'holiday'] as const;
 const LEAVE_KINDS = ['casual', 'sick', 'earned', 'maternity', 'unpaid'] as const;
+/** Days a year under the Bangladesh Labour Act 2006 (earned leave approximated at 20), until a clinic sets its own. */
+const DEFAULT_LEAVE: Record<Exclude<(typeof LEAVE_KINDS)[number], 'unpaid'>, number> = { casual: 10, sick: 14, earned: 20, maternity: 112 };
 const STAFF = ['doctor', 'assistant', 'admin', 'lab_tech', 'org_owner'] as const;
 const DAY = 86_400_000;
 
@@ -74,6 +81,8 @@ const employeeBody = z.object({
   joinedAt: day,
   basicBdt: z.number().int().min(0).max(10_000_000),
   allowancesBdt: z.number().int().min(0).max(10_000_000).default(0),
+  pfPercent: z.number().int().min(0).max(50).default(0),
+  monthlyTaxBdt: z.number().int().min(0).max(10_000_000).default(0),
   userId: z.string().min(1).optional().nullable(),
 });
 
@@ -87,6 +96,8 @@ const serializeEmployee = (e: EmployeeRow) => ({
   joinedAt: ymd(e.joinedAt),
   basicBdt: e.basicBdt,
   allowancesBdt: e.allowancesBdt,
+  pfPercent: e.pfPercent,
+  monthlyTaxBdt: e.monthlyTaxBdt,
   active: e.active,
   account: e.user ? { id: e.user.id, name: e.user.name, role: e.user.role } : null,
 });
@@ -120,6 +131,53 @@ const leaveBody = z.object({
   reason: z.string().trim().min(3).max(500),
 });
 
+/** The clinic's yearly allowance for each kind of paid leave. */
+async function leavePolicy(db: Prisma.TransactionClient, orgId: string) {
+  const rows = await db.leavePolicy.findMany({ where: { organizationId: orgId } });
+  return { ...DEFAULT_LEAVE, ...Object.fromEntries(rows.map((r) => [r.kind, r.daysPerYear])) } as Record<string, number>;
+}
+
+/** Days of [from, to] that fall in `year`. */
+const daysInYear = (from: Date, to: Date, year: number) => {
+  const start = new Date(Date.UTC(year, 0, 1));
+  const end = new Date(Date.UTC(year, 11, 31));
+  return from > end || to < start ? 0 : daysBetween(from > start ? from : start, to < end ? to : end);
+};
+
+/** What an employee has taken and has left of each kind in a year. */
+async function balances(db: Prisma.TransactionClient, orgId: string, employeeId: string, year: number) {
+  const policy = await leavePolicy(db, orgId);
+  const rows = await db.leaveRequest.findMany({
+    where: { employeeId, status: { in: ['approved', 'pending'] }, fromDate: { lte: new Date(Date.UTC(year, 11, 31)) }, toDate: { gte: new Date(Date.UTC(year, 0, 1)) } },
+    select: { kind: true, status: true, fromDate: true, toDate: true },
+  });
+  return Object.entries(policy).map(([kind, allowed]) => {
+    const of = (status: string) => rows.filter((r) => r.kind === kind && r.status === status).reduce((t, r) => t + daysInYear(r.fromDate, r.toDate, year), 0);
+    const taken = of('approved');
+    const pending = of('pending');
+    return { kind, allowed, taken, pending, remaining: allowed - taken - pending };
+  });
+}
+
+/**
+ * Refuses leave that would take more of a kind than the year allows, counting
+ * the requests in `statuses` (other than `exceptId`). Unpaid leave has no
+ * allowance. Each calendar year the request touches is checked on its own.
+ */
+async function assertAllowance(tx: Prisma.TransactionClient, orgId: string, employeeId: string, kind: string, from: Date, to: Date, statuses: string[], exceptId?: string) {
+  if (kind === 'unpaid') return;
+  const allowed = (await leavePolicy(tx, orgId))[kind] ?? 0;
+  for (let year = from.getUTCFullYear(); year <= to.getUTCFullYear(); year++) {
+    const others = await tx.leaveRequest.findMany({
+      where: { employeeId, kind, status: { in: statuses }, ...(exceptId && { id: { not: exceptId } }), fromDate: { lte: new Date(Date.UTC(year, 11, 31)) }, toDate: { gte: new Date(Date.UTC(year, 0, 1)) } },
+      select: { fromDate: true, toDate: true },
+    });
+    const used = others.reduce((t, r) => t + daysInYear(r.fromDate, r.toDate, year), 0);
+    const wanted = daysInYear(from, to, year);
+    if (used + wanted > allowed) throw conflict(`Only ${Math.max(0, allowed - used)} ${kind} day(s) left in ${year}; this asks for ${wanted}`);
+  }
+}
+
 /** Files a request: the dates make sense, the month is open, and it overlaps nothing pending or approved. */
 async function requestLeave(orgId: string, employeeId: string, body: z.infer<typeof leaveBody>, requestedById: string) {
   const from = toDate(body.fromDate);
@@ -138,6 +196,8 @@ async function requestLeave(orgId: string, employeeId: string, body: z.infer<typ
       select: { fromDate: true, toDate: true, status: true },
     });
     if (overlap) throw conflict(`Overlaps ${overlap.status} leave from ${ymd(overlap.fromDate)} to ${ymd(overlap.toDate)}`);
+    // Pending requests count against the allowance too, so two requests cannot each pass on what is left.
+    await assertAllowance(tx, orgId, employeeId, body.kind, from, to, ['approved', 'pending']);
     return tx.leaveRequest.create({
       data: { organizationId: orgId, employeeId, kind: body.kind, fromDate: from, toDate: to, days, reason: body.reason, requestedById },
       include: leaveInclude,
@@ -156,7 +216,12 @@ async function decideLeave(request: FastifyRequest, orgId: string, decision: 'ap
   const who = actor(request);
   return prisma.$transaction(async (tx) => {
     await lockMonths(tx, orgId, months);
-    if (decision === 'approved') await assertMonthsOpen(tx, orgId, months);
+    if (decision === 'approved') {
+      await assertMonthsOpen(tx, orgId, months);
+      await tx.$executeRaw`SELECT 1 FROM "Employee" WHERE "id" = ${leave.employeeId} FOR UPDATE`;
+      // A policy cut since the request was made is honoured at approval.
+      await assertAllowance(tx, orgId, leave.employeeId, leave.kind, leave.fromDate, leave.toDate, ['approved'], leave.id);
+    }
     const claimed = await tx.leaveRequest.updateMany({
       where: { id, organizationId: orgId, status: 'pending' },
       data: { status: decision, decidedById: who.id, decidedByName: who.name, decidedAt: new Date(), decisionNote: note ?? null },
@@ -206,7 +271,10 @@ async function payslipsFor(tx: Prisma.TransactionClient, orgId: string, period: 
     const unpaidDays = Math.min(days, absent + unpaid + beforeJoining);
     const grossBdt = e.basicBdt + e.allowancesBdt;
     const deductionBdt = Math.round((grossBdt * unpaidDays) / days);
-    return { employeeId: e.id, basicBdt: e.basicBdt, allowancesBdt: e.allowancesBdt, grossBdt, daysInMonth: days, unpaidDays, deductionBdt, netBdt: grossBdt - deductionBdt };
+    // Provident fund on the basic actually earned; tax as HR set it, never more than is left to pay.
+    const pfBdt = Math.round((e.basicBdt * (days - unpaidDays) * e.pfPercent) / (days * 100));
+    const taxBdt = Math.min(e.monthlyTaxBdt, grossBdt - deductionBdt - pfBdt);
+    return { employeeId: e.id, basicBdt: e.basicBdt, allowancesBdt: e.allowancesBdt, grossBdt, daysInMonth: days, unpaidDays, deductionBdt, pfBdt, taxBdt, netBdt: grossBdt - deductionBdt - pfBdt - taxBdt };
   });
 }
 
@@ -219,6 +287,8 @@ async function writePayslips(tx: Prisma.TransactionClient, orgId: string, runId:
     data: {
       grossBdt: slips.reduce((s, p) => s + p.grossBdt, 0),
       deductionsBdt: slips.reduce((s, p) => s + p.deductionBdt, 0),
+      pfBdt: slips.reduce((s, p) => s + p.pfBdt, 0),
+      taxBdt: slips.reduce((s, p) => s + p.taxBdt, 0),
       netBdt: slips.reduce((s, p) => s + p.netBdt, 0),
     },
   });
@@ -230,6 +300,8 @@ const serializeRun = (r: Prisma.PayrollRunGetPayload<object>) => ({
   status: r.status,
   grossBdt: r.grossBdt,
   deductionsBdt: r.deductionsBdt,
+  pfBdt: r.pfBdt,
+  taxBdt: r.taxBdt,
   netBdt: r.netBdt,
   preparedByName: r.preparedByName,
   approvedByName: r.approvedByName,
@@ -265,6 +337,8 @@ export async function hrRoutes(app: FastifyInstance) {
           joinedAt: toDate(body.joinedAt),
           basicBdt: body.basicBdt,
           allowancesBdt: body.allowancesBdt,
+          pfPercent: body.pfPercent,
+          monthlyTaxBdt: body.monthlyTaxBdt,
         },
         include: { user: { select: { id: true, name: true, role: true } } },
       });
@@ -292,6 +366,8 @@ export async function hrRoutes(app: FastifyInstance) {
           ...(body.joinedAt !== undefined && { joinedAt: toDate(body.joinedAt) }),
           ...(body.basicBdt !== undefined && { basicBdt: body.basicBdt }),
           ...(body.allowancesBdt !== undefined && { allowancesBdt: body.allowancesBdt }),
+          ...(body.pfPercent !== undefined && { pfPercent: body.pfPercent }),
+          ...(body.monthlyTaxBdt !== undefined && { monthlyTaxBdt: body.monthlyTaxBdt }),
           ...(body.userId !== undefined && { userId: body.userId }),
           ...(body.active !== undefined && { active: body.active }),
         },
@@ -377,6 +453,34 @@ export async function hrRoutes(app: FastifyInstance) {
 
   // ---- Leave --------------------------------------------------------------
 
+  app.get('/hr/leave-policy', { preHandler: [requireAnyPermission('leave:approve', 'employee:read'), requireActiveSubscription] }, async (request) => {
+    const policy = await leavePolicy(prisma, request.user.orgId);
+    return { policy: Object.entries(policy).map(([kind, daysPerYear]) => ({ kind, daysPerYear, default: DEFAULT_LEAVE[kind as keyof typeof DEFAULT_LEAVE] })) };
+  });
+
+  /** Set the yearly allowance of one or more kinds. Requests already approved stand. */
+  app.put('/hr/leave-policy', { preHandler: [requirePermission('employee:administer'), requireActiveSubscription] }, async (request) => {
+    const body = z
+      .object({ policy: z.array(z.object({ kind: z.enum(['casual', 'sick', 'earned', 'maternity']), daysPerYear: z.number().int().min(0).max(366) })).min(1).max(4) })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    await prisma.$transaction(
+      body.policy.map((p) =>
+        prisma.leavePolicy.upsert({ where: { organizationId_kind: { organizationId: orgId, kind: p.kind } }, create: { organizationId: orgId, ...p }, update: { daysPerYear: p.daysPerYear } }),
+      ),
+    );
+    return { policy: Object.entries(await leavePolicy(prisma, orgId)).map(([kind, daysPerYear]) => ({ kind, daysPerYear })) };
+  });
+
+  app.get('/hr/employees/:id/leave-balance', { preHandler: [requireAnyPermission('leave:approve', 'employee:read'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { year } = z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() }).parse(request.query);
+    const employee = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, name: true } });
+    if (!employee) throw notFound('Employee');
+    const y = year ?? new Date().getUTCFullYear();
+    return { employee, year: y, balances: await balances(prisma, request.user.orgId, employee.id, y) };
+  });
+
   app.get('/hr/leave', { preHandler: [requireAnyPermission('leave:approve', 'employee:read'), requireActiveSubscription] }, async (request) => {
     const q = z.object({ status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional() }).parse(request.query);
     const rows = await prisma.leaveRequest.findMany({
@@ -411,6 +515,13 @@ export async function hrRoutes(app: FastifyInstance) {
     if (!e) return { linked: false, requests: [] };
     const rows = await prisma.leaveRequest.findMany({ where: { employeeId: e.id }, include: leaveInclude, orderBy: { fromDate: 'desc' }, take: 100 });
     return { linked: true, requests: rows.map(serializeLeave) };
+  });
+
+  app.get('/me/leave-balance', { preHandler: requireRole(...STAFF) }, async (request) => {
+    const e = await prisma.employee.findFirst({ where: { userId: request.user.sub, organizationId: request.user.orgId }, select: { id: true } });
+    const year = new Date().getUTCFullYear();
+    if (!e) return { linked: false, year, balances: [] };
+    return { linked: true, year, balances: await balances(prisma, request.user.orgId, e.id, year) };
   });
 
   app.post('/me/leave', { preHandler: requireRole(...STAFF) }, async (request, reply) => {
@@ -459,6 +570,8 @@ export async function hrRoutes(app: FastifyInstance) {
         daysInMonth: p.daysInMonth,
         unpaidDays: p.unpaidDays,
         deductionBdt: p.deductionBdt,
+        pfBdt: p.pfBdt,
+        taxBdt: p.taxBdt,
         netBdt: p.netBdt,
       })),
     };
@@ -519,9 +632,11 @@ export async function hrRoutes(app: FastifyInstance) {
       });
       if (claimed.count !== 1) throw conflict(`Payroll for ${found.period} is already approved`);
       const approved = await tx.payrollRun.findUniqueOrThrow({ where: { id } });
-      if (approved.netBdt > 0) {
+      // The cost is what was earned; it is owed partly to staff, partly to the fund and the tax office.
+      const cost = approved.grossBdt - approved.deductionsBdt;
+      if (cost > 0) {
         await ensureChart(orgId, tx);
-        const account = await accountsByCode(tx, orgId, ['5000', '2100']);
+        const account = await accountsByCode(tx, orgId, ['5000', '2100', '2200', '2300']);
         await postEntry(
           tx,
           orgId,
@@ -531,8 +646,16 @@ export async function hrRoutes(app: FastifyInstance) {
             source: 'payroll',
             sourceRef: approved.id,
             lines: [
-              { accountId: account['5000']!, debitBdt: approved.netBdt, creditBdt: 0 },
-              { accountId: account['2100']!, debitBdt: 0, creditBdt: approved.netBdt },
+              { accountId: account['5000']!, debitBdt: cost, creditBdt: 0 },
+              ...(
+                [
+                  ['2100', approved.netBdt],
+                  ['2200', approved.pfBdt],
+                  ['2300', approved.taxBdt],
+                ] as const
+              )
+                .filter(([, amount]) => amount > 0)
+                .map(([code, amount]) => ({ accountId: account[code]!, debitBdt: 0, creditBdt: amount })),
             ],
           },
           who,
@@ -562,6 +685,8 @@ export async function hrRoutes(app: FastifyInstance) {
         allowancesBdt: p.allowancesBdt,
         unpaidDays: p.unpaidDays,
         deductionBdt: p.deductionBdt,
+        pfBdt: p.pfBdt,
+        taxBdt: p.taxBdt,
         netBdt: p.netBdt,
       })),
     };

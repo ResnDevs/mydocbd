@@ -213,3 +213,70 @@ describe('human resources and payroll', () => {
     expect((await pending).statusCode).toBe(409);
   });
 });
+
+describe('leave allowances and statutory deductions', () => {
+  let clerk: string;
+  let intern: string;
+  const ask = (fromDate: string, toDate: string, kind = 'casual') => call('POST', '/me/leave', 'admin', { kind, fromDate, toDate, reason: 'Allowance check' });
+
+  it('lets HR set the yearly allowance, defaulting to the Labour Act', async () => {
+    const before = (await call('GET', '/hr/leave-policy', 'hr')).json().policy as Array<{ kind: string; daysPerYear: number }>;
+    expect(Object.fromEntries(before.map((p) => [p.kind, p.daysPerYear]))).toEqual({ casual: 10, sick: 14, earned: 20, maternity: 112 });
+    expect((await call('PUT', '/hr/leave-policy', 'payroll', { policy: [{ kind: 'casual', daysPerYear: 3 }] })).statusCode).toBe(403);
+    expect((await call('PUT', '/hr/leave-policy', 'hr', { policy: [{ kind: 'casual', daysPerYear: 3 }] })).statusCode).toBe(200);
+
+    clerk = (await call('POST', '/hr/employees', 'hr', { name: 'Clerk Kona', designation: 'Clerk', joinedAt: '2020-01-01', basicBdt: 20_000, allowancesBdt: 10_000, pfPercent: 10, monthlyTaxBdt: 1500, userId: users.admin })).json().id;
+    intern = (await call('POST', '/hr/employees', 'hr', { name: 'Intern Imon', designation: 'Intern', joinedAt: '2020-01-01', basicBdt: 5000, monthlyTaxBdt: 9000 })).json().id;
+    expect(clerk && intern).toBeTruthy();
+  });
+
+  it('refuses paid leave beyond the allowance, counting what is pending', async () => {
+    expect((await ask('2030-03-02', '2030-03-03')).statusCode).toBe(201);
+    expect((await ask('2030-03-10', '2030-03-10')).statusCode).toBe(201);
+    const over = await ask('2030-04-01', '2030-04-01');
+    expect(over.statusCode).toBe(409);
+    expect(over.json().error).toContain('Only 0 casual day(s) left in 2030');
+    // Unpaid leave has no allowance; a request across the new year is checked year by year.
+    expect((await ask('2030-05-01', '2030-05-10', 'unpaid')).statusCode).toBe(201);
+    expect((await ask('2030-12-31', '2031-01-01')).statusCode).toBe(409);
+
+    const bal = (await call('GET', `/hr/employees/${clerk}/leave-balance?year=2030`, 'hr')).json().balances as Array<{ kind: string; taken: number; pending: number; remaining: number }>;
+    expect(bal.find((b) => b.kind === 'casual')).toMatchObject({ taken: 0, pending: 3, remaining: 0 });
+  });
+
+  it('checks the allowance again at approval, after the policy has been cut', async () => {
+    const requests = (await call('GET', '/hr/leave?status=pending', 'hr')).json().requests as Array<{ id: string; employee: { id: string }; days: number; kind: string }>;
+    const twoDays = requests.find((r) => r.employee.id === clerk && r.kind === 'casual' && r.days === 2)!;
+    await call('PUT', '/hr/leave-policy', 'hr', { policy: [{ kind: 'casual', daysPerYear: 1 }] });
+    expect((await call('POST', `/hr/leave/${twoDays.id}/approve`, 'hr')).statusCode).toBe(409);
+    await call('PUT', '/hr/leave-policy', 'hr', { policy: [{ kind: 'casual', daysPerYear: 3 }] });
+    expect((await call('POST', `/hr/leave/${twoDays.id}/approve`, 'hr')).statusCode).toBe(200);
+    expect((await call('GET', '/me/leave-balance', 'admin')).json().balances.find((b: { kind: string }) => b.kind === 'casual')).toMatchObject({ allowed: 3 });
+  });
+
+  it('withholds provident fund and tax, and posts each to its own payable', async () => {
+    const P0 = monthsAgo(0);
+    const run = (await call('POST', '/hr/payroll/runs', 'payroll', { period: P0 })).json().id as string;
+    const slips = Object.fromEntries(
+      ((await call('GET', `/hr/payroll/runs/${run}`, 'hr')).json().payslips as Array<{ employee: { id: string }; pfBdt: number; taxBdt: number; netBdt: number }>).map((p) => [p.employee.id, p]),
+    );
+    // 10% of a 20,000 basic; 1,500 tax; of 30,000 gross.
+    expect(slips[clerk]).toMatchObject({ pfBdt: 2000, taxBdt: 1500, netBdt: 26_500 });
+    // Tax never takes more than is left to pay.
+    expect(slips[intern]).toMatchObject({ pfBdt: 0, taxBdt: 5000, netBdt: 0 });
+
+    const approved = await call('POST', `/hr/payroll/runs/${run}/approve`, 'hr');
+    expect(approved.statusCode, approved.body).toBe(200);
+    const r = approved.json();
+    const entry = await prisma.journalEntry.findFirstOrThrow({ where: { sourceRef: run }, include: { lines: { include: { account: true } } } });
+    const by = Object.fromEntries(entry.lines.map((l) => [l.account.code, l.debitBdt || -l.creditBdt]));
+    expect(by['5000']).toBe(r.grossBdt - r.deductionsBdt);
+    expect([by['2100'], by['2200'], by['2300']]).toEqual([-r.netBdt, -r.pfBdt, -r.taxBdt]);
+    expect(r.pfBdt).toBe(2000);
+    expect(r.taxBdt).toBe(6500);
+    expect(entry.lines.reduce((t, l) => t + l.debitBdt - l.creditBdt, 0)).toBe(0);
+
+    expect((await call('GET', '/me/payslips', 'admin')).json().payslips[0]).toMatchObject({ period: P0, pfBdt: 2000, taxBdt: 1500, netBdt: 26_500 });
+  });
+});
+

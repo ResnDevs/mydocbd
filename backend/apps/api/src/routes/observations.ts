@@ -13,11 +13,17 @@ import { requirePermission } from '../plugins/permissions.js';
  * whose target saturation is lower) is not implemented: those patients score
  * too high here, and the chart says which scale it used. A score supports a
  * clinician's judgement; it does not replace it.
+ *
+ * The same admissions carry a fluid balance chart (in and out, totalled over
+ * a window) and a ventilator chart, both recorded only on a current admission.
  */
 
 const CONSCIOUSNESS = ['A', 'C', 'V', 'P', 'U'] as const;
 /** The critical-care ward kinds the board shows by default. */
 const CRITICAL_CARE = ['icu', 'ccu', 'hdu'];
+const DAY = 86_400_000;
+const ROUTES = { in: ['oral', 'iv', 'blood', 'feed'], out: ['urine', 'drain', 'vomit', 'aspirate', 'stool', 'other'] } as const;
+const MODES = ['VC-AC', 'PC-AC', 'SIMV', 'PSV', 'CPAP', 'BiPAP', 'HFNC'] as const;
 
 export type ObservationSet = {
   respiratoryRate: number;
@@ -112,6 +118,8 @@ export async function observationRoutes(app: FastifyInstance) {
         ward: { select: { name: true, kind: true } },
         bed: { select: { label: true } },
         observations: { orderBy: { recordedAt: 'desc' }, take: 1 },
+        ventilation: { orderBy: { recordedAt: 'desc' }, take: 1, select: { mode: true, fio2: true, peep: true, recordedAt: true } },
+        fluids: { where: { recordedAt: { gte: new Date(Date.now() - DAY) } }, select: { direction: true, volumeMl: true } },
       },
     });
     const rows = admissions.map((a) => ({
@@ -122,8 +130,102 @@ export async function observationRoutes(app: FastifyInstance) {
       bed: a.bed.label,
       admittedAt: a.admittedAt.toISOString(),
       latest: a.observations[0] ? serialize(a.observations[0]) : null,
+      ventilation: a.ventilation[0] ? { ...a.ventilation[0], recordedAt: a.ventilation[0].recordedAt.toISOString() } : null,
+      fluidBalance24hMl: a.fluids.reduce((t, f) => t + (f.direction === 'in' ? f.volumeMl : -f.volumeMl), 0),
     }));
     rows.sort((x, y) => (y.latest?.news2 ?? -1) - (x.latest?.news2 ?? -1));
     return { patients: rows };
+  });
+
+  /** A current admission of this clinic, or the reason there is none. */
+  const current = async (orgId: string, id: string) => {
+    const a = await prisma.admission.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true } });
+    if (!a) throw Object.assign(new Error('Admission not found'), { statusCode: 404 });
+    if (a.status !== 'admitted') throw Object.assign(new Error('Charts are recorded on a current admission'), { statusCode: 409 });
+    return a;
+  };
+
+  app.post('/admissions/:id/fluids', { preHandler: [requirePermission('vitals:create'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({ direction: z.enum(['in', 'out']), route: z.string(), volumeMl: z.number().int().min(1).max(10_000) })
+      .refine((b) => (ROUTES[b.direction] as readonly string[]).includes(b.route), 'That route is not one of this direction')
+      .parse(request.body);
+    const a = await current(request.user.orgId, id);
+    const e = await prisma.fluidEntry.create({ data: { organizationId: request.user.orgId, admissionId: a.id, ...body, recordedByName: request.user.name ?? 'Staff' } });
+    return reply.status(201).send({ id: e.id, direction: e.direction, route: e.route, volumeMl: e.volumeMl, recordedAt: e.recordedAt.toISOString() });
+  });
+
+  /** The balance over the last `hours` (24 by default): in, out and the difference, with the entries. */
+  app.get('/admissions/:id/fluids', { preHandler: [requirePermission('vitals:read'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { hours } = z.object({ hours: z.coerce.number().int().min(1).max(168).default(24) }).parse(request.query);
+    const a = await prisma.admission.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
+    if (!a) throw Object.assign(new Error('Admission not found'), { statusCode: 404 });
+    const rows = await prisma.fluidEntry.findMany({ where: { admissionId: a.id, recordedAt: { gte: new Date(Date.now() - hours * 3_600_000) } }, orderBy: { recordedAt: 'desc' } });
+    const total = (d: string) => rows.filter((r) => r.direction === d).reduce((t, r) => t + r.volumeMl, 0);
+    return {
+      hours,
+      inMl: total('in'),
+      outMl: total('out'),
+      balanceMl: total('in') - total('out'),
+      entries: rows.map((r) => ({ id: r.id, direction: r.direction, route: r.route, volumeMl: r.volumeMl, recordedByName: r.recordedByName, recordedAt: r.recordedAt.toISOString() })),
+    };
+  });
+
+  app.post('/admissions/:id/ventilation', { preHandler: [requirePermission('vitals:create'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const opt = (max: number) => z.number().int().min(0).max(max).optional().nullable();
+    const body = z
+      .object({
+        mode: z.enum(MODES),
+        fio2: z.number().int().min(21).max(100),
+        peep: opt(30),
+        tidalVolumeMl: opt(2000),
+        setRate: opt(80),
+        pressureSupport: opt(60),
+        peakPressure: opt(80),
+        note: z.string().trim().max(300).optional().nullable(),
+      })
+      .parse(request.body);
+    const a = await current(request.user.orgId, id);
+    const v = await prisma.ventilatorSetting.create({
+      data: {
+        organizationId: request.user.orgId,
+        admissionId: a.id,
+        mode: body.mode,
+        fio2: body.fio2,
+        peep: body.peep ?? null,
+        tidalVolumeMl: body.tidalVolumeMl ?? null,
+        setRate: body.setRate ?? null,
+        pressureSupport: body.pressureSupport ?? null,
+        peakPressure: body.peakPressure ?? null,
+        note: body.note ?? null,
+        recordedByName: request.user.name ?? 'Staff',
+      },
+    });
+    return reply.status(201).send({ id: v.id, mode: v.mode, fio2: v.fio2, recordedAt: v.recordedAt.toISOString() });
+  });
+
+  app.get('/admissions/:id/ventilation', { preHandler: [requirePermission('vitals:read'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const a = await prisma.admission.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
+    if (!a) throw Object.assign(new Error('Admission not found'), { statusCode: 404 });
+    const rows = await prisma.ventilatorSetting.findMany({ where: { admissionId: a.id }, orderBy: { recordedAt: 'desc' }, take: 200 });
+    return {
+      settings: rows.map((v) => ({
+        id: v.id,
+        mode: v.mode,
+        fio2: v.fio2,
+        peep: v.peep,
+        tidalVolumeMl: v.tidalVolumeMl,
+        setRate: v.setRate,
+        pressureSupport: v.pressureSupport,
+        peakPressure: v.peakPressure,
+        note: v.note,
+        recordedByName: v.recordedByName,
+        recordedAt: v.recordedAt.toISOString(),
+      })),
+    };
   });
 }

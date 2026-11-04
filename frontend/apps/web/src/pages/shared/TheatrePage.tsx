@@ -25,6 +25,20 @@ type Case = {
   signOutAt: string | null;
   signOutByName: string | null;
   cancelReason: string | null;
+  anaesthesia: {
+    technique: string;
+    asaGrade: number;
+    emergency: boolean;
+    airway: string | null;
+    agents: string | null;
+    fluidsMl: number | null;
+    bloodLossMl: number | null;
+    urineMl: number | null;
+    notes: string | null;
+    recordedByName: string;
+    readings: Array<{ takenAt: string; heartRate: number; systolicBp: number; diastolicBp: number; spo2: number; etco2: number | null }>;
+  } | null;
+  consumables: Array<{ id: string; itemName: string; quantity: number; recordedByName: string }>;
 };
 
 /** WHO surgical safety checklist. `true` where "not applicable" is a valid answer. */
@@ -122,6 +136,153 @@ function Checklist({ c, onDone }: { c: Case; onDone: () => void }) {
   );
 }
 
+/** The anaesthetic record and its readings: editable from sign in until the case is completed. */
+function Anaesthesia({ c, editable, onDone }: { c: Case; editable: boolean; onDone: () => void }) {
+  const { showToast } = useToast();
+  const a = c.anaesthesia;
+  const [f, setF] = useState({
+    technique: a?.technique ?? 'general',
+    asaGrade: String(a?.asaGrade ?? 1),
+    emergency: a?.emergency ?? false,
+    airway: a?.airway ?? '',
+    agents: a?.agents ?? '',
+    fluidsMl: a?.fluidsMl?.toString() ?? '',
+    bloodLossMl: a?.bloodLossMl?.toString() ?? '',
+    urineMl: a?.urineMl?.toString() ?? '',
+  });
+  const [r, setR] = useState({ heartRate: '', systolicBp: '', diastolicBp: '', spo2: '', etco2: '' });
+  const n = (v: string) => (v === '' ? null : Number(v));
+  const save = useMutation({
+    mutationFn: () =>
+      apiFetch(`/theatre/cases/${c.id}/anaesthesia`, {
+        method: 'PUT',
+        body: JSON.stringify({ technique: f.technique, asaGrade: Number(f.asaGrade), emergency: f.emergency, airway: f.airway || null, agents: f.agents || null, fluidsMl: n(f.fluidsMl), bloodLossMl: n(f.bloodLossMl), urineMl: n(f.urineMl) }),
+      }),
+    onSuccess: () => {
+      showToast('Anaesthetic record saved');
+      onDone();
+    },
+    onError: (e) => showToast(errorText(e, 'Could not save the anaesthetic record')),
+  });
+  const reading = useMutation({
+    mutationFn: () =>
+      apiFetch(`/theatre/cases/${c.id}/anaesthesia/readings`, {
+        method: 'POST',
+        body: JSON.stringify({ heartRate: Number(r.heartRate), systolicBp: Number(r.systolicBp), diastolicBp: Number(r.diastolicBp), spo2: Number(r.spo2), etco2: n(r.etco2) }),
+      }),
+    onSuccess: () => {
+      setR({ heartRate: '', systolicBp: '', diastolicBp: '', spo2: '', etco2: '' });
+      onDone();
+    },
+    onError: (e) => showToast(errorText(e, 'Could not record the reading')),
+  });
+  const field = (k: 'airway' | 'agents' | 'fluidsMl' | 'bloodLossMl' | 'urineMl', label: string, width: number | string, type = 'text') => (
+    <div className="auth-field" style={typeof width === 'number' ? { width } : { flex: width }}>
+      <label>{label}</label>
+      <input className="input" type={type} disabled={!editable} value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} />
+    </div>
+  );
+  if (!editable && !a) return <span className="muted">No anaesthetic recorded</span>;
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      <strong style={{ fontSize: 13 }}>Anaesthetic{a ? ` · recorded by ${a.recordedByName}` : ''}</strong>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div className="auth-field" style={{ width: 130 }}>
+          <label>Technique</label>
+          <select className="input" disabled={!editable} value={f.technique} onChange={(e) => setF((x) => ({ ...x, technique: e.target.value }))}>
+            {['general', 'spinal', 'epidural', 'regional', 'local', 'sedation'].map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </div>
+        <div className="auth-field" style={{ width: 80 }}>
+          <label>ASA</label>
+          <select className="input" disabled={!editable} value={f.asaGrade} onChange={(e) => setF((x) => ({ ...x, asaGrade: e.target.value }))}>
+            {[1, 2, 3, 4, 5, 6].map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </select>
+        </div>
+        <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <input type="checkbox" disabled={!editable} checked={f.emergency} onChange={(e) => setF((x) => ({ ...x, emergency: e.target.checked }))} />E
+        </label>
+        {field('airway', 'Airway', '1 1 160px')}
+        {field('agents', 'Agents', '1 1 200px')}
+        {field('fluidsMl', 'Fluids ml', 90, 'number')}
+        {field('bloodLossMl', 'Blood loss ml', 100, 'number')}
+        {field('urineMl', 'Urine ml', 90, 'number')}
+        {editable ? (
+          <button type="button" className="btn btn-soft btn-sm" disabled={save.isPending} onClick={() => save.mutate()}>
+            Save anaesthetic
+          </button>
+        ) : null}
+      </div>
+      {a && a.readings.length ? (
+        <div className="muted" style={{ display: 'grid', gap: 2 }}>
+          {a.readings.map((x, i) => (
+            <div key={i}>
+              {new Date(x.takenAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · HR {x.heartRate} · BP {x.systolicBp}/{x.diastolicBp} · SpO₂ {x.spo2}%{x.etco2 !== null ? ` · EtCO₂ ${x.etco2}` : ''}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {editable && a && c.status === 'in_progress' ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {(['heartRate', 'systolicBp', 'diastolicBp', 'spo2', 'etco2'] as const).map((k) => (
+            <input key={k} className="input" style={{ width: 90 }} type="number" placeholder={{ heartRate: 'HR', systolicBp: 'Sys', diastolicBp: 'Dia', spo2: 'SpO₂', etco2: 'EtCO₂' }[k]} value={r[k]} onChange={(e) => setR((x) => ({ ...x, [k]: e.target.value }))} />
+          ))}
+          <button type="button" className="btn btn-soft btn-sm" disabled={!r.heartRate || !r.systolicBp || !r.diastolicBp || !r.spo2 || reading.isPending} onClick={() => reading.mutate()}>
+            Add reading
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Stock used in the operation, taken off the shelf as it is recorded. */
+function Consumables({ c, editable, onDone }: { c: Case; editable: boolean; onDone: () => void }) {
+  const { showToast } = useToast();
+  const items = useQuery({ queryKey: ['theatre', 'stock'], queryFn: async () => (await apiFetch<{ items: Array<{ id: string; name: string; quantity: number }> }>('/inventory')).items, enabled: editable });
+  const [itemId, setItemId] = useState('');
+  const [qty, setQty] = useState('1');
+  const use = useMutation({
+    mutationFn: () => apiFetch(`/theatre/cases/${c.id}/consumables`, { method: 'POST', body: JSON.stringify({ itemId, quantity: Number(qty) }) }),
+    onSuccess: () => {
+      setItemId('');
+      setQty('1');
+      onDone();
+    },
+    onError: (e) => showToast(errorText(e, 'Could not record the stock')),
+  });
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <strong style={{ fontSize: 13 }}>Stock used</strong>
+      {c.consumables.length ? (
+        <div className="muted">{c.consumables.map((x) => `${x.itemName} × ${x.quantity}`).join(', ')}</div>
+      ) : (
+        <span className="muted">None recorded</span>
+      )}
+      {editable ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="input" style={{ flex: '1 1 200px' }} value={itemId} onChange={(e) => setItemId(e.target.value)}>
+            <option value="">Item…</option>
+            {(items.data ?? []).map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name} ({i.quantity} in stock)
+              </option>
+            ))}
+          </select>
+          <input className="input" style={{ width: 80 }} type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
+          <button type="button" className="btn btn-soft btn-sm" disabled={!itemId || !(Number(qty) > 0) || use.isPending} onClick={() => use.mutate()}>
+            Record use
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function CaseRow({ c, can }: { c: Case; can: (key: string) => boolean }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
@@ -159,14 +320,22 @@ function CaseRow({ c, can }: { c: Case; can: (key: string) => boolean }) {
           {c.cancelReason ? ` · cancelled: ${c.cancelReason}` : ''}
         </div>
       </div>
-      {live && (can('theatre:checklist') || can('theatre:schedule')) ? (
+      {(live || c.status === 'completed') && (can('theatre:checklist') || can('theatre:schedule') || can('theatre:read')) ? (
         <button type="button" className="btn btn-soft btn-sm" onClick={() => setOpen((v) => !v)}>
           {open ? 'Hide' : 'Open'}
         </button>
       ) : null}
+      {open && c.status === 'completed' ? (
+        <div style={{ flexBasis: '100%', display: 'grid', gap: 10, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
+          <Anaesthesia c={c} editable={false} onDone={refresh} />
+          <Consumables c={c} editable={false} onDone={refresh} />
+        </div>
+      ) : null}
       {open && live ? (
         <div style={{ flexBasis: '100%', display: 'grid', gap: 10, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
           {can('theatre:checklist') ? <Checklist key={`${c.signInAt}-${c.timeOutAt}-${c.signOutAt}`} c={c} onDone={refresh} /> : null}
+          {c.signInAt ? <Anaesthesia key={`a-${c.status}`} c={c} editable={can('theatre:checklist')} onDone={refresh} /> : null}
+          {c.status === 'in_progress' || c.consumables.length ? <Consumables c={c} editable={can('theatre:checklist') && c.status === 'in_progress'} onDone={refresh} /> : null}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {can('theatre:checklist') && c.status === 'scheduled' && c.signInAt && c.timeOutAt ? (
               <button type="button" className="btn btn-primary btn-sm" disabled={act.isPending} onClick={() => act.mutate({ path: 'start' })}>

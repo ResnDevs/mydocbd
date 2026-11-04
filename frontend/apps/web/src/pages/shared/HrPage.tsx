@@ -14,6 +14,8 @@ type Employee = {
   joinedAt: string;
   basicBdt: number;
   allowancesBdt: number;
+  pfPercent: number;
+  monthlyTaxBdt: number;
   active: boolean;
   account: { id: string; name: string; role: string } | null;
 };
@@ -28,9 +30,9 @@ type Leave = {
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   decidedByName: string | null;
 };
-type Run = { id: string; period: string; status: 'draft' | 'approved'; grossBdt: number; deductionsBdt: number; netBdt: number; preparedByName: string; approvedByName: string | null };
+type Run = { id: string; period: string; status: 'draft' | 'approved'; grossBdt: number; deductionsBdt: number; pfBdt: number; taxBdt: number; netBdt: number; preparedByName: string; approvedByName: string | null };
 type RunDetail = Run & {
-  payslips: Array<{ employee: { id: string; name: string; designation: string }; grossBdt: number; unpaidDays: number; deductionBdt: number; netBdt: number }>;
+  payslips: Array<{ employee: { id: string; name: string; designation: string }; grossBdt: number; unpaidDays: number; deductionBdt: number; pfBdt: number; taxBdt: number; netBdt: number }>;
 };
 
 const ATTENDANCE: Array<[string, string]> = [
@@ -65,7 +67,7 @@ function EmployeesTab({ canAdminister }: { canAdminister: boolean }) {
     queryFn: async () => (await apiFetch<{ accounts: Array<{ id: string; name: string; role: string }> }>('/hr/staff-accounts')).accounts,
     enabled: canAdminister,
   });
-  const [form, setForm] = useState({ name: '', designation: '', department: '', joinedAt: todayIso(), basic: '', allowances: '', userId: '' });
+  const [form, setForm] = useState({ name: '', designation: '', department: '', joinedAt: todayIso(), basic: '', allowances: '', pf: '', tax: '', userId: '' });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const add = useMutation({
@@ -79,12 +81,14 @@ function EmployeesTab({ canAdminister }: { canAdminister: boolean }) {
           joinedAt: form.joinedAt,
           basicBdt: Number(form.basic) || 0,
           allowancesBdt: Number(form.allowances) || 0,
+          pfPercent: Number(form.pf) || 0,
+          monthlyTaxBdt: Number(form.tax) || 0,
           userId: form.userId || null,
         }),
       }),
     onSuccess: () => {
       showToast('Employee added');
-      setForm({ name: '', designation: '', department: '', joinedAt: todayIso(), basic: '', allowances: '', userId: '' });
+      setForm({ name: '', designation: '', department: '', joinedAt: todayIso(), basic: '', allowances: '', pf: '', tax: '', userId: '' });
       void qc.invalidateQueries({ queryKey: ['hr'] });
     },
     onError: (e) => showToast(errorText(e, 'Could not add the employee')),
@@ -127,6 +131,14 @@ function EmployeesTab({ canAdminister }: { canAdminister: boolean }) {
               <label>Allowances</label>
               <input className="input" type="number" min={0} value={form.allowances} onChange={set('allowances')} />
             </div>
+            <div className="auth-field" style={{ width: 100 }}>
+              <label>PF %</label>
+              <input className="input" type="number" min={0} max={50} value={form.pf} onChange={set('pf')} />
+            </div>
+            <div className="auth-field" style={{ width: 130 }}>
+              <label>Tax / month (৳)</label>
+              <input className="input" type="number" min={0} value={form.tax} onChange={set('tax')} />
+            </div>
             <div className="auth-field" style={{ flex: '1 1 180px' }}>
               <label>Sign-in account (optional)</label>
               <select className="input" value={form.userId} onChange={set('userId')}>
@@ -162,7 +174,10 @@ function EmployeesTab({ canAdminister }: { canAdminister: boolean }) {
                   {e.department ? ` · ${e.department}` : ''} · joined {e.joinedAt}
                 </span>
                 <div style={{ fontSize: 13, marginTop: 2, display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <span>{taka(e.basicBdt + e.allowancesBdt)} a month</span>
+                  <span>
+                    {taka(e.basicBdt + e.allowancesBdt)} a month{e.pfPercent ? ` · PF ${e.pfPercent}%` : ''}
+                    {e.monthlyTaxBdt ? ` · tax ${taka(e.monthlyTaxBdt)}` : ''}
+                  </span>
                   {e.account ? <Badge variant="blue">Signs in as {e.account.name}</Badge> : null}
                   {!e.active ? <Badge variant="muted">Left</Badge> : null}
                 </div>
@@ -255,6 +270,42 @@ function AttendanceTab({ canUpdate }: { canUpdate: boolean }) {
   );
 }
 
+/** The yearly allowance of each kind of paid leave. */
+function LeavePolicy({ canEdit }: { canEdit: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const policy = useQuery({ queryKey: ['hr', 'leave-policy'], queryFn: async () => (await apiFetch<{ policy: Array<{ kind: string; daysPerYear: number; default: number }> }>('/hr/leave-policy')).policy });
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const save = useMutation({
+    mutationFn: () => apiFetch('/hr/leave-policy', { method: 'PUT', body: JSON.stringify({ policy: Object.entries(edits).map(([kind, v]) => ({ kind, daysPerYear: Number(v) })) }) }),
+    onSuccess: () => {
+      showToast('Leave allowances saved');
+      setEdits({});
+      void qc.invalidateQueries({ queryKey: ['hr'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not save the allowances')),
+  });
+  return (
+    <Card style={{ marginBottom: 16 }}>
+      <div style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <span className="muted">Days a year:</span>
+        {(policy.data ?? []).map((p) => (
+          <div key={p.kind} className="auth-field" style={{ width: 110 }}>
+            <label style={{ textTransform: 'capitalize' }}>{p.kind}</label>
+            <input className="input" type="number" min={0} disabled={!canEdit} value={edits[p.kind] ?? String(p.daysPerYear)} onChange={(e) => setEdits((x) => ({ ...x, [p.kind]: e.target.value }))} />
+          </div>
+        ))}
+        {canEdit ? (
+          <button type="button" className="btn btn-soft btn-sm" disabled={Object.keys(edits).length === 0 || save.isPending} onClick={() => save.mutate()}>
+            Save allowances
+          </button>
+        ) : null}
+        <span className="muted" style={{ fontSize: 12 }}>Unpaid leave has no allowance.</span>
+      </div>
+    </Card>
+  );
+}
+
 function LeaveTab({ canDecide }: { canDecide: boolean }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
@@ -316,7 +367,7 @@ function RunDetailView({ id }: { id: string }) {
   return (
     <div style={{ flexBasis: '100%', paddingTop: 8, borderTop: '1px dashed var(--color-border)', display: 'grid', gap: 4, fontSize: 13 }}>
       {(run.data?.payslips ?? []).map((p) => (
-        <div key={p.employee.id} style={{ display: 'grid', gridTemplateColumns: '1fr 90px 90px 90px 90px', gap: 8 }}>
+        <div key={p.employee.id} style={{ display: 'grid', gridTemplateColumns: '1fr 90px 90px 90px 110px 90px', gap: 8 }}>
           <span>
             {p.employee.name} <span className="muted">· {p.employee.designation}</span>
           </span>
@@ -325,6 +376,10 @@ function RunDetailView({ id }: { id: string }) {
             {p.unpaidDays ? `${p.unpaidDays} unpaid` : ''}
           </span>
           <span style={{ textAlign: 'right' }}>{p.deductionBdt ? `−${taka(p.deductionBdt)}` : ''}</span>
+          <span className="muted" style={{ textAlign: 'right' }}>
+            {p.pfBdt ? `PF ${taka(p.pfBdt)}` : ''}
+            {p.taxBdt ? ` tax ${taka(p.taxBdt)}` : ''}
+          </span>
           <strong style={{ textAlign: 'right' }}>{taka(p.netBdt)}</strong>
         </div>
       ))}
@@ -376,7 +431,7 @@ function PayrollTab({ canRun, canApprove }: { canRun: boolean; canApprove: boole
               <div>
                 <strong>{r.period}</strong> <Badge variant={r.status === 'approved' ? 'success' : 'yellow'}>{r.status === 'approved' ? `Approved by ${r.approvedByName}` : 'Draft'}</Badge>
                 <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
-                  Gross {taka(r.grossBdt)} · deductions {taka(r.deductionsBdt)} · <strong>net {taka(r.netBdt)}</strong> · prepared by {r.preparedByName}
+                  Gross {taka(r.grossBdt)} · unpaid {taka(r.deductionsBdt)} · PF {taka(r.pfBdt)} · tax {taka(r.taxBdt)} · <strong>net {taka(r.netBdt)}</strong> · prepared by {r.preparedByName}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
@@ -449,7 +504,10 @@ export default function HrPage({ portal }: { portal: 'admin' | 'desk' }) {
       ) : tab === 'attendance' ? (
         <AttendanceTab canUpdate={can('attendance:update')} />
       ) : tab === 'leave' ? (
-        <LeaveTab canDecide={can('leave:approve')} />
+        <>
+          <LeavePolicy canEdit={can('employee:administer')} />
+          <LeaveTab canDecide={can('leave:approve')} />
+        </>
       ) : (
         <PayrollTab canRun={can('payroll:run')} canApprove={can('payroll:approve')} />
       )}

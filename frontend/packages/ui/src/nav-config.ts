@@ -61,6 +61,7 @@ export const assistantNav: NavItem[] = [
   { id: 'ward', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
   { id: 'admissions', label: 'Admissions', icon: 'patients', href: '/org/admissions' },
   { id: 'equipment', label: 'Equipment', icon: 'settings', href: '/desk/equipment' },
+  { id: 'procurement', label: 'Purchasing', icon: 'billing', href: '/desk/procurement' },
   { id: 'hr', label: 'People', icon: 'staff', href: '/desk/hr' },
 ];
 
@@ -169,6 +170,7 @@ export const adminNav: NavItem[] = [
   { id: 'chambers', label: 'Chambers', icon: 'chambers', href: '/admin/chambers' },
   { id: 'drugs', label: 'Medicine catalog', icon: 'drug', href: '/admin/drugs' },
   { id: 'equipment', label: 'Equipment', icon: 'settings', href: '/admin/equipment' },
+  { id: 'procurement', label: 'Purchasing', icon: 'billing', href: '/admin/procurement' },
   { id: 'hr', label: 'People', icon: 'staff', href: '/admin/hr' },
   { id: 'theatre', label: 'Operation theatre', icon: 'chambers', href: '/admin/theatre' },
   { id: 'critical-care', label: 'Critical care', icon: 'analytics', href: '/admin/critical-care' },

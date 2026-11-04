@@ -3,6 +3,7 @@ import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription, requireRole } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
+import { mimeFromName, readUpload, saveUpload } from '../services/storage.js';
 
 /**
  * Radiology: an imaging study from the order to the signed report.
@@ -13,7 +14,8 @@ import { requirePermission } from '../plugins/permissions.js';
  * and each is claimed with a conditional update on the status it moves from,
  * so two people cannot both perform a study or both sign it. A report can be
  * rewritten until it is signed and never after; the patient sees it only once
- * it is signed.
+ * it is signed. Images and scanned films attach to a study once it has been
+ * performed, and reach the patient on the same terms as the report.
  */
 
 const MODALITIES = ['xray', 'ultrasound', 'ct', 'mri', 'ecg', 'mammography', 'other'] as const;
@@ -48,6 +50,17 @@ function serialize(o: Order & { patient?: { id: string; name: string; age: numbe
     signedByName: o.signedByName,
   };
 }
+
+/** What a study's files may be: pictures, PDFs and DICOM. */
+const FILE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf', dcm: 'application/dicom' };
+const serializeImage = (i: { id: string; filename: string; mime: string; sizeBytes: number; uploadedByName: string; createdAt: Date }) => ({
+  id: i.id,
+  filename: i.filename,
+  mime: i.mime,
+  sizeBytes: i.sizeBytes,
+  uploadedByName: i.uploadedByName,
+  createdAt: i.createdAt.toISOString(),
+});
 
 const conflict = (message: string) => Object.assign(new Error(message), { statusCode: 409 });
 const notFound = () => Object.assign(new Error('Imaging order not found'), { statusCode: 404 });
@@ -123,10 +136,37 @@ export async function imagingRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const order = await prisma.imagingOrder.findFirst({
       where: { id, organizationId: request.user.orgId },
-      include: { patient: { select: { id: true, name: true, age: true, sex: true } } },
+      include: { patient: { select: { id: true, name: true, age: true, sex: true } }, images: { orderBy: { createdAt: 'asc' } } },
     });
     if (!order) throw notFound();
-    return serialize(order);
+    return { ...serialize(order), images: order.images.map(serializeImage) };
+  });
+
+  /** Attach an image or scanned film to a study that has been performed and not yet signed. */
+  app.post('/imaging/orders/:id/images', { preHandler: [requirePermission('imaging:perform'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const order = await prisma.imagingOrder.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, status: true } });
+    if (!order) throw notFound();
+    if (order.status !== 'performed' && order.status !== 'reported') throw conflict(`Images attach to a performed study; this one is ${order.status}`);
+    const file = await request.file();
+    if (!file) return reply.code(400).send({ error: { message: 'A file is required' } });
+    const ext = file.filename.split('.').pop()?.toLowerCase() ?? '';
+    const mime = FILE_TYPES[ext];
+    if (!mime) return reply.code(415).send({ error: { message: 'Images (PNG, JPEG, WebP), PDF or DICOM only' } });
+    const buffer = await file.toBuffer();
+    const storageKey = await saveUpload(buffer, file.filename);
+    const who = actor(request);
+    const image = await prisma.imagingImage.create({
+      data: { organizationId: request.user.orgId, imagingOrderId: order.id, storageKey, filename: file.filename.slice(0, 200), mime, sizeBytes: buffer.length, uploadedById: who.id, uploadedByName: who.name },
+    });
+    return reply.status(201).send(serializeImage(image));
+  });
+
+  app.get('/imaging/orders/:id/images/:imageId', { preHandler: READ }, async (request, reply) => {
+    const { id, imageId } = z.object({ id: z.string(), imageId: z.string() }).parse(request.params);
+    const image = await prisma.imagingImage.findFirst({ where: { id: imageId, imagingOrderId: id, organizationId: request.user.orgId } });
+    if (!image) throw notFound();
+    return reply.header('content-type', image.mime || mimeFromName(image.filename)).header('content-disposition', `inline; filename="${image.filename.replace(/"/g, '')}"`).send(await readUpload(image.storageKey));
   });
 
   app.post('/imaging/orders/:id/perform', { preHandler: [requirePermission('imaging:perform'), requireActiveSubscription] }, async (request) => {
@@ -177,6 +217,18 @@ export async function imagingRoutes(app: FastifyInstance) {
     return serialize(await advance(request.user.orgId, id, ['ordered'], { status: 'cancelled' }));
   });
 
+  /** A patient's own image, of a study of theirs that has been signed. */
+  app.get('/me/imaging/:id/images/:imageId', { preHandler: requireRole('patient') }, async (request, reply) => {
+    const { id, imageId } = z.object({ id: z.string(), imageId: z.string() }).parse(request.params);
+    const profile = await prisma.patientProfile.findUnique({ where: { userId: request.user.sub }, select: { patientId: true } });
+    if (!profile) throw notFound();
+    const image = await prisma.imagingImage.findFirst({
+      where: { id: imageId, imagingOrderId: id, organizationId: request.user.orgId, order: { patientId: profile.patientId, status: 'signed' } },
+    });
+    if (!image) throw notFound();
+    return reply.header('content-type', image.mime).header('content-disposition', `inline; filename="${image.filename.replace(/"/g, '')}"`).send(await readUpload(image.storageKey));
+  });
+
   /** A patient's own studies: signed reports only, and only theirs. */
   app.get('/me/imaging', { preHandler: requireRole('patient') }, async (request) => {
     // The caller's patient record comes from the session, never the request.
@@ -184,6 +236,7 @@ export async function imagingRoutes(app: FastifyInstance) {
     if (!profile) return { studies: [] };
     const rows = await prisma.imagingOrder.findMany({
       where: { patientId: profile.patientId, organizationId: request.user.orgId, status: 'signed' },
+      include: { images: { select: { id: true, filename: true, mime: true }, orderBy: { createdAt: 'asc' } } },
       orderBy: { signedAt: 'desc' },
     });
     return {
@@ -196,6 +249,7 @@ export async function imagingRoutes(app: FastifyInstance) {
         impression: o.impression,
         signedAt: iso(o.signedAt),
         signedByName: o.signedByName,
+        images: o.images,
       })),
     };
   });

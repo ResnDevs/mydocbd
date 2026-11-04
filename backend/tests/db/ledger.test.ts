@@ -202,6 +202,36 @@ describe('the general ledger', () => {
     expect((await call('GET', '/ledger/period', 'owner')).json().closedThrough).toBe(daysAgo(30));
   });
 
+  it('draws an income statement and a balance sheet that balances', async () => {
+    const st = (await call('GET', `/ledger/statements?from=${daysAgo(45)}&to=${daysAgo(0)}`, 'owner')).json();
+    // Income is the three imported payments; the rent was reversed, so no expense remains.
+    expect(st.incomeStatement).toMatchObject({ totalIncome: 2000, totalExpenses: 0, netProfit: 2000 });
+    expect(st.incomeStatement.expenses).toEqual([]);
+    expect(st.balanceSheet).toMatchObject({ totalAssets: 102_000, totalLiabilities: 0, totalEquity: 100_000, earnings: 2000, balanced: true });
+
+    // As at the day the capital went in, only the capital is on the books.
+    const early = (await call('GET', `/ledger/statements?from=${daysAgo(45)}&to=${daysAgo(38)}`, 'owner')).json();
+    expect(early.balanceSheet).toMatchObject({ totalAssets: 100_000, totalEquity: 100_000, earnings: 0, balanced: true });
+    expect((await call('GET', `/ledger/statements?from=${daysAgo(0)}&to=${daysAgo(5)}`, 'owner')).statusCode).toBe(400);
+
+    // A period that starts after the rent: the income statement leaves it out,
+    // while the balance sheet at the period's end still carries its cost.
+    const later = (await call('GET', `/ledger/statements?from=${daysAgo(34)}&to=${daysAgo(1)}`, 'owner')).json();
+    expect(later.incomeStatement).toMatchObject({ totalIncome: 0, totalExpenses: 0, netProfit: 0 });
+    expect(later.balanceSheet).toMatchObject({ totalAssets: 80_000, totalEquity: 100_000, earnings: -20_000, balanced: true });
+  });
+
+  it('ages what patients still owe, from billing', async () => {
+    await invoice('issued', []).then((i) => prisma.invoice.update({ where: { id: i.id }, data: { totalBdt: 500, issuedAt: new Date(Date.now() - 70 * 86_400_000) } }));
+    const r = (await call('GET', '/ledger/receivables', 'accountant')).json();
+    // The part-paid invoice owes 1200 this month; the old one 500 at 61-90 days. Paid and void invoices owe nothing.
+    expect(r.totalDueBdt).toBe(1700);
+    expect(r.buckets).toEqual({ '0-30': 1200, '31-60': 0, '61-90': 500, '90+': 0 });
+    expect(r.invoices[0]).toMatchObject({ dueBdt: 500, bucket: '61-90' });
+    // Receivables follow invoice:read as well as ledger:read: whoever can see the invoices can see what they add up to.
+    expect((await call('GET', '/ledger/receivables', 'admin')).json().totalDueBdt).toBe(1700);
+  });
+
   it('makes an entry wait for a close in progress, then refuses it', async () => {
     // Hold the ledger lock while moving the close forward to cover the entry's
     // date. A post that reads the period without the lock sees the old close

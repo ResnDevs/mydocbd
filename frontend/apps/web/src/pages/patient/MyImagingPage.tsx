@@ -3,11 +3,13 @@ import { ScanLine } from 'lucide-react';
 import { Card, PageHeader } from '@connected-care/ui';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
+import { StudyFiles, type StudyFile } from '../../components/StudyFiles';
 
 interface StudyReport {
   id: string; modality: string; studyName: string; bodyPart: string | null;
   findings: string | null; impression: string | null;
   signedAt: string | null; signedByName: string | null;
+  images: StudyFile[];
 }
 
 /**
@@ -45,6 +47,7 @@ export function MyImagingRoute() {
                 <div style={{ padding: 20, display: 'grid', gap: 10 }}>
                   {s.impression && <div><b>Impression</b><br /><span style={{ whiteSpace: 'pre-wrap' }}>{s.impression}</span></div>}
                   {s.findings && <div><b>Findings</b><br /><span style={{ whiteSpace: 'pre-wrap' }}>{s.findings}</span></div>}
+                  <StudyFiles files={s.images ?? []} path={`/me/imaging/${s.id}/images/`} />
                   {s.signedAt && (
                     <div className="muted">Signed {new Date(s.signedAt).toLocaleString()}{s.signedByName ? ` by ${s.signedByName}` : ''}</div>
                   )}

@@ -369,6 +369,130 @@ function TrialBalanceTab() {
   );
 }
 
+type Statement = {
+  incomeStatement: { income: Array<{ id: string; code: string; name: string; amount: number }>; expenses: Array<{ id: string; code: string; name: string; amount: number }>; totalIncome: number; totalExpenses: number; netProfit: number };
+  balanceSheet: {
+    assets: Array<{ id: string; code: string; name: string; amount: number }>;
+    liabilities: Array<{ id: string; code: string; name: string; amount: number }>;
+    equity: Array<{ id: string; code: string; name: string; amount: number }>;
+    totalAssets: number;
+    totalLiabilities: number;
+    totalEquity: number;
+    earnings: number;
+    balanced: boolean;
+  };
+};
+
+function Section({ title, rows, total }: { title: string; rows: Array<{ id: string; code: string; name: string; amount: number }>; total: number }) {
+  return (
+    <div style={{ display: 'grid', gap: 2 }}>
+      <strong>{title}</strong>
+      {rows.map((r) => (
+        <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '60px 1fr 120px', gap: 8 }}>
+          <span className="muted">{r.code}</span>
+          <span>{r.name}</span>
+          <span style={{ textAlign: 'right' }}>{taka(r.amount)}</span>
+        </div>
+      ))}
+      <div style={{ display: 'grid', gridTemplateColumns: '60px 1fr 120px', gap: 8, borderTop: '1px solid var(--color-border)', fontWeight: 600 }}>
+        <span />
+        <span>Total</span>
+        <span style={{ textAlign: 'right' }}>{taka(total)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** The income statement for a period and the balance sheet at its end. */
+function StatementsTab() {
+  const year = new Date().getFullYear();
+  const [from, setFrom] = useState(`${year}-01-01`);
+  const [to, setTo] = useState(today());
+  const st = useQuery({ queryKey: ['ledger', 'statements', from, to], queryFn: () => apiFetch<Statement>(`/ledger/statements?from=${from}&to=${to}`), enabled: Boolean(from && to && to >= from) });
+  const d = st.data;
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+        <span className="muted">From</span>
+        <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 170 }} />
+        <span className="muted">to</span>
+        <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 170 }} />
+      </div>
+      {d ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          <Card>
+            <div className="card-h">
+              <h3>Income statement</h3>
+            </div>
+            <div style={{ padding: 16, display: 'grid', gap: 12, fontSize: 13 }}>
+              <Section title="Income" rows={d.incomeStatement.income} total={d.incomeStatement.totalIncome} />
+              <Section title="Expenses" rows={d.incomeStatement.expenses} total={d.incomeStatement.totalExpenses} />
+              <strong style={{ fontSize: 15 }}>
+                {d.incomeStatement.netProfit >= 0 ? 'Net profit' : 'Net loss'} {taka(Math.abs(d.incomeStatement.netProfit))}
+              </strong>
+            </div>
+          </Card>
+          <Card>
+            <div className="card-h">
+              <h3>Balance sheet at {to}</h3>
+              {d.balanceSheet.balanced ? <Badge variant="success">Balances</Badge> : <Badge variant="danger">Does not balance</Badge>}
+            </div>
+            <div style={{ padding: 16, display: 'grid', gap: 12, fontSize: 13 }}>
+              <Section title="Assets" rows={d.balanceSheet.assets} total={d.balanceSheet.totalAssets} />
+              <Section title="Liabilities" rows={d.balanceSheet.liabilities} total={d.balanceSheet.totalLiabilities} />
+              <Section
+                title="Equity"
+                rows={[...d.balanceSheet.equity, { id: 'earnings', code: '', name: 'Earnings not yet closed', amount: d.balanceSheet.earnings }]}
+                total={d.balanceSheet.totalEquity + d.balanceSheet.earnings}
+              />
+            </div>
+          </Card>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+type Receivables = {
+  buckets: Record<'0-30' | '31-60' | '61-90' | '90+', number>;
+  totalDueBdt: number;
+  invoices: Array<{ id: string; number: string; patient: { id: string; name: string }; totalBdt: number; paidBdt: number; dueBdt: number; days: number; bucket: string }>;
+};
+
+/** What patients owe, aged from billing. */
+function ReceivablesTab() {
+  const r = useQuery({ queryKey: ['ledger', 'receivables'], queryFn: () => apiFetch<Receivables>('/ledger/receivables') });
+  return (
+    <Card>
+      <div className="card-h">
+        <h3>Patients owe</h3>
+        <strong>{r.data ? taka(r.data.totalDueBdt) : ''}</strong>
+      </div>
+      <div style={{ padding: 12, display: 'grid', gap: 10, fontSize: 13 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {r.data
+            ? (Object.entries(r.data.buckets) as Array<[string, number]>).map(([k, v]) => (
+                <div key={k} style={{ padding: '8px 12px', border: '1px solid var(--color-border)', borderRadius: 10, minWidth: 110 }}>
+                  <div className="muted">{k} days</div>
+                  <strong>{taka(v)}</strong>
+                </div>
+              ))
+            : null}
+        </div>
+        {(r.data?.invoices ?? []).map((i) => (
+          <div key={i.id} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 90px 110px', gap: 8 }}>
+            <span className="muted">{i.number}</span>
+            <span>{i.patient.name}</span>
+            <span className="muted">{i.days} days</span>
+            <strong style={{ textAlign: 'right' }}>{taka(i.dueBdt)}</strong>
+          </div>
+        ))}
+        {r.data && r.data.invoices.length === 0 ? <span className="muted">Nothing outstanding</span> : null}
+      </div>
+    </Card>
+  );
+}
+
 function PeriodTab({ canClose }: { canClose: boolean }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
@@ -424,11 +548,13 @@ function PeriodTab({ canClose }: { canClose: boolean }) {
 
 export default function LedgerPage() {
   const { can, isLoading } = useMyPermissions();
-  const [tab, setTab] = useState<'accounts' | 'journal' | 'trial' | 'period'>('journal');
+  const [tab, setTab] = useState<'accounts' | 'journal' | 'trial' | 'statements' | 'receivables' | 'period'>('journal');
   const tabs = [
     ['journal', 'Journal'],
     ['accounts', 'Chart of accounts'],
     ['trial', 'Trial balance'],
+    ['statements', 'Statements'],
+    ['receivables', 'Receivables'],
     ['period', 'Period'],
   ] as const;
 
@@ -461,6 +587,10 @@ export default function LedgerPage() {
         <JournalTab canPost={can('ledger:post')} />
       ) : tab === 'trial' ? (
         <TrialBalanceTab />
+      ) : tab === 'statements' ? (
+        <StatementsTab />
+      ) : tab === 'receivables' ? (
+        <ReceivablesTab />
       ) : (
         <PeriodTab canClose={can('fiscalperiod:close')} />
       )}

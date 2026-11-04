@@ -165,3 +165,41 @@ describe('the operating theatre', () => {
     expect(day.find((c) => c.id === adjacent)?.status).toBe('cancelled');
   });
 });
+
+describe('the anaesthetic and theatre stock', () => {
+  it('records the anaesthetic from sign in to completion, with readings while it runs', async () => {
+    const res = await book(30, 31);
+    expect(res.statusCode, res.body).toBe(201);
+    const id = res.json().id as string;
+    const record = { technique: 'general', asaGrade: 2, airway: 'Grade 1 view, size 7.5 tube', agents: 'Propofol, sevoflurane, fentanyl', fluidsMl: 1000, bloodLossMl: 150 };
+    expect((await call('PUT', `/theatre/cases/${id}/anaesthesia`, 'nurse', record)).statusCode).toBe(409);
+    await step(id, 'checklist/sign-in', signIn);
+    expect((await call('PUT', `/theatre/cases/${id}/anaesthesia`, 'nurse', { ...record, asaGrade: 7 })).statusCode).toBe(400);
+    expect((await call('PUT', `/theatre/cases/${id}/anaesthesia`, 'nurse', record)).json().anaesthesia).toMatchObject({ technique: 'general', asaGrade: 2, recordedByName: 'nurse' });
+    const reading = { heartRate: 78, systolicBp: 118, diastolicBp: 72, spo2: 99, etco2: 35 };
+    expect((await call('POST', `/theatre/cases/${id}/anaesthesia/readings`, 'nurse', reading)).statusCode).toBe(409);
+
+    await step(id, 'checklist/time-out', timeOut);
+    await step(id, 'start');
+    expect((await call('POST', `/theatre/cases/${id}/anaesthesia/readings`, 'nurse', reading)).statusCode).toBe(201);
+    expect((await call('POST', `/theatre/cases/${id}/anaesthesia/readings`, 'nurse', { ...reading, heartRate: 92 })).json().anaesthesia.readings.map((r: { heartRate: number }) => r.heartRate)).toEqual([78, 92]);
+    expect((await call('POST', `/theatre/cases/${id}/anaesthesia/readings`, 'doctor', reading)).statusCode).toBe(403);
+
+    // Theatre stock: taken from the shelf, and refused whole when the shelf is short.
+    const item = await prisma.inventoryItem.create({ data: { organizationId: orgId, name: 'Suture 2-0', quantity: 5 } });
+    await prisma.stockMovement.create({ data: { organizationId: orgId, itemId: item.id, delta: 5, balanceAfter: 5, reason: 'opening' } });
+    expect((await call('POST', `/theatre/cases/${id}/consumables`, 'nurse', { itemId: item.id, quantity: 3 })).json().consumables).toEqual([
+      expect.objectContaining({ itemName: 'Suture 2-0', quantity: 3 }),
+    ]);
+    expect((await call('POST', `/theatre/cases/${id}/consumables`, 'nurse', { itemId: item.id, quantity: 5 })).statusCode).toBe(409);
+    expect((await prisma.inventoryItem.findUniqueOrThrow({ where: { id: item.id } })).quantity).toBe(2);
+    expect(await prisma.surgeryConsumable.count({ where: { caseId: id } })).toBe(1);
+    expect((await prisma.stockMovement.findFirstOrThrow({ where: { itemId: item.id, reason: 'dispense' } })).refId).toBe(id);
+
+    await step(id, 'checklist/sign-out', signOut);
+    await step(id, 'complete');
+    expect((await call('PUT', `/theatre/cases/${id}/anaesthesia`, 'nurse', record)).statusCode).toBe(409);
+    expect((await call('POST', `/theatre/cases/${id}/consumables`, 'nurse', { itemId: item.id, quantity: 1 })).statusCode).toBe(409);
+  });
+});
+

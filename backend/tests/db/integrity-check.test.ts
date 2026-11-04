@@ -94,11 +94,11 @@ beforeAll(async () => {
   // HR: approved payroll posted to the ledger, and attendance kept in the employee's clinic.
   const employee = (org: string) => prisma.employee.create({ data: { organizationId: org, name: 'Emp', designation: 'Nurse', joinedAt: daysAgo(400), basicBdt: 500 } });
   const cE = await employee(c.org);
-  const cRun = await prisma.payrollRun.create({ data: { organizationId: c.org, period: '2000-01', status: 'approved', netBdt: 500, preparedById: 'x', preparedByName: 'x' } });
+  const cRun = await prisma.payrollRun.create({ data: { organizationId: c.org, period: '2000-01', status: 'approved', grossBdt: 500, netBdt: 500, preparedById: 'x', preparedByName: 'x' } });
   await entry(c.org, [{ accountId: cA.id, debitBdt: 500 }, { accountId: cB.id, creditBdt: 500 }], { entryDate: new Date(), source: 'payroll', sourceRef: cRun.id });
   await prisma.attendanceRecord.create({ data: { organizationId: c.org, employeeId: cE.id, date: daysAgo(3), status: 'present', recordedById: 'x' } });
 
-  await prisma.payrollRun.create({ data: { organizationId: d.org, period: '2000-01', status: 'approved', netBdt: 500, preparedById: 'x', preparedByName: 'x' } }); // never posted
+  await prisma.payrollRun.create({ data: { organizationId: d.org, period: '2000-01', status: 'approved', grossBdt: 500, netBdt: 500, preparedById: 'x', preparedByName: 'x' } }); // never posted
   await prisma.attendanceRecord.create({ data: { organizationId: d.org, employeeId: cE.id, date: daysAgo(4), status: 'absent', recordedById: 'x' } }); // the other clinic's employee
 
   // Blood: an issued unit screened clean and crossmatched for its patient.
@@ -141,6 +141,24 @@ beforeAll(async () => {
   const dObsPatient = await prisma.patient.create({ data: { id: `P-INTEG-obsd-${stamp}`, organizationId: d.org, name: 'Obs', init: 'O', age: 40, sex: 'F', blood: 'O+', phone: `0166${stamp.slice(-7)}` } });
   const dAdm = await admitted(d.org, d.ward, dObsPatient.id);
   await obs(d.org, dAdm.id, d.patient); // charted against someone else's admission
+
+  // Procurement: an order whose figures are its receipts and payments, each posted.
+  const purchaseOrder = async (org: string, supplier: string) => {
+    const s = await prisma.supplier.create({ data: { organizationId: org, name: supplier } });
+    const item = await prisma.inventoryItem.create({ data: { organizationId: org, name: `PO item ${supplier}`, quantity: 0 } });
+    return prisma.purchaseOrder.create({
+      data: { organizationId: org, supplierId: s.id, status: 'received', totalBdt: 50, receivedBdt: 50, paidBdt: 20, createdById: 'x', createdByName: 'x', lines: { create: [{ itemId: item.id, quantity: 5, unitCostBdt: 10, receivedQty: 5 }] } },
+      include: { lines: true },
+    });
+  };
+  const cPo = await purchaseOrder(c.org, 'Clean supplier');
+  const cGr = await prisma.goodsReceipt.create({ data: { organizationId: c.org, orderId: cPo.id, valueBdt: 50, receivedById: 'x', receivedByName: 'x', lines: { create: [{ orderLineId: cPo.lines[0]!.id, quantity: 5, batchNo: 'C' }] } } });
+  const cPay = await prisma.supplierPayment.create({ data: { organizationId: c.org, orderId: cPo.id, amountBdt: 20, method: 'cash', recordedById: 'x', recordedByName: 'x' } });
+  await entry(c.org, [{ accountId: cA.id, debitBdt: 50 }, { accountId: cB.id, creditBdt: 50 }], { entryDate: new Date(), source: 'goodsReceipt', sourceRef: cGr.id });
+  await entry(c.org, [{ accountId: cB.id, debitBdt: 20 }, { accountId: cA.id, creditBdt: 20 }], { entryDate: new Date(), source: 'supplierPayment', sourceRef: cPay.id });
+
+  const dPo = await purchaseOrder(d.org, 'Dirty supplier'); // claims 50 received and 20 paid, with no receipt and no payment behind it
+  await prisma.goodsReceipt.create({ data: { organizationId: d.org, orderId: dPo.id, valueBdt: 30, receivedById: 'x', receivedByName: 'x' } }); // and never posted
 });
 
 afterAll(async () => {

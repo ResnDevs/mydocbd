@@ -5,6 +5,7 @@ import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
+import { StudyFiles, uploadStudyFile, type StudyFile } from '../../components/StudyFiles';
 
 type Status = 'ordered' | 'performed' | 'reported' | 'signed' | 'cancelled';
 type Study = {
@@ -73,6 +74,24 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
   const [techNotes, setTechNotes] = useState('');
   const [findings, setFindings] = useState(study.findings ?? '');
   const [impression, setImpression] = useState(study.impression ?? '');
+  const [price, setPrice] = useState('');
+  const detail = useQuery({ queryKey: ['imaging', 'detail', study.id], queryFn: () => apiFetch<{ images: StudyFile[] }>(`/imaging/orders/${study.id}`) });
+  const upload = useMutation({
+    mutationFn: (file: File) => uploadStudyFile(`/imaging/orders/${study.id}/images`, file),
+    onSuccess: () => {
+      showToast('Image attached');
+      void qc.invalidateQueries({ queryKey: ['imaging', 'detail', study.id] });
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not attach the file'),
+  });
+  const bill = useMutation({
+    mutationFn: () => apiFetch<{ number: string; totalBdt: number }>(`/invoices/from-imaging-order/${study.id}`, { method: 'POST', body: JSON.stringify({ unitPriceBdt: Number(price) }) }),
+    onSuccess: (inv) => {
+      showToast(`Billed as ${inv.number} for ৳${inv.totalBdt.toLocaleString('en-BD')}`);
+      setPrice('');
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not bill the study'),
+  });
 
   const step = useMutation({
     mutationFn: ({ path, method, body }: { path: string; method: 'POST' | 'PUT'; body?: unknown }) =>
@@ -175,6 +194,31 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
         <div>
           <button type="button" className="btn btn-primary btn-sm" disabled={step.isPending} onClick={() => step.mutate({ path: 'sign', method: 'POST' })}>
             Sign and release
+          </button>
+        </div>
+      ) : null}
+
+      <StudyFiles files={detail.data?.images ?? []} path={`/imaging/orders/${study.id}/images/`} />
+      {(study.status === 'performed' || study.status === 'reported') && can('imaging:perform') ? (
+        <label className="btn btn-soft btn-sm" style={{ width: 'fit-content', cursor: 'pointer' }}>
+          {upload.isPending ? 'Uploading…' : 'Attach image or film'}
+          <input
+            type="file"
+            accept=".png,.jpg,.jpeg,.webp,.pdf,.dcm"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) upload.mutate(f);
+              e.target.value = '';
+            }}
+          />
+        </label>
+      ) : null}
+      {study.status !== 'cancelled' && can('invoice:create') ? (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <input className="input" style={{ width: 120 }} type="number" min={0} placeholder="Price ৳" value={price} onChange={(e) => setPrice(e.target.value)} />
+          <button type="button" className="btn btn-ghost btn-sm" disabled={price === '' || bill.isPending} onClick={() => bill.mutate()}>
+            Bill this study
           </button>
         </div>
       ) : null}

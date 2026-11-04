@@ -3,6 +3,7 @@ import { Prisma, prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
+import { takeStockIn } from '../lib/stock.js';
 
 /**
  * Operating theatres: the schedule and the WHO surgical safety checklist.
@@ -15,6 +16,11 @@ import { requirePermission } from '../plugins/permissions.js';
  * before sign out, and each phase is recorded once. An item answered "no"
  * stops the phase: the checklist exists to stop the operation until it is put
  * right, so the server will not record it as done.
+ *
+ * The anaesthetic is recorded on the case from sign in until it is completed,
+ * with readings while it runs. Stock used in the operation comes off the shelf
+ * through lib/stock.ts, and is refused rather than recorded when the shelf is
+ * short.
  */
 
 const READ = [requirePermission('theatre:read'), requireActiveSubscription];
@@ -56,7 +62,12 @@ const badRequest = (message: string) => Object.assign(new Error(message), { stat
 const notFound = (what: string) => Object.assign(new Error(`${what} not found`), { statusCode: 404 });
 const actor = (request: FastifyRequest) => ({ id: request.user.sub, name: request.user.name ?? 'Staff' });
 
-const caseInclude = { theatre: { select: { id: true, name: true } }, patient: { select: { id: true, name: true, age: true, sex: true, blood: true } } } as const;
+const caseInclude = {
+  theatre: { select: { id: true, name: true } },
+  patient: { select: { id: true, name: true, age: true, sex: true, blood: true } },
+  anaesthesia: { include: { readings: { orderBy: { takenAt: 'asc' } } } },
+  consumables: { orderBy: { createdAt: 'asc' } },
+} as const;
 type CaseRow = Prisma.SurgeryCaseGetPayload<{ include: typeof caseInclude }>;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 const serializeCase = (c: CaseRow) => ({
@@ -80,6 +91,22 @@ const serializeCase = (c: CaseRow) => ({
   endedAt: iso(c.endedAt),
   cancelReason: c.cancelReason,
   notes: c.notes,
+  anaesthesia: c.anaesthesia
+    ? {
+        technique: c.anaesthesia.technique,
+        asaGrade: c.anaesthesia.asaGrade,
+        emergency: c.anaesthesia.emergency,
+        airway: c.anaesthesia.airway,
+        agents: c.anaesthesia.agents,
+        fluidsMl: c.anaesthesia.fluidsMl,
+        bloodLossMl: c.anaesthesia.bloodLossMl,
+        urineMl: c.anaesthesia.urineMl,
+        notes: c.anaesthesia.notes,
+        recordedByName: c.anaesthesia.recordedByName,
+        readings: c.anaesthesia.readings.map((r) => ({ takenAt: r.takenAt.toISOString(), heartRate: r.heartRate, systolicBp: r.systolicBp, diastolicBp: r.diastolicBp, spo2: r.spo2, etco2: r.etco2, note: r.note })),
+      }
+    : null,
+  consumables: c.consumables.map((x) => ({ id: x.id, itemId: x.itemId, itemName: x.itemName, quantity: x.quantity, recordedByName: x.recordedByName })),
 });
 
 /** Serialises bookings for one theatre. Transaction-scoped, so it works through the pooler. */
@@ -278,6 +305,73 @@ export async function theatreRoutes(app: FastifyInstance) {
     const moved = await prisma.surgeryCase.updateMany({ where: { id: params.id, organizationId: orgId, ...where }, data: { ...stamp, checklist: checklist as Prisma.InputJsonValue } });
     if (moved.count !== 1) await refuse(orgId, params.id, `record ${params.phase.replace('-', ' ')}`);
     return serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id: params.id }, include: caseInclude }));
+  });
+
+  /** The anaesthetic record: from sign in until the case is completed. */
+  app.put('/theatre/cases/:id/anaesthesia', { preHandler: CHECKLIST }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const ml = z.number().int().min(0).max(50_000).optional().nullable();
+    const body = z
+      .object({
+        technique: z.enum(['general', 'spinal', 'epidural', 'regional', 'local', 'sedation']),
+        asaGrade: z.number().int().min(1).max(6),
+        emergency: z.boolean().default(false),
+        airway: z.string().trim().max(300).optional().nullable(),
+        agents: z.string().trim().max(1000).optional().nullable(),
+        fluidsMl: ml,
+        bloodLossMl: ml,
+        urineMl: ml,
+        notes: z.string().trim().max(2000).optional().nullable(),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const c = await prisma.surgeryCase.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true, signInAt: true } });
+    if (!c) throw notFound('Case');
+    if (!(c.status === 'in_progress' || (c.status === 'scheduled' && c.signInAt))) throw conflict('The anaesthetic is recorded from sign in until the case is completed');
+    const data = { ...body, airway: body.airway ?? null, agents: body.agents ?? null, fluidsMl: body.fluidsMl ?? null, bloodLossMl: body.bloodLossMl ?? null, urineMl: body.urineMl ?? null, notes: body.notes ?? null, recordedByName: actor(request).name };
+    await prisma.anaesthesiaRecord.upsert({ where: { caseId: c.id }, create: { organizationId: orgId, caseId: c.id, ...data }, update: data });
+    return serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude }));
+  });
+
+  /** One set of intraoperative readings, while the operation runs. */
+  app.post('/theatre/cases/:id/anaesthesia/readings', { preHandler: CHECKLIST }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        heartRate: z.number().int().min(10).max(300),
+        systolicBp: z.number().int().min(30).max(300),
+        diastolicBp: z.number().int().min(10).max(200),
+        spo2: z.number().int().min(50).max(100),
+        etco2: z.number().int().min(0).max(150).optional().nullable(),
+        note: z.string().trim().max(300).optional().nullable(),
+      })
+      .parse(request.body);
+    const record = await prisma.anaesthesiaRecord.findFirst({ where: { caseId: id, organizationId: request.user.orgId }, select: { id: true, case: { select: { status: true } } } });
+    if (!record) {
+      if (!(await prisma.surgeryCase.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } }))) throw notFound('Case');
+      throw conflict('Record the anaesthetic before its readings');
+    }
+    if (record.case.status !== 'in_progress') throw conflict('Readings are taken while the operation runs');
+    await prisma.anaesthesiaReading.create({ data: { recordId: record.id, ...body, etco2: body.etco2 ?? null, note: body.note ?? null, recordedByName: actor(request).name } });
+    return reply.status(201).send(serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude })));
+  });
+
+  /** Stock used in the operation. Refused, not recorded, when the shelf is short. */
+  app.post('/theatre/cases/:id/consumables', { preHandler: CHECKLIST }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ itemId: z.string().min(1), quantity: z.number().int().min(1).max(10_000) }).parse(request.body);
+    const orgId = request.user.orgId;
+    const c = await prisma.surgeryCase.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true } });
+    if (!c) throw notFound('Case');
+    if (c.status !== 'in_progress') throw conflict('Stock is recorded against an operation while it runs');
+    const who = actor(request);
+    await prisma.$transaction(async (tx) => {
+      const taken = await takeStockIn(tx, orgId, body.itemId, body.quantity, 'dispense', { refType: 'surgeryCase', refId: c.id, actorId: who.id, note: 'Used in theatre' });
+      if (taken.shortfall > 0) throw conflict(`Only ${taken.taken} usable in stock`);
+      const item = await tx.inventoryItem.findUniqueOrThrow({ where: { id: body.itemId }, select: { name: true } });
+      await tx.surgeryConsumable.create({ data: { organizationId: orgId, caseId: c.id, itemId: body.itemId, itemName: item.name, quantity: body.quantity, recordedByName: who.name } });
+    });
+    return reply.status(201).send(serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude })));
   });
 
   /** The first incision: only after sign in and time out. */

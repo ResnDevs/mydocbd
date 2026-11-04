@@ -99,3 +99,34 @@ describe('observation charts', () => {
     expect(chart.observations.map((o: { news2: number }) => o.news2)).toEqual([0, 10]);
   });
 });
+
+describe('fluid balance and ventilation', () => {
+  const fluid = (id: string, direction: string, route: string, volumeMl: number, who: keyof typeof tokens = 'nurse') =>
+    call('POST', `/admissions/${id}/fluids`, who, { direction, route, volumeMl });
+
+  it('totals fluid in and out over a window, on a current admission only', async () => {
+    for (const [d, r, v] of [['in', 'iv', 1000], ['in', 'oral', 200], ['out', 'urine', 600]] as const) expect((await fluid(adm.icuA, d, r, v)).statusCode).toBe(201);
+    expect((await fluid(adm.icuA, 'in', 'urine', 100)).statusCode).toBe(400);
+    expect((await fluid(adm.discharged, 'in', 'iv', 100)).statusCode).toBe(409);
+    expect((await fluid(adm.icuA, 'in', 'iv', 100, 'patient')).statusCode).toBe(403);
+    // Thirty hours ago: outside the day, inside two.
+    await prisma.fluidEntry.create({ data: { organizationId: orgId, admissionId: adm.icuA, direction: 'in', route: 'iv', volumeMl: 500, recordedByName: 'x', recordedAt: new Date(Date.now() - 30 * 3_600_000) } });
+
+    expect((await call('GET', `/admissions/${adm.icuA}/fluids`, 'nurse')).json()).toMatchObject({ hours: 24, inMl: 1200, outMl: 600, balanceMl: 600 });
+    expect((await call('GET', `/admissions/${adm.icuA}/fluids?hours=48`, 'nurse')).json()).toMatchObject({ inMl: 1700, balanceMl: 1100 });
+  });
+
+  it('charts ventilator settings, and shows both on the board', async () => {
+    const set = (body: Record<string, unknown>, id = adm.icuA) => call('POST', `/admissions/${id}/ventilation`, 'nurse', body);
+    expect((await set({ mode: 'VC-AC', fio2: 40, peep: 5, tidalVolumeMl: 450, setRate: 14 })).statusCode).toBe(201);
+    expect((await set({ mode: 'VC-AC', fio2: 15 })).statusCode).toBe(400);
+    expect((await set({ mode: 'XYZ', fio2: 40 })).statusCode).toBe(400);
+    expect((await set({ mode: 'CPAP', fio2: 30 }, adm.discharged)).statusCode).toBe(409);
+    expect((await set({ mode: 'PSV', fio2: 35, pressureSupport: 10 })).statusCode).toBe(201);
+    expect((await call('GET', `/admissions/${adm.icuA}/ventilation`, 'nurse')).json().settings.map((v: { mode: string }) => v.mode)).toEqual(['PSV', 'VC-AC']);
+
+    const row = ((await call('GET', '/observations/board', 'nurse')).json().patients as Array<{ admissionId: string; fluidBalance24hMl: number; ventilation: { mode: string } | null }>).find((p) => p.admissionId === adm.icuA)!;
+    expect(row).toMatchObject({ fluidBalance24hMl: 600, ventilation: { mode: 'PSV', fio2: 35 } });
+  });
+});
+
