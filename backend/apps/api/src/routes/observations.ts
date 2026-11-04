@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
-import { requirePermission } from '../plugins/permissions.js';
+import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
+import { notifyUser } from '../services/push.js';
 
 /**
  * Observation charts for admitted patients, scored with NEWS2, and the
@@ -15,7 +16,9 @@ import { requirePermission } from '../plugins/permissions.js';
  * clinician's judgement; it does not replace it.
  *
  * The same admissions carry a fluid balance chart (in and out, totalled over
- * a window) and a ventilator chart, both recorded only on a current admission.
+ * a window), a ventilator chart and an infusion chart, all recorded only on a
+ * current admission. A set that moves a patient up into the medium or high
+ * response band notifies the admitting doctor.
  */
 
 const CONSCIOUSNESS = ['A', 'C', 'V', 'P', 'U'] as const;
@@ -53,6 +56,7 @@ export function news2(o: ObservationSet) {
 
 /** The clinical response band. A single parameter scoring 3 lifts a low score to low-medium. */
 export const riskBand = (score: number, redFlag: boolean) => (score >= 7 ? 'high' : score >= 5 ? 'medium' : redFlag ? 'low-medium' : 'low');
+const RANK = { low: 0, 'low-medium': 1, medium: 2, high: 3 } as const;
 
 const serialize = (o: { id: string; respiratoryRate: number; spo2: number; onOxygen: boolean; systolicBp: number; heartRate: number; consciousness: string; temperature: number; news2: number; redFlag: boolean; recordedByName: string; recordedAt: Date }) => ({
   id: o.id,
@@ -85,14 +89,42 @@ export async function observationRoutes(app: FastifyInstance) {
         temperature: z.number().min(25).max(45),
       })
       .parse(request.body);
-    const admission = await prisma.admission.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, patientId: true, status: true } });
+    const admission = await prisma.admission.findFirst({
+      where: { id, organizationId: request.user.orgId },
+      select: {
+        id: true,
+        patientId: true,
+        status: true,
+        patient: { select: { name: true } },
+        ward: { select: { name: true } },
+        bed: { select: { label: true } },
+        admittingDoctor: { select: { userId: true } },
+        observations: { orderBy: { recordedAt: 'desc' }, take: 1, select: { news2: true, redFlag: true } },
+      },
+    });
     if (!admission) return reply.code(404).send({ error: { message: 'Admission not found' } });
     if (admission.status !== 'admitted') return reply.code(409).send({ error: { message: 'Observations are recorded on a current admission' } });
     const { score, redFlag } = news2(body);
     const o = await prisma.observation.create({
       data: { organizationId: request.user.orgId, admissionId: admission.id, patientId: admission.patientId, ...body, news2: score, redFlag, recordedById: request.user.sub, recordedByName: request.user.name ?? 'Staff' },
     });
-    return reply.status(201).send(serialize(o));
+    // Escalate when this set moves the patient up into a band that calls for
+    // urgent review (medium) or an emergency response (high), not on every set
+    // that stays there.
+    const risk = riskBand(score, redFlag);
+    const before = admission.observations[0] ? riskBand(admission.observations[0].news2, admission.observations[0].redFlag) : 'low';
+    const escalated = (risk === 'medium' || risk === 'high') && RANK[risk] > RANK[before];
+    const doctorUserId = admission.admittingDoctor?.userId;
+    if (escalated && doctorUserId) {
+      await notifyUser(
+        doctorUserId,
+        'ward',
+        `NEWS2 ${score} (${risk}) for ${admission.patient.name}, ${admission.ward.name} bed ${admission.bed.label}`,
+        JSON.stringify({ admissionId: admission.id, observationId: o.id }),
+        '/app/critical-care',
+      );
+    }
+    return reply.status(201).send({ ...serialize(o), escalated, notified: escalated && Boolean(doctorUserId) });
   });
 
   app.get('/admissions/:id/observations', { preHandler: [requirePermission('vitals:read'), requireActiveSubscription] }, async (request, reply) => {
@@ -227,5 +259,73 @@ export async function observationRoutes(app: FastifyInstance) {
         recordedAt: v.recordedAt.toISOString(),
       })),
     };
+  });
+
+  const INFUSE = [requireAnyPermission('medication:administer_dose', 'vitals:create'), requireActiveSubscription];
+  const infusionInclude = { rates: { orderBy: { changedAt: 'asc' } } } as const;
+  const serializeInfusion = (i: { id: string; drug: string; concentration: string; startedAt: Date; startedByName: string; stoppedAt: Date | null; stoppedByName: string | null; notes: string | null; rates: Array<{ rateMlPerHour: number; changedAt: Date; changedByName: string }> }) => ({
+    id: i.id,
+    drug: i.drug,
+    concentration: i.concentration,
+    startedAt: i.startedAt.toISOString(),
+    startedByName: i.startedByName,
+    stoppedAt: i.stoppedAt?.toISOString() ?? null,
+    stoppedByName: i.stoppedByName,
+    notes: i.notes,
+    rateMlPerHour: i.stoppedAt ? 0 : (i.rates[i.rates.length - 1]?.rateMlPerHour ?? 0),
+    rates: i.rates.map((r) => ({ rateMlPerHour: r.rateMlPerHour, changedAt: r.changedAt.toISOString(), changedByName: r.changedByName })),
+  });
+
+  /** Start an infusion at a rate. */
+  app.post('/admissions/:id/infusions', { preHandler: INFUSE }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        drug: z.string().trim().min(2).max(120),
+        concentration: z.string().trim().min(1).max(120),
+        rateMlPerHour: z.number().min(0).max(1000),
+        notes: z.string().trim().max(500).optional().nullable(),
+      })
+      .parse(request.body);
+    const a = await current(request.user.orgId, id);
+    const who = request.user.name ?? 'Staff';
+    const i = await prisma.infusion.create({
+      data: { organizationId: request.user.orgId, admissionId: a.id, drug: body.drug, concentration: body.concentration, notes: body.notes ?? null, startedByName: who, rates: { create: [{ rateMlPerHour: body.rateMlPerHour, changedByName: who }] } },
+      include: infusionInclude,
+    });
+    return reply.status(201).send(serializeInfusion(i));
+  });
+
+  /** Change the rate of a running infusion, or stop it. Nothing changes once it has stopped. */
+  const runningInfusion = async (orgId: string, admissionId: string, infusionId: string) => {
+    const i = await prisma.infusion.findFirst({ where: { id: infusionId, admissionId, organizationId: orgId }, select: { id: true, stoppedAt: true } });
+    if (!i) throw Object.assign(new Error('Infusion not found'), { statusCode: 404 });
+    if (i.stoppedAt) throw Object.assign(new Error('This infusion has stopped'), { statusCode: 409 });
+    return i;
+  };
+
+  app.post('/admissions/:id/infusions/:infusionId/rate', { preHandler: INFUSE }, async (request) => {
+    const { id, infusionId } = z.object({ id: z.string(), infusionId: z.string() }).parse(request.params);
+    const { rateMlPerHour } = z.object({ rateMlPerHour: z.number().min(0).max(1000) }).parse(request.body);
+    const i = await runningInfusion(request.user.orgId, id, infusionId);
+    await prisma.infusionRate.create({ data: { infusionId: i.id, rateMlPerHour, changedByName: request.user.name ?? 'Staff' } });
+    return serializeInfusion(await prisma.infusion.findUniqueOrThrow({ where: { id: i.id }, include: infusionInclude }));
+  });
+
+  app.post('/admissions/:id/infusions/:infusionId/stop', { preHandler: INFUSE }, async (request) => {
+    const { id, infusionId } = z.object({ id: z.string(), infusionId: z.string() }).parse(request.params);
+    const i = await runningInfusion(request.user.orgId, id, infusionId);
+    // Stopped once: the conditional update loses to a stop that got there first.
+    const stopped = await prisma.infusion.updateMany({ where: { id: i.id, stoppedAt: null }, data: { stoppedAt: new Date(), stoppedByName: request.user.name ?? 'Staff' } });
+    if (stopped.count !== 1) throw Object.assign(new Error('This infusion has stopped'), { statusCode: 409 });
+    return serializeInfusion(await prisma.infusion.findUniqueOrThrow({ where: { id: i.id }, include: infusionInclude }));
+  });
+
+  app.get('/admissions/:id/infusions', { preHandler: [requirePermission('vitals:read'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const a = await prisma.admission.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
+    if (!a) throw Object.assign(new Error('Admission not found'), { statusCode: 404 });
+    const rows = await prisma.infusion.findMany({ where: { admissionId: a.id }, include: infusionInclude, orderBy: { startedAt: 'desc' }, take: 100 });
+    return { infusions: rows.map(serializeInfusion) };
   });
 }

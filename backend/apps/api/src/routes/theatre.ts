@@ -20,7 +20,8 @@ import { takeStockIn } from '../lib/stock.js';
  * The anaesthetic is recorded on the case from sign in until it is completed,
  * with readings while it runs. Stock used in the operation comes off the shelf
  * through lib/stock.ts, and is refused rather than recorded when the shelf is
- * short.
+ * short. Implants are registered by manufacturer and lot, so a recall finds
+ * every patient who received one.
  */
 
 const READ = [requirePermission('theatre:read'), requireActiveSubscription];
@@ -67,6 +68,7 @@ const caseInclude = {
   patient: { select: { id: true, name: true, age: true, sex: true, blood: true } },
   anaesthesia: { include: { readings: { orderBy: { takenAt: 'asc' } } } },
   consumables: { orderBy: { createdAt: 'asc' } },
+  implants: { orderBy: { createdAt: 'asc' } },
 } as const;
 type CaseRow = Prisma.SurgeryCaseGetPayload<{ include: typeof caseInclude }>;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -107,6 +109,16 @@ const serializeCase = (c: CaseRow) => ({
       }
     : null,
   consumables: c.consumables.map((x) => ({ id: x.id, itemId: x.itemId, itemName: x.itemName, quantity: x.quantity, recordedByName: x.recordedByName })),
+  implants: c.implants.map((x) => ({
+    id: x.id,
+    name: x.name,
+    manufacturer: x.manufacturer,
+    lotNumber: x.lotNumber,
+    serialNumber: x.serialNumber,
+    expiresAt: x.expiresAt?.toISOString() ?? null,
+    site: x.site,
+    recordedByName: x.recordedByName,
+  })),
 });
 
 /** Serialises bookings for one theatre. Transaction-scoped, so it works through the pooler. */
@@ -372,6 +384,58 @@ export async function theatreRoutes(app: FastifyInstance) {
       await tx.surgeryConsumable.create({ data: { organizationId: orgId, caseId: c.id, itemId: body.itemId, itemName: item.name, quantity: body.quantity, recordedByName: who.name } });
     });
     return reply.status(201).send(serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude })));
+  });
+
+  /** An implant placed in the operation, while it runs. An expired implant is refused. */
+  app.post('/theatre/cases/:id/implants', { preHandler: CHECKLIST }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        name: z.string().trim().min(2).max(160),
+        manufacturer: z.string().trim().min(2).max(120),
+        lotNumber: z.string().trim().min(1).max(80),
+        serialNumber: z.string().trim().max(80).optional().nullable(),
+        expiresAt: z.string().datetime().optional().nullable(),
+        site: z.string().trim().max(120).optional().nullable(),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const c = await prisma.surgeryCase.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true } });
+    if (!c) throw notFound('Case');
+    if (c.status !== 'in_progress') throw conflict('Implants are recorded against an operation while it runs');
+    const expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
+    if (expiresAt && expiresAt <= new Date()) throw conflict('This implant has expired');
+    await prisma.surgeryImplant.create({
+      data: { organizationId: orgId, caseId: c.id, name: body.name, manufacturer: body.manufacturer, lotNumber: body.lotNumber, serialNumber: body.serialNumber ?? null, expiresAt, site: body.site ?? null, recordedByName: actor(request).name },
+    });
+    return reply.status(201).send(serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude })));
+  });
+
+  /** A recall: every implant of a lot (or a manufacturer's), with the patient who has it. */
+  app.get('/theatre/implants', { preHandler: READ }, async (request) => {
+    const q = z.object({ lot: z.string().trim().min(1).max(80).optional(), manufacturer: z.string().trim().min(2).max(120).optional() }).refine((x) => x.lot || x.manufacturer, 'Search by lot or manufacturer').parse(request.query);
+    const rows = await prisma.surgeryImplant.findMany({
+      where: {
+        organizationId: request.user.orgId,
+        ...(q.lot && { lotNumber: { equals: q.lot, mode: 'insensitive' } }),
+        ...(q.manufacturer && { manufacturer: { contains: q.manufacturer, mode: 'insensitive' } }),
+      },
+      include: { case: { select: { id: true, procedure: true, startedAt: true, patient: { select: { id: true, name: true, phone: true } } } } },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    return {
+      implants: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        manufacturer: r.manufacturer,
+        lotNumber: r.lotNumber,
+        serialNumber: r.serialNumber,
+        implantedAt: r.createdAt.toISOString(),
+        case: { id: r.case.id, procedure: r.case.procedure },
+        patient: r.case.patient,
+      })),
+    };
   });
 
   /** The first incision: only after sign in and time out. */

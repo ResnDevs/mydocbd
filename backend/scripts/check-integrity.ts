@@ -240,16 +240,19 @@ export function rules(prisma: PrismaClient): Rule[] {
     },
     {
       rule: 'purchase-order-adds-up',
-      why: "an order's received and paid figures are the sums of its receipts and payments; a line has received what its receipts say",
+      why: "an order's received, returned and paid figures are the sums of its receipts, returns and payments; a line has received and returned what they say",
       query: (org) => prisma.$queryRaw`
         SELECT o."id", 'received ' || o."receivedBdt" || ' vs receipts ' || COALESCE((SELECT SUM(r."valueBdt") FROM "GoodsReceipt" r WHERE r."orderId" = o."id"), 0) ||
+               ', returned ' || o."returnedBdt" || ' vs returns ' || COALESCE((SELECT SUM(x."valueBdt") FROM "PurchaseReturn" x WHERE x."orderId" = o."id"), 0) ||
                ', paid ' || o."paidBdt" || ' vs payments ' || COALESCE((SELECT SUM(p."amountBdt") FROM "SupplierPayment" p WHERE p."orderId" = o."id"), 0) AS detail
         FROM "PurchaseOrder" o
         WHERE (${org}::text IS NULL OR o."organizationId" = ${org})
           AND (o."receivedBdt" <> COALESCE((SELECT SUM(r."valueBdt") FROM "GoodsReceipt" r WHERE r."orderId" = o."id"), 0)
+            OR o."returnedBdt" <> COALESCE((SELECT SUM(x."valueBdt") FROM "PurchaseReturn" x WHERE x."orderId" = o."id"), 0)
             OR o."paidBdt" <> COALESCE((SELECT SUM(p."amountBdt") FROM "SupplierPayment" p WHERE p."orderId" = o."id"), 0)
             OR EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId" = o."id"
-                        AND l."receivedQty" <> COALESCE((SELECT SUM(g."quantity") FROM "GoodsReceiptLine" g WHERE g."orderLineId" = l."id"), 0)))`,
+                        AND (l."receivedQty" <> COALESCE((SELECT SUM(g."quantity") FROM "GoodsReceiptLine" g WHERE g."orderLineId" = l."id"), 0)
+                          OR l."returnedQty" <> COALESCE((SELECT SUM(g."quantity") FROM "PurchaseReturnLine" g WHERE g."orderLineId" = l."id"), 0))))`,
     },
     {
       rule: 'procurement-in-the-ledger',
@@ -265,7 +268,44 @@ export function rules(prisma: PrismaClient): Rule[] {
         FROM "SupplierPayment" p
         WHERE (${org}::text IS NULL OR p."organizationId" = ${org})
           AND NOT EXISTS (SELECT 1 FROM "JournalEntry" e JOIN "JournalLine" l ON l."entryId" = e."id"
-                          WHERE e."source" = 'supplierPayment' AND e."sourceRef" = p."id" AND l."debitBdt" = p."amountBdt")`,
+                          WHERE e."source" = 'supplierPayment' AND e."sourceRef" = p."id" AND l."debitBdt" = p."amountBdt")
+        UNION ALL
+        SELECT x."id", 'return to supplier of ' || x."valueBdt" || ' not in the ledger'
+        FROM "PurchaseReturn" x
+        WHERE x."valueBdt" > 0 AND (${org}::text IS NULL OR x."organizationId" = ${org})
+          AND NOT EXISTS (SELECT 1 FROM "JournalEntry" e JOIN "JournalLine" l ON l."entryId" = e."id"
+                          WHERE e."source" = 'purchaseReturn' AND e."sourceRef" = x."id" AND l."creditBdt" = x."valueBdt")`,
+    },
+    {
+      rule: 'bank-match-agrees',
+      why: 'a statement line is matched to a book line on the same account, of the same clinic, for the same amount; any other match reconciles what does not agree',
+      query: (org) => prisma.$queryRaw`
+        SELECT s."id", 'statement ' || s."amountBdt" || ' matched to a book line of ' || (l."debitBdt" - l."creditBdt") ||
+               CASE WHEN l."accountId" <> s."accountId" THEN ' on another account' ELSE '' END ||
+               CASE WHEN e."organizationId" <> s."organizationId" THEN ' in another clinic' ELSE '' END AS detail
+        FROM "BankStatementLine" s JOIN "JournalLine" l ON l."id" = s."matchedLineId" JOIN "JournalEntry" e ON e."id" = l."entryId"
+        WHERE (${org}::text IS NULL OR s."organizationId" = ${org})
+          AND (l."accountId" <> s."accountId" OR l."debitBdt" - l."creditBdt" <> s."amountBdt" OR e."organizationId" <> s."organizationId")`,
+    },
+    {
+      rule: 'cost-centre-in-the-clinic',
+      why: "a journal line's cost centre is one of its own clinic's, on an income or expense account; another clinic's puts this clinic's money in their report",
+      query: (org) => prisma.$queryRaw`
+        SELECT l."id", 'cost centre ' || c."code" || CASE WHEN c."organizationId" <> e."organizationId" THEN ' of another clinic' ELSE ' on a ' || a."type" || ' account' END AS detail
+        FROM "JournalLine" l JOIN "JournalEntry" e ON e."id" = l."entryId" JOIN "CostCentre" c ON c."id" = l."costCentreId" JOIN "LedgerAccount" a ON a."id" = l."accountId"
+        WHERE (${org}::text IS NULL OR e."organizationId" = ${org})
+          AND (c."organizationId" <> e."organizationId" OR a."type" NOT IN ('income', 'expense'))`,
+    },
+    {
+      rule: 'accepted-quotation-is-its-order',
+      why: "an accepted quote became one order, from that supplier, for that requisition and at the quoted total; any other order was not the price chosen",
+      query: (org) => prisma.$queryRaw`
+        SELECT q."id", CASE WHEN o."id" IS NULL THEN 'accepted without an order'
+                            ELSE 'order ' || o."seq" || ' differs from the quote (supplier, requisition or total)' END AS detail
+        FROM "SupplierQuotation" q LEFT JOIN "PurchaseOrder" o ON o."id" = q."orderId"
+        WHERE q."status" = 'accepted' AND (${org}::text IS NULL OR q."organizationId" = ${org})
+          AND (o."id" IS NULL OR o."supplierId" <> q."supplierId" OR o."requisitionId" IS DISTINCT FROM q."requisitionId" OR o."totalBdt" <> q."totalBdt"
+               OR o."organizationId" <> q."organizationId")`,
     },
     {
       rule: 'successful-payment-is-dated',

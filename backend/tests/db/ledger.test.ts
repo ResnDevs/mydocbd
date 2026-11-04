@@ -254,3 +254,151 @@ describe('the general ledger', () => {
     expect((await pending).statusCode).toBe(409);
   });
 });
+
+describe('cost centres', () => {
+  let chart: Record<string, Account>;
+  const centre: Record<string, string> = {};
+  type Line = { id: string; accountId: string; costCentre: { id: string } | null };
+  const postTagged = (lines: Array<[string, number, number, string | null]>) =>
+    call('POST', '/ledger/entries', 'accountant', { entryDate: daysAgo(0), memo: 'Tagged', lines: lines.map(([accountId, debitBdt, creditBdt, costCentreId]) => ({ accountId, debitBdt, creditBdt, costCentreId })) });
+  const report = async () =>
+    Object.fromEntries(
+      ((await call('GET', `/ledger/cost-centres/report?from=${daysAgo(0)}&to=${daysAgo(0)}`, 'accountant')).json().centres as Array<{ costCentre: { code: string } | null; income: number; expenses: number; net: number }>).map((c) => [
+        c.costCentre?.code ?? 'none',
+        c,
+      ]),
+    );
+
+  beforeAll(async () => {
+    chart = await accounts();
+  });
+
+  it('keeps cost centres with the accountant', async () => {
+    for (const [code, name] of [['OPD', 'Outpatients'], ['IPD', 'Wards'], ['OLD', 'Closed ward']]) {
+      const res = await call('POST', '/ledger/cost-centres', 'accountant', { code, name });
+      expect(res.statusCode, res.body).toBe(201);
+      centre[code] = res.json().id;
+    }
+    expect((await call('POST', '/ledger/cost-centres', 'accountant', { code: 'OPD', name: 'Again' })).statusCode).toBe(409);
+    expect((await call('POST', '/ledger/cost-centres', 'admin', { code: 'X', name: 'Not mine' })).statusCode).toBe(403);
+    expect((await call('PATCH', `/ledger/cost-centres/${centre.OLD}`, 'accountant', { active: false })).json()).toMatchObject({ active: false });
+  });
+
+  it("tags income and costs to a centre at posting, never another clinic's or a retired one", async () => {
+    const [cash, income, rent] = [chart['1000'].id, chart['4000'].id, chart['5100'].id];
+    const foreign = (await prisma.costCentre.create({ data: { organizationId: otherOrgId, code: 'THEIRS', name: 'Theirs' } })).id;
+    expect((await postTagged([[cash, 100, 0, null], [income, 0, 100, foreign]])).statusCode).toBe(400);
+    expect((await postTagged([[cash, 100, 0, null], [income, 0, 100, centre.OLD!]])).statusCode).toBe(400);
+    expect((await postTagged([[cash, 1000, 0, null], [income, 0, 1000, centre.OPD!]])).statusCode).toBe(201);
+    expect((await postTagged([[rent, 300, 0, centre.IPD!], [cash, 0, 300, null]])).statusCode).toBe(201);
+    const r = await report();
+    expect(r.OPD).toMatchObject({ income: 1000, expenses: 0, net: 1000 });
+    expect(r.IPD).toMatchObject({ income: 0, expenses: 300, net: -300 });
+  });
+
+  it('moves a posted income or expense line to another centre until its period closes, and logs it', async () => {
+    const entries = (await call('GET', '/ledger/entries', 'accountant')).json().entries as Array<{ id: string; memo: string; lines: Line[] }>;
+    const tagged = entries.find((e) => e.memo === 'Tagged' && e.lines.some((l) => l.costCentre?.id === centre.OPD))!;
+    const incomeLine = tagged.lines.find((l) => l.costCentre)!;
+    const cashLine = tagged.lines.find((l) => !l.costCentre)!;
+    expect((await call('PUT', `/ledger/lines/${cashLine.id}/cost-centre`, 'accountant', { costCentreId: centre.IPD })).statusCode).toBe(400);
+    expect((await call('PUT', `/ledger/lines/${incomeLine.id}/cost-centre`, 'admin', { costCentreId: centre.IPD })).statusCode).toBe(403);
+    expect((await call('PUT', `/ledger/lines/${incomeLine.id}/cost-centre`, 'accountant', { costCentreId: centre.IPD })).json()).toMatchObject({ costCentre: { id: centre.IPD } });
+    const r = await report();
+    expect(r.OPD).toMatchObject({ income: 0 });
+    expect(r.IPD).toMatchObject({ income: 1000, expenses: 300, net: 700 });
+    expect(await prisma.auditLog.count({ where: { organizationId: orgId, action: 'ledger.line_cost_centre', target: incomeLine.id } })).toBe(1);
+
+    // A line in the closed period stays where it is.
+    const old = await prisma.journalEntry.create({
+      data: { organizationId: orgId, entryDate: new Date(`${daysAgo(40)}T00:00:00Z`), memo: 'Old', postedById: 'x', postedByName: 'x', lines: { create: [{ accountId: chart['1000'].id, debitBdt: 5 }, { accountId: chart['4000'].id, creditBdt: 5 }] } },
+      include: { lines: true },
+    });
+    const oldIncome = old.lines.find((l) => l.accountId === chart['4000'].id)!;
+    expect((await call('PUT', `/ledger/lines/${oldIncome.id}/cost-centre`, 'accountant', { costCentreId: centre.OPD })).statusCode).toBe(409);
+  });
+
+  it("reverses an entry under the same centres, so the centre's figures undo too", async () => {
+    const entries = (await call('GET', '/ledger/entries', 'accountant')).json().entries as Array<{ id: string; memo: string; lines: Line[] }>;
+    const rentEntry = entries.find((e) => e.memo === 'Tagged' && e.lines.some((l) => l.costCentre?.id === centre.IPD && l.accountId === chart['5100']!.id))!;
+    expect((await call('POST', `/ledger/entries/${rentEntry.id}/reverse`, 'accountant', { entryDate: daysAgo(0) })).statusCode).toBe(201);
+    expect((await report()).IPD).toMatchObject({ income: 1000, expenses: 0, net: 1000 });
+  });
+});
+
+describe('bank reconciliation', () => {
+  let bank: string;
+  let income: string;
+  let rent: string;
+  type Rec = { bookBalanceBdt: number; notInBooks: Array<{ id: string; amountBdt: number }>; notThroughBank: Array<{ id: string; amountBdt: number }>; matched: unknown[]; differenceBdt: number | null; reconciled: boolean };
+  const rec = async (statementBalanceBdt?: number) =>
+    (await call('GET', `/ledger/bank/reconciliation?accountId=${bank}&through=${daysAgo(0)}${statementBalanceBdt === undefined ? '' : `&statementBalanceBdt=${statementBalanceBdt}`}`, 'accountant')).json() as Rec;
+  const importLines = (lines: Array<[string, string, number]>) =>
+    call('POST', '/ledger/bank/statement', 'accountant', { accountId: bank, lines: lines.map(([date, description, amountBdt]) => ({ date, description, amountBdt })) });
+  const bankLineOf = async (entry: { json: () => { lines: Array<{ id: string; accountId: string }> } }) => entry.json().lines.find((l) => l.accountId === bank)!.id;
+
+  beforeAll(async () => {
+    const chart = await accounts();
+    bank = (await call('POST', '/ledger/accounts', 'accountant', { code: '1015', name: 'City Bank current', type: 'asset' })).json().id;
+    [income, rent] = [chart['4000'].id, chart['5100'].id];
+    expect((await post('accountant', daysAgo(1), 'Takings banked', [[bank, 5000, 0], [income, 0, 5000]])).statusCode).toBe(201);
+    expect((await post('accountant', daysAgo(1), 'Cheque 101', [[rent, 1200, 0], [bank, 0, 1200]])).statusCode).toBe(201);
+    expect((await post('accountant', daysAgo(0), 'Cheque 102', [[rent, 800, 0], [bank, 0, 800]])).statusCode).toBe(201);
+  });
+
+  it('imports a statement for an asset account only, by whoever posts', async () => {
+    expect((await call('POST', '/ledger/bank/statement', 'accountant', { accountId: income, lines: [{ date: daysAgo(0), description: 'x', amountBdt: 1 }] })).statusCode).toBe(400);
+    expect((await call('POST', '/ledger/bank/statement', 'admin', { accountId: bank, lines: [{ date: daysAgo(0), description: 'x', amountBdt: 1 }] })).statusCode).toBe(403);
+    expect((await importLines([[daysAgo(0), 'Zero', 0]])).statusCode).toBe(400);
+    const res = await importLines([
+      [daysAgo(0), 'Deposit', 5000],
+      [daysAgo(0), 'Chq 101', -1200],
+      [daysAgo(0), 'Service charge', -50],
+    ]);
+    expect(res.json()).toEqual({ imported: 3 });
+  });
+
+  it('matches what is unambiguous, and reconciles the rest to the statement balance', async () => {
+    expect((await call('POST', '/ledger/bank/auto-match', 'accountant', { accountId: bank })).json()).toEqual({ matched: 2 });
+    // Book 3,000; the bank has not yet paid cheque 102 (-800) and the books lack its charge (-50).
+    const r = await rec(3750);
+    expect(r).toMatchObject({ bookBalanceBdt: 3000, differenceBdt: 0, reconciled: true });
+    expect(r.notInBooks.map((l) => l.amountBdt)).toEqual([-50]);
+    expect(r.notThroughBank.map((l) => l.amountBdt)).toEqual([-800]);
+    expect(await rec(3700)).toMatchObject({ differenceBdt: -50, reconciled: false });
+    expect((await rec()).differenceBdt).toBeNull();
+  });
+
+  it('matches by hand one statement line to one book line of the same amount, and unmatches', async () => {
+    const r = await rec();
+    const charge = r.notInBooks[0]!.id;
+    const cheque102 = r.notThroughBank[0]!.id;
+    expect((await call('POST', `/ledger/bank/statement-lines/${charge}/match`, 'accountant', { journalLineId: cheque102 })).statusCode).toBe(409);
+    const posted = await post('accountant', daysAgo(0), 'Bank charges', [[rent, 50, 0], [bank, 0, 50]]);
+    const chargeLine = await bankLineOf(posted);
+    const rentLine = posted.json().lines.find((l: { accountId: string }) => l.accountId === rent).id;
+    expect((await call('POST', `/ledger/bank/statement-lines/${charge}/match`, 'accountant', { journalLineId: rentLine })).statusCode).toBe(400);
+
+    // A second statement line for the same charge: two matches at once, one book line, one winner.
+    await importLines([[daysAgo(0), 'Service charge (duplicate)', -50]]);
+    const dup = (await rec()).notInBooks.find((l) => l.id !== charge)!.id;
+    const both = await Promise.all([
+      call('POST', `/ledger/bank/statement-lines/${charge}/match`, 'accountant', { journalLineId: chargeLine }),
+      call('POST', `/ledger/bank/statement-lines/${dup}/match`, 'accountant', { journalLineId: chargeLine }),
+    ]);
+    expect(both.map((x) => x.statusCode).sort()).toEqual([200, 409]);
+    const winner = both[0]!.statusCode === 200 ? charge : dup;
+    expect((await call('POST', `/ledger/bank/statement-lines/${winner}/match`, 'accountant', { journalLineId: chargeLine })).statusCode).toBe(409);
+    expect((await call('POST', `/ledger/bank/statement-lines/${winner}/unmatch`, 'accountant')).json()).toMatchObject({ matchedLineId: null });
+    expect((await call('POST', `/ledger/bank/statement-lines/${winner}/unmatch`, 'accountant')).statusCode).toBe(409);
+  });
+
+  it('leaves to a person what two statement lines could both claim', async () => {
+    await importLines([
+      [daysAgo(0), 'Deposit A', 777],
+      [daysAgo(0), 'Deposit B', 777],
+    ]);
+    await post('accountant', daysAgo(0), 'One deposit of 777', [[bank, 777, 0], [income, 0, 777]]);
+    expect((await call('POST', '/ledger/bank/auto-match', 'accountant', { accountId: bank })).json()).toEqual({ matched: 0 });
+  });
+});

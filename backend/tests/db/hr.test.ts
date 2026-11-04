@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import { seedRbac } from '@connected-care/db';
 import { hrRoutes } from '../../apps/api/src/routes/hr.js';
 import { deleteOrganization } from '../../apps/api/src/lib/organization.js';
+import { annualTax, taxYearMonths } from '../../apps/api/src/lib/tax.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -277,6 +278,94 @@ describe('leave allowances and statutory deductions', () => {
     expect(entry.lines.reduce((t, l) => t + l.debitBdt - l.creditBdt, 0)).toBe(0);
 
     expect((await call('GET', '/me/payslips', 'admin')).json().payslips[0]).toMatchObject({ period: P0, pfBdt: 2000, taxBdt: 1500, netBdt: 26_500 });
+  });
+});
+
+describe('salary by bank, and income tax for the year', () => {
+  const P4 = monthsAgo(4);
+  const startYear = Number(P4.slice(5, 7)) >= 7 ? Number(P4.slice(0, 4)) : Number(P4.slice(0, 4)) - 1;
+  const emp = {} as Record<'bina' | 'wasi' | 'half' | 'tania' | 'formula', string>;
+  let run: string;
+  const add = (body: Record<string, unknown>) => call('POST', '/hr/employees', 'hr', { designation: 'Staff', joinedAt: '2020-01-01', ...body });
+  const bank = { payMethod: 'bank', bankName: 'Sonali Bank', bankBranch: 'Motijheel', bankAccountName: 'BINA AKTER', bankAccountNumber: '0123456789012', bankRoutingNumber: '200274950' };
+
+  it('keeps bank details, and shows the account number only by its ending', async () => {
+    expect((await add({ name: 'Bad routing', basicBdt: 1, ...bank, bankRoutingNumber: '12345' })).statusCode).toBe(400);
+    emp.bina = (await add({ name: 'Banker Bina', basicBdt: 20_000, ...bank })).json().id;
+    emp.wasi = (await add({ name: 'Wallet Wasi', basicBdt: 10_000, payMethod: 'bkash', walletNumber: '01712345678' })).json().id;
+    emp.half = (await add({ name: 'Half Hasan', basicBdt: 10_000, payMethod: 'bank', bankName: 'Janata Bank' })).json().id;
+    emp.formula = (await add({ name: 'Formula Farid', basicBdt: 10_000, ...bank, bankAccountName: '=HYPERLINK("x")', bankAccountNumber: '5555666677' })).json().id;
+    emp.tania = (await add({ name: 'Taxed Tania', basicBdt: 200_000, allowancesBdt: 50_000 })).json().id;
+
+    const list = await call('GET', '/hr/employees', 'hr');
+    expect(list.body).not.toContain('0123456789012');
+    expect(list.json().employees.find((e: { id: string }) => e.id === emp.bina).pay).toMatchObject({ method: 'bank', accountNumberEnding: '9012', routingNumber: '200274950' });
+    // A patch that does not name the pay fields leaves them as they were.
+    expect((await call('PATCH', `/hr/employees/${emp.bina}`, 'hr', { designation: 'Senior staff' })).json()).toMatchObject({ designation: 'Senior staff', pay: { method: 'bank', accountNumberEnding: '9012' }, taxCategory: 'general' });
+  });
+
+  it('gives the bank transfer file of an approved payroll, to its approvers only', async () => {
+    // An earlier test closed the books through two months ago; this month is older still.
+    await prisma.ledgerPeriod.deleteMany({ where: { organizationId: orgId } });
+    run = (await call('POST', '/hr/payroll/runs', 'payroll', { period: P4 })).json().id;
+    expect((await call('GET', `/hr/payroll/runs/${run}/bank-transfer`, 'hr')).statusCode).toBe(409);
+    expect((await call('POST', `/hr/payroll/runs/${run}/approve`, 'hr')).statusCode).toBe(200);
+    expect((await call('GET', `/hr/payroll/runs/${run}/bank-transfer`, 'payroll')).statusCode).toBe(403);
+
+    const file = (await call('GET', `/hr/payroll/runs/${run}/bank-transfer`, 'hr')).json();
+    const net = Object.fromEntries((await prisma.payslip.findMany({ where: { runId: run } })).map((p) => [p.employeeId, p.netBdt]));
+    expect(file.bank).toEqual(
+      expect.arrayContaining([expect.objectContaining({ employeeId: emp.bina, accountNumber: '0123456789012', routingNumber: '200274950', amountBdt: net[emp.bina] })]),
+    );
+    expect(file.bank.map((b: { employeeId: string }) => b.employeeId).sort()).toEqual([emp.bina, emp.formula].sort());
+    expect(file.missingBankDetails).toEqual([expect.objectContaining({ employeeId: emp.half })]);
+    expect(file.bkash).toEqual([expect.objectContaining({ employeeId: emp.wasi, walletNumber: '01712345678' })]);
+    expect(file.bankTotalBdt).toBe(net[emp.bina]! + net[emp.formula]!);
+
+    const csv = await call('GET', `/hr/payroll/runs/${run}/bank-transfer?format=csv`, 'hr');
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.body).toContain('"0123456789012"');
+    expect(csv.body).not.toContain('Half Hasan');
+    // A cell that opens with = is text to a spreadsheet, not a formula.
+    expect(csv.body).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(await prisma.auditLog.count({ where: { organizationId: orgId, action: 'payroll.bank_file', target: run } })).toBe(2);
+  });
+
+  it("works out each employee's tax for the year and sets the monthly withholding from it", async () => {
+    const months = taxYearMonths(startYear);
+    const approvedPeriods = new Set((await prisma.payrollRun.findMany({ where: { organizationId: orgId, status: 'approved', period: { in: months } }, select: { period: true } })).map((r) => r.period));
+    // Every month without an approved payroll is projected as income; only those still to come can withhold.
+    const unpaid = months.filter((m) => !approvedPeriods.has(m));
+    const remaining = unpaid.filter((m) => m >= monthsAgo(0)).length;
+    const perMonth = (tax: number) => (remaining > 0 ? Math.ceil(tax / remaining) : 0);
+    const row = async () => ((await call('GET', `/hr/tax/computation?year=${startYear}`, 'payroll')).json().employees as Array<{ employee: { id: string } } & Record<string, unknown>>).find((r) => r.employee.id === emp.tania)!;
+
+    // One month of 250,000 approved, the rest projected at 250,000: well past the minimum tax.
+    const projected = 250_000 + 250_000 * unpaid.length;
+    const expected = annualTax(projected, 'general', 0).taxBdt;
+    expect(await row()).toMatchObject({ earnedBdt: 250_000, remainingMonths: remaining, projectedBdt: projected, withheldBdt: 0, working: expect.objectContaining({ taxBdt: expected }), suggestedMonthlyBdt: perMonth(expected), currentMonthlyBdt: 0 });
+
+    // A rebate and a category come off the year's tax.
+    await call('PATCH', `/hr/employees/${emp.tania}`, 'hr', { taxCategory: 'female_or_senior', annualTaxRebateBdt: 2_000 });
+    const lower = annualTax(projected, 'female_or_senior', 2_000).taxBdt;
+    expect(lower).toBeLessThan(expected);
+    expect(((await row()).working as { taxBdt: number }).taxBdt).toBe(lower);
+
+    expect((await call('POST', '/hr/tax/apply', 'payroll', { year: startYear, employeeIds: [emp.tania] })).statusCode).toBe(403);
+    expect((await call('POST', '/hr/tax/apply', 'hr', { year: startYear, employeeIds: [emp.tania, 'not-an-employee'] })).statusCode).toBe(400);
+    const applied = await call('POST', '/hr/tax/apply', 'hr', { year: startYear, employeeIds: [emp.tania] });
+    expect(applied.json().updated).toEqual([{ employeeId: emp.tania, monthlyTaxBdt: perMonth(lower) }]);
+    expect((await prisma.employee.findUniqueOrThrow({ where: { id: emp.tania } })).monthlyTaxBdt).toBe(perMonth(lower));
+  });
+
+  it("follows the clinic's own tax rules once HR sets them", async () => {
+    const flat = { exemptDivisor: 0, exemptCapBdt: 0, thresholds: { general: 0, female_or_senior: 0, disabled: 0, freedom_fighter: 0 }, bands: [{ widthBdt: null, ratePercent: 10 }], minimumTaxBdt: 0 };
+    expect((await call('PUT', '/hr/tax-policy', 'payroll', flat)).statusCode).toBe(403);
+    expect((await call('PUT', '/hr/tax-policy', 'hr', { ...flat, bands: [{ widthBdt: null, ratePercent: 10 }, { widthBdt: null, ratePercent: 20 }] })).statusCode).toBe(400);
+    expect((await call('PUT', '/hr/tax-policy', 'hr', flat)).json().policy).toMatchObject({ custom: true, minimumTaxBdt: 0 });
+    const r = ((await call('GET', `/hr/tax/computation?year=${startYear}`, 'hr')).json().employees as Array<{ employee: { id: string }; projectedBdt: number; working: { taxBdt: number } }>).find((x) => x.employee.id === emp.tania)!;
+    // 10% of everything, less the 2,000 rebate.
+    expect(r.working.taxBdt).toBe(Math.round(r.projectedBdt / 10) - 2_000);
   });
 });
 

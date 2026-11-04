@@ -3,7 +3,7 @@ import { Prisma, prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
-import { receiveStockIn } from '../lib/stock.js';
+import { receiveStockIn, returnStockIn } from '../lib/stock.js';
 import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
 
 /**
@@ -17,6 +17,12 @@ import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
  * stock, Cr supplier payables) -- all in one transaction, so stock, order and
  * books never disagree. A payment is never more than the order's received
  * value not yet paid, and clears the payable (Dr payables, Cr cash or bank).
+ *
+ * A return to the supplier takes a named batch received on that order back off
+ * the shelf and reverses its value (Dr payables, Cr stock); returned value
+ * comes off what is owed, and past what is unpaid it is the supplier's credit.
+ * Quotations are recorded against an approved requisition, one per supplier;
+ * accepting one makes the draft order and declines the others.
  */
 
 const STOCK_ACCOUNT = '1200';
@@ -53,6 +59,7 @@ const orderInclude = {
   lines: { include: { item: { select: { id: true, name: true } } } },
   receipts: { include: { lines: true }, orderBy: { receivedAt: 'desc' } },
   payments: { orderBy: { paidAt: 'desc' } },
+  returns: { include: { lines: true }, orderBy: { returnedAt: 'desc' } },
 } satisfies Prisma.PurchaseOrderInclude;
 type OrderRow = Prisma.PurchaseOrderGetPayload<{ include: typeof orderInclude }>;
 const serializeOrder = (o: OrderRow) => ({
@@ -65,13 +72,66 @@ const serializeOrder = (o: OrderRow) => ({
   note: o.note,
   totalBdt: o.totalBdt,
   receivedBdt: o.receivedBdt,
+  returnedBdt: o.returnedBdt,
   paidBdt: o.paidBdt,
-  outstandingBdt: o.receivedBdt - o.paidBdt,
+  outstandingBdt: o.receivedBdt - o.returnedBdt - o.paidBdt,
   createdByName: o.createdByName,
   issuedAt: o.issuedAt?.toISOString() ?? null,
-  lines: o.lines.map((l) => ({ id: l.id, item: l.item, quantity: l.quantity, unitCostBdt: l.unitCostBdt, receivedQty: l.receivedQty, remaining: l.quantity - l.receivedQty })),
+  lines: o.lines.map((l) => ({ id: l.id, item: l.item, quantity: l.quantity, unitCostBdt: l.unitCostBdt, receivedQty: l.receivedQty, returnedQty: l.returnedQty, remaining: l.quantity - l.receivedQty })),
   receipts: o.receipts.map((r) => ({ id: r.id, valueBdt: r.valueBdt, receivedByName: r.receivedByName, receivedAt: r.receivedAt.toISOString(), lines: r.lines.map((l) => ({ orderLineId: l.orderLineId, quantity: l.quantity, batchNo: l.batchNo })) })),
   payments: o.payments.map((p) => ({ id: p.id, amountBdt: p.amountBdt, method: p.method, reference: p.reference, paidAt: p.paidAt.toISOString(), recordedByName: p.recordedByName })),
+  returns: o.returns.map((r) => ({ id: r.id, valueBdt: r.valueBdt, reason: r.reason, returnedByName: r.returnedByName, returnedAt: r.returnedAt.toISOString(), lines: r.lines.map((l) => ({ orderLineId: l.orderLineId, quantity: l.quantity, batchNo: l.batchNo })) })),
+});
+
+type OrderLines = Array<{ itemId: string; quantity: number; unitCostBdt: number }>;
+/**
+ * A draft order inside the caller's transaction. A requisition it fills moves
+ * from approved to ordered here, once; a second order for it is refused.
+ */
+async function createDraftOrder(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  who: { id: string; name: string },
+  o: { supplierId: string; requisitionId: string | null; expectedAt: Date | null; note: string | null; lines: OrderLines },
+) {
+  if (o.requisitionId) {
+    const filled = await tx.purchaseRequisition.updateMany({ where: { id: o.requisitionId, organizationId: orgId, status: 'approved' }, data: { status: 'ordered' } });
+    if (filled.count !== 1) {
+      const r = await tx.purchaseRequisition.findFirst({ where: { id: o.requisitionId, organizationId: orgId }, select: { status: true } });
+      if (!r) throw notFound('Requisition');
+      throw conflict(`This requisition is ${r.status}`);
+    }
+  }
+  return tx.purchaseOrder.create({
+    data: {
+      organizationId: orgId,
+      supplierId: o.supplierId,
+      requisitionId: o.requisitionId,
+      expectedAt: o.expectedAt,
+      note: o.note,
+      totalBdt: o.lines.reduce((s, l) => s + l.quantity * l.unitCostBdt, 0),
+      createdById: who.id,
+      createdByName: who.name,
+      lines: { create: o.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unitCostBdt: l.unitCostBdt })) },
+    },
+    include: orderInclude,
+  });
+}
+
+const quotationInclude = { supplier: { select: { id: true, name: true } }, lines: { include: { item: { select: { id: true, name: true } } } } } satisfies Prisma.SupplierQuotationInclude;
+type QuotationRow = Prisma.SupplierQuotationGetPayload<{ include: typeof quotationInclude }>;
+const serializeQuotation = (q: QuotationRow) => ({
+  id: q.id,
+  requisitionId: q.requisitionId,
+  supplier: q.supplier,
+  status: q.status,
+  totalBdt: q.totalBdt,
+  validUntil: q.validUntil?.toISOString() ?? null,
+  note: q.note,
+  orderId: q.orderId,
+  recordedByName: q.recordedByName,
+  createdAt: q.createdAt.toISOString(),
+  lines: q.lines.map((l) => ({ item: l.item, quantity: l.quantity, unitCostBdt: l.unitCostBdt })),
 });
 
 const requisitionInclude = { lines: { include: { item: { select: { id: true, name: true } } } }, order: { select: { id: true, seq: true } } } satisfies Prisma.PurchaseRequisitionInclude;
@@ -217,31 +277,15 @@ export async function procurementRoutes(app: FastifyInstance) {
     await assertItems(orgId, body.lines.map((l) => l.itemId));
     const who = actor(request);
     try {
-      const o = await prisma.$transaction(async (tx) => {
-        if (body.requisitionId) {
-          // An approved requisition becomes "ordered" here, once.
-          const filled = await tx.purchaseRequisition.updateMany({ where: { id: body.requisitionId, organizationId: orgId, status: 'approved' }, data: { status: 'ordered' } });
-          if (filled.count !== 1) {
-            const r = await tx.purchaseRequisition.findFirst({ where: { id: body.requisitionId, organizationId: orgId }, select: { status: true } });
-            if (!r) throw notFound('Requisition');
-            throw conflict(`This requisition is ${r.status}`);
-          }
-        }
-        return tx.purchaseOrder.create({
-          data: {
-            organizationId: orgId,
-            supplierId: supplier.id,
-            requisitionId: body.requisitionId ?? null,
-            expectedAt: body.expectedAt ? new Date(body.expectedAt) : null,
-            note: body.note ?? null,
-            totalBdt: body.lines.reduce((s, l) => s + l.quantity * l.unitCostBdt, 0),
-            createdById: who.id,
-            createdByName: who.name,
-            lines: { create: body.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unitCostBdt: l.unitCostBdt })) },
-          },
-          include: orderInclude,
-        });
-      });
+      const o = await prisma.$transaction((tx) =>
+        createDraftOrder(tx, orgId, who, {
+          supplierId: supplier.id,
+          requisitionId: body.requisitionId ?? null,
+          expectedAt: body.expectedAt ? new Date(body.expectedAt) : null,
+          note: body.note ?? null,
+          lines: body.lines,
+        }),
+      );
       return reply.status(201).send(serializeOrder(o));
     } catch (err) {
       if (isUniqueViolation(err)) throw conflict('That requisition already has an order');
@@ -275,6 +319,8 @@ export async function procurementRoutes(app: FastifyInstance) {
       if (cancelled.requisitionId) {
         await tx.purchaseRequisition.update({ where: { id: cancelled.requisitionId }, data: { status: 'approved' } });
         await tx.purchaseOrder.update({ where: { id }, data: { requisitionId: null } });
+        // The requisition is open again, and so is the choice between its quotes.
+        await tx.supplierQuotation.updateMany({ where: { requisitionId: cancelled.requisitionId, status: { in: ['accepted', 'declined'] } }, data: { status: 'received', orderId: null } });
       }
       return tx.purchaseOrder.findUniqueOrThrow({ where: { id }, include: orderInclude });
     });
@@ -382,8 +428,8 @@ export async function procurementRoutes(app: FastifyInstance) {
       await tx.$executeRaw`SELECT 1 FROM "PurchaseOrder" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`;
       const order = await tx.purchaseOrder.findFirst({ where: { id, organizationId: orgId }, include: { supplier: { select: { name: true } } } });
       if (!order) throw notFound('Purchase order');
-      const outstanding = order.receivedBdt - order.paidBdt;
-      if (body.amountBdt > outstanding) throw conflict(`Only ${outstanding} is owed on this order`);
+      const outstanding = order.receivedBdt - order.returnedBdt - order.paidBdt;
+      if (body.amountBdt > outstanding) throw conflict(`Only ${Math.max(0, outstanding)} is owed on this order`);
       const payment = await tx.supplierPayment.create({
         data: { organizationId: orgId, orderId: id, amountBdt: body.amountBdt, method: body.method, reference: body.reference ?? null, recordedById: who.id, recordedByName: who.name },
       });
@@ -410,22 +456,186 @@ export async function procurementRoutes(app: FastifyInstance) {
     return reply.status(201).send(serializeOrder(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id }, include: orderInclude })));
   });
 
+  /** Send goods back to the supplier from batches this order delivered. */
+  app.post('/procurement/orders/:id/returns', { preHandler: [requirePermission('goodsreceipt:create'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        reason: z.string().trim().min(3).max(500),
+        lines: z.array(z.object({ orderLineId: z.string().min(1), quantity: z.number().int().min(1).max(1_000_000), batchNo: z.string().trim().min(1).max(60) })).min(1).max(100),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const who = actor(request);
+    const entryDate = await todayIn(orgId);
+    const created = await prisma.$transaction(
+      async (tx) => {
+        // The order's lock: two returns at once cannot both send back the last of a line.
+        await tx.$executeRaw`SELECT 1 FROM "PurchaseOrder" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`;
+        const order = await tx.purchaseOrder.findFirst({ where: { id, organizationId: orgId }, include: { lines: { include: { receiptLines: { select: { batchNo: true } } } }, supplier: { select: { name: true } } } });
+        if (!order) throw notFound('Purchase order');
+        const byId = new Map(order.lines.map((l) => [l.id, l]));
+        const wanted = new Map<string, number>();
+        for (const l of body.lines) {
+          const line = byId.get(l.orderLineId);
+          if (!line) throw badRequest('A return line is not on this order');
+          // Only what this supplier delivered on this line goes back against it.
+          if (!line.receiptLines.some((r) => r.batchNo === l.batchNo)) throw conflict(`Batch ${l.batchNo} was not received on this order`);
+          wanted.set(l.orderLineId, (wanted.get(l.orderLineId) ?? 0) + l.quantity);
+        }
+        for (const [lineId, qty] of wanted) {
+          const line = byId.get(lineId)!;
+          if (qty > line.receivedQty - line.returnedQty) throw conflict(`Only ${line.receivedQty - line.returnedQty} received on a line can be returned`);
+        }
+        let value = 0;
+        for (const l of body.lines) {
+          const line = byId.get(l.orderLineId)!;
+          await returnStockIn(tx, orgId, line.itemId, l.batchNo, l.quantity, { refType: 'purchaseOrder', refId: order.id, actorId: who.id, note: `Return on PO ${order.seq}: ${body.reason}` });
+          value += l.quantity * line.unitCostBdt;
+        }
+        for (const [lineId, qty] of wanted) await tx.purchaseOrderLine.update({ where: { id: lineId }, data: { returnedQty: { increment: qty } } });
+        await tx.purchaseOrder.update({ where: { id }, data: { returnedBdt: { increment: value } } });
+        const ret = await tx.purchaseReturn.create({
+          data: {
+            organizationId: orgId,
+            orderId: id,
+            valueBdt: value,
+            reason: body.reason,
+            returnedById: who.id,
+            returnedByName: who.name,
+            lines: { create: body.lines.map((l) => ({ orderLineId: l.orderLineId, quantity: l.quantity, batchNo: l.batchNo })) },
+          },
+        });
+        if (value > 0) {
+          await ensureChart(orgId, tx);
+          const account = await accountsByCode(tx, orgId, [STOCK_ACCOUNT, PAYABLES_ACCOUNT]);
+          await postEntry(
+            tx,
+            orgId,
+            {
+              entryDate,
+              memo: `Returned to ${order.supplier.name} on PO ${order.seq}: ${body.reason}`,
+              source: 'purchaseReturn',
+              sourceRef: ret.id,
+              lines: [
+                { accountId: account[PAYABLES_ACCOUNT]!, debitBdt: value, creditBdt: 0 },
+                { accountId: account[STOCK_ACCOUNT]!, debitBdt: 0, creditBdt: value },
+              ],
+            },
+            who,
+          );
+        }
+        return ret;
+      },
+      { timeout: 30_000 },
+    );
+    return reply.status(201).send({ returnId: created.id, valueBdt: created.valueBdt, order: serializeOrder(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id }, include: orderInclude })) });
+  });
+
+  // ---- Quotations -----------------------------------------------------------
+
+  /** A supplier's quote for an approved requisition: some or all of its items, at the supplier's price. */
+  app.post('/procurement/requisitions/:id/quotations', { preHandler: ORDER_WRITE }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        supplierId: z.string().min(1),
+        validUntil: z.string().datetime().optional().nullable(),
+        note: z.string().trim().max(500).optional().nullable(),
+        lines: z.array(z.object({ itemId: z.string().min(1), quantity: z.number().int().min(1).max(1_000_000), unitCostBdt: z.number().int().min(0).max(10_000_000) })).min(1).max(100),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const r = await prisma.purchaseRequisition.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true, lines: { select: { itemId: true } } } });
+    if (!r) throw notFound('Requisition');
+    if (r.status !== 'approved') throw conflict(`Quotes are taken for an approved requisition; this one is ${r.status}`);
+    const asked = new Set(r.lines.map((l) => l.itemId));
+    if (body.lines.some((l) => !asked.has(l.itemId))) throw badRequest('A quoted item is not on the requisition');
+    if (new Set(body.lines.map((l) => l.itemId)).size !== body.lines.length) throw badRequest('An item is quoted twice');
+    const supplier = await prisma.supplier.findFirst({ where: { id: body.supplierId, organizationId: orgId, active: true }, select: { id: true } });
+    if (!supplier) throw notFound('Supplier');
+    const who = actor(request);
+    try {
+      const q = await prisma.supplierQuotation.create({
+        data: {
+          organizationId: orgId,
+          requisitionId: r.id,
+          supplierId: supplier.id,
+          totalBdt: body.lines.reduce((s, l) => s + l.quantity * l.unitCostBdt, 0),
+          validUntil: body.validUntil ? new Date(body.validUntil) : null,
+          note: body.note ?? null,
+          recordedById: who.id,
+          recordedByName: who.name,
+          lines: { create: body.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unitCostBdt: l.unitCostBdt })) },
+        },
+        include: quotationInclude,
+      });
+      return reply.status(201).send(serializeQuotation(q));
+    } catch (err) {
+      if (isUniqueViolation(err)) throw conflict('This supplier has already quoted for this requisition');
+      throw err;
+    }
+  });
+
+  /** The quotes for a requisition, cheapest first, with what each leaves out. */
+  app.get('/procurement/requisitions/:id/quotations', { preHandler: ORDER_READ }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const r = await prisma.purchaseRequisition.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, lines: { select: { itemId: true } } } });
+    if (!r) throw notFound('Requisition');
+    const rows = await prisma.supplierQuotation.findMany({ where: { requisitionId: r.id, organizationId: request.user.orgId }, include: quotationInclude, orderBy: { totalBdt: 'asc' } });
+    const asked = r.lines.map((l) => l.itemId);
+    return {
+      quotations: rows.map((q) => {
+        const quoted = new Set(q.lines.map((l) => l.item.id));
+        return { ...serializeQuotation(q), missingItemIds: asked.filter((i) => !quoted.has(i)) };
+      }),
+    };
+  });
+
+  /** Accept a quote: it becomes the requisition's draft order, and the other quotes are declined. */
+  app.post('/procurement/quotations/:id/accept', { preHandler: ORDER_WRITE }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const orgId = request.user.orgId;
+    const who = actor(request);
+    try {
+      const o = await prisma.$transaction(async (tx) => {
+        const q = await tx.supplierQuotation.findFirst({ where: { id, organizationId: orgId }, include: { lines: true, supplier: { select: { active: true } } } });
+        if (!q) throw notFound('Quotation');
+        // The requisition claim below refuses a second order anyway; this says why.
+        if (q.status !== 'received') throw conflict(`This quotation is ${q.status}`);
+        if (q.validUntil && q.validUntil < new Date()) throw conflict('This quotation has lapsed');
+        if (!q.supplier.active) throw conflict('This supplier is no longer active');
+        // The requisition claim inside makes a second acceptance, of this quote or another, refuse.
+        const order = await createDraftOrder(tx, orgId, who, { supplierId: q.supplierId, requisitionId: q.requisitionId, expectedAt: null, note: q.note ?? `From quotation`, lines: q.lines });
+        await tx.supplierQuotation.update({ where: { id: q.id }, data: { status: 'accepted', orderId: order.id } });
+        await tx.supplierQuotation.updateMany({ where: { requisitionId: q.requisitionId, id: { not: q.id }, status: 'received' }, data: { status: 'declined' } });
+        return order;
+      });
+      return reply.status(201).send(serializeOrder(o));
+    } catch (err) {
+      if (isUniqueViolation(err)) throw conflict('That requisition already has an order');
+      throw err;
+    }
+  });
+
   /** What is owed to whom: received value not yet paid, by supplier. */
   app.get('/procurement/payables', { preHandler: [requireAnyPermission('ledger:read', 'purchaseorder:create'), requireActiveSubscription] }, async (request) => {
     const rows = await prisma.purchaseOrder.findMany({
       where: { organizationId: request.user.orgId, status: { not: 'cancelled' } },
-      select: { id: true, seq: true, receivedBdt: true, paidBdt: true, supplier: { select: { id: true, name: true } }, receipts: { select: { receivedAt: true }, orderBy: { receivedAt: 'asc' }, take: 1 } },
+      select: { id: true, seq: true, receivedBdt: true, returnedBdt: true, paidBdt: true, supplier: { select: { id: true, name: true } }, receipts: { select: { receivedAt: true }, orderBy: { receivedAt: 'asc' }, take: 1 } },
     });
-    const bySupplier = new Map<string, { supplier: { id: string; name: string }; receivedBdt: number; paidBdt: number; orders: Array<{ id: string; number: number; outstandingBdt: number; since: string | null }> }>();
+    const bySupplier = new Map<string, { supplier: { id: string; name: string }; receivedBdt: number; returnedBdt: number; paidBdt: number; orders: Array<{ id: string; number: number; outstandingBdt: number; since: string | null }> }>();
     for (const o of rows) {
-      const owed = o.receivedBdt - o.paidBdt;
-      const s = bySupplier.get(o.supplier.id) ?? { supplier: o.supplier, receivedBdt: 0, paidBdt: 0, orders: [] };
+      const owed = o.receivedBdt - o.returnedBdt - o.paidBdt;
+      const s = bySupplier.get(o.supplier.id) ?? { supplier: o.supplier, receivedBdt: 0, returnedBdt: 0, paidBdt: 0, orders: [] };
       s.receivedBdt += o.receivedBdt;
+      s.returnedBdt += o.returnedBdt;
       s.paidBdt += o.paidBdt;
-      if (owed > 0) s.orders.push({ id: o.id, number: o.seq, outstandingBdt: owed, since: o.receipts[0]?.receivedAt.toISOString() ?? null });
+      // A credit (returned after paying) is shown against its order too.
+      if (owed !== 0) s.orders.push({ id: o.id, number: o.seq, outstandingBdt: owed, since: o.receipts[0]?.receivedAt.toISOString() ?? null });
       bySupplier.set(o.supplier.id, s);
     }
-    const suppliers = [...bySupplier.values()].map((s) => ({ ...s, outstandingBdt: s.receivedBdt - s.paidBdt })).filter((s) => s.outstandingBdt > 0 || s.receivedBdt > 0);
+    const suppliers = [...bySupplier.values()].map((s) => ({ ...s, outstandingBdt: s.receivedBdt - s.returnedBdt - s.paidBdt })).filter((s) => s.outstandingBdt !== 0 || s.receivedBdt > 0);
     suppliers.sort((a, b) => b.outstandingBdt - a.outstandingBdt);
     return { suppliers, totalOutstandingBdt: suppliers.reduce((t, s) => t + s.outstandingBdt, 0) };
   });

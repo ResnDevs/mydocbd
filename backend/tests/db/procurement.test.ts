@@ -196,3 +196,121 @@ describe('procurement', () => {
     expect((await call('GET', '/procurement/orders', 'assistant')).statusCode).toBe(403);
   });
 });
+
+describe('returns to the supplier', () => {
+  let orderId: string;
+  let lineId: string;
+  let batches: string[];
+
+  beforeAll(async () => {
+    // The order above: 100 received in two batches, 300 of 500 paid.
+    const o = await prisma.purchaseOrder.findFirstOrThrow({ where: { organizationId: orgId, status: 'received' }, include: { lines: true, receipts: { include: { lines: true }, orderBy: { receivedAt: 'asc' } } } });
+    orderId = o.id;
+    lineId = o.lines[0]!.id;
+    batches = o.receipts.flatMap((r) => r.lines.map((l) => l.batchNo));
+    expect(o).toMatchObject({ receivedBdt: 500, paidBdt: 300 });
+    // A second order (free samples, so the payables are untouched) puts 50 more
+    // into the first batch and 10 into a batch the first order never delivered:
+    // the shelf then holds more than the first order may send back.
+    const second = (await call('POST', '/procurement/orders', 'purchase', { supplierId: o.supplierId, lines: [{ itemId, quantity: 60, unitCostBdt: 0 }] })).json();
+    await call('POST', `/procurement/orders/${second.id}/issue`, 'purchase');
+    expect((await receive(second.id, second.lines[0].id, 50, batches[0]!)).statusCode).toBe(201);
+    expect((await receive(second.id, second.lines[0].id, 10, `OTHER-${stamp}`)).statusCode).toBe(201);
+    expect(await stock()).toBe(160);
+  });
+  const ret = (lines: Array<{ quantity: number; batchNo: string }>, as: (typeof who)[number] = 'purchase') =>
+    call('POST', `/procurement/orders/${orderId}/returns`, as, { reason: 'Damaged in transit', lines: lines.map((l) => ({ orderLineId: lineId, ...l })) });
+
+  it('sends back a named batch that this order delivered, off the shelf and the payable together', async () => {
+    expect((await ret([{ quantity: 1, batchNo: batches[0]! }], 'assistant')).statusCode).toBe(403);
+    // On the shelf, but delivered by the other order.
+    expect((await ret([{ quantity: 1, batchNo: `OTHER-${stamp}` }])).statusCode).toBe(409);
+    // The second batch holds 40: the line could take back 41, the batch cannot.
+    expect((await ret([{ quantity: 41, batchNo: batches[1]! }])).statusCode).toBe(409);
+    // The first batch holds 110: the batch could give 101, the line received only 100.
+    expect((await ret([{ quantity: 101, batchNo: batches[0]! }])).statusCode).toBe(409);
+    expect(await stock()).toBe(160);
+
+    const done = await ret([{ quantity: 10, batchNo: batches[0]! }]);
+    expect(done.statusCode, done.body).toBe(201);
+    expect(done.json()).toMatchObject({ valueBdt: 50, order: { returnedBdt: 50, outstandingBdt: 150, lines: [expect.objectContaining({ returnedQty: 10 })] } });
+    expect(await stock()).toBe(150);
+    expect((await prisma.stockBatch.findFirstOrThrow({ where: { itemId, batchNo: batches[0]! } })).quantity).toBe(100);
+    expect((await prisma.stockMovement.findFirstOrThrow({ where: { itemId, reason: 'return' } })).delta).toBe(-10);
+    const entry = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: orgId, source: 'purchaseReturn' }, include: { lines: { include: { account: true } } } });
+    expect(entry.lines.map((l) => [l.account.code, l.debitBdt, l.creditBdt]).sort()).toEqual([
+      ['1200', 0, 50],
+      ['2000', 50, 0],
+    ]);
+    expect((await call('GET', '/procurement/payables', 'accountant')).json().totalOutstandingBdt).toBe(150);
+  });
+
+  it('turns a return after payment into a credit the supplier holds, and pays nothing more', async () => {
+    expect((await call('POST', `/procurement/orders/${orderId}/payments`, 'accountant', { amountBdt: 150, method: 'bank' })).statusCode).toBe(201);
+    const credit = await ret([{ quantity: 20, batchNo: batches[1]! }]);
+    expect(credit.json().order).toMatchObject({ returnedBdt: 150, paidBdt: 450, outstandingBdt: -100 });
+    expect((await call('POST', `/procurement/orders/${orderId}/payments`, 'accountant', { amountBdt: 1, method: 'cash' })).statusCode).toBe(409);
+    expect((await call('GET', '/procurement/payables', 'accountant')).json().totalOutstandingBdt).toBe(-100);
+  });
+});
+
+describe('quotations', () => {
+  let a: string;
+  let b: string;
+  let c: string;
+  let otherItem: string;
+  const supplier = async (name: string) => (await call('POST', '/procurement/suppliers', 'manager', { name: `${name} ${stamp}` })).json().id as string;
+  const approved = async (quantity = 10) => {
+    const r = await requisition('purchase', quantity);
+    await call('POST', `/procurement/requisitions/${r}/approve`, 'manager');
+    return r;
+  };
+  const quote = (r: string, supplierId: string, unitCostBdt: number, extra: Record<string, unknown> = {}) =>
+    call('POST', `/procurement/requisitions/${r}/quotations`, 'purchase', { supplierId, lines: [{ itemId, quantity: 10, unitCostBdt }], ...extra });
+
+  beforeAll(async () => {
+    [a, b, c] = [await supplier('Alpha'), await supplier('Beta'), await supplier('Gamma')];
+    otherItem = (await prisma.inventoryItem.create({ data: { organizationId: orgId, name: 'Not requisitioned', quantity: 0 } })).id;
+  });
+
+  it('takes one quote per supplier for an approved requisition, and compares them cheapest first', async () => {
+    const pending = await requisition('purchase', 10);
+    expect((await quote(pending, a, 6)).statusCode).toBe(409);
+    const r = await approved();
+    expect((await quote(r, a, 6)).statusCode).toBe(201);
+    expect((await quote(r, b, 5)).statusCode).toBe(201);
+    expect((await quote(r, a, 4)).statusCode).toBe(409);
+    expect((await call('POST', `/procurement/requisitions/${r}/quotations`, 'purchase', { supplierId: c, lines: [{ itemId: otherItem, quantity: 1, unitCostBdt: 1 }] })).statusCode).toBe(400);
+    expect((await call('POST', `/procurement/requisitions/${r}/quotations`, 'assistant', { supplierId: c, lines: [{ itemId, quantity: 1, unitCostBdt: 1 }] })).statusCode).toBe(403);
+    const list = (await call('GET', `/procurement/requisitions/${r}/quotations`, 'purchase')).json().quotations;
+    expect(list.map((q: { supplier: { id: string }; totalBdt: number }) => [q.supplier.id, q.totalBdt])).toEqual([
+      [b, 50],
+      [a, 60],
+    ]);
+
+    // Accepting the cheaper one makes the order and declines the other.
+    const bQuote = list[0].id as string;
+    const accepted = await call('POST', `/procurement/quotations/${bQuote}/accept`, 'purchase');
+    expect(accepted.statusCode, accepted.body).toBe(201);
+    expect(accepted.json()).toMatchObject({ status: 'draft', totalBdt: 50, supplier: { id: b }, requisitionId: r });
+    expect((await prisma.purchaseRequisition.findUniqueOrThrow({ where: { id: r } })).status).toBe('ordered');
+    const after = (await call('GET', `/procurement/requisitions/${r}/quotations`, 'purchase')).json().quotations;
+    expect(after.map((q: { status: string }) => q.status)).toEqual(['accepted', 'declined']);
+    expect((await call('POST', `/procurement/quotations/${list[1].id}/accept`, 'purchase')).statusCode).toBe(409);
+
+    // Cancelling that order reopens the choice.
+    expect((await call('POST', `/procurement/orders/${accepted.json().id}/cancel`, 'purchase')).statusCode).toBe(200);
+    expect((await call('POST', `/procurement/quotations/${list[1].id}/accept`, 'purchase')).json()).toMatchObject({ supplier: { id: a }, totalBdt: 60 });
+  });
+
+  it('refuses a lapsed quote, and makes only one order when two are accepted at once', async () => {
+    const r = await approved();
+    const lapsed = (await quote(r, c, 1, { validUntil: new Date(Date.now() - 60_000).toISOString() })).json().id;
+    expect((await call('POST', `/procurement/quotations/${lapsed}/accept`, 'purchase')).statusCode).toBe(409);
+    const [qa, qb] = [(await quote(r, a, 6)).json().id, (await quote(r, b, 5)).json().id];
+    const both = await Promise.all([call('POST', `/procurement/quotations/${qa}/accept`, 'purchase'), call('POST', `/procurement/quotations/${qb}/accept`, 'purchase')]);
+    expect(both.map((x) => x.statusCode).sort()).toEqual([201, 409]);
+    expect(await prisma.purchaseOrder.count({ where: { requisitionId: r } })).toBe(1);
+    expect(await prisma.supplierQuotation.count({ where: { requisitionId: r, status: 'accepted' } })).toBe(1);
+  });
+});

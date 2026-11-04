@@ -49,7 +49,7 @@ export async function accountsByCode(db: Prisma.TransactionClient, orgId: string
 /** Serialises posting and closing for one clinic. Transaction-scoped, so it works through the pooler. */
 export const lockLedger = (tx: Prisma.TransactionClient, orgId: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ledger:${orgId}`}))`;
 
-export type LedgerLine = { accountId: string; debitBdt: number; creditBdt: number; memo?: string | null };
+export type LedgerLine = { accountId: string; debitBdt: number; creditBdt: number; memo?: string | null; costCentreId?: string | null };
 
 /**
  * Posts one entry. The caller has checked that it balances and that its
@@ -77,7 +77,7 @@ export async function postEntry(
       reversesId: entry.reversesId ?? null,
       postedById: who.id,
       postedByName: who.name,
-      lines: { create: entry.lines.map((l) => ({ accountId: l.accountId, debitBdt: l.debitBdt, creditBdt: l.creditBdt, memo: l.memo ?? null })) },
+      lines: { create: entry.lines.map((l) => ({ accountId: l.accountId, debitBdt: l.debitBdt, creditBdt: l.creditBdt, memo: l.memo ?? null, costCentreId: l.costCentreId ?? null })) },
     },
   });
 }

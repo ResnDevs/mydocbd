@@ -539,6 +539,14 @@ const criticalAdmissionIn = async (t: Tenant) => {
   return (await prisma.admission.create({ data: { organizationId: t.orgId, patientId: await patientIn(t), wardId: ward.id, bedId: bed.id } })).id;
 };
 const theatreForPatient = new Map<string, string>();
+/** A running infusion on a current admission of a tenant; the map remembers its admission. */
+const admissionOfInfusion = new Map<string, string>();
+const infusionIn = async (t: Tenant) => {
+  const admissionId = await criticalAdmissionIn(t);
+  const i = await prisma.infusion.create({ data: { organizationId: t.orgId, admissionId, drug: `${tagOf(t)} infusion ${++seq}`, concentration: '1 mg/ml', startedByName: 'x', rates: { create: [{ rateMlPerHour: 2, changedByName: 'x' }] } } });
+  admissionOfInfusion.set(i.id, admissionId);
+  return i.id;
+};
 const hourAhead = (n: number) => new Date(Date.now() + (100 + n) * 3_600_000).toISOString();
 
 /** Procurement records of a tenant, named so a leak of them is visible. */
@@ -558,6 +566,52 @@ const purchaseOrderIn = async (t: Tenant, extra: Record<string, unknown> = {}) =
     },
   })).id;
 const nearSupplierFor = new Map<string, string>();
+/** An order of a tenant fully received into batch RB, all five still on the shelf. */
+const receivedOrderIn = async (t: Tenant) => {
+  const itemId = await stockItemIn(t);
+  await prisma.inventoryItem.update({ where: { id: itemId }, data: { quantity: 5 } });
+  await prisma.stockMovement.create({ data: { organizationId: t.orgId, itemId, delta: 5, balanceAfter: 5, reason: 'receive' } });
+  await prisma.stockBatch.create({ data: { organizationId: t.orgId, itemId, batchNo: 'RB', quantity: 5, receivedQty: 5 } });
+  const order = await prisma.purchaseOrder.create({
+    data: { organizationId: t.orgId, supplierId: await supplierIn(t), status: 'received', totalBdt: 50, receivedBdt: 50, createdById: 'x', createdByName: 'x', lines: { create: [{ itemId, quantity: 5, unitCostBdt: 10, receivedQty: 5 }] } },
+    include: { lines: true },
+  });
+  await prisma.goodsReceipt.create({ data: { organizationId: t.orgId, orderId: order.id, valueBdt: 50, receivedById: 'x', receivedByName: 'x', lines: { create: [{ orderLineId: order.lines[0]!.id, quantity: 5, batchNo: 'RB' }] } } });
+  return order.id;
+};
+/** An approved requisition of a tenant for one of its items. */
+const approvedRequisitionIn = async (t: Tenant) =>
+  (await prisma.purchaseRequisition.create({ data: { organizationId: t.orgId, status: 'approved', requestedById: 'x', requestedByName: 'x', lines: { create: [{ itemId: await stockItemIn(t), quantity: 3 }] } } })).id;
+const itemOfRequisition = async (id: string) => (await prisma.requisitionLine.findFirstOrThrow({ where: { requisitionId: id } })).itemId;
+const requisitionForSupplier = new Map<string, string>();
+/** Ledger records of a tenant: a cost centre, an income line, a bank account with a statement line and the book line that matches it. */
+const costCentreIn = async (t: Tenant) => (await prisma.costCentre.create({ data: { organizationId: t.orgId, code: `CC${++seq}`, name: `${tagOf(t)} centre ${seq}` } })).id;
+const incomeLineIn = async (t: Tenant) => {
+  const [cash, income] = await Promise.all(
+    (['asset', 'income'] as const).map((type) => prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name: `${tagOf(t)} ${type}`, type } })),
+  );
+  const e = await prisma.journalEntry.create({
+    data: { organizationId: t.orgId, entryDate: new Date(), memo: `${tagOf(t)} takings`, postedById: 'x', postedByName: 'x', lines: { create: [{ accountId: cash!.id, debitBdt: 9 }, { accountId: income!.id, creditBdt: 9 }] } },
+    include: { lines: true },
+  });
+  return e.lines.find((l) => l.accountId === income!.id)!.id;
+};
+const bookLineOfStatement = new Map<string, string>();
+const bankIn = async (t: Tenant, matched = false) => {
+  const bank = await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `B${++seq}`, name: `${tagOf(t)} bank`, type: 'asset' } });
+  const other = await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `B${++seq}`, name: 'Capital', type: 'equity' } });
+  const e = await prisma.journalEntry.create({
+    data: { organizationId: t.orgId, entryDate: new Date(), memo: 'Deposit', postedById: 'x', postedByName: 'x', lines: { create: [{ accountId: bank.id, debitBdt: 250 }, { accountId: other.id, creditBdt: 250 }] } },
+    include: { lines: true },
+  });
+  const bookLine = e.lines.find((l) => l.accountId === bank.id)!.id;
+  const line = await prisma.bankStatementLine.create({
+    data: { organizationId: t.orgId, accountId: bank.id, date: new Date(), description: `${tagOf(t)} deposit ${seq}`, amountBdt: 250, importedById: 'x', importedByName: 'x', matchedLineId: matched ? bookLine : null },
+  });
+  bookLineOfStatement.set(line.id, bookLine);
+  return { accountId: bank.id, statementLineId: line.id, description: line.description };
+};
+const lineForCentre = new Map<string, string>();
 /** A stock item of a tenant with five on the shelf and the ledger row that says so. */
 const stockedItemIn = async (t: Tenant) => {
   const item = await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} suture ${++seq}`, quantity: 5 } });
@@ -1099,6 +1153,82 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.journalLine.count({ where: { accountId: id } }),
     },
     {
+      label: 'rename a cost centre',
+      role: 'admin', method: 'PATCH',
+      seed: (t) => costCentreIn(t),
+      url: (id) => `/ledger/cost-centres/${id}`,
+      payload: () => ({ name: 'Renamed by an outsider' }),
+      snapshot: (id) => prisma.costCentre.findUnique({ where: { id }, select: { name: true, active: true } }),
+    },
+    {
+      label: 'post a journal entry under a cost centre',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const centre = await costCentreIn(t);
+        lineForCentre.set(centre, (await prisma.ledgerAccount.create({ data: { organizationId: near.orgId, code: `X${++seq}`, name: 'Near income', type: 'income' } })).id);
+        return centre;
+      },
+      url: () => '/ledger/entries',
+      payload: (_t, id) => ({ memo: 'Cross-tenant centre', lines: [{ accountId: lineForCentre.get(id), debitBdt: 10 }, { accountId: lineForCentre.get(id), creditBdt: 10, costCentreId: id }] }),
+      snapshot: (id) => prisma.journalLine.count({ where: { costCentreId: id } }),
+    },
+    {
+      label: 'put a journal line under a cost centre',
+      role: 'admin', method: 'PUT',
+      seed: async (t) => {
+        const lineId = await incomeLineIn(t);
+        lineForCentre.set(lineId, await costCentreIn(near));
+        return lineId;
+      },
+      url: (id) => `/ledger/lines/${id}/cost-centre`,
+      payload: (_t, id) => ({ costCentreId: lineForCentre.get(id) }),
+      snapshot: (id) => prisma.journalLine.findUnique({ where: { id }, select: { costCentreId: true } }),
+    },
+    {
+      label: "put a journal line under another clinic's cost centre",
+      role: 'admin', method: 'PUT',
+      seed: async (t) => {
+        const centre = await costCentreIn(t);
+        lineForCentre.set(centre, await incomeLineIn(near));
+        return centre;
+      },
+      url: (id) => `/ledger/lines/${lineForCentre.get(id)}/cost-centre`,
+      payload: (_t, id) => ({ costCentreId: id }),
+      snapshot: (id) => prisma.journalLine.count({ where: { costCentreId: id } }),
+    },
+    {
+      label: 'import a bank statement',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await bankIn(t)).accountId,
+      url: () => '/ledger/bank/statement',
+      payload: (_t, id) => ({ accountId: id, lines: [{ date: '2030-01-01', description: 'Imported', amountBdt: 5 }] }),
+      snapshot: (id) => prisma.bankStatementLine.count({ where: { accountId: id } }),
+    },
+    {
+      label: 'match a bank statement line',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await bankIn(t)).statementLineId,
+      url: (id) => `/ledger/bank/statement-lines/${id}/match`,
+      payload: (_t, id) => ({ journalLineId: bookLineOfStatement.get(id) }),
+      snapshot: (id) => prisma.bankStatementLine.findUnique({ where: { id }, select: { matchedLineId: true } }),
+    },
+    {
+      label: 'unmatch a bank statement line',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await bankIn(t, true)).statementLineId,
+      url: (id) => `/ledger/bank/statement-lines/${id}/unmatch`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.bankStatementLine.findUnique({ where: { id }, select: { matchedLineId: true } }),
+    },
+    {
+      label: 'auto-match a bank account',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await bankIn(t)).accountId,
+      url: () => '/ledger/bank/auto-match',
+      payload: (_t, id) => ({ accountId: id }),
+      snapshot: (id) => prisma.bankStatementLine.findMany({ where: { accountId: id }, select: { matchedLineId: true } }),
+    },
+    {
       label: 'rename a ledger account',
       role: 'admin', method: 'PATCH',
       seed: async (t) => (await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `X${++seq}`, name: `${tagOf(t)} Petty cash`, type: 'asset' } })).id,
@@ -1399,6 +1529,57 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: async (id) => ({ order: await prisma.purchaseOrder.findUnique({ where: { id }, select: { paidBdt: true } }), payments: await prisma.supplierPayment.count({ where: { orderId: id } }) }),
     },
     {
+      label: "set an employee's tax withholding",
+      role: 'admin', method: 'POST',
+      // Paid enough to owe tax, so a write that crossed clinics would show.
+      seed: async (t) => (await prisma.employee.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Taxed ${++seq}`, designation: 'Consultant', joinedAt: new Date('2020-01-01'), basicBdt: 300_000, monthlyTaxBdt: 1 } })).id,
+      url: () => '/hr/tax/apply',
+      payload: (_t, id) => ({ year: 2026, employeeIds: [id] }),
+      snapshot: (id) => prisma.employee.findUnique({ where: { id }, select: { monthlyTaxBdt: true } }),
+    },
+    {
+      label: 'return goods to the supplier',
+      role: 'admin', method: 'POST',
+      seed: (t) => receivedOrderIn(t),
+      url: (id) => `/procurement/orders/${id}/returns`,
+      payload: async (_t, id) => ({ reason: 'Damaged', lines: [{ orderLineId: (await prisma.purchaseOrderLine.findFirstOrThrow({ where: { orderId: id } })).id, quantity: 1, batchNo: 'RB' }] }),
+      snapshot: async (id) => ({ order: await prisma.purchaseOrder.findUnique({ where: { id }, select: { returnedBdt: true } }), returns: await prisma.purchaseReturn.count({ where: { orderId: id } }) }),
+    },
+    {
+      label: 'record a quotation for a requisition',
+      role: 'admin', method: 'POST',
+      seed: (t) => approvedRequisitionIn(t),
+      url: (id) => `/procurement/requisitions/${id}/quotations`,
+      payload: async (_t, id) => ({ supplierId: await supplierIn(near), lines: [{ itemId: await itemOfRequisition(id), quantity: 3, unitCostBdt: 7 }] }),
+      snapshot: (id) => prisma.supplierQuotation.count({ where: { requisitionId: id } }),
+    },
+    {
+      label: "record another clinic's supplier's quotation",
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const supplierId = await supplierIn(t);
+        requisitionForSupplier.set(supplierId, await approvedRequisitionIn(near));
+        return supplierId;
+      },
+      url: (id) => `/procurement/requisitions/${requisitionForSupplier.get(id)}/quotations`,
+      payload: async (_t, id) => ({ supplierId: id, lines: [{ itemId: await itemOfRequisition(requisitionForSupplier.get(id)!), quantity: 3, unitCostBdt: 7 }] }),
+      snapshot: (id) => prisma.supplierQuotation.count({ where: { supplierId: id } }),
+    },
+    {
+      label: 'accept a quotation',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const requisitionId = await approvedRequisitionIn(t);
+        const q = await prisma.supplierQuotation.create({
+          data: { organizationId: t.orgId, requisitionId, supplierId: await supplierIn(t), totalBdt: 21, recordedById: 'x', recordedByName: 'x', lines: { create: [{ itemId: await itemOfRequisition(requisitionId), quantity: 3, unitCostBdt: 7 }] } },
+        });
+        return q.id;
+      },
+      url: (id) => `/procurement/quotations/${id}/accept`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.supplierQuotation.findUnique({ where: { id }, select: { status: true, orderId: true } }),
+    },
+    {
       label: 'bill an imaging study',
       role: 'admin', method: 'POST',
       seed: async (t) =>
@@ -1466,6 +1647,37 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       url: (id) => `/admissions/${id}/ventilation`,
       payload: () => ({ mode: 'CPAP', fio2: 30 }),
       snapshot: (id) => prisma.ventilatorSetting.count({ where: { admissionId: id } }),
+    },
+    {
+      label: 'record an implant in an operation',
+      role: 'admin', method: 'POST',
+      seed: (t) => caseIn(t, { status: 'in_progress', signInAt: new Date(), timeOutAt: new Date(), startedAt: new Date() }),
+      url: (id) => `/theatre/cases/${id}/implants`,
+      payload: () => ({ name: 'Hip stem', manufacturer: 'OrthoCo', lotNumber: `LOT-${++seq}` }),
+      snapshot: (id) => prisma.surgeryImplant.count({ where: { caseId: id } }),
+    },
+    {
+      label: 'start an infusion',
+      role: 'admin', method: 'POST',
+      seed: (t) => criticalAdmissionIn(t),
+      url: (id) => `/admissions/${id}/infusions`,
+      payload: () => ({ drug: 'Noradrenaline', concentration: '4 mg in 50 ml', rateMlPerHour: 5 }),
+      snapshot: (id) => prisma.infusion.count({ where: { admissionId: id } }),
+    },
+    {
+      label: "change an infusion's rate",
+      role: 'admin', method: 'POST',
+      seed: (t) => infusionIn(t),
+      url: (id) => `/admissions/${admissionOfInfusion.get(id)}/infusions/${id}/rate`,
+      payload: () => ({ rateMlPerHour: 9 }),
+      snapshot: (id) => prisma.infusionRate.count({ where: { infusionId: id } }),
+    },
+    {
+      label: 'stop an infusion',
+      role: 'admin', method: 'POST',
+      seed: (t) => infusionIn(t),
+      url: (id) => `/admissions/${admissionOfInfusion.get(id)}/infusions/${id}/stop`,
+      snapshot: (id) => prisma.infusion.findUnique({ where: { id }, select: { stoppedAt: true } }),
     },
     {
       label: 'record a transfusion',
@@ -1668,6 +1880,25 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const id = await purchaseOrderIn(t);
       return { url: `/procurement/orders/${id}`, text: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id } })).note! };
     } },
+    { label: 'a bank reconciliation', role: 'admin', seed: async (t) => {
+      const b = await bankIn(t);
+      return { url: `/ledger/bank/reconciliation?accountId=${b.accountId}&through=2099-01-01`, text: b.description };
+    } },
+    { label: "a payroll's bank transfer file", role: 'admin', seed: async (t) => {
+      const accountName = `${tagOf(t)} SALARY ACCOUNT ${++seq}`;
+      const e = await prisma.employee.create({
+        data: { organizationId: t.orgId, name: `${tagOf(t)} Banked ${seq}`, designation: 'Nurse', joinedAt: new Date('2020-01-01'), basicBdt: 20_000, payMethod: 'bank', bankName: 'Sonali Bank', bankAccountName: accountName, bankAccountNumber: '1234567890', bankRoutingNumber: '200274950' },
+      });
+      const run = await prisma.payrollRun.create({ data: { organizationId: t.orgId, period: `${1900 + ++seq}-05`, status: 'approved', preparedById: 'x', preparedByName: 'x' } });
+      await prisma.payslip.create({ data: { runId: run.id, employeeId: e.id, basicBdt: 20_000, allowancesBdt: 0, grossBdt: 20_000, daysInMonth: 30, unpaidDays: 0, deductionBdt: 0, netBdt: 20_000 } });
+      return { url: `/hr/payroll/runs/${run.id}/bank-transfer`, text: accountName };
+    } },
+    { label: "a requisition's quotations", role: 'admin', seed: async (t) => {
+      const requisitionId = await approvedRequisitionIn(t);
+      const supplierId = await supplierIn(t);
+      await prisma.supplierQuotation.create({ data: { organizationId: t.orgId, requisitionId, supplierId, totalBdt: 7, recordedById: 'x', recordedByName: 'x' } });
+      return { url: `/procurement/requisitions/${requisitionId}/quotations`, text: (await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } })).name };
+    } },
     { label: 'an image of a study', role: 'admin', seed: async (t) => {
       // The file's own bytes carry the marker, so serving another clinic's film shows in the body.
       const text = `${tagOf(t)} film ${++seq}`;
@@ -1685,6 +1916,17 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const by = `${tagOf(t)} fluid nurse ${++seq}`;
       await prisma.fluidEntry.create({ data: { organizationId: t.orgId, admissionId: id, direction: 'in', route: 'oral', volumeMl: 50, recordedByName: by } });
       return { url: `/admissions/${id}/fluids`, text: by };
+    } },
+    { label: "an admission's infusion chart", role: 'admin', seed: async (t) => {
+      const id = await infusionIn(t);
+      const i = await prisma.infusion.findUniqueOrThrow({ where: { id } });
+      return { url: `/admissions/${admissionOfInfusion.get(id)}/infusions`, text: i.drug };
+    } },
+    { label: 'an implant recall by lot', role: 'admin', seed: async (t) => {
+      const caseId = await caseIn(t, { status: 'in_progress', signInAt: new Date(), timeOutAt: new Date(), startedAt: new Date() });
+      // The same lot in both clinics: each recall must name only its own patient.
+      await prisma.surgeryImplant.create({ data: { organizationId: t.orgId, caseId, name: `${tagOf(t)} stem`, manufacturer: 'OrthoCo', lotNumber: 'SHARED-LOT', recordedByName: 'x' } });
+      return { url: '/theatre/implants?lot=SHARED-LOT', text: `${tagOf(t)} stem` };
     } },
     { label: "an admission's ventilator chart", role: 'admin', seed: async (t) => {
       const id = await criticalAdmissionIn(t);
@@ -1849,6 +2091,12 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       const employeeId = await employeeIn(t);
       await prisma.leaveRequest.create({ data: { organizationId: t.orgId, employeeId, kind: 'casual', fromDate: new Date('2021-06-01'), toDate: new Date('2021-06-01'), days: 1, reason, requestedById: 'x' } });
       return reason;
+    } }],
+    ['cost centres', { url: '/ledger/cost-centres', role: 'admin', seed: async (t) => (await prisma.costCentre.findUniqueOrThrow({ where: { id: await costCentreIn(t) } })).name }],
+    ['the cost centre report', { url: '/ledger/cost-centres/report?from=2000-01-01&to=2099-12-31', role: 'admin', seed: async (t) => (await prisma.costCentre.findUniqueOrThrow({ where: { id: await costCentreIn(t) } })).name }],
+    ['the income tax computation', { url: '/hr/tax/computation?year=2026', role: 'admin', seed: async (t) => {
+      const id = await employeeIn(t, 'Taxpayer');
+      return (await prisma.employee.findUniqueOrThrow({ where: { id } })).name;
     } }],
     ['payroll runs', { url: '/hr/payroll/runs', role: 'admin', seed: async (t) => {
       const preparedByName = named(t, 'Payroll');
@@ -2525,5 +2773,40 @@ describe('writes that spread a parsed body', () => {
     expect(ward.statusCode).toBe(201);
     const head = await call('PATCH', `/org/hospital/departments/${dept.id}`, 'admin', { headDoctorId: near.doctorId });
     expect(head.statusCode).toBe(200);
+  });
+});
+
+describe("a clinic's own settings and codes stay its own", () => {
+  // Endpoints that take no identifier: each acts on the caller's clinic by
+  // construction. What can still go wrong is reading or writing the other
+  // clinic's row of the same kind, so the far clinic holds one first.
+  beforeAll(async () => {
+    const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: near.orgId, role: 'admin' as never } });
+    for (const slug of ['accountant', 'hr_manager']) {
+      const role = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug } });
+      if (!(await prisma.userAccessRole.findFirst({ where: { userId: admin.id, roleId: role.id } }))) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: role.id } });
+    }
+  });
+
+  it("reads and sets only the caller's tax rules", async () => {
+    const rules = { exemptDivisor: 0, exemptCapBdt: 0, generalThresholdBdt: 0, femaleSeniorThresholdBdt: 0, disabledThresholdBdt: 0, freedomFighterThresholdBdt: 0, bands: [{ widthBdt: null, ratePercent: 7 }], updatedById: 'x' };
+    await prisma.taxPolicy.upsert({ where: { organizationId: far.orgId }, create: { organizationId: far.orgId, ...rules, minimumTaxBdt: 98_765 }, update: { minimumTaxBdt: 98_765 } });
+    const read = await call('GET', '/hr/tax-policy', 'admin');
+    expect(read.statusCode, read.body).toBe(200);
+    expect(read.body).not.toContain('98765');
+    const put = await call('PUT', '/hr/tax-policy', 'admin', { exemptDivisor: 3, exemptCapBdt: 1, thresholds: { general: 1, female_or_senior: 1, disabled: 1, freedom_fighter: 1 }, bands: [{ widthBdt: null, ratePercent: 1 }], minimumTaxBdt: 11 });
+    expect(put.statusCode, put.body).toBe(200);
+    expect((await prisma.taxPolicy.findUniqueOrThrow({ where: { organizationId: far.orgId } })).minimumTaxBdt).toBe(98_765);
+    expect((await prisma.taxPolicy.findUniqueOrThrow({ where: { organizationId: near.orgId } })).minimumTaxBdt).toBe(11);
+  });
+
+  it("creates a cost centre under the caller's clinic, whatever codes the other uses", async () => {
+    const code = `SAME${++seq}`;
+    await prisma.costCentre.create({ data: { organizationId: far.orgId, code, name: `${MARKER} centre` } });
+    const res = await call('POST', '/ledger/cost-centres', 'admin', { code, name: 'Near centre' });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.body).not.toContain(MARKER);
+    expect(await prisma.costCentre.findFirstOrThrow({ where: { id: res.json().id } })).toMatchObject({ organizationId: near.orgId });
+    expect(await prisma.costCentre.count({ where: { organizationId: far.orgId, code } })).toBe(1);
   });
 });

@@ -150,6 +150,21 @@ export async function takeStockIn(tx: Tx, orgId: string, itemId: string, quantit
   return take(tx, await lockItem(tx, orgId, itemId), quantity, reason, ref);
 }
 
+/**
+ * Goods going back to the supplier come off the shelf from the batch named,
+ * never whichever expires first: what is returned is that damaged, recalled
+ * or short-dated batch. Refuses more than the batch still holds.
+ */
+export async function returnStockIn(tx: Tx, orgId: string, itemId: string, batchNo: string, quantity: number, ref: StockRef) {
+  const item = await lockItem(tx, orgId, itemId);
+  const batch = await tx.stockBatch.findUnique({ where: { itemId_batchNo: { itemId, batchNo } } });
+  if (!batch) throw Object.assign(new Error(`Batch ${batchNo} is not on the shelf`), { statusCode: 409 });
+  const n = Math.min(batch.quantity, item.quantity);
+  if (quantity > n) throw Object.assign(new Error(`Only ${n} of batch ${batchNo} are on the shelf`), { statusCode: 409 });
+  await tx.stockBatch.update({ where: { id: batch.id }, data: { quantity: { decrement: quantity } } });
+  return record(tx, item, -quantity, 'return', ref, batch.id);
+}
+
 /** A signed correction: more goes in unbatched, less comes out as an adjustment. */
 export async function changeStock(orgId: string, itemId: string, delta: number, ref: StockRef) {
   return prisma.$transaction(async (tx) => {

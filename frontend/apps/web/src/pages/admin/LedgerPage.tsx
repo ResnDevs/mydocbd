@@ -16,9 +16,10 @@ type Entry = {
   postedByName: string;
   reverses: { id: string; number: number } | null;
   reversedBy: { id: string; number: number } | null;
-  lines: Array<{ accountId: string; code: string; name: string; debit: number; credit: number; memo: string | null }>;
+  lines: Array<{ id: string; accountId: string; code: string; name: string; debit: number; credit: number; memo: string | null; costCentre: CostCentre | null }>;
   total: number;
 };
+type CostCentre = { id: string; code: string; name: string; active?: boolean };
 type TrialBalance = { accounts: Account[]; totals: { debit: number; credit: number; balanced: boolean }; income: number; expenses: number; netIncome: number };
 
 const TYPE_LABEL: Record<AccountType, string> = { asset: 'Assets', liability: 'Liabilities', equity: 'Equity', income: 'Income', expense: 'Expenses' };
@@ -26,6 +27,10 @@ const TYPES = Object.keys(TYPE_LABEL) as AccountType[];
 const taka = (n: number) => `${n < 0 ? '−' : ''}৳${Math.abs(n).toLocaleString('en-BD')}`;
 const today = () => new Date().toLocaleDateString('en-CA');
 const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+
+function useCostCentres() {
+  return useQuery({ queryKey: ['ledger', 'cost-centres'], queryFn: async () => (await apiFetch<{ costCentres: CostCentre[] }>('/ledger/cost-centres')).costCentres });
+}
 
 function useAccounts() {
   return useQuery({ queryKey: ['ledger', 'accounts'], queryFn: async () => (await apiFetch<{ accounts: Account[] }>('/ledger/accounts')).accounts });
@@ -161,13 +166,14 @@ function AccountsTab({ canPost }: { canPost: boolean }) {
   );
 }
 
-type DraftLine = { accountId: string; debit: string; credit: string };
-const blank = (): DraftLine => ({ accountId: '', debit: '', credit: '' });
+type DraftLine = { accountId: string; debit: string; credit: string; costCentreId: string };
+const blank = (): DraftLine => ({ accountId: '', debit: '', credit: '', costCentreId: '' });
 
 function JournalTab({ canPost }: { canPost: boolean }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const accounts = useAccounts();
+  const centres = useCostCentres();
   const entries = useQuery({ queryKey: ['ledger', 'entries'], queryFn: async () => (await apiFetch<{ entries: Entry[] }>('/ledger/entries')).entries });
   const [entryDate, setEntryDate] = useState(today());
   const [memo, setMemo] = useState('');
@@ -185,7 +191,7 @@ function JournalTab({ canPost }: { canPost: boolean }) {
         body: JSON.stringify({
           entryDate,
           memo: memo.trim(),
-          lines: lines.map((l) => ({ accountId: l.accountId, debitBdt: Number(l.debit) || 0, creditBdt: Number(l.credit) || 0 })),
+          lines: lines.map((l) => ({ accountId: l.accountId, debitBdt: Number(l.debit) || 0, creditBdt: Number(l.credit) || 0, costCentreId: l.costCentreId || null })),
         }),
       }),
     onSuccess: () => {
@@ -214,6 +220,13 @@ function JournalTab({ canPost }: { canPost: boolean }) {
   });
 
   const usable = (accounts.data ?? []).filter((a) => a.active);
+  const typeOf = (id: string) => (accounts.data ?? []).find((a) => a.id === id)?.type;
+  const liveCentres = (centres.data ?? []).filter((c) => c.active);
+  const retag = useMutation({
+    mutationFn: ({ lineId, costCentreId }: { lineId: string; costCentreId: string | null }) => apiFetch(`/ledger/lines/${lineId}/cost-centre`, { method: 'PUT', body: JSON.stringify({ costCentreId }) }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['ledger'] }),
+    onError: (e) => showToast(errorText(e, 'Could not change the cost centre')),
+  });
   const setLine = (i: number, patch: Partial<DraftLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
   return (
@@ -249,6 +262,16 @@ function JournalTab({ canPost }: { canPost: boolean }) {
                 </select>
                 <input className="input" style={{ width: 120 }} type="number" min={0} placeholder="Debit" value={l.debit} onChange={(e) => setLine(i, { debit: e.target.value, credit: e.target.value ? '' : l.credit })} />
                 <input className="input" style={{ width: 120 }} type="number" min={0} placeholder="Credit" value={l.credit} onChange={(e) => setLine(i, { credit: e.target.value, debit: e.target.value ? '' : l.debit })} />
+                {liveCentres.length && (typeOf(l.accountId) === 'income' || typeOf(l.accountId) === 'expense') ? (
+                  <select className="input" style={{ width: 160 }} value={l.costCentreId} onChange={(e) => setLine(i, { costCentreId: e.target.value })}>
+                    <option value="">No cost centre</option>
+                    {liveCentres.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} · {c.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
                 {lines.length > 2 ? (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>
                     Remove
@@ -304,8 +327,27 @@ function JournalTab({ canPost }: { canPost: boolean }) {
               <div style={{ display: 'grid', gap: 2, marginTop: 6 }}>
                 {e.lines.map((l, i) => (
                   <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 100px 100px', gap: 8, paddingLeft: l.credit ? 24 : 0 }}>
-                    <span>
+                    <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                       {l.code} · {l.name}
+                      {canPost && liveCentres.length && (typeOf(l.accountId) === 'income' || typeOf(l.accountId) === 'expense') ? (
+                        <select
+                          className="input"
+                          style={{ width: 150, padding: '2px 6px', fontSize: 12 }}
+                          value={l.costCentre?.id ?? ''}
+                          disabled={retag.isPending}
+                          onChange={(ev) => retag.mutate({ lineId: l.id, costCentreId: ev.target.value || null })}
+                          title="Cost centre"
+                        >
+                          <option value="">No cost centre</option>
+                          {liveCentres.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.code}
+                            </option>
+                          ))}
+                        </select>
+                      ) : l.costCentre ? (
+                        <Badge variant="muted">{l.costCentre.code}</Badge>
+                      ) : null}
                     </span>
                     <span style={{ textAlign: 'right' }}>{l.debit ? taka(l.debit) : ''}</span>
                     <span style={{ textAlign: 'right' }}>{l.credit ? taka(l.credit) : ''}</span>
@@ -546,14 +588,306 @@ function PeriodTab({ canClose }: { canClose: boolean }) {
   );
 }
 
+type CentreReport = { centres: Array<{ costCentre: CostCentre | null; income: number; expenses: number; net: number; lines: Array<{ code: string; name: string; type: string; amount: number }> }> };
+
+function CostCentresTab({ canPost }: { canPost: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const centres = useCostCentres();
+  const [form, setForm] = useState({ code: '', name: '' });
+  const [range, setRange] = useState(() => ({ from: `${today().slice(0, 8)}01`, to: today() }));
+  const report = useQuery({ queryKey: ['ledger', 'centre-report', range], queryFn: () => apiFetch<CentreReport>(`/ledger/cost-centres/report?from=${range.from}&to=${range.to}`) });
+  const add = useMutation({
+    mutationFn: () => apiFetch('/ledger/cost-centres', { method: 'POST', body: JSON.stringify({ code: form.code.trim(), name: form.name.trim() }) }),
+    onSuccess: () => {
+      setForm({ code: '', name: '' });
+      void qc.invalidateQueries({ queryKey: ['ledger'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not add the cost centre')),
+  });
+  const toggle = useMutation({
+    mutationFn: (c: CostCentre) => apiFetch(`/ledger/cost-centres/${c.id}`, { method: 'PATCH', body: JSON.stringify({ active: !c.active }) }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['ledger'] }),
+    onError: (e) => showToast(errorText(e, 'Could not change the cost centre')),
+  });
+  return (
+    <>
+      <Card style={{ marginBottom: 16 }}>
+        <div className="card-h">
+          <h3>Cost centres</h3>
+        </div>
+        <div style={{ padding: 12, display: 'grid', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {(centres.data ?? []).map((c) => (
+              <span key={c.id} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                <Badge variant={c.active ? 'blue' : 'muted'}>
+                  {c.code} · {c.name}
+                </Badge>
+                {canPost ? (
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={toggle.isPending} onClick={() => toggle.mutate(c)}>
+                    {c.active ? 'Retire' : 'Restore'}
+                  </button>
+                ) : null}
+              </span>
+            ))}
+            {centres.data && centres.data.length === 0 ? <span className="muted">None yet: add a ward, a department or a service.</span> : null}
+          </div>
+          {canPost ? (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <input className="input" style={{ width: 100 }} placeholder="Code" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} />
+              <input className="input" style={{ width: 220 }} placeholder="Name, e.g. Outpatients" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+              <button type="button" className="btn btn-soft btn-sm" disabled={!form.code.trim() || form.name.trim().length < 2 || add.isPending} onClick={() => add.mutate()}>
+                Add
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </Card>
+      <Card>
+        <div className="card-h">
+          <h3>Profit and loss by cost centre</h3>
+          <span style={{ display: 'flex', gap: 6 }}>
+            <input className="input" type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
+            <input className="input" type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
+          </span>
+        </div>
+        <div style={{ padding: 12, display: 'grid', gap: 10, fontSize: 13 }}>
+          {(report.data?.centres ?? []).map((c) => (
+            <div key={c.costCentre?.id ?? 'none'}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <strong>{c.costCentre ? `${c.costCentre.code} · ${c.costCentre.name}` : 'Not assigned to a centre'}</strong>
+                <span>
+                  income {taka(c.income)} · costs {taka(c.expenses)} · <strong>{taka(c.net)}</strong>
+                </span>
+              </div>
+              {c.lines.map((l) => (
+                <div key={l.code} className="muted" style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: 12 }}>
+                  <span>
+                    {l.code} · {l.name}
+                  </span>
+                  <span>{taka(l.amount)}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </Card>
+    </>
+  );
+}
+
+type Reconciliation = {
+  bookBalanceBdt: number;
+  statementBalanceBdt: number | null;
+  matched: Array<{ id: string; date: string; description: string; amountBdt: number; matchedByName: string | null }>;
+  notInBooks: Array<{ id: string; date: string; description: string; reference: string | null; amountBdt: number }>;
+  notThroughBank: Array<{ id: string; entryNumber: number; date: string; memo: string; amountBdt: number }>;
+  unrecordedBdt: number;
+  unclearedBdt: number;
+  differenceBdt: number | null;
+  reconciled: boolean;
+};
+
+/** Paste a statement as `date, description, amount` lines (amount negative for money out). */
+const parseStatement = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .map((row) => row.trim())
+    .filter(Boolean)
+    .map((row) => {
+      const parts = row.split(',').map((x) => x.trim());
+      const amount = Number((parts[parts.length - 1] ?? '').replace(/[^0-9.-]/g, ''));
+      return { date: parts[0] ?? '', description: parts.slice(1, -1).join(', ') || 'Statement line', amountBdt: Math.round(amount) };
+    });
+
+function BankTab({ canPost }: { canPost: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const accounts = useAccounts();
+  const banks = (accounts.data ?? []).filter((a) => a.type === 'asset' && a.active);
+  const [accountId, setAccountId] = useState('');
+  const account = accountId || banks.find((a) => a.code === '1010')?.id || banks[0]?.id || '';
+  const [through, setThrough] = useState(today());
+  const [statementBalance, setStatementBalance] = useState('');
+  const [paste, setPaste] = useState('');
+  const [picking, setPicking] = useState<string | null>(null);
+  const rec = useQuery({
+    queryKey: ['ledger', 'rec', account, through, statementBalance],
+    queryFn: () => apiFetch<Reconciliation>(`/ledger/bank/reconciliation?accountId=${account}&through=${through}${statementBalance.trim() ? `&statementBalanceBdt=${Math.round(Number(statementBalance))}` : ''}`),
+    enabled: Boolean(account),
+  });
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['ledger', 'rec'] });
+  const fail = (fallback: string) => (e: unknown) => showToast(errorText(e, fallback));
+  const lines = parseStatement(paste);
+  const bad = lines.filter((l) => !/^\d{4}-\d{2}-\d{2}$/.test(l.date) || !Number.isFinite(l.amountBdt) || l.amountBdt === 0);
+  const importIt = useMutation({
+    mutationFn: () => apiFetch<{ imported: number }>('/ledger/bank/statement', { method: 'POST', body: JSON.stringify({ accountId: account, lines }) }),
+    onSuccess: (r) => {
+      showToast(`${r.imported} statement line(s) imported`);
+      setPaste('');
+      refresh();
+    },
+    onError: fail('Could not import the statement'),
+  });
+  const auto = useMutation({
+    mutationFn: () => apiFetch<{ matched: number }>('/ledger/bank/auto-match', { method: 'POST', body: JSON.stringify({ accountId: account }) }),
+    onSuccess: (r) => {
+      showToast(`${r.matched} matched; anything less certain is left for you`);
+      refresh();
+    },
+    onError: fail('Could not match'),
+  });
+  const match = useMutation({
+    mutationFn: ({ id, journalLineId }: { id: string; journalLineId: string }) => apiFetch(`/ledger/bank/statement-lines/${id}/match`, { method: 'POST', body: JSON.stringify({ journalLineId }) }),
+    onSuccess: () => {
+      setPicking(null);
+      refresh();
+    },
+    onError: fail('Could not match'),
+  });
+  const unmatch = useMutation({
+    mutationFn: (id: string) => apiFetch(`/ledger/bank/statement-lines/${id}/unmatch`, { method: 'POST', body: '{}' }),
+    onSuccess: refresh,
+    onError: fail('Could not unmatch'),
+  });
+  const r = rec.data;
+  return (
+    <>
+      <Card style={{ marginBottom: 16 }}>
+        <div style={{ padding: 12, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div className="auth-field" style={{ width: 220 }}>
+            <label>Account</label>
+            <select className="input" value={account} onChange={(e) => setAccountId(e.target.value)}>
+              {banks.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} · {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="auth-field" style={{ width: 160 }}>
+            <label>Statement date</label>
+            <input className="input" type="date" value={through} onChange={(e) => setThrough(e.target.value)} />
+          </div>
+          <div className="auth-field" style={{ width: 170 }}>
+            <label>Statement closing balance</label>
+            <input className="input" type="number" value={statementBalance} onChange={(e) => setStatementBalance(e.target.value)} />
+          </div>
+          {canPost ? (
+            <button type="button" className="btn btn-soft btn-sm" disabled={!account || auto.isPending} onClick={() => auto.mutate()}>
+              Match automatically
+            </button>
+          ) : null}
+        </div>
+      </Card>
+      {r ? (
+        <Card style={{ marginBottom: 16 }}>
+          <div className="card-h">
+            <h3>Reconciliation</h3>
+            {r.differenceBdt === null ? <Badge variant="muted">Enter the statement balance</Badge> : r.reconciled ? <Badge variant="success">Reconciled</Badge> : <Badge variant="orange">Out by {taka(r.differenceBdt)}</Badge>}
+          </div>
+          <div style={{ padding: 12, display: 'grid', gap: 10, fontSize: 13 }}>
+            <div>
+              Books {taka(r.bookBalanceBdt)} · plus on the statement, not in the books {taka(r.unrecordedBdt)} · = {taka(r.bookBalanceBdt + r.unrecordedBdt)}
+              {r.statementBalanceBdt !== null ? (
+                <>
+                  {' '}
+                  · statement {taka(r.statementBalanceBdt)} · plus in the books, not yet through the bank {taka(r.unclearedBdt)} · = {taka(r.statementBalanceBdt + r.unclearedBdt)}
+                </>
+              ) : null}
+            </div>
+            <div>
+              <strong>On the statement, not in the books</strong>
+              {r.notInBooks.length === 0 ? <div className="muted">Nothing</div> : null}
+              {r.notInBooks.map((l) => (
+                <div key={l.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span>
+                    {l.date} · {l.description} · {taka(l.amountBdt)}
+                  </span>
+                  {canPost ? (
+                    picking === l.id ? (
+                      <select className="input" style={{ width: 280 }} defaultValue="" onChange={(e) => e.target.value && match.mutate({ id: l.id, journalLineId: e.target.value })}>
+                        <option value="">Book line of {taka(l.amountBdt)}…</option>
+                        {r.notThroughBank
+                          .filter((b) => b.amountBdt === l.amountBdt)
+                          .map((b) => (
+                            <option key={b.id} value={b.id}>
+                              #{b.entryNumber} {b.date} {b.memo}
+                            </option>
+                          ))}
+                      </select>
+                    ) : (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicking(l.id)}>
+                        Match
+                      </button>
+                    )
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            <div>
+              <strong>In the books, not yet through the bank</strong>
+              {r.notThroughBank.length === 0 ? <div className="muted">Nothing</div> : null}
+              {r.notThroughBank.map((b) => (
+                <div key={b.id}>
+                  #{b.entryNumber} · {b.date} · {b.memo} · {taka(b.amountBdt)}
+                </div>
+              ))}
+            </div>
+            {r.matched.length ? (
+              <details>
+                <summary>{r.matched.length} matched</summary>
+                {r.matched.map((l) => (
+                  <div key={l.id} className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    {l.date} · {l.description} · {taka(l.amountBdt)} · by {l.matchedByName}
+                    {canPost ? (
+                      <button type="button" className="btn btn-ghost btn-sm" disabled={unmatch.isPending} onClick={() => unmatch.mutate(l.id)}>
+                        Unmatch
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </details>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
+      {canPost ? (
+        <Card>
+          <div className="card-h">
+            <h3>Import a statement</h3>
+          </div>
+          <div style={{ padding: 12, display: 'grid', gap: 8 }}>
+            <textarea
+              className="input"
+              style={{ minHeight: 120, fontFamily: 'monospace' }}
+              placeholder={'2026-11-01, Cash deposit, 25000\n2026-11-02, Cheque 1041, -12000\n2026-11-03, Service charge, -115'}
+              value={paste}
+              onChange={(e) => setPaste(e.target.value)}
+            />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button type="button" className="btn btn-primary btn-sm" disabled={!account || lines.length === 0 || bad.length > 0 || importIt.isPending} onClick={() => importIt.mutate()}>
+                Import {lines.length || ''} line(s)
+              </button>
+              {bad.length ? <span style={{ color: 'var(--color-danger, #c44)', fontSize: 13 }}>{bad.length} line(s) need a YYYY-MM-DD date and a non-zero amount</span> : null}
+            </div>
+          </div>
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
 export default function LedgerPage() {
   const { can, isLoading } = useMyPermissions();
-  const [tab, setTab] = useState<'accounts' | 'journal' | 'trial' | 'statements' | 'receivables' | 'period'>('journal');
+  const [tab, setTab] = useState<'accounts' | 'journal' | 'trial' | 'statements' | 'centres' | 'bank' | 'receivables' | 'period'>('journal');
   const tabs = [
     ['journal', 'Journal'],
     ['accounts', 'Chart of accounts'],
     ['trial', 'Trial balance'],
     ['statements', 'Statements'],
+    ['centres', 'Cost centres'],
+    ['bank', 'Bank'],
     ['receivables', 'Receivables'],
     ['period', 'Period'],
   ] as const;
@@ -589,6 +923,10 @@ export default function LedgerPage() {
         <TrialBalanceTab />
       ) : tab === 'statements' ? (
         <StatementsTab />
+      ) : tab === 'centres' ? (
+        <CostCentresTab canPost={can('ledger:post')} />
+      ) : tab === 'bank' ? (
+        <BankTab canPost={can('ledger:post')} />
       ) : tab === 'receivables' ? (
         <ReceivablesTab />
       ) : (

@@ -16,14 +16,17 @@ type Order = {
   status: 'draft' | 'issued' | 'partially_received' | 'received' | 'cancelled';
   totalBdt: number;
   receivedBdt: number;
+  returnedBdt: number;
   paidBdt: number;
   outstandingBdt: number;
   createdByName: string;
-  lines: Array<{ id: string; item: Item; quantity: number; unitCostBdt: number; receivedQty: number; remaining: number }>;
-  receipts: Array<{ id: string; valueBdt: number; receivedByName: string; receivedAt: string }>;
+  lines: Array<{ id: string; item: Item; quantity: number; unitCostBdt: number; receivedQty: number; returnedQty: number; remaining: number }>;
+  receipts: Array<{ id: string; valueBdt: number; receivedByName: string; receivedAt: string; lines: Array<{ orderLineId: string; quantity: number; batchNo: string }> }>;
   payments: Array<{ id: string; amountBdt: number; method: string; paidAt: string; recordedByName: string }>;
+  returns: Array<{ id: string; valueBdt: number; reason: string; returnedByName: string; returnedAt: string }>;
 };
-type Payables = { suppliers: Array<{ supplier: { id: string; name: string }; receivedBdt: number; paidBdt: number; outstandingBdt: number; orders: Array<{ id: string; number: number; outstandingBdt: number; since: string | null }> }>; totalOutstandingBdt: number };
+type Quotation = { id: string; supplier: { id: string; name: string }; status: 'received' | 'accepted' | 'declined'; totalBdt: number; validUntil: string | null; note: string | null; recordedByName: string; lines: Array<{ item: Item; quantity: number; unitCostBdt: number }>; missingItemIds: string[] };
+type Payables = { suppliers: Array<{ supplier: { id: string; name: string }; receivedBdt: number; returnedBdt: number; paidBdt: number; outstandingBdt: number; orders: Array<{ id: string; number: number; outstandingBdt: number; since: string | null }> }>; totalOutstandingBdt: number };
 
 const taka = (n: number) => `৳${n.toLocaleString('en-BD')}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -138,6 +141,98 @@ function SuppliersTab({ canAdminister }: { canAdminister: boolean }) {
   );
 }
 
+/** Quotes for an approved requisition, cheapest first; accepting one drafts the order. */
+function Quotes({ r, canQuote }: { r: Requisition; canQuote: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const suppliers = useSuppliers(canQuote);
+  const list = useQuery({ queryKey: ['procurement', 'quotes', r.id], queryFn: async () => (await apiFetch<{ quotations: Quotation[] }>(`/procurement/requisitions/${r.id}/quotations`)).quotations });
+  const [supplierId, setSupplierId] = useState('');
+  const [validUntil, setValidUntil] = useState('');
+  const [costs, setCosts] = useState<Record<string, string>>({});
+  const add = useMutation({
+    mutationFn: () =>
+      apiFetch(`/procurement/requisitions/${r.id}/quotations`, {
+        method: 'POST',
+        body: JSON.stringify({
+          supplierId,
+          validUntil: validUntil ? new Date(`${validUntil}T23:59:59`).toISOString() : null,
+          lines: r.lines.filter((l) => costs[l.item.id] !== undefined && costs[l.item.id] !== '').map((l) => ({ itemId: l.item.id, quantity: l.quantity, unitCostBdt: Number(costs[l.item.id]) })),
+        }),
+      }),
+    onSuccess: () => {
+      setSupplierId('');
+      setCosts({});
+      setValidUntil('');
+      void qc.invalidateQueries({ queryKey: ['procurement', 'quotes', r.id] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not record the quote')),
+  });
+  const accept = useMutation({
+    mutationFn: (id: string) => apiFetch<Order>(`/procurement/quotations/${id}/accept`, { method: 'POST', body: '{}' }),
+    onSuccess: (o) => {
+      showToast(`Draft PO #${o.number} made from the quote`);
+      void qc.invalidateQueries({ queryKey: ['procurement'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not accept the quote')),
+  });
+  const quoted = Object.values(costs).filter((c) => c !== '');
+  return (
+    <div style={{ flexBasis: '100%', display: 'grid', gap: 6, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
+      <strong>Quotations</strong>
+      {(list.data ?? []).map((q, i) => (
+        <div key={q.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span>
+            <strong>{q.supplier.name}</strong> {taka(q.totalBdt)}
+            {i === 0 && list.data!.length > 1 ? ' · cheapest' : ''}
+            <span className="muted">
+              {' '}
+              · {q.lines.map((l) => `${l.item.name} @ ${taka(l.unitCostBdt)}`).join(', ')}
+              {q.missingItemIds.length ? ` · leaves out ${q.missingItemIds.length} item(s)` : ''}
+              {q.validUntil ? ` · valid to ${day(q.validUntil)}` : ''}
+            </span>
+          </span>
+          <Badge variant={q.status === 'accepted' ? 'success' : q.status === 'declined' ? 'muted' : 'yellow'}>{q.status}</Badge>
+          {q.status === 'received' && r.status === 'approved' && canQuote ? (
+            <button type="button" className="btn btn-primary btn-sm" disabled={accept.isPending} onClick={() => accept.mutate(q.id)}>
+              Accept and draft order
+            </button>
+          ) : null}
+        </div>
+      ))}
+      {list.data && list.data.length === 0 ? <span className="muted">No quotes yet</span> : null}
+      {canQuote && r.status === 'approved' ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="input" style={{ width: 180 }} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <option value="">Supplier…</option>
+            {(suppliers.data ?? []).filter((x) => x.active).map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          {r.lines.map((l) => (
+            <input
+              key={l.item.id}
+              className="input"
+              style={{ width: 150 }}
+              type="number"
+              min={0}
+              placeholder={`${l.item.name} ৳/unit`}
+              value={costs[l.item.id] ?? ''}
+              onChange={(e) => setCosts((c) => ({ ...c, [l.item.id]: e.target.value }))}
+            />
+          ))}
+          <input className="input" style={{ width: 150 }} type="date" title="Valid until" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+          <button type="button" className="btn btn-soft btn-sm" disabled={!supplierId || quoted.length === 0 || add.isPending} onClick={() => add.mutate()}>
+            Record quote
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function RequisitionsTab({ can }: { can: (k: string) => boolean }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
@@ -155,6 +250,7 @@ function RequisitionsTab({ can }: { can: (k: string) => boolean }) {
     },
     onError: (e) => showToast(errorText(e, 'Could not raise the requisition')),
   });
+  const [quotesFor, setQuotesFor] = useState<string | null>(null);
   const decide = useMutation({
     mutationFn: ({ id, step }: { id: string; step: 'approve' | 'reject' }) => apiFetch(`/procurement/requisitions/${id}/${step}`, { method: 'POST', body: '{}' }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['procurement'] }),
@@ -201,6 +297,12 @@ function RequisitionsTab({ can }: { can: (k: string) => boolean }) {
                   </button>
                 </span>
               ) : null}
+              {(r.status === 'approved' || r.status === 'ordered') && (can('purchaseorder:create') || can('ledger:read')) ? (
+                <button type="button" className="btn btn-soft btn-sm" onClick={() => setQuotesFor((v) => (v === r.id ? null : r.id))}>
+                  {quotesFor === r.id ? 'Hide quotes' : 'Quotes'}
+                </button>
+              ) : null}
+              {quotesFor === r.id ? <Quotes r={r} canQuote={can('purchaseorder:create')} /> : null}
             </div>
           ))}
         </div>
@@ -254,6 +356,68 @@ function Receive({ order }: { order: Order }) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Send goods back to the supplier from batches this order delivered. */
+function ReturnGoods({ order }: { order: Order }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const returnable = order.lines.filter((l) => l.receivedQty - l.returnedQty > 0);
+  const batchesOf = (lineId: string) => [...new Set(order.receipts.flatMap((r) => r.lines.filter((x) => x.orderLineId === lineId).map((x) => x.batchNo)))];
+  const [rows, setRows] = useState<Record<string, { quantity: string; batchNo: string }>>({});
+  const [reason, setReason] = useState('');
+  const send = useMutation({
+    mutationFn: () =>
+      apiFetch(`/procurement/orders/${order.id}/returns`, {
+        method: 'POST',
+        body: JSON.stringify({
+          reason: reason.trim(),
+          lines: Object.entries(rows)
+            .filter(([, r]) => Number(r.quantity) > 0)
+            .map(([orderLineId, r]) => ({ orderLineId, quantity: Number(r.quantity), batchNo: r.batchNo })),
+        }),
+      }),
+    onSuccess: () => {
+      showToast('Returned to the supplier: off the shelf and off the payable');
+      setRows({});
+      setReason('');
+      void qc.invalidateQueries({ queryKey: ['procurement'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not record the return')),
+  });
+  const filled = Object.values(rows).filter((r) => Number(r.quantity) > 0);
+  if (returnable.length === 0) return null;
+  return (
+    <details>
+      <summary style={{ cursor: 'pointer' }}>Return goods to the supplier</summary>
+      <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
+        {returnable.map((l) => {
+          const batches = batchesOf(l.id);
+          const r = rows[l.id] ?? { quantity: '', batchNo: batches[0] ?? '' };
+          const set = (patch: Partial<typeof r>) => setRows((x) => ({ ...x, [l.id]: { ...r, ...patch } }));
+          return (
+            <div key={l.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ flex: '1 1 180px' }}>
+                {l.item.name} <span className="muted">· up to {l.receivedQty - l.returnedQty}</span>
+              </span>
+              <select className="input" style={{ width: 140 }} value={r.batchNo} onChange={(e) => set({ batchNo: e.target.value })}>
+                {batches.map((b) => (
+                  <option key={b}>{b}</option>
+                ))}
+              </select>
+              <input className="input" style={{ width: 90 }} type="number" min={1} max={l.receivedQty - l.returnedQty} placeholder="Qty" value={r.quantity} onChange={(e) => set({ quantity: e.target.value })} />
+            </div>
+          );
+        })}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input className="input" style={{ flex: '1 1 240px' }} placeholder="Reason: damaged, short-dated, recalled…" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <button type="button" className="btn btn-soft btn-sm" disabled={filled.length === 0 || filled.some((r) => !r.batchNo) || reason.trim().length < 3 || send.isPending} onClick={() => send.mutate()}>
+            Return
+          </button>
+        </div>
+      </div>
+    </details>
   );
 }
 
@@ -354,8 +518,9 @@ function OrdersTab({ can }: { can: (k: string) => boolean }) {
               <div>
                 <strong>PO #{o.number}</strong> · {o.supplier.name} <Badge variant={ORDER_BADGE[o.status]}>{o.status.replace('_', ' ')}</Badge>
                 <div className="muted" style={{ fontSize: 13 }}>
-                  Ordered {taka(o.totalBdt)} · received {taka(o.receivedBdt)} · paid {taka(o.paidBdt)}
-                  {o.outstandingBdt ? ` · owed ${taka(o.outstandingBdt)}` : ''} · by {o.createdByName}
+                  Ordered {taka(o.totalBdt)} · received {taka(o.receivedBdt)}
+                  {o.returnedBdt ? ` · returned ${taka(o.returnedBdt)}` : ''} · paid {taka(o.paidBdt)}
+                  {o.outstandingBdt > 0 ? ` · owed ${taka(o.outstandingBdt)}` : o.outstandingBdt < 0 ? ` · supplier credit ${taka(-o.outstandingBdt)}` : ''} · by {o.createdByName}
                 </div>
               </div>
               <button type="button" className="btn btn-soft btn-sm" onClick={() => setOpen((v) => (v === o.id ? null : o.id))}>
@@ -366,7 +531,7 @@ function OrdersTab({ can }: { can: (k: string) => boolean }) {
                   <div style={{ display: 'grid', gap: 2 }}>
                     {o.lines.map((l) => (
                       <div key={l.id}>
-                        {l.item.name} · {l.receivedQty}/{l.quantity} received · {taka(l.unitCostBdt)} each
+                        {l.item.name} · {l.receivedQty}/{l.quantity} received{l.returnedQty ? ` · ${l.returnedQty} returned` : ''} · {taka(l.unitCostBdt)} each
                       </div>
                     ))}
                   </div>
@@ -383,6 +548,7 @@ function OrdersTab({ can }: { can: (k: string) => boolean }) {
                     ) : null}
                   </div>
                   {(o.status === 'issued' || o.status === 'partially_received') && can('goodsreceipt:create') ? <Receive order={o} /> : null}
+                  {(o.status === 'partially_received' || o.status === 'received') && can('goodsreceipt:create') ? <ReturnGoods order={o} /> : null}
                   {o.outstandingBdt > 0 && can('ledger:post') ? (
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                       <input className="input" style={{ width: 120 }} type="number" min={1} max={o.outstandingBdt} placeholder={`Up to ${o.outstandingBdt}`} value={pay.amount} onChange={(e) => setPay((p) => ({ ...p, amount: e.target.value }))} />
@@ -396,7 +562,7 @@ function OrdersTab({ can }: { can: (k: string) => boolean }) {
                       </button>
                     </div>
                   ) : null}
-                  {o.receipts.length || o.payments.length ? (
+                  {o.receipts.length || o.payments.length || o.returns.length ? (
                     <div className="muted" style={{ display: 'grid', gap: 2 }}>
                       {o.receipts.map((r) => (
                         <div key={r.id}>
@@ -406,6 +572,11 @@ function OrdersTab({ can }: { can: (k: string) => boolean }) {
                       {o.payments.map((p) => (
                         <div key={p.id}>
                           {day(p.paidAt)} · paid {taka(p.amountBdt)} by {p.method} ({p.recordedByName})
+                        </div>
+                      ))}
+                      {o.returns.map((r) => (
+                        <div key={r.id}>
+                          {day(r.returnedAt)} · returned {taka(r.valueBdt)} by {r.returnedByName}: {r.reason}
                         </div>
                       ))}
                     </div>
@@ -432,7 +603,11 @@ function PayablesTab() {
         {q.data && q.data.suppliers.length === 0 ? <span className="muted">Nothing received yet</span> : null}
         {(q.data?.suppliers ?? []).map((s) => (
           <div key={s.supplier.id}>
-            <strong>{s.supplier.name}</strong> · owed {taka(s.outstandingBdt)} <span className="muted">(received {taka(s.receivedBdt)}, paid {taka(s.paidBdt)})</span>
+            <strong>{s.supplier.name}</strong> · {s.outstandingBdt < 0 ? `holds a credit of ${taka(-s.outstandingBdt)}` : `owed ${taka(s.outstandingBdt)}`}{' '}
+            <span className="muted">
+              (received {taka(s.receivedBdt)}
+              {s.returnedBdt ? `, returned ${taka(s.returnedBdt)}` : ''}, paid {taka(s.paidBdt)})
+            </span>
             {s.orders.map((o) => (
               <div key={o.id} className="muted" style={{ paddingLeft: 12 }}>
                 PO #{o.number}: {taka(o.outstandingBdt)}

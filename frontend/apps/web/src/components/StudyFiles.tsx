@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { getApiToken } from '../lib/api';
 import { useAuthedImage } from '../hooks/useAuthedImage';
+import { ImageViewer } from './ImageViewer';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
 
@@ -13,10 +15,10 @@ async function openAuthed(url: string) {
   window.open(URL.createObjectURL(await res.blob()), '_blank', 'noopener');
 }
 
-function Thumb({ url, file }: { url: string; file: StudyFile }) {
+function Thumb({ url, file, onView }: { url: string; file: StudyFile; onView: () => void }) {
   const src = useAuthedImage(file.mime.startsWith('image/') ? url : null);
   return src ? (
-    <button type="button" onClick={() => void openAuthed(url)} style={{ border: 0, padding: 0, background: 'none', cursor: 'zoom-in' }} title={file.filename}>
+    <button type="button" onClick={onView} style={{ border: 0, padding: 0, background: 'none', cursor: 'zoom-in' }} title={`View ${file.filename}`}>
       <img src={src} alt={file.filename} style={{ width: 120, height: 120, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--color-border)' }} />
     </button>
   ) : (
@@ -28,12 +30,16 @@ function Thumb({ url, file }: { url: string; file: StudyFile }) {
 
 /** A study's images and files. `path` is the URL of one file without its id, e.g. `/imaging/orders/x/images/`. */
 export function StudyFiles({ files, path }: { files: StudyFile[]; path: string }) {
+  const [viewing, setViewing] = useState<number | null>(null);
   if (files.length === 0) return null;
+  // Images open in the viewer, one after another; a PDF or other file opens in a tab.
+  const images = files.filter((f) => f.mime.startsWith('image/')).map((f) => ({ id: f.id, url: `${API_BASE}${path}${f.id}`, filename: f.filename }));
   return (
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       {files.map((f) => (
-        <Thumb key={f.id} url={`${API_BASE}${path}${f.id}`} file={f} />
+        <Thumb key={f.id} url={`${API_BASE}${path}${f.id}`} file={f} onView={() => setViewing(images.findIndex((i) => i.id === f.id))} />
       ))}
+      {viewing !== null && viewing >= 0 ? <ImageViewer images={images} start={viewing} onClose={() => setViewing(null)} /> : null}
     </div>
   );
 }

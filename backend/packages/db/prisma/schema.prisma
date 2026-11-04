@@ -130,11 +130,18 @@ model Organization {
   observations        Observation[]
   fluidEntries        FluidEntry[]
   ventilatorSettings  VentilatorSetting[]
+  surgeryImplants     SurgeryImplant[]
+  infusions           Infusion[]
   suppliers           Supplier[]
   requisitions        PurchaseRequisition[]
   purchaseOrders      PurchaseOrder[]
   goodsReceipts       GoodsReceipt[]
   supplierPayments    SupplierPayment[]
+  purchaseReturns     PurchaseReturn[]
+  taxPolicy           TaxPolicy?
+  costCentres         CostCentre[]
+  bankStatementLines  BankStatementLine[]
+  supplierQuotations  SupplierQuotation[]
   inventoryItems      InventoryItem[]
   stockBatches        StockBatch[]
   equipment           Equipment[]
@@ -1389,10 +1396,11 @@ model InventoryItem {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   batches            StockBatch[]
   requisitionLines   RequisitionLine[]
   orderLines         PurchaseOrderLine[]
+  quotationLines     SupplierQuotationLine[]
   surgeryConsumables SurgeryConsumable[]
   movements          StockMovement[]
 
@@ -1571,6 +1579,7 @@ model Admission {
   observations    Observation[]
   fluids          FluidEntry[]
   ventilation     VentilatorSetting[]
+  infusions       Infusion[]
 
   @@index([organizationId, status])
   @@index([patientId, status])
@@ -1741,7 +1750,7 @@ model StockMovement {
   /// The change actually made, after any floor at zero.
   delta          Int
   balanceAfter   Int
-  /// opening | receive | dispense | adjust | expire
+  /// opening | receive | dispense | adjust | expire | return (to the supplier)
   reason         String
   refType        String?
   refId          String?
@@ -1871,8 +1880,9 @@ model LedgerAccount {
   active         Boolean  @default(true)
   createdAt      DateTime @default(now())
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  lines        JournalLine[]
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lines          JournalLine[]
+  statementLines BankStatementLine[]
 
   @@unique([organizationId, code])
 }
@@ -1910,18 +1920,65 @@ model JournalEntry {
 /// removes the entries first, because the organisation's cascade reaches the
 /// accounts before the lines.
 model JournalLine {
-  id        String  @id @default(cuid())
-  entryId   String
-  accountId String
-  debitBdt  Int     @default(0)
-  creditBdt Int     @default(0)
-  memo      String?
+  id           String  @id @default(cuid())
+  entryId      String
+  accountId    String
+  debitBdt     Int     @default(0)
+  creditBdt    Int     @default(0)
+  memo         String?
+  /// The ward, department or service an income or cost belongs to, for
+  /// reporting. Analytic only: it never changes a balance.
+  costCentreId String?
 
-  entry   JournalEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
-  account LedgerAccount @relation(fields: [accountId], references: [id], onDelete: NoAction)
+  entry         JournalEntry       @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account       LedgerAccount      @relation(fields: [accountId], references: [id], onDelete: NoAction)
+  costCentre    CostCentre?        @relation(fields: [costCentreId], references: [id], onDelete: SetNull)
+  statementLine BankStatementLine?
 
   @@index([entryId])
   @@index([accountId])
+  @@index([costCentreId])
+}
+
+/// A ward, department or service line whose income and costs are reported on their own.
+model CostCentre {
+  id             String   @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lines        JournalLine[]
+
+  @@unique([organizationId, code])
+}
+
+/// A line of the bank's statement for one of the clinic's bank (or wallet)
+/// accounts, imported to be matched one to one with a line in the books.
+model BankStatementLine {
+  id             String    @id @default(cuid())
+  organizationId String
+  accountId      String
+  date           DateTime  @db.Date
+  description    String
+  reference      String?
+  /// Money in is positive, money out negative.
+  amountBdt      Int
+  importedById   String
+  importedByName String
+  importedAt     DateTime  @default(now())
+  /// The journal line on the same account it is matched to; one statement line each.
+  matchedLineId  String?   @unique
+  matchedByName  String?
+  matchedAt      DateTime?
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  account      LedgerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  matchedLine  JournalLine?  @relation(fields: [matchedLineId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, accountId, date])
 }
 
 /// The books are closed through this date: nothing may be posted on or before it.
@@ -1941,22 +1998,36 @@ model LedgerPeriod {
 /// how they request their own leave and read their own payslips. Salary is
 /// whole taka a month, as everywhere else.
 model Employee {
-  id             String   @id @default(cuid())
-  organizationId String
-  userId         String?  @unique
-  name           String
-  designation    String
-  department     String?
-  phone          String?
-  joinedAt       DateTime @db.Date
-  basicBdt       Int
-  allowancesBdt  Int      @default(0)
+  id                 String   @id @default(cuid())
+  organizationId     String
+  userId             String?  @unique
+  name               String
+  designation        String
+  department         String?
+  phone              String?
+  joinedAt           DateTime @db.Date
+  basicBdt           Int
+  allowancesBdt      Int      @default(0)
   /// Provident fund, a whole percent of the basic earned in a month.
-  pfPercent      Int      @default(0)
+  pfPercent          Int      @default(0)
   /// Income tax withheld each month, as HR has worked it out for the year.
-  monthlyTaxBdt  Int      @default(0)
-  active         Boolean  @default(true)
-  createdAt      DateTime @default(now())
+  monthlyTaxBdt      Int      @default(0)
+  /// How salary reaches them: bank | bkash | nagad | cash. Bank details go
+  /// into the payroll's bank transfer file; they are shown masked elsewhere.
+  payMethod          String   @default("cash")
+  bankName           String?
+  bankBranch         String?
+  bankAccountName    String?
+  bankAccountNumber  String?
+  /// The nine-digit BEFTN routing number of the branch.
+  bankRoutingNumber  String?
+  walletNumber       String?
+  /// Sets the tax-free threshold: general | female_or_senior | disabled | freedom_fighter
+  taxCategory        String   @default("general")
+  /// Tax rebate for the year (investment allowance), worked out by HR.
+  annualTaxRebateBdt Int      @default(0)
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
 
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -1965,6 +2036,26 @@ model Employee {
   payslips     Payslip[]
 
   @@index([organizationId, active])
+}
+
+/// A clinic's income tax rules for salary, for when the defaults (Finance Act
+/// 2024) are out of date. The bands apply above the employee's threshold.
+model TaxPolicy {
+  organizationId             String   @id
+  /// Salary exempt: one part in this many (3 = a third), up to the cap; 0 for none.
+  exemptDivisor              Int
+  exemptCapBdt               Int
+  generalThresholdBdt        Int
+  femaleSeniorThresholdBdt   Int
+  disabledThresholdBdt       Int
+  freedomFighterThresholdBdt Int
+  /// [{ "widthBdt": 100000, "ratePercent": 5 }, ..., { "widthBdt": null, "ratePercent": 30 }]
+  bands                      Json
+  minimumTaxBdt              Int
+  updatedById                String
+  updatedAt                  DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }
 
 /// One employee's day. A half day counts as half an absence in payroll; leave
@@ -2203,6 +2294,7 @@ model SurgeryCase {
   patient      Patient             @relation(fields: [patientId], references: [id], onDelete: Cascade)
   anaesthesia  AnaesthesiaRecord?
   consumables  SurgeryConsumable[]
+  implants     SurgeryImplant[]
 
   @@index([organizationId, scheduledStart])
   @@index([theatreId, scheduledStart])
@@ -2258,8 +2350,9 @@ model Supplier {
   active         Boolean  @default(true)
   createdAt      DateTime @default(now())
 
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   orders       PurchaseOrder[]
+  quotations   SupplierQuotation[]
 
   @@unique([organizationId, name])
 }
@@ -2278,9 +2371,10 @@ model PurchaseRequisition {
   decidedAt       DateTime?
   createdAt       DateTime  @default(now())
 
-  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   lines        RequisitionLine[]
   order        PurchaseOrder?
+  quotations   SupplierQuotation[]
 
   @@index([organizationId, status])
 }
@@ -2312,6 +2406,9 @@ model PurchaseOrder {
   totalBdt       Int       @default(0)
   /// Value of what has been received, and of what has been paid against it.
   receivedBdt    Int       @default(0)
+  /// Value sent back to the supplier. What is owed is received - returned - paid,
+  /// and below zero it is a credit the supplier holds for the clinic.
+  returnedBdt    Int       @default(0)
   paidBdt        Int       @default(0)
   createdById    String
   createdByName  String
@@ -2324,6 +2421,8 @@ model PurchaseOrder {
   lines        PurchaseOrderLine[]
   receipts     GoodsReceipt[]
   payments     SupplierPayment[]
+  returns      PurchaseReturn[]
+  quotation    SupplierQuotation?
 
   @@index([organizationId, status])
 }
@@ -2335,10 +2434,12 @@ model PurchaseOrderLine {
   quantity    Int
   unitCostBdt Int
   receivedQty Int    @default(0)
+  returnedQty Int    @default(0)
 
-  order        PurchaseOrder      @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  item         InventoryItem      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  order        PurchaseOrder        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item         InventoryItem        @relation(fields: [itemId], references: [id], onDelete: Cascade)
   receiptLines GoodsReceiptLine[]
+  returnLines  PurchaseReturnLine[]
 
   @@index([orderId])
 }
@@ -2390,6 +2491,79 @@ model SupplierPayment {
   order        PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
+}
+
+/// Goods sent back to the supplier from a named batch on the shelf: damaged,
+/// short-dated, recalled or wrong. Posts Dr supplier payables, Cr stock.
+model PurchaseReturn {
+  id             String   @id @default(cuid())
+  organizationId String
+  orderId        String
+  valueBdt       Int
+  reason         String
+  returnedById   String
+  returnedByName String
+  returnedAt     DateTime @default(now())
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        PurchaseOrder        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines        PurchaseReturnLine[]
+
+  @@index([orderId])
+}
+
+model PurchaseReturnLine {
+  id          String @id @default(cuid())
+  returnId    String
+  orderLineId String
+  quantity    Int
+  batchNo     String
+
+  purchaseReturn PurchaseReturn    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderLine      PurchaseOrderLine @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+
+  @@index([returnId])
+}
+
+/// A supplier's price for an approved requisition. Quotes are compared side by
+/// side; accepting one turns it into the draft order and declines the rest.
+model SupplierQuotation {
+  id             String    @id @default(cuid())
+  organizationId String
+  requisitionId  String
+  supplierId     String
+  /// received | accepted | declined
+  status         String    @default("received")
+  totalBdt       Int
+  validUntil     DateTime?
+  note           String?
+  /// The order it became, once accepted.
+  orderId        String?   @unique
+  recordedById   String
+  recordedByName String
+  createdAt      DateTime  @default(now())
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requisition  PurchaseRequisition     @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  supplier     Supplier                @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  order        PurchaseOrder?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  lines        SupplierQuotationLine[]
+
+  @@unique([requisitionId, supplierId])
+  @@index([organizationId, status])
+}
+
+model SupplierQuotationLine {
+  id          String @id @default(cuid())
+  quotationId String
+  itemId      String
+  quantity    Int
+  unitCostBdt Int
+
+  quotation SupplierQuotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  item      InventoryItem     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([quotationId])
 }
 
 /// An image or report file of a study, kept in file storage. The patient sees
@@ -2547,4 +2721,59 @@ model BloodTransfusion {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   issue        BloodIssue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+}
+
+/// An implant placed in an operation, kept so a recall can find the patient
+/// by manufacturer and lot.
+model SurgeryImplant {
+  id             String    @id @default(cuid())
+  organizationId String
+  caseId         String
+  name           String
+  manufacturer   String
+  lotNumber      String
+  serialNumber   String?
+  expiresAt      DateTime?
+  site           String?
+  recordedByName String
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  case         SurgeryCase  @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, lotNumber])
+  @@index([caseId])
+}
+
+/// A continuous infusion on an admitted patient: the drug, its concentration,
+/// every rate it has run at, and when it stopped.
+model Infusion {
+  id             String    @id @default(cuid())
+  organizationId String
+  admissionId    String
+  drug           String
+  concentration  String
+  startedAt      DateTime  @default(now())
+  startedByName  String
+  stoppedAt      DateTime?
+  stoppedByName  String?
+  notes          String?
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  admission    Admission      @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  rates        InfusionRate[]
+
+  @@index([admissionId, startedAt])
+}
+
+model InfusionRate {
+  id            String   @id @default(cuid())
+  infusionId    String
+  rateMlPerHour Float
+  changedAt     DateTime @default(now())
+  changedByName String
+
+  infusion Infusion @relation(fields: [infusionId], references: [id], onDelete: Cascade)
+
+  @@index([infusionId, changedAt])
 }

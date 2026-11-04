@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireActiveSubscription, requireRole } from '../plugins/auth-guard.js';
 import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
 import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
+import { annualTax, DEFAULT_TAX_RULES, TAX_CATEGORIES, taxYearMonths, type TaxRules } from '../lib/tax.js';
 
 /**
  * Human resources: employees, attendance, leave and monthly payroll.
@@ -19,6 +20,12 @@ import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
  * approval that would overdraw it is refused. Payroll withholds provident fund
  * (a percent of the basic earned) and income tax (a monthly amount HR sets),
  * and posts them to their own payable accounts.
+ *
+ * The monthly tax can be worked out from the year's projected salary under the
+ * clinic's tax rules (lib/tax.ts), and set from that. An approved payroll
+ * gives the bank transfer file the bank pays salaries from; account numbers
+ * appear in full only there, to whoever approves payroll, and each download is
+ * written to the audit log.
  */
 
 const STATUSES = ['present', 'absent', 'half_day', 'leave', 'holiday'] as const;
@@ -84,7 +91,18 @@ const employeeBody = z.object({
   pfPercent: z.number().int().min(0).max(50).default(0),
   monthlyTaxBdt: z.number().int().min(0).max(10_000_000).default(0),
   userId: z.string().min(1).optional().nullable(),
+  payMethod: z.enum(['bank', 'bkash', 'nagad', 'cash']).default('cash'),
+  bankName: z.string().trim().min(2).max(80).optional().nullable(),
+  bankBranch: z.string().trim().max(80).optional().nullable(),
+  bankAccountName: z.string().trim().min(2).max(120).optional().nullable(),
+  bankAccountNumber: z.string().trim().regex(/^[0-9-]{6,24}$/, 'Digits only').optional().nullable(),
+  bankRoutingNumber: z.string().trim().regex(/^\d{9}$/, 'Nine digits').optional().nullable(),
+  walletNumber: z.string().trim().regex(/^01\d{9}$/, 'An 11-digit mobile number').optional().nullable(),
+  taxCategory: z.enum(TAX_CATEGORIES).default('general'),
+  annualTaxRebateBdt: z.number().int().min(0).max(10_000_000).default(0),
 });
+/** Fields a patch may set to null or a value; undefined leaves them alone. */
+const PAY_FIELDS = ['payMethod', 'bankName', 'bankBranch', 'bankAccountName', 'bankAccountNumber', 'bankRoutingNumber', 'walletNumber', 'taxCategory', 'annualTaxRebateBdt'] as const;
 
 type EmployeeRow = Prisma.EmployeeGetPayload<{ include: { user: { select: { id: true; name: true; role: true } } } }>;
 const serializeEmployee = (e: EmployeeRow) => ({
@@ -98,6 +116,18 @@ const serializeEmployee = (e: EmployeeRow) => ({
   allowancesBdt: e.allowancesBdt,
   pfPercent: e.pfPercent,
   monthlyTaxBdt: e.monthlyTaxBdt,
+  taxCategory: e.taxCategory,
+  annualTaxRebateBdt: e.annualTaxRebateBdt,
+  // The account number only ever leaves in full in the bank transfer file.
+  pay: {
+    method: e.payMethod,
+    bankName: e.bankName,
+    bankBranch: e.bankBranch,
+    accountName: e.bankAccountName,
+    accountNumberEnding: e.bankAccountNumber ? e.bankAccountNumber.slice(-4) : null,
+    routingNumber: e.bankRoutingNumber,
+    walletNumber: e.walletNumber,
+  },
   active: e.active,
   account: e.user ? { id: e.user.id, name: e.user.name, role: e.user.role } : null,
 });
@@ -339,6 +369,10 @@ export async function hrRoutes(app: FastifyInstance) {
           allowancesBdt: body.allowancesBdt,
           pfPercent: body.pfPercent,
           monthlyTaxBdt: body.monthlyTaxBdt,
+          ...Object.fromEntries(PAY_FIELDS.map((k) => [k, body[k] ?? null])),
+          payMethod: body.payMethod,
+          taxCategory: body.taxCategory,
+          annualTaxRebateBdt: body.annualTaxRebateBdt,
         },
         include: { user: { select: { id: true, name: true, role: true } } },
       });
@@ -351,6 +385,7 @@ export async function hrRoutes(app: FastifyInstance) {
 
   app.patch('/hr/employees/:id', { preHandler: [requirePermission('employee:administer'), requireActiveSubscription] }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
+    // .partial() drops the defaults, so a field the patch does not name stays as it is.
     const body = employeeBody.partial().extend({ active: z.boolean().optional() }).parse(request.body);
     const existing = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
     if (!existing) throw notFound('Employee');
@@ -370,6 +405,7 @@ export async function hrRoutes(app: FastifyInstance) {
           ...(body.monthlyTaxBdt !== undefined && { monthlyTaxBdt: body.monthlyTaxBdt }),
           ...(body.userId !== undefined && { userId: body.userId }),
           ...(body.active !== undefined && { active: body.active }),
+          ...Object.fromEntries(PAY_FIELDS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]])),
         },
         include: { user: { select: { id: true, name: true, role: true } } },
       });
@@ -664,6 +700,168 @@ export async function hrRoutes(app: FastifyInstance) {
       return approved;
     });
     return serializeRun(run);
+  });
+
+  /**
+   * The bank transfer file of an approved payroll: who is paid by bank, into
+   * which account, how much. Employees paid by bank whose details are not
+   * complete are listed as missing, and left out of the file.
+   */
+  app.get('/hr/payroll/runs/:id/bank-transfer', { preHandler: [requirePermission('payroll:approve'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { format } = z.object({ format: z.enum(['json', 'csv']).default('json') }).parse(request.query);
+    const run = await prisma.payrollRun.findFirst({
+      where: { id, organizationId: request.user.orgId },
+      include: { payslips: { where: { netBdt: { gt: 0 } }, include: { employee: true }, orderBy: { employee: { name: 'asc' } } } },
+    });
+    if (!run) throw notFound('Payroll run');
+    if (run.status !== 'approved') throw conflict('Salaries are paid from an approved payroll');
+    const complete = (e: (typeof run.payslips)[number]['employee']) => Boolean(e.bankName && e.bankAccountName && e.bankAccountNumber && e.bankRoutingNumber);
+    const byBank = run.payslips.filter((p) => p.employee.payMethod === 'bank');
+    const bank = byBank.filter((p) => complete(p.employee)).map((p) => ({
+      employeeId: p.employee.id,
+      employee: p.employee.name,
+      accountName: p.employee.bankAccountName!,
+      bankName: p.employee.bankName!,
+      branch: p.employee.bankBranch,
+      routingNumber: p.employee.bankRoutingNumber!,
+      accountNumber: p.employee.bankAccountNumber!,
+      amountBdt: p.netBdt,
+    }));
+    await prisma.auditLog.create({
+      data: { organizationId: request.user.orgId, actorId: request.user.sub, actorName: request.user.name ?? 'Staff', actorRole: request.user.role, action: 'payroll.bank_file', target: run.id, detail: `${run.period} ${format} (${bank.length} accounts)` },
+    });
+    if (format === 'csv') {
+      const cell = (v: string | number | null) => {
+        const t = v === null ? '' : String(v);
+        // Quote everything; a leading = + - @ would be a formula to a spreadsheet.
+        return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+      };
+      const rows = [
+        ['Sl', 'Account name', 'Account number', 'Bank', 'Branch', 'Routing number', 'Amount (BDT)', 'Reference'],
+        ...bank.map((b, i) => [i + 1, b.accountName, b.accountNumber, b.bankName, b.branch, b.routingNumber, b.amountBdt, `Salary ${run.period}`]),
+      ];
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', `attachment; filename="salary-${run.period}-bank.csv"`)
+        .send(rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n');
+    }
+    const other = (method: string) => run.payslips.filter((p) => p.employee.payMethod === method).map((p) => ({ employeeId: p.employee.id, employee: p.employee.name, walletNumber: p.employee.walletNumber, amountBdt: p.netBdt }));
+    return {
+      period: run.period,
+      bank,
+      bankTotalBdt: bank.reduce((s, b) => s + b.amountBdt, 0),
+      missingBankDetails: byBank.filter((p) => !complete(p.employee)).map((p) => ({ employeeId: p.employee.id, employee: p.employee.name, amountBdt: p.netBdt })),
+      bkash: other('bkash'),
+      nagad: other('nagad'),
+      cash: other('cash'),
+    };
+  });
+
+  // ---- Income tax -----------------------------------------------------------
+
+  const TAX_READ = [requireAnyPermission('payroll:run', 'payroll:approve', 'employee:administer'), requireActiveSubscription];
+  const taxRules = async (orgId: string): Promise<TaxRules & { custom: boolean }> => {
+    const p = await prisma.taxPolicy.findUnique({ where: { organizationId: orgId } });
+    if (!p) return { ...DEFAULT_TAX_RULES, custom: false };
+    return {
+      exemptDivisor: p.exemptDivisor,
+      exemptCapBdt: p.exemptCapBdt,
+      thresholds: { general: p.generalThresholdBdt, female_or_senior: p.femaleSeniorThresholdBdt, disabled: p.disabledThresholdBdt, freedom_fighter: p.freedomFighterThresholdBdt },
+      bands: p.bands as TaxRules['bands'],
+      minimumTaxBdt: p.minimumTaxBdt,
+      custom: true,
+    };
+  };
+
+  app.get('/hr/tax-policy', { preHandler: TAX_READ }, async (request) => ({ policy: await taxRules(request.user.orgId), defaults: DEFAULT_TAX_RULES }));
+
+  /** Set the clinic's tax rules, as the latest Finance Act has them. */
+  app.put('/hr/tax-policy', { preHandler: [requirePermission('employee:administer'), requireActiveSubscription] }, async (request) => {
+    const band = z.object({ widthBdt: z.number().int().min(1).max(1_000_000_000).nullable(), ratePercent: z.number().min(0).max(100) });
+    const body = z
+      .object({
+        exemptDivisor: z.number().int().min(0).max(100),
+        exemptCapBdt: z.number().int().min(0).max(100_000_000),
+        thresholds: z.object(Object.fromEntries(TAX_CATEGORIES.map((c) => [c, z.number().int().min(0).max(100_000_000)])) as Record<(typeof TAX_CATEGORIES)[number], z.ZodNumber>),
+        bands: z.array(band).min(1).max(12),
+        minimumTaxBdt: z.number().int().min(0).max(10_000_000),
+      })
+      // Only the top band runs on without end, and it must be there.
+      .refine((x) => x.bands.every((b, i) => (b.widthBdt === null) === (i === x.bands.length - 1)), 'Every band has a width except the last, which has none')
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const data = {
+      exemptDivisor: body.exemptDivisor,
+      exemptCapBdt: body.exemptCapBdt,
+      generalThresholdBdt: body.thresholds.general,
+      femaleSeniorThresholdBdt: body.thresholds.female_or_senior,
+      disabledThresholdBdt: body.thresholds.disabled,
+      freedomFighterThresholdBdt: body.thresholds.freedom_fighter,
+      bands: body.bands,
+      minimumTaxBdt: body.minimumTaxBdt,
+      updatedById: request.user.sub,
+    };
+    await prisma.taxPolicy.upsert({ where: { organizationId: orgId }, create: { organizationId: orgId, ...data }, update: data });
+    return { policy: await taxRules(orgId) };
+  });
+
+  /**
+   * Each active employee's tax for the year: salary approved so far, every
+   * other month of their employment projected at today's pay, the tax on it,
+   * what has been withheld, and the monthly amount that would settle the rest
+   * over the payrolls still to come. A past month with no payroll here counts
+   * as income but cannot withhold any more.
+   */
+  const computeTax = async (orgId: string, startYear: number) => {
+    const rules = await taxRules(orgId);
+    const months = taxYearMonths(startYear);
+    const thisMonth = monthOf(await todayIn(orgId));
+    const approvedRuns = await prisma.payrollRun.findMany({ where: { organizationId: orgId, period: { in: months }, status: 'approved' }, select: { id: true, period: true } });
+    const approvedPeriods = new Set(approvedRuns.map((r) => r.period));
+    const employees = await prisma.employee.findMany({ where: { organizationId: orgId, active: true }, orderBy: { name: 'asc' } });
+    const slips = await prisma.payslip.findMany({ where: { runId: { in: approvedRuns.map((r) => r.id) }, employeeId: { in: employees.map((e) => e.id) } } });
+    return {
+      taxYear: `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`,
+      customRules: rules.custom,
+      employees: employees.map((e) => {
+        const mine = slips.filter((p) => p.employeeId === e.id);
+        const earnedBdt = mine.reduce((s, p) => s + p.grossBdt - p.deductionBdt, 0);
+        const withheldBdt = mine.reduce((s, p) => s + p.taxBdt, 0);
+        const joined = monthOf(e.joinedAt);
+        const unpaid = months.filter((m) => !approvedPeriods.has(m) && m >= joined);
+        const remainingMonths = unpaid.filter((m) => m >= thisMonth).length;
+        const projectedBdt = earnedBdt + (e.basicBdt + e.allowancesBdt) * unpaid.length;
+        const working = annualTax(projectedBdt, e.taxCategory as (typeof TAX_CATEGORIES)[number], e.annualTaxRebateBdt, rules);
+        const leftBdt = Math.max(0, working.taxBdt - withheldBdt);
+        return {
+          employee: { id: e.id, name: e.name, designation: e.designation, taxCategory: e.taxCategory },
+          earnedBdt,
+          remainingMonths,
+          projectedBdt,
+          working,
+          withheldBdt,
+          leftBdt,
+          suggestedMonthlyBdt: remainingMonths > 0 ? Math.ceil(leftBdt / remainingMonths) : 0,
+          currentMonthlyBdt: e.monthlyTaxBdt,
+        };
+      }),
+    };
+  };
+  const taxYearQuery = z.object({ year: z.coerce.number().int().min(2000).max(2100) });
+
+  app.get('/hr/tax/computation', { preHandler: TAX_READ }, async (request) => computeTax(request.user.orgId, taxYearQuery.parse(request.query).year));
+
+  /** Set each named employee's monthly withholding to the computed amount. */
+  app.post('/hr/tax/apply', { preHandler: [requirePermission('employee:administer'), requireActiveSubscription] }, async (request) => {
+    const body = taxYearQuery.extend({ employeeIds: z.array(z.string().min(1)).min(1).max(1000) }).parse(request.body);
+    const orgId = request.user.orgId;
+    const computed = await computeTax(orgId, body.year);
+    const wanted = new Set(body.employeeIds);
+    const rows = computed.employees.filter((r) => wanted.has(r.employee.id));
+    if (rows.length !== wanted.size) throw badRequest('An employee named is not an active employee of this clinic');
+    await prisma.$transaction(rows.map((r) => prisma.employee.updateMany({ where: { id: r.employee.id, organizationId: orgId }, data: { monthlyTaxBdt: r.suggestedMonthlyBdt } })));
+    return { updated: rows.map((r) => ({ employeeId: r.employee.id, monthlyTaxBdt: r.suggestedMonthlyBdt })) };
   });
 
   /** The caller's own payslips, from approved payroll only. */

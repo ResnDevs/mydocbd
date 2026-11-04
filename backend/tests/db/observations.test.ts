@@ -130,3 +130,55 @@ describe('fluid balance and ventilation', () => {
   });
 });
 
+describe('escalation and infusions', () => {
+  let watched: string;
+  let unwatched: string;
+  let doctorUserId: string;
+
+  beforeAll(async () => {
+    const doctor = await prisma.user.create({ data: { organizationId: orgId, phone: `0127${stamp.slice(-6)}${++seq}`, role: 'doctor' as never, name: 'Dr Admitting' } });
+    doctorUserId = doctor.id;
+    const profile = await prisma.doctorProfile.create({ data: { userId: doctor.id, spec: 'Medicine', init: 'DA', grad: 'none' } });
+    const ward = await prisma.ward.create({ data: { organizationId: orgId, name: 'HDU', kind: 'hdu' } });
+    for (const key of ['watched', 'unwatched'] as const) {
+      const patient = await prisma.patient.create({ data: { id: `P-OBS-${stamp}-${key}`, organizationId: orgId, name: key, init: 'O', age: 70, sex: 'M', blood: 'O+', phone: `0126${stamp.slice(-6)}${++seq}` } });
+      const bed = await prisma.bed.create({ data: { organizationId: orgId, wardId: ward.id, label: `${key}-bed`, status: 'occupied' } });
+      const a = await prisma.admission.create({ data: { organizationId: orgId, patientId: patient.id, bedId: bed.id, wardId: ward.id, ...(key === 'watched' && { admittingDoctorId: profile.id }) } });
+      if (key === 'watched') watched = a.id;
+      else unwatched = a.id;
+    }
+  });
+
+  const sick = { ...normal, respiratoryRate: 26, spo2: 90, onOxygen: true, heartRate: 120 };
+
+  it('tells the admitting doctor when a patient moves up into an urgent band, and only then', async () => {
+    expect((await call('POST', `/admissions/${watched}/observations`, 'nurse', normal)).json()).toMatchObject({ escalated: false });
+    expect((await call('POST', `/admissions/${watched}/observations`, 'nurse', sick)).json()).toMatchObject({ risk: 'high', escalated: true, notified: true });
+    const notes = await prisma.notification.findMany({ where: { userId: doctorUserId } });
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.text).toContain('NEWS2 10 (high) for watched');
+    // Staying high is not news.
+    expect((await call('POST', `/admissions/${watched}/observations`, 'nurse', sick)).json()).toMatchObject({ escalated: false });
+    expect(await prisma.notification.count({ where: { userId: doctorUserId } })).toBe(1);
+    // With no admitting doctor the set still says it escalated, and nobody is told.
+    expect((await call('POST', `/admissions/${unwatched}/observations`, 'nurse', sick)).json()).toMatchObject({ escalated: true, notified: false });
+  });
+
+  it('charts an infusion through its rate changes until it stops', async () => {
+    const start = await call('POST', `/admissions/${watched}/infusions`, 'nurse', { drug: 'Noradrenaline', concentration: '4 mg in 50 ml', rateMlPerHour: 5 });
+    expect(start.statusCode, start.body).toBe(201);
+    const inf = start.json().id as string;
+    expect((await call('POST', `/admissions/${watched}/infusions/${inf}/rate`, 'nurse', { rateMlPerHour: 8 })).json()).toMatchObject({ rateMlPerHour: 8 });
+    expect((await call('POST', `/admissions/${unwatched}/infusions/${inf}/rate`, 'nurse', { rateMlPerHour: 9 })).statusCode).toBe(404);
+    expect((await call('POST', `/admissions/${adm.discharged}/infusions`, 'nurse', { drug: 'Insulin', concentration: '50 u in 50 ml', rateMlPerHour: 2 })).statusCode).toBe(409);
+    expect((await call('POST', `/admissions/${watched}/infusions`, 'patient', { drug: 'Insulin', concentration: '50 u in 50 ml', rateMlPerHour: 2 })).statusCode).toBe(403);
+
+    const stops = await Promise.all([call('POST', `/admissions/${watched}/infusions/${inf}/stop`, 'nurse'), call('POST', `/admissions/${watched}/infusions/${inf}/stop`, 'nurse')]);
+    expect(stops.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect((await call('POST', `/admissions/${watched}/infusions/${inf}/rate`, 'nurse', { rateMlPerHour: 3 })).statusCode).toBe(409);
+    const chart = (await call('GET', `/admissions/${watched}/infusions`, 'nurse')).json().infusions[0];
+    expect(chart).toMatchObject({ drug: 'Noradrenaline', rateMlPerHour: 0 });
+    expect(chart.rates.map((r: { rateMlPerHour: number }) => r.rateMlPerHour)).toEqual([5, 8]);
+  });
+});
+

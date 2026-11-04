@@ -17,6 +17,13 @@ import { ACCOUNT_TYPES as TYPES, ensureChart, lockLedger, postEntry, ymd, type A
  * Invoice payments are brought in by an explicit, repeatable import rather
  * than posted from inside billing: each payment's entry carries its id, unique
  * per source, so a second import -- or two at once -- posts nothing twice.
+ *
+ * Income and expense lines can carry a cost centre (a ward, a department) for
+ * a profit and loss by centre. It is analytic -- no balance depends on it -- so
+ * a line can be put under a centre after posting, until its period closes.
+ * A bank statement is imported line by line and each line matched to one book
+ * line on that account for the same amount; what is left unmatched on either
+ * side is the reconciliation.
  */
 
 const PAYMENT_ACCOUNT: Record<string, string> = { cash: '1000', bkash: '1020', nagad: '1020', rocket: '1020', card: '1010' };
@@ -61,7 +68,7 @@ async function balances(orgId: string, asOf?: Date) {
 }
 
 const entryInclude = {
-  lines: { include: { account: { select: { code: true, name: true } } } },
+  lines: { include: { account: { select: { code: true, name: true } }, costCentre: { select: { id: true, code: true, name: true } } } },
   reversedBy: { select: { id: true, seq: true } },
   reverses: { select: { id: true, seq: true } },
 } satisfies Prisma.JournalEntryInclude;
@@ -77,9 +84,17 @@ function serializeEntry(e: Prisma.JournalEntryGetPayload<{ include: typeof entry
     createdAt: e.createdAt.toISOString(),
     reverses: e.reverses ? { id: e.reverses.id, number: e.reverses.seq } : null,
     reversedBy: e.reversedBy ? { id: e.reversedBy.id, number: e.reversedBy.seq } : null,
-    lines: e.lines.map((l) => ({ accountId: l.accountId, code: l.account.code, name: l.account.name, debit: l.debitBdt, credit: l.creditBdt, memo: l.memo })),
+    lines: e.lines.map((l) => ({ id: l.id, accountId: l.accountId, code: l.account.code, name: l.account.name, debit: l.debitBdt, credit: l.creditBdt, memo: l.memo, costCentre: l.costCentre })),
     total: e.lines.reduce((s, l) => s + l.debitBdt, 0),
   };
+}
+
+/** Every cost centre named is an active one of this clinic's. */
+async function assertCostCentres(orgId: string, ids: Array<string | null | undefined>) {
+  const named = [...new Set(ids.filter((x): x is string => Boolean(x)))];
+  if (named.length && (await prisma.costCentre.count({ where: { id: { in: named }, organizationId: orgId, active: true } })) !== named.length) {
+    throw badRequest("A cost centre on this entry is not one of this clinic's, or is retired");
+  }
 }
 
 const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
@@ -182,7 +197,7 @@ export async function ledgerRoutes(app: FastifyInstance) {
         entryDate: day.optional(),
         memo: z.string().trim().min(3).max(300),
         lines: z
-          .array(z.object({ accountId: z.string().min(1), debitBdt: amount, creditBdt: amount, memo: z.string().trim().max(200).optional().nullable() }))
+          .array(z.object({ accountId: z.string().min(1), debitBdt: amount, creditBdt: amount, memo: z.string().trim().max(200).optional().nullable(), costCentreId: z.string().min(1).optional().nullable() }))
           .min(2)
           .max(50),
       })
@@ -195,6 +210,7 @@ export async function ledgerRoutes(app: FastifyInstance) {
     const ids = [...new Set(body.lines.map((l) => l.accountId))];
     const usable = await prisma.ledgerAccount.count({ where: { id: { in: ids }, organizationId: request.user.orgId, active: true } });
     if (usable !== ids.length) throw badRequest("An account on this entry is not in this clinic's chart, or is retired");
+    await assertCostCentres(request.user.orgId, body.lines.map((l) => l.costCentreId));
 
     const entryDate = body.entryDate ? toDate(body.entryDate) : dateIn(new Date(), await timezoneOf(request.user.orgId));
     const created = await prisma.$transaction((tx) => postEntry(tx, request.user.orgId, { entryDate, memo: body.memo, source: 'manual', lines: body.lines }, actor(request)));
@@ -221,7 +237,7 @@ export async function ledgerRoutes(app: FastifyInstance) {
             memo: body.memo ?? `Reversal of entry ${original.seq}: ${original.memo}`.slice(0, 300),
             source: 'reversal',
             reversesId: original.id,
-            lines: original.lines.map((l) => ({ accountId: l.accountId, debitBdt: l.creditBdt, creditBdt: l.debitBdt, memo: l.memo })),
+            lines: original.lines.map((l) => ({ accountId: l.accountId, debitBdt: l.creditBdt, creditBdt: l.debitBdt, memo: l.memo, costCentreId: l.costCentreId })),
           },
           actor(request),
         ),
@@ -302,6 +318,243 @@ export async function ledgerRoutes(app: FastifyInstance) {
         balanced: sum(assets) === sum(liabilities) + sum(equity) + earnings,
       },
     };
+  });
+
+  // ---- Cost centres ----------------------------------------------------------
+
+  app.get('/ledger/cost-centres', { preHandler: READ }, async (request) => ({
+    costCentres: await prisma.costCentre.findMany({ where: { organizationId: request.user.orgId }, orderBy: { code: 'asc' }, select: { id: true, code: true, name: true, active: true } }),
+  }));
+
+  app.post('/ledger/cost-centres', { preHandler: POST }, async (request, reply) => {
+    const body = z.object({ code: z.string().trim().min(1).max(20), name: z.string().trim().min(2).max(80) }).parse(request.body);
+    try {
+      const c = await prisma.costCentre.create({ data: { organizationId: request.user.orgId, code: body.code, name: body.name }, select: { id: true, code: true, name: true, active: true } });
+      return reply.status(201).send(c);
+    } catch (err) {
+      if (isUniqueViolation(err)) throw conflict(`Cost centre ${body.code} already exists`);
+      throw err;
+    }
+  });
+
+  app.patch('/ledger/cost-centres/:id', { preHandler: POST }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ name: z.string().trim().min(2).max(80).optional(), active: z.boolean().optional() }).parse(request.body);
+    const moved = await prisma.costCentre.updateMany({ where: { id, organizationId: request.user.orgId }, data: body });
+    if (moved.count !== 1) throw notFound('Cost centre');
+    return prisma.costCentre.findUniqueOrThrow({ where: { id }, select: { id: true, code: true, name: true, active: true } });
+  });
+
+  /**
+   * Put an income or expense line under a cost centre after it was posted:
+   * payments, receipts and payroll post untagged. Analytic only, so the
+   * amounts stay as they are; refused once the line's period is closed, and
+   * written to the audit log.
+   */
+  app.put('/ledger/lines/:id/cost-centre', { preHandler: POST }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { costCentreId } = z.object({ costCentreId: z.string().min(1).nullable() }).parse(request.body);
+    const orgId = request.user.orgId;
+    await assertCostCentres(orgId, [costCentreId]);
+    return prisma.$transaction(async (tx) => {
+      // The ledger lock: a close cannot slip in between the period check and the change.
+      await lockLedger(tx, orgId);
+      const l = await tx.journalLine.findFirst({ where: { id, entry: { organizationId: orgId } }, include: { entry: { select: { entryDate: true, seq: true } }, account: { select: { type: true } } } });
+      if (!l) throw notFound('Journal line');
+      if (l.account.type !== 'income' && l.account.type !== 'expense') throw badRequest('Only income and expense lines are reported by cost centre');
+      const period = await tx.ledgerPeriod.findUnique({ where: { organizationId: orgId } });
+      if (period && l.entry.entryDate <= period.closedThrough) throw conflict(`The books are closed through ${ymd(period.closedThrough)}`);
+      await tx.journalLine.update({ where: { id: l.id }, data: { costCentreId } });
+      await tx.auditLog.create({
+        data: { organizationId: orgId, actorId: request.user.sub, actorName: request.user.name ?? 'Staff', actorRole: request.user.role, action: 'ledger.line_cost_centre', target: l.id, detail: `entry ${l.entry.seq}: ${l.costCentreId ?? 'none'} -> ${costCentreId ?? 'none'}` },
+      });
+      return tx.journalLine.findUniqueOrThrow({ where: { id: l.id }, select: { id: true, costCentre: { select: { id: true, code: true, name: true } } } });
+    });
+  });
+
+  /** Income and expenses by cost centre over a period, with what is not yet assigned to one. */
+  app.get('/ledger/cost-centres/report', { preHandler: READ }, async (request) => {
+    const q = z.object({ from: day, to: day }).parse(request.query);
+    const from = toDate(q.from);
+    const to = toDate(q.to);
+    if (to < from) throw badRequest('The period ends before it starts');
+    const orgId = request.user.orgId;
+    const [sums, accounts, centres] = await Promise.all([
+      prisma.journalLine.groupBy({
+        by: ['costCentreId', 'accountId'],
+        where: { entry: { organizationId: orgId, entryDate: { gte: from, lte: to } }, account: { type: { in: ['income', 'expense'] } } },
+        _sum: { debitBdt: true, creditBdt: true },
+      }),
+      prisma.ledgerAccount.findMany({ where: { organizationId: orgId, type: { in: ['income', 'expense'] } }, select: { id: true, code: true, name: true, type: true } }),
+      prisma.costCentre.findMany({ where: { organizationId: orgId }, orderBy: { code: 'asc' }, select: { id: true, code: true, name: true, active: true } }),
+    ]);
+    const account = new Map(accounts.map((a) => [a.id, a]));
+    const report = (costCentre: (typeof centres)[number] | null) => {
+      const lines = sums
+        .filter((x) => x.costCentreId === (costCentre?.id ?? null))
+        .map((x) => {
+          const a = account.get(x.accountId)!;
+          return { code: a.code, name: a.name, type: a.type, amount: normalBalance(a.type, x._sum.debitBdt ?? 0, x._sum.creditBdt ?? 0) };
+        })
+        .filter((l) => l.amount !== 0)
+        .sort((a, b) => a.code.localeCompare(b.code));
+      const income = lines.filter((l) => l.type === 'income').reduce((t, l) => t + l.amount, 0);
+      const expenses = lines.filter((l) => l.type === 'expense').reduce((t, l) => t + l.amount, 0);
+      return { costCentre, income, expenses, net: income - expenses, lines };
+    };
+    const unassigned = report(null);
+    return { from: q.from, to: q.to, centres: [...centres.map(report), ...(unassigned.lines.length ? [unassigned] : [])] };
+  });
+
+  // ---- Bank reconciliation ---------------------------------------------------
+
+  /** The clinic's asset account named, or a 404. Statements are kept for bank and wallet accounts. */
+  const bankAccount = async (orgId: string, accountId: string) => {
+    const a = await prisma.ledgerAccount.findFirst({ where: { id: accountId, organizationId: orgId }, select: { id: true, code: true, name: true, type: true } });
+    if (!a) throw notFound('Account');
+    if (a.type !== 'asset') throw badRequest('A bank statement belongs to an asset account');
+    return a;
+  };
+  const statementLine = (l: { id: string; date: Date; description: string; reference: string | null; amountBdt: number; matchedLineId: string | null; matchedByName: string | null }) => ({
+    id: l.id,
+    date: ymd(l.date),
+    description: l.description,
+    reference: l.reference,
+    amountBdt: l.amountBdt,
+    matchedLineId: l.matchedLineId,
+    matchedByName: l.matchedByName,
+  });
+
+  /** Import the lines of a bank statement, as the bank shows them: money in positive, money out negative. */
+  app.post('/ledger/bank/statement', { preHandler: POST }, async (request, reply) => {
+    const body = z
+      .object({
+        accountId: z.string().min(1),
+        lines: z
+          .array(
+            z.object({
+              date: day,
+              description: z.string().trim().min(1).max(200),
+              reference: z.string().trim().max(80).optional().nullable(),
+              amountBdt: z.number().int().min(-1_000_000_000).max(1_000_000_000).refine((n) => n !== 0, 'An amount of nothing'),
+            }),
+          )
+          .min(1)
+          .max(1000),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const account = await bankAccount(orgId, body.accountId);
+    const who = actor(request);
+    const created = await prisma.bankStatementLine.createMany({
+      data: body.lines.map((l) => ({ organizationId: orgId, accountId: account.id, date: toDate(l.date), description: l.description, reference: l.reference ?? null, amountBdt: l.amountBdt, importedById: who.id, importedByName: who.name })),
+    });
+    return reply.status(201).send({ imported: created.count });
+  });
+
+  /**
+   * The reconciliation of one account through a date: the book balance, the
+   * statement lines not yet in the books, the book lines not yet through the
+   * bank, and -- given the statement's closing balance -- whether they agree.
+   */
+  app.get('/ledger/bank/reconciliation', { preHandler: READ }, async (request) => {
+    const q = z.object({ accountId: z.string().min(1), through: day, statementBalanceBdt: z.coerce.number().int().optional() }).parse(request.query);
+    const orgId = request.user.orgId;
+    const account = await bankAccount(orgId, q.accountId);
+    const through = toDate(q.through);
+    const [book, statement, bookLines] = await Promise.all([
+      prisma.journalLine.aggregate({ where: { accountId: account.id, entry: { organizationId: orgId, entryDate: { lte: through } } }, _sum: { debitBdt: true, creditBdt: true } }),
+      prisma.bankStatementLine.findMany({ where: { organizationId: orgId, accountId: account.id, date: { lte: through } }, orderBy: [{ date: 'asc' }, { importedAt: 'asc' }] }),
+      prisma.journalLine.findMany({
+        where: { accountId: account.id, entry: { organizationId: orgId, entryDate: { lte: through } }, statementLine: null },
+        include: { entry: { select: { seq: true, entryDate: true, memo: true } } },
+        orderBy: { entry: { entryDate: 'asc' } },
+        take: 1000,
+      }),
+    ]);
+    const bookBalanceBdt = (book._sum.debitBdt ?? 0) - (book._sum.creditBdt ?? 0);
+    const notInBooks = statement.filter((l) => !l.matchedLineId);
+    const notThroughBank = bookLines.map((l) => ({ id: l.id, entryNumber: l.entry.seq, date: ymd(l.entry.entryDate), memo: l.memo ?? l.entry.memo, amountBdt: l.debitBdt - l.creditBdt }));
+    const unrecordedBdt = notInBooks.reduce((t, l) => t + l.amountBdt, 0);
+    const unclearedBdt = notThroughBank.reduce((t, l) => t + l.amountBdt, 0);
+    // The statement plus what the bank has yet to clear equals the books plus what they have yet to record.
+    const differenceBdt = q.statementBalanceBdt === undefined ? null : q.statementBalanceBdt + unclearedBdt - (bookBalanceBdt + unrecordedBdt);
+    return {
+      account,
+      through: q.through,
+      bookBalanceBdt,
+      statementBalanceBdt: q.statementBalanceBdt ?? null,
+      matched: statement.filter((l) => l.matchedLineId).map(statementLine),
+      notInBooks: notInBooks.map(statementLine),
+      notThroughBank,
+      unrecordedBdt,
+      unclearedBdt,
+      differenceBdt,
+      reconciled: differenceBdt === 0,
+    };
+  });
+
+  /** Match one statement line to one book line on the same account, for the same amount. */
+  app.post('/ledger/bank/statement-lines/:id/match', { preHandler: POST }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { journalLineId } = z.object({ journalLineId: z.string().min(1) }).parse(request.body);
+    const orgId = request.user.orgId;
+    const s = await prisma.bankStatementLine.findFirst({ where: { id, organizationId: orgId } });
+    if (!s) throw notFound('Statement line');
+    const l = await prisma.journalLine.findFirst({ where: { id: journalLineId, entry: { organizationId: orgId } }, select: { id: true, accountId: true, debitBdt: true, creditBdt: true } });
+    if (!l) throw notFound('Journal line');
+    if (l.accountId !== s.accountId) throw badRequest('That line is on another account');
+    if (l.debitBdt - l.creditBdt !== s.amountBdt) throw conflict(`The amounts differ: ${l.debitBdt - l.creditBdt} in the books, ${s.amountBdt} on the statement`);
+    try {
+      const moved = await prisma.bankStatementLine.updateMany({ where: { id: s.id, matchedLineId: null }, data: { matchedLineId: l.id, matchedByName: request.user.name ?? 'Staff', matchedAt: new Date() } });
+      if (moved.count !== 1) throw conflict('This statement line is already matched');
+    } catch (err) {
+      // matchedLineId is unique: the book line is already matched to another statement line.
+      if (isUniqueViolation(err)) throw conflict('That book line is already matched to another statement line');
+      throw err;
+    }
+    return statementLine(await prisma.bankStatementLine.findUniqueOrThrow({ where: { id: s.id } }));
+  });
+
+  app.post('/ledger/bank/statement-lines/:id/unmatch', { preHandler: POST }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const moved = await prisma.bankStatementLine.updateMany({ where: { id, organizationId: request.user.orgId, matchedLineId: { not: null } }, data: { matchedLineId: null, matchedByName: null, matchedAt: null } });
+    if (moved.count !== 1) {
+      if (!(await prisma.bankStatementLine.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } }))) throw notFound('Statement line');
+      throw conflict('This statement line is not matched');
+    }
+    return statementLine(await prisma.bankStatementLine.findUniqueOrThrow({ where: { id } }));
+  });
+
+  /**
+   * Match what is unambiguous: a statement line and a book line on the account
+   * for the same amount within five days of each other, where neither has any
+   * other candidate. Anything less certain is left for a person.
+   */
+  app.post('/ledger/bank/auto-match', { preHandler: POST }, async (request) => {
+    const { accountId } = z.object({ accountId: z.string().min(1) }).parse(request.body);
+    const orgId = request.user.orgId;
+    const account = await bankAccount(orgId, accountId);
+    const who = request.user.name ?? 'Staff';
+    const matched = await prisma.$transaction(async (tx) => {
+      // One auto-match per account at a time; the unique index guards a manual match racing it.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`bankrec:${account.id}`}))`;
+      const statement = await tx.bankStatementLine.findMany({ where: { organizationId: orgId, accountId: account.id, matchedLineId: null } });
+      const book = await tx.journalLine.findMany({ where: { accountId: account.id, entry: { organizationId: orgId }, statementLine: null }, select: { id: true, debitBdt: true, creditBdt: true, entry: { select: { entryDate: true } } } });
+      const near = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) <= 5 * 86_400_000;
+      let n = 0;
+      for (const s of statement) {
+        const candidates = book.filter((b) => b.debitBdt - b.creditBdt === s.amountBdt && near(b.entry.entryDate, s.date));
+        if (candidates.length !== 1) continue;
+        const b = candidates[0]!;
+        // Nor may another statement line be able to claim that book line.
+        if (statement.some((o) => o.id !== s.id && o.amountBdt === s.amountBdt && near(b.entry.entryDate, o.date))) continue;
+        await tx.bankStatementLine.update({ where: { id: s.id }, data: { matchedLineId: b.id, matchedByName: `${who} (auto)`, matchedAt: new Date() } });
+        n++;
+      }
+      return n;
+    });
+    return { matched };
   });
 
   /**

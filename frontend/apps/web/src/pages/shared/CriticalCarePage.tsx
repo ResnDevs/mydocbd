@@ -55,7 +55,7 @@ function Chart({ admissionId, canRecord }: { admissionId: string; canRecord: boo
   const chart = useQuery({ queryKey: ['obs', admissionId], queryFn: () => apiFetch<{ observations: Obs[] }>(`/admissions/${admissionId}/observations`) });
   const record = useMutation({
     mutationFn: () =>
-      apiFetch<Obs>(`/admissions/${admissionId}/observations`, {
+      apiFetch<Obs & { escalated: boolean; notified: boolean }>(`/admissions/${admissionId}/observations`, {
         method: 'POST',
         body: JSON.stringify({
           respiratoryRate: Number(f.respiratoryRate),
@@ -68,7 +68,10 @@ function Chart({ admissionId, canRecord }: { admissionId: string; canRecord: boo
         }),
       }),
     onSuccess: (o) => {
-      showToast(`Recorded: NEWS2 ${o.news2} (${RISK_LABEL[o.risk]})`);
+      showToast(
+        `Recorded: NEWS2 ${o.news2} (${RISK_LABEL[o.risk]})` +
+          (o.escalated ? (o.notified ? ' — the admitting doctor has been alerted' : ' — escalate now: no admitting doctor is recorded') : ''),
+      );
       setF(blank);
       void qc.invalidateQueries({ queryKey: ['obs'] });
     },
@@ -246,6 +249,77 @@ function Ventilation({ admissionId, canRecord }: { admissionId: string; canRecor
   );
 }
 
+type InfusionRow = { id: string; drug: string; concentration: string; startedAt: string; startedByName: string; stoppedAt: string | null; stoppedByName: string | null; rateMlPerHour: number; rates: Array<{ rateMlPerHour: number; changedAt: string; changedByName: string }> };
+
+/** Running infusions and their rate history. A stopped infusion is closed for good. */
+function Infusions({ admissionId, canRecord }: { admissionId: string; canRecord: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const [f, setF] = useState({ drug: '', concentration: '', rate: '' });
+  const [rates, setRates] = useState<Record<string, string>>({});
+  const chart = useQuery({ queryKey: ['obs', 'infusions', admissionId], queryFn: () => apiFetch<{ infusions: InfusionRow[] }>(`/admissions/${admissionId}/infusions`) });
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['obs', 'infusions', admissionId] });
+  const fail = (fallback: string) => (e: unknown) => showToast(e instanceof Error ? e.message : fallback);
+  const start = useMutation({
+    mutationFn: () => apiFetch(`/admissions/${admissionId}/infusions`, { method: 'POST', body: JSON.stringify({ drug: f.drug.trim(), concentration: f.concentration.trim(), rateMlPerHour: Number(f.rate) }) }),
+    onSuccess: () => {
+      setF({ drug: '', concentration: '', rate: '' });
+      refresh();
+    },
+    onError: fail('Could not start the infusion'),
+  });
+  const change = useMutation({
+    mutationFn: ({ id, path, body }: { id: string; path: 'rate' | 'stop'; body?: unknown }) =>
+      apiFetch(`/admissions/${admissionId}/infusions/${id}/${path}`, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+    onSuccess: (_d, v) => {
+      setRates((r) => ({ ...r, [v.id]: '' }));
+      refresh();
+    },
+    onError: fail('Could not change the infusion'),
+  });
+  const rows = chart.data?.infusions ?? [];
+  return (
+    <div style={{ flexBasis: '100%', display: 'grid', gap: 6, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
+      <strong>Infusions</strong>
+      {canRecord ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input className="input" style={{ flex: '1 1 150px' }} placeholder="Drug" value={f.drug} onChange={(e) => setF((x) => ({ ...x, drug: e.target.value }))} />
+          <input className="input" style={{ flex: '1 1 150px' }} placeholder="Concentration, e.g. 4 mg in 50 ml" value={f.concentration} onChange={(e) => setF((x) => ({ ...x, concentration: e.target.value }))} />
+          <input className="input" style={{ width: 100 }} type="number" min={0} placeholder="ml/h" value={f.rate} onChange={(e) => setF((x) => ({ ...x, rate: e.target.value }))} />
+          <button type="button" className="btn btn-soft btn-sm" disabled={f.drug.trim().length < 2 || !f.concentration.trim() || f.rate === '' || start.isPending} onClick={() => start.mutate()}>
+            Start
+          </button>
+        </div>
+      ) : null}
+      {rows.map((i) => (
+        <div key={i.id} style={{ display: 'grid', gap: 2 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span>
+              <strong>{i.drug}</strong> <span className="muted">{i.concentration}</span>
+            </span>
+            {i.stoppedAt ? <Badge variant="muted">stopped {when(i.stoppedAt)} by {i.stoppedByName}</Badge> : <Badge variant="blue">{i.rateMlPerHour} ml/h</Badge>}
+            {canRecord && !i.stoppedAt ? (
+              <>
+                <input className="input" style={{ width: 90 }} type="number" min={0} placeholder="New ml/h" value={rates[i.id] ?? ''} onChange={(e) => setRates((r) => ({ ...r, [i.id]: e.target.value }))} />
+                <button type="button" className="btn btn-soft btn-sm" disabled={!rates[i.id] || change.isPending} onClick={() => change.mutate({ id: i.id, path: 'rate', body: { rateMlPerHour: Number(rates[i.id]) } })}>
+                  Change rate
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={change.isPending} onClick={() => window.confirm(`Stop ${i.drug}?`) && change.mutate({ id: i.id, path: 'stop' })}>
+                  Stop
+                </button>
+              </>
+            ) : null}
+          </div>
+          <div className="muted">
+            {i.rates.map((r) => `${when(r.changedAt)} ${r.rateMlPerHour} ml/h (${r.changedByName})`).join(' → ')}
+          </div>
+        </div>
+      ))}
+      {chart.data && rows.length === 0 ? <span className="muted">No infusions charted</span> : null}
+    </div>
+  );
+}
+
 export default function CriticalCarePage({ portal }: { portal: Portal }) {
   const { can, isLoading } = useMyPermissions();
   const [all, setAll] = useState(false);
@@ -319,6 +393,7 @@ export default function CriticalCarePage({ portal }: { portal: Portal }) {
                     <Chart admissionId={r.admissionId} canRecord={can('vitals:create')} />
                     <Fluids admissionId={r.admissionId} canRecord={can('vitals:create')} />
                     <Ventilation admissionId={r.admissionId} canRecord={can('vitals:create')} />
+                    <Infusions admissionId={r.admissionId} canRecord={can('vitals:create') || can('medication:administer_dose')} />
                   </>
                 ) : null}
               </div>

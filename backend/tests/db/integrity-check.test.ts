@@ -79,7 +79,7 @@ beforeAll(async () => {
   // the books were closed over their dates.
   const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
   const account = (org: string, code: string) => prisma.ledgerAccount.create({ data: { organizationId: org, code, name: code, type: 'asset' } });
-  const entry = (org: string, lines: Array<{ accountId: string; debitBdt?: number; creditBdt?: number }>, extra: Record<string, unknown> = {}) =>
+  const entry = (org: string, lines: Array<{ accountId: string; debitBdt?: number; creditBdt?: number; costCentreId?: string }>, extra: Record<string, unknown> = {}) =>
     prisma.journalEntry.create({ data: { organizationId: org, entryDate: daysAgo(20), memo: 'Entry', postedById: 'x', postedByName: 'x', lines: { create: lines }, ...extra } });
   const [cA, cB] = [await account(c.org, '1000'), await account(c.org, '1010')];
   await entry(c.org, [{ accountId: cA.id, debitBdt: 100 }, { accountId: cB.id, creditBdt: 100 }], { createdAt: daysAgo(15) });
@@ -90,6 +90,16 @@ beforeAll(async () => {
   await entry(d.org, [{ accountId: dA.id, debitBdt: 70 }, { accountId: cA.id, creditBdt: 70 }], { createdAt: daysAgo(15) }); // the other clinic's account
   await prisma.ledgerPeriod.create({ data: { organizationId: d.org, closedThrough: daysAgo(10), closedById: 'x', closedAt: daysAgo(9) } });
   await entry(d.org, [{ accountId: dA.id, debitBdt: 5 }, { accountId: dB.id, creditBdt: 5 }]); // dated before the close, posted today
+
+  // A cost centre on an income line of its own clinic, and a statement line matched to a book line that agrees.
+  const cInc = await prisma.ledgerAccount.create({ data: { organizationId: c.org, code: '4000', name: 'Income', type: 'income' } });
+  const cCentre = await prisma.costCentre.create({ data: { organizationId: c.org, code: 'OPD', name: 'Outpatients' } });
+  const cTagged = await entry(c.org, [{ accountId: cA.id, debitBdt: 30 }, { accountId: cInc.id, creditBdt: 30, costCentreId: cCentre.id }], { entryDate: new Date() });
+  const cBankLine = await prisma.journalLine.findFirstOrThrow({ where: { entryId: cTagged.id, accountId: cA.id } });
+  await prisma.bankStatementLine.create({ data: { organizationId: c.org, accountId: cA.id, date: new Date(), description: 'Deposit', amountBdt: 30, importedById: 'x', importedByName: 'x', matchedLineId: cBankLine.id } });
+  const dTagged = await entry(d.org, [{ accountId: dA.id, debitBdt: 40, costCentreId: cCentre.id }, { accountId: dB.id, creditBdt: 40 }], { entryDate: new Date() }); // another clinic's centre, on an asset line
+  const dBankLine = await prisma.journalLine.findFirstOrThrow({ where: { entryId: dTagged.id, accountId: dA.id } });
+  await prisma.bankStatementLine.create({ data: { organizationId: d.org, accountId: dA.id, date: new Date(), description: 'Deposit', amountBdt: 41, importedById: 'x', importedByName: 'x', matchedLineId: dBankLine.id } }); // a different amount
 
   // HR: approved payroll posted to the ledger, and attendance kept in the employee's clinic.
   const employee = (org: string) => prisma.employee.create({ data: { organizationId: org, name: 'Emp', designation: 'Nurse', joinedAt: daysAgo(400), basicBdt: 500 } });
@@ -157,7 +167,17 @@ beforeAll(async () => {
   await entry(c.org, [{ accountId: cA.id, debitBdt: 50 }, { accountId: cB.id, creditBdt: 50 }], { entryDate: new Date(), source: 'goodsReceipt', sourceRef: cGr.id });
   await entry(c.org, [{ accountId: cB.id, debitBdt: 20 }, { accountId: cA.id, creditBdt: 20 }], { entryDate: new Date(), source: 'supplierPayment', sourceRef: cPay.id });
 
+  // A return of one unit, posted, and the quote the order was accepted from.
+  await prisma.purchaseOrder.update({ where: { id: cPo.id }, data: { returnedBdt: 10, lines: { update: { where: { id: cPo.lines[0]!.id }, data: { returnedQty: 1 } } } } });
+  const cRet = await prisma.purchaseReturn.create({ data: { organizationId: c.org, orderId: cPo.id, valueBdt: 10, reason: 'Broken', returnedById: 'x', returnedByName: 'x', lines: { create: [{ orderLineId: cPo.lines[0]!.id, quantity: 1, batchNo: 'C' }] } } });
+  await entry(c.org, [{ accountId: cB.id, debitBdt: 10 }, { accountId: cA.id, creditBdt: 10 }], { entryDate: new Date(), source: 'purchaseReturn', sourceRef: cRet.id });
+  const cReq = await prisma.purchaseRequisition.create({ data: { organizationId: c.org, status: 'ordered', requestedById: 'x', requestedByName: 'x' } });
+  await prisma.purchaseOrder.update({ where: { id: cPo.id }, data: { requisitionId: cReq.id } });
+  await prisma.supplierQuotation.create({ data: { organizationId: c.org, requisitionId: cReq.id, supplierId: cPo.supplierId, status: 'accepted', totalBdt: 50, orderId: cPo.id, recordedById: 'x', recordedByName: 'x' } });
+
   const dPo = await purchaseOrder(d.org, 'Dirty supplier'); // claims 50 received and 20 paid, with no receipt and no payment behind it
+  const dReq = await prisma.purchaseRequisition.create({ data: { organizationId: d.org, status: 'approved', requestedById: 'x', requestedByName: 'x' } });
+  await prisma.supplierQuotation.create({ data: { organizationId: d.org, requisitionId: dReq.id, supplierId: dPo.supplierId, status: 'accepted', totalBdt: 50, recordedById: 'x', recordedByName: 'x' } }); // accepted, and no order made
   await prisma.goodsReceipt.create({ data: { organizationId: d.org, orderId: dPo.id, valueBdt: 30, receivedById: 'x', receivedByName: 'x' } }); // and never posted
 });
 

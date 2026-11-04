@@ -203,3 +203,30 @@ describe('the anaesthetic and theatre stock', () => {
   });
 });
 
+describe('the implant register', () => {
+  it('records implants while the operation runs, refuses expired ones, and finds patients by lot', async () => {
+    const id = (await book(40, 41)).json().id as string;
+    const implant = { name: 'Cemented hip stem', manufacturer: 'OrthoCo', lotNumber: `LOT-${stamp}`, serialNumber: 'SN-1', expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), site: 'Left hip' };
+    expect((await call('POST', `/theatre/cases/${id}/implants`, 'nurse', implant)).statusCode).toBe(409);
+    await step(id, 'checklist/sign-in', signIn);
+    await step(id, 'checklist/time-out', timeOut);
+    await step(id, 'start');
+    expect((await call('POST', `/theatre/cases/${id}/implants`, 'nurse', { ...implant, expiresAt: new Date(Date.now() - 86_400_000).toISOString() })).statusCode).toBe(409);
+    expect((await call('POST', `/theatre/cases/${id}/implants`, 'doctor', implant)).statusCode).toBe(403);
+    const placed = await call('POST', `/theatre/cases/${id}/implants`, 'nurse', implant);
+    expect(placed.statusCode, placed.body).toBe(201);
+    expect(placed.json().implants).toEqual([expect.objectContaining({ lotNumber: implant.lotNumber, site: 'Left hip' })]);
+    // A second component of another lot: the recall by lot must not name it.
+    expect((await call('POST', `/theatre/cases/${id}/implants`, 'nurse', { ...implant, name: 'Acetabular cup', lotNumber: `CUP-${stamp}` })).statusCode).toBe(201);
+
+    const recall = (await call('GET', `/theatre/implants?lot=${implant.lotNumber.toLowerCase()}`, 'manager')).json().implants as Array<{ patient: { id: string }; case: { id: string } }>;
+    expect(recall).toEqual([expect.objectContaining({ patient: expect.objectContaining({ id: patientId }), case: expect.objectContaining({ id }) })]);
+    expect((await call('GET', '/theatre/implants?manufacturer=orthoco', 'manager')).json().implants).toHaveLength(2);
+    expect((await call('GET', '/theatre/implants', 'manager')).statusCode).toBe(400);
+
+    await step(id, 'checklist/sign-out', signOut);
+    await step(id, 'complete');
+    expect((await call('POST', `/theatre/cases/${id}/implants`, 'nurse', implant)).statusCode).toBe(409);
+  });
+});
+

@@ -39,7 +39,9 @@ type Case = {
     readings: Array<{ takenAt: string; heartRate: number; systolicBp: number; diastolicBp: number; spo2: number; etco2: number | null }>;
   } | null;
   consumables: Array<{ id: string; itemName: string; quantity: number; recordedByName: string }>;
+  implants: Array<{ id: string; name: string; manufacturer: string; lotNumber: string; serialNumber: string | null; expiresAt: string | null; site: string | null; recordedByName: string }>;
 };
+type RecallRow = { id: string; name: string; manufacturer: string; lotNumber: string; serialNumber: string | null; implantedAt: string; case: { id: string; procedure: string }; patient: { id: string; name: string; phone: string } };
 
 /** WHO surgical safety checklist. `true` where "not applicable" is a valid answer. */
 const PHASES: Array<{ path: 'sign-in' | 'time-out' | 'sign-out'; title: string; items: Array<[string, string, boolean]> }> = [
@@ -283,6 +285,135 @@ function Consumables({ c, editable, onDone }: { c: Case; editable: boolean; onDo
   );
 }
 
+/** Implants are registered by manufacturer and lot, so a recall can find the patient. */
+function Implants({ c, editable, onDone }: { c: Case; editable: boolean; onDone: () => void }) {
+  const { showToast } = useToast();
+  const blank = { name: '', manufacturer: '', lotNumber: '', serialNumber: '', expiresAt: '', site: '' };
+  const [f, setF] = useState(blank);
+  const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const add = useMutation({
+    mutationFn: () =>
+      apiFetch(`/theatre/cases/${c.id}/implants`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: f.name.trim(),
+          manufacturer: f.manufacturer.trim(),
+          lotNumber: f.lotNumber.trim(),
+          serialNumber: f.serialNumber.trim() || null,
+          expiresAt: f.expiresAt ? new Date(`${f.expiresAt}T23:59:59`).toISOString() : null,
+          site: f.site.trim() || null,
+        }),
+      }),
+    onSuccess: () => {
+      setF(blank);
+      onDone();
+    },
+    onError: (e) => showToast(errorText(e, 'Could not record the implant')),
+  });
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <strong style={{ fontSize: 13 }}>Implants</strong>
+      {c.implants.length ? (
+        c.implants.map((x) => (
+          <div key={x.id} className="muted">
+            {x.name} · {x.manufacturer} · lot {x.lotNumber}
+            {x.serialNumber ? ` · serial ${x.serialNumber}` : ''}
+            {x.site ? ` · ${x.site}` : ''} · by {x.recordedByName}
+          </div>
+        ))
+      ) : (
+        <span className="muted">None recorded</span>
+      )}
+      {editable ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input className="input" style={{ flex: '1 1 160px' }} placeholder="Implant" value={f.name} onChange={set('name')} />
+          <input className="input" style={{ flex: '1 1 130px' }} placeholder="Manufacturer" value={f.manufacturer} onChange={set('manufacturer')} />
+          <input className="input" style={{ width: 120 }} placeholder="Lot" value={f.lotNumber} onChange={set('lotNumber')} />
+          <input className="input" style={{ width: 120 }} placeholder="Serial" value={f.serialNumber} onChange={set('serialNumber')} />
+          <input className="input" style={{ width: 150 }} type="date" title="Expires" value={f.expiresAt} onChange={set('expiresAt')} />
+          <input className="input" style={{ width: 120 }} placeholder="Site" value={f.site} onChange={set('site')} />
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            disabled={f.name.trim().length < 2 || f.manufacturer.trim().length < 2 || !f.lotNumber.trim() || add.isPending}
+            onClick={() => add.mutate()}
+          >
+            Record implant
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Every patient given an implant of a lot, for a manufacturer's recall notice. */
+function Recall() {
+  const [lot, setLot] = useState('');
+  const [manufacturer, setManufacturer] = useState('');
+  const [query, setQuery] = useState<string | null>(null);
+  const rows = useQuery({
+    queryKey: ['theatre', 'recall', query],
+    queryFn: async () => (await apiFetch<{ implants: RecallRow[] }>(`/theatre/implants?${query}`)).implants,
+    enabled: query !== null,
+  });
+  const search = () => {
+    const q = new URLSearchParams();
+    if (lot.trim()) q.set('lot', lot.trim());
+    if (manufacturer.trim()) q.set('manufacturer', manufacturer.trim());
+    setQuery(q.toString());
+  };
+  return (
+    <Card style={{ marginTop: 16 }}>
+      <div className="card-h">
+        <h3>Implant recall</h3>
+      </div>
+      <div style={{ padding: 16, display: 'grid', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input className="input" style={{ width: 160 }} placeholder="Lot number" value={lot} onChange={(e) => setLot(e.target.value)} />
+          <input className="input" style={{ width: 200 }} placeholder="Manufacturer" value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} />
+          <button type="button" className="btn btn-soft btn-sm" disabled={!lot.trim() && manufacturer.trim().length < 2} onClick={search}>
+            Find patients
+          </button>
+        </div>
+        {rows.data && rows.data.length === 0 ? <span className="muted">No patient has an implant matching that</span> : null}
+        {rows.data && rows.data.length ? (
+          <table className="cc-table" style={{ fontSize: 13 }}>
+            <thead>
+              <tr>
+                <th>Patient</th>
+                <th>Phone</th>
+                <th>Implant</th>
+                <th>Lot</th>
+                <th>Operation</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.data.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    {r.patient.name} <span className="muted">{r.patient.id}</span>
+                  </td>
+                  <td>{r.patient.phone}</td>
+                  <td>
+                    {r.name} <span className="muted">{r.manufacturer}</span>
+                  </td>
+                  <td>
+                    {r.lotNumber}
+                    {r.serialNumber ? <span className="muted"> / {r.serialNumber}</span> : null}
+                  </td>
+                  <td>{r.case.procedure}</td>
+                  <td>{time(r.implantedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
 function CaseRow({ c, can }: { c: Case; can: (key: string) => boolean }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
@@ -329,6 +460,7 @@ function CaseRow({ c, can }: { c: Case; can: (key: string) => boolean }) {
         <div style={{ flexBasis: '100%', display: 'grid', gap: 10, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
           <Anaesthesia c={c} editable={false} onDone={refresh} />
           <Consumables c={c} editable={false} onDone={refresh} />
+          <Implants c={c} editable={false} onDone={refresh} />
         </div>
       ) : null}
       {open && live ? (
@@ -336,6 +468,7 @@ function CaseRow({ c, can }: { c: Case; can: (key: string) => boolean }) {
           {can('theatre:checklist') ? <Checklist key={`${c.signInAt}-${c.timeOutAt}-${c.signOutAt}`} c={c} onDone={refresh} /> : null}
           {c.signInAt ? <Anaesthesia key={`a-${c.status}`} c={c} editable={can('theatre:checklist')} onDone={refresh} /> : null}
           {c.status === 'in_progress' || c.consumables.length ? <Consumables c={c} editable={can('theatre:checklist') && c.status === 'in_progress'} onDone={refresh} /> : null}
+          {c.status === 'in_progress' || c.implants.length ? <Implants c={c} editable={can('theatre:checklist') && c.status === 'in_progress'} onDone={refresh} /> : null}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {can('theatre:checklist') && c.status === 'scheduled' && c.signInAt && c.timeOutAt ? (
               <button type="button" className="btn btn-primary btn-sm" disabled={act.isPending} onClick={() => act.mutate({ path: 'start' })}>
@@ -522,6 +655,7 @@ export default function TheatrePage({ portal }: { portal: Portal }) {
               ))}
             </div>
           </Card>
+          <Recall />
         </>
       )}
     </Frame>
