@@ -11,7 +11,7 @@ import {
   serializeDoctorHistoryEvent,
   serializePatientPrescription,
 } from '../lib/patient-medical.js';
-import { assertOwnPatientOrStaff } from '../lib/record-access.js';
+import { assertOwnPatientOrStaff, ownPatientNarrowing } from '../lib/record-access.js';
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { isPlatformAdminUser, patientWhereById } from '../lib/platform-admin.js';
 import { mimeFromName, readUpload, saveUpload } from '../services/storage.js';
@@ -411,7 +411,6 @@ export async function patientRoutes(app: FastifyInstance) {
       id: r.id,
       type: r.type,
       labSource: r.labSource,
-      storageKey: r.storageKey,
       createdAt: r.createdAt.toISOString(),
       url: `/api/v1/reports/${r.id}/file`,
     }));
@@ -477,7 +476,6 @@ export async function patientRoutes(app: FastifyInstance) {
       id: report.id,
       type: report.type,
       labSource: report.labSource,
-      storageKey: report.storageKey,
       url: `/api/v1/reports/${report.id}/file`,
       createdAt: report.createdAt.toISOString(),
     });
@@ -496,13 +494,30 @@ export async function patientRoutes(app: FastifyInstance) {
     if (!platformAdmin && report.patient.organizationId !== request.user.orgId) {
       return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Report not found' } });
     }
+    // A patient reads their own reports only: the clinic check alone let one
+    // patient fetch another's by id.
+    const own = await ownPatientNarrowing(request);
+    if (own && report.patientId !== own) {
+      return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Report not found' } });
+    }
     const buffer = await readUpload(report.storageKey);
     return reply.header('Content-Type', mimeFromName(report.storageKey)).send(buffer);
   });
 
+  /**
+   * Avatars, logos and signatures, by storage key. Every such key is written
+   * into its clinic's settings when uploaded, so a key is served only to that
+   * clinic (or the platform): this route once served any upload to anyone
+   * signed in, a report or a film included, from any clinic.
+   */
   app.get('/avatars/:key', { preHandler: requireAuth }, async (request, reply) => {
     const { key } = request.params as { key: string };
     const decoded = decodeURIComponent(key);
+    if (!(await isPlatformAdminUser(request))) {
+      const org = await prisma.organization.findUnique({ where: { id: request.user.orgId }, select: { settings: true } });
+      const referenced = Object.values((org?.settings ?? {}) as Record<string, unknown>).some((v) => v === decoded);
+      if (!referenced) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Image not found' } });
+    }
     const buffer = await readUpload(decoded);
     return reply.header('Content-Type', mimeFromName(decoded)).send(buffer);
   });

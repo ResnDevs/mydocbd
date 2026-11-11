@@ -29,20 +29,20 @@ what the `revision` field makes visible.
 |---|---|---|---|---|---|---|
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
-| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 310 tests, 285 of 353 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 68 in-scope endpoints never reached; most act only on the caller's own organisation |
-| 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 18 tests, 6 proved against the defects | COMPLETE AND VERIFIED for these 4 routes | other patient-facing routes unexamined |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 339 tests, 331 of 369 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 38 in-scope endpoints never reached: the 2FA and push-token routes (own account), own-clinic creates that take a body (staff, doctors, invites, drugs, roles, patients, services, announcements), uploads (logo, signature, avatar), CMS content by key, blood-donor contact lists, subscription payment, record-share lookup and import |
+| 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 21 tests, 9 proved against the defects | COMPLETE AND VERIFIED for these 4 routes and for report files and uploaded images | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
 | 3b | Role administration UI | API only (10 endpoints) | a usable console | API: `check-roles-api.ts` 28, `privilege-escalation.test.ts` 14; UI: exercised by hand in the browser against a scratch database, including the reset fix and the editor offering 141 of 142 keys | IMPLEMENTED, TESTS INCOMPLETE | no automated UI test |
 | 4 | Specification documents | 6 of 10 present | the 4 the repo names as missing | n/a | COMPLETE | all four written; they describe the code, so they are reviewed rather than tested |
 | 4b | Backups and scheduled jobs | assumed working | the real state, documented and made honest | 9 guard tests, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Supabase plan/PITR unverifiable from here; scheduler and `CRON_SECRET` are the user's decision |
 | 5 | Production schema drift | 10 missing FKs, `User.passwordPlain` | inspected, planned, migrated | none | BLOCKED | needs a production-capable connection the session does not hold |
-| 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | equipment: `equipment.test.ts` 7, 5 cross-tenant cases; radiology: `imaging.test.ts` 7, 7 cross-tenant cases; general ledger: `ledger.test.ts` 7, 8 cross-tenant cases, 3 integrity rules; HR and payroll: `hr.test.ts` 8, 15 cross-tenant cases, 2 integrity rules; blood bank: `blood-bank.test.ts` 6, `blood-compatibility.test.ts` 4, 9 cross-tenant cases, 2 integrity rules; operation theatre and critical care: `theatre.test.ts` 6, `observations.test.ts` 5, `news2.test.ts` 48, 20 cross-tenant cases, 3 integrity rules; procurement: `procurement.test.ts` 12, 19 cross-tenant cases, 3 integrity rules; all mutation-proven | PARTIALLY IMPLEMENTED | every module in the brief is built, including procurement with quotations and returns to the supplier, statements, receivables and payables, cost centres and bank reconciliation, radiology images with an in-page viewer and billing, leave allowances, statutory deductions, income tax for the year and the bank transfer file, the anaesthetic record, theatre stock and the implant register, fluid balance, ventilator and infusion charts with NEWS2 escalation to the admitting doctor, and the transfusion record; each lists what it still lacks in `docs/feature-status.md`; the blood bank and the NEWS2 board are not cleared for clinical use |
+| 6 | Functional modules | radiology, GL, HR/payroll, equipment, OT/ICU, blood bank absent | implemented | equipment: `equipment.test.ts` 7; radiology: `imaging.test.ts` 10; general ledger: `ledger.test.ts` 19; HR and payroll: `hr.test.ts` 18, `tax.test.ts` 8; blood bank: `blood-bank.test.ts` 8, `blood-compatibility.test.ts` 4; operation theatre and critical care: `theatre.test.ts` 9, `observations.test.ts` 10, `news2.test.ts` 48, `aldrete.test.ts` 3; procurement: `procurement.test.ts` 16; every module's records are in `cross-tenant.test.ts` (339) and `check-integrity.ts` (31 rules); all mutation-proven | PARTIALLY IMPLEMENTED | every module in the brief is built, including procurement with quotations, supplier contracts and returns to the supplier, statements, receivables and payables, cost centres, budgets and bank reconciliation, radiology images with an in-page viewer and billing, leave allowances, statutory deductions, income tax for the year with its certificate and the bank transfer file, the anaesthetic record, theatre stock, the implant register and the recovery room, fluid balance, ventilator and infusion charts with NEWS2 escalation to the admitting and on-call doctors and its answer, and the transfusion record; each lists what it still lacks in `docs/feature-status.md`; the blood bank, the NEWS2 board, the surgical checklist, the anaesthetic and recovery records are not cleared for clinical use |
 | 6b | Pharmacy & inventory depth | 6 endpoints, permission-gated | batch, expiry, FEFO, ledger | `stock.test.ts` 5, mutation-proven; 5 cross-tenant cases; 2 integrity rules; exercised by hand in the browser | IMPLEMENTED, TESTS INCOMPLETE | no automated UI test; procurement (requisitions, purchase orders) and count approval not started |
 | 7 | README contradictions | stale claims | matches the repository | every factual claim checked against the code or production | COMPLETE | — |
 | 7b | `graphify-out/` decision | untracked, undecided | ignored or tracked, with a reason | n/a | COMPLETE | gitignored: generated, unread by the build, machine-local paths, 7 MB rewritten per rebuild; regeneration in CLAUDE.md. One `.gitignore` line to reverse if a committed graph is wanted for other checkouts |
 | 7c | Setup endpoints | open in production | key-gated | 13 tests | COMPLETE AND VERIFIED | `SETUP_SEED_KEY` unset in production by the user's choice |
-| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings); `scripts/check-integrity.ts`, a read-only checker of 27 rules, each shown to fire (`integrity-check.test.ts`) | PARTIALLY IMPLEMENTED | not yet run against production (needs the owner's database access) |
+| 8 | Cross-module integrity | unaudited | reconciliation invariants asserted | bed invariant; `concurrency.test.ts` 13 (money, stock, bookings); `scripts/check-integrity.ts`, a read-only checker of 31 rules, each shown to fire (`integrity-check.test.ts`) | PARTIALLY IMPLEMENTED | not yet run against production (needs the owner's database access) |
 | 9 | Test and build matrix | 5 check scripts, no runner | runner plus a recorded matrix | see below | PARTIALLY IMPLEMENTED | no CI wiring (Actions minutes limited by the user) |
 | 11 | Payment integrity | client could mark its own payment paid four ways | paid only on the gateway's word about this payment | `payment-integrity.test.ts` 14, mutation-proven | IMPLEMENTED, TESTS INCOMPLETE | Nagad/Rocket binding unverified; production demo checkout needs the user's `ALLOW_DEMO_PAYMENTS` decision |
 | 10 | Deployment verification | behavioural only | revision reported and smoke-tested | n/a | IMPLEMENTED, TESTS INCOMPLETE | `/health` now reports `revision`; no automated smoke suite |
@@ -105,6 +105,9 @@ reuse the token.
 | Unauthenticated `/setup/*` write endpoints in production | `routes/setup.ts` | 13 tests; production returns `403 SETUP_DISABLED` |
 | `System Owner` preset handed back the 6 withheld clinical permissions | `rbac/roles.ts` | catalogue invariant test |
 | Record-share audit recorded the wrong actor; revocation unaudited | `services/record-share.ts` | reverted, watched 2 tests fail, restored |
+| A patient could read another patient's report file by its id: the route checked the clinic and not the owner | `GET /reports/:id/file` (`routes/patients.ts`) | removed the check, watched `record-ownership.test.ts` fail, restored |
+| Any signed-in account, in any clinic, could read any uploaded file by its storage key through the avatar route, and the report list and upload response handed those keys out | `GET /avatars/:key`, `GET` and `POST /patients/:id/reports` | each removed in turn, watched 3 tests fail, restored; every avatar, logo and signature key is read from the caller's own clinic settings, so nothing legitimate is refused |
+| Deleting a clinic turned its private drugs, names and prices, into global catalogue entries every clinic sees (`ON DELETE SET NULL` on a nullable tenant key) | `Drug.organizationId`, migration `20261105010000` | `organization-delete.test.ts` fails with the old key and passes with the new; 965 such rows had accumulated on the scratch database |
 | A patient could open **any** appointment in their clinic — another patient's name, chamber and video join URL | `routes/appointments.ts` teleconsult | removed the narrowing, watched 1 test fail, restored |
 | A patient could replace **any** patient's avatar in their clinic | `routes/patients.ts` avatar | removed the check, watched 5 tests fail, restored |
 | Eight routes linked a verified record to another clinic's doctor or chamber | `lib/chamber-scope.ts` `assertRefsInOrg` | removed the guard, watched 8 tests fail, restored |
@@ -128,7 +131,7 @@ reuse the token.
 
 ## Next task, precisely
 
-Phase 1b: extend `cross-tenant.test.ts` toward the 68 in-scope endpoints it
+Phase 1b: extend `cross-tenant.test.ts` toward the 38 in-scope endpoints it
 never reaches, listed by file in `docs/isolation-coverage.md` (regenerate with
 `backend/scripts/isolation-coverage.ts`). New cases belong in the by-id block,
 whose near control is what makes a refusal mean something. Order by blast
@@ -444,9 +447,10 @@ checked against their documentation, and neither integration is enabled.
 
 ## Open risks
 
-1. **68 in-scope endpoints are never reached by the cross-tenant harness**
+1. **38 in-scope endpoints are never reached by the cross-tenant harness**
    (`docs/isolation-coverage.md`). Five defects were found in or around the
-   first 81 examined, and a sixth — lab results and admissions storing other clinics' references — in the positive-control cases added on 2026-10-29.
+   first 81 examined, a sixth — lab results and admissions storing other clinics' references — in the positive-control cases added on 2026-10-29, and two more on 2026-11-05 while reaching 30 of the remaining 68: report files and uploaded images readable across patients and clinics, and a deleted clinic's drugs joining the global catalogue.
+   **Production may already hold such drugs** if a clinic was ever deleted there: they cannot be told from real catalogue entries by code alone, so the owner should read `SELECT name, manufacturer FROM "Drug" WHERE "organizationId" IS NULL AND "medexBrandId" IS NULL` and remove what was a clinic's own.
 2. **`User.passwordPlain` may still hold plaintext credentials in production.**
    Unverified this session; needs a connection the session does not hold.
 3. **10 reported missing foreign keys** are unverified against the live schema.
@@ -461,7 +465,9 @@ checked against their documentation, and neither integration is enabled.
    charts, the transfusion record) on 2026-11-04, and the third (implants,
    infusions and escalation, quotations and returns, the bank transfer file and
    income tax, cost centres and bank reconciliation, the image viewer) later
-   that day. `docs/feature-status.md` lists what each still lacks.
+   that day; and the fourth (the recovery room, the on-call rota and answered
+   escalations, budgets, the tax deducted certificate, supplier contracts) on
+   2026-11-05. `docs/feature-status.md` lists what each still lacks.
    The income tax computation uses the Finance Act 2024 rates by default and
    suggests withholding; an accountant must check the rules each budget.
    The NEWS2 board supports clinical judgement and uses SpO2 scale 1 only. The

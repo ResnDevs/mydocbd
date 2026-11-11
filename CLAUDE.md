@@ -12,7 +12,7 @@ contract: `03-api-contract.md`, flows: `04-flows.md`).
 ## Layout
 
 ```
-backend/apps/api            Fastify 5 API, 539 endpoints in 50 route files
+backend/apps/api            Fastify 5 API, 555 endpoints in 50 route files
 backend/packages/db         Prisma schema, migrations, RBAC catalogue and seed
 backend/packages/shared     zod schemas, env parsing
 backend/scripts             check-*.ts suites, inventory, migration helpers
@@ -68,6 +68,16 @@ Prisma 5.22 against PostgreSQL (Supabase in production). Migrations live in
   prescription attached to a random patient. Validate before you query.
 - **Prisma reads `undefined` on update as "leave the column alone"**, so a typo
   in a field name is a silent no-op.
+- **The Prisma pool holds one connection** (`connection_limit=1`, set in
+  `packages/db/src/index.ts` for the serverless pooler). Inside an interactive
+  `$transaction`, a query on the global `prisma` waits for the connection the
+  transaction itself holds, and the transaction dies at its five-second
+  timeout. Use `tx` for every query inside one, helpers included: this shipped
+  nowhere only because a test hung on it.
+- A clinic's own rows go with the clinic. `Drug.organizationId` once fell back
+  to null on delete, and null is the global catalogue: a deleted clinic's
+  private drugs became every clinic's. A nullable tenant key needs
+  `onDelete: Cascade`, never the default.
 - `Patient.id` has no database default: it is the human-readable `P-XXXXXXXX`
   the registry generates in application code.
 - `Prescription` has **no `organizationId`** — it is tenant-scoped only through
@@ -183,6 +193,12 @@ graphify update .
 
 That pass is AST-only and costs nothing. If you need it in a fresh checkout, run
 the same command once.
+
+## Change history
+
+`CHANGE_HISTORY.md` at the root records every change to this repository: what,
+when, who and why, newest first. Add your entry in the same commit as the
+change; never rewrite a past entry. Its header has the rules and the template.
 
 ## Current state
 

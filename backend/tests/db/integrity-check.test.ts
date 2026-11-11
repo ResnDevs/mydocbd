@@ -152,6 +152,27 @@ beforeAll(async () => {
   const dAdm = await admitted(d.org, d.ward, dObsPatient.id);
   await obs(d.org, dAdm.id, d.patient); // charted against someone else's admission
 
+  // Recovery: left for a ward on 10 (clean), for home on 7 (dirty).
+  const recovered = async (org: string, theatreId: string, patientId: string, slot: number, destination: string, total: number) => {
+    const op = await surgery(org, theatreId, patientId, slot, slot + 1, done);
+    const r = await prisma.recoveryRecord.create({ data: { organizationId: org, caseId: op.id, arrivedAt: hours(slot + 1), handedOverByName: 'x', receivedByName: 'x', handoverNote: 'x', dischargedAt: hours(slot + 3), dischargedByName: 'x', destination } });
+    // Two each until the total is reached, then ones: 10 is all twos, 7 is 2+2+1+1+1.
+    const [activity, respiration, circulation, consciousness, saturation] = [0, 1, 2, 3, 4].map((i) => (i < total - 5 ? 2 : 1));
+    await prisma.recoveryScore.create({ data: { recoveryId: r.id, activity, respiration, circulation, consciousness, saturation, total, takenAt: hours(slot + 2), takenByName: 'x' } });
+  };
+  await recovered(c.org, cT.id, c.patient, 7, 'ward', 10);
+  await recovered(d.org, dT.id, d.patient, 9, 'home', 7);
+
+  // Escalations: one raised by its own observation; one in the far clinic naming this clinic's admission.
+  const cAlertObs = await obs(c.org, cAdm.id, cAdm.patientId);
+  await prisma.escalationAlert.create({ data: { organizationId: c.org, admissionId: cAdm.id, observationId: cAlertObs.id, news2: 7, risk: 'high' } });
+  const crossObs = await obs(c.org, cAdm.id, cAdm.patientId);
+  await prisma.escalationAlert.create({ data: { organizationId: d.org, admissionId: cAdm.id, observationId: crossObs.id, news2: 7, risk: 'high' } });
+
+  // Budgets: on this clinic's income account; and the far clinic budgeting against it.
+  await prisma.budget.create({ data: { organizationId: c.org, year: 2032, month: 1, accountId: cInc.id, costCentreId: cCentre.id, amountBdt: 100, updatedById: 'x' } });
+  await prisma.budget.create({ data: { organizationId: d.org, year: 2032, month: 1, accountId: cInc.id, amountBdt: 100, updatedById: 'x' } });
+
   // Procurement: an order whose figures are its receipts and payments, each posted.
   const purchaseOrder = async (org: string, supplier: string) => {
     const s = await prisma.supplier.create({ data: { organizationId: org, name: supplier } });
@@ -176,6 +197,11 @@ beforeAll(async () => {
   await prisma.supplierQuotation.create({ data: { organizationId: c.org, requisitionId: cReq.id, supplierId: cPo.supplierId, status: 'accepted', totalBdt: 50, orderId: cPo.id, recordedById: 'x', recordedByName: 'x' } });
 
   const dPo = await purchaseOrder(d.org, 'Dirty supplier'); // claims 50 received and 20 paid, with no receipt and no payment behind it
+  // Contracts: the clean order is at its contract price, the dirty one above a contract agreed before it.
+  const contract = (org: string, po: { supplierId: string; lines: Array<{ itemId: string }> }, unitCostBdt: number) =>
+    prisma.supplierContract.create({ data: { organizationId: org, supplierId: po.supplierId, itemId: po.lines[0]!.itemId, unitCostBdt, validFrom: daysAgo(30), validTo: daysAgo(-30), createdAt: daysAgo(1), createdById: 'x', createdByName: 'x' } });
+  await contract(c.org, cPo, 10);
+  await contract(d.org, dPo, 5);
   const dReq = await prisma.purchaseRequisition.create({ data: { organizationId: d.org, status: 'approved', requestedById: 'x', requestedByName: 'x' } });
   await prisma.supplierQuotation.create({ data: { organizationId: d.org, requisitionId: dReq.id, supplierId: dPo.supplierId, status: 'accepted', totalBdt: 50, recordedById: 'x', recordedByName: 'x' } }); // accepted, and no order made
   await prisma.goodsReceipt.create({ data: { organizationId: d.org, orderId: dPo.id, valueBdt: 30, receivedById: 'x', receivedByName: 'x' } }); // and never posted

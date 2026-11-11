@@ -647,8 +647,8 @@ function CostCentresTab({ canPost }: { canPost: boolean }) {
         <div className="card-h">
           <h3>Profit and loss by cost centre</h3>
           <span style={{ display: 'flex', gap: 6 }}>
-            <input className="input" type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
-            <input className="input" type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
+            <input className="input" style={{ width: 160 }} type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
+            <input className="input" style={{ width: 160 }} type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
           </span>
         </div>
         <div style={{ padding: 12, display: 'grid', gap: 10, fontSize: 13 }}>
@@ -670,6 +670,142 @@ function CostCentresTab({ canPost }: { canPost: boolean }) {
               ))}
             </div>
           ))}
+        </div>
+      </Card>
+    </>
+  );
+}
+
+type BudgetLine = { account: { id: string; code: string; name: string; type: string }; costCentre: CostCentre | null; budgetBdt: number; actualBdt: number; varianceBdt: number; usedPercent: number | null; favourable: boolean };
+const addMonths = (period: string, n: number) => {
+  const d = new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)) - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+};
+
+/** Monthly budgets per income or expense account (optionally per cost centre), and budget against actual. */
+function BudgetsTab({ canPost }: { canPost: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const accounts = useAccounts();
+  const centres = useCostCentres();
+  const [start, setStart] = useState(() => `${today().slice(0, 4)}-01`);
+  const end = addMonths(start, 11);
+  const months = Array.from({ length: 12 }, (_, i) => addMonths(start, i));
+  const [accountId, setAccountId] = useState('');
+  const [centreId, setCentreId] = useState('');
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [through, setThrough] = useState(() => today().slice(0, 7));
+  const budgets = useQuery({
+    queryKey: ['ledger', 'budgets', start],
+    queryFn: async () => (await apiFetch<{ budgets: Array<{ period: string; account: { id: string }; costCentre: { id: string } | null; amountBdt: number }> }>(`/ledger/budgets?from=${start}&to=${end}`)).budgets,
+  });
+  const report = useQuery({
+    queryKey: ['ledger', 'budget-report', start, through],
+    queryFn: async () => (await apiFetch<{ lines: BudgetLine[] }>(`/ledger/budgets/report?from=${start}&to=${through < start ? start : through > end ? end : through}`)).lines,
+  });
+  const pick = (a: string, c: string) => {
+    setAccountId(a);
+    setCentreId(c);
+    const mine = (budgets.data ?? []).filter((b) => b.account.id === a && (b.costCentre?.id ?? '') === c);
+    setAmounts(Object.fromEntries(mine.map((b) => [b.period, String(b.amountBdt)])));
+  };
+  const save = useMutation({
+    mutationFn: () =>
+      apiFetch('/ledger/budgets', {
+        method: 'PUT',
+        body: JSON.stringify({ accountId, costCentreId: centreId || null, months: months.filter((m) => amounts[m] !== undefined && amounts[m] !== '').map((m) => ({ period: m, amountBdt: Math.round(Number(amounts[m])) })) }),
+      }),
+    onSuccess: () => {
+      showToast('Budget saved');
+      void qc.invalidateQueries({ queryKey: ['ledger'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not save the budget')),
+  });
+  const pl = (accounts.data ?? []).filter((a) => a.active && (a.type === 'income' || a.type === 'expense'));
+  const filled = months.filter((m) => amounts[m] !== undefined && amounts[m] !== '');
+  return (
+    <>
+      {canPost ? (
+        <Card style={{ marginBottom: 16 }}>
+          <div className="card-h">
+            <h3>Set a budget</h3>
+            <input className="input" style={{ width: 180 }} type="month" value={start} onChange={(e) => setStart(e.target.value)} title="First month" />
+          </div>
+          <div style={{ padding: 12, display: 'grid', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <select className="input" style={{ width: 260 }} value={accountId} onChange={(e) => pick(e.target.value, centreId)}>
+                <option value="">Income or expense account…</option>
+                {pl.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.code} · {a.name}
+                  </option>
+                ))}
+              </select>
+              <select className="input" style={{ width: 220 }} value={centreId} onChange={(e) => pick(accountId, e.target.value)}>
+                <option value="">The whole clinic</option>
+                {(centres.data ?? []).filter((c) => c.active).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} · {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 6 }}>
+              {months.map((m) => (
+                <div key={m} className="auth-field">
+                  <label>{m}</label>
+                  <input className="input" type="number" min={0} value={amounts[m] ?? ''} onChange={(e) => setAmounts((a) => ({ ...a, [m]: e.target.value }))} />
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-soft btn-sm" disabled={!amounts[months[0]!]} onClick={() => setAmounts((a) => Object.fromEntries(months.map((m) => [m, a[months[0]!] ?? ''])))}>
+                Same every month
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={!accountId || filled.length === 0 || save.isPending} onClick={() => save.mutate()}>
+                Save {filled.length} month(s)
+              </button>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+      <Card>
+        <div className="card-h">
+          <h3>
+            Budget against actual, {start} to {through < start ? start : through > end ? end : through}
+          </h3>
+          <input className="input" style={{ width: 180 }} type="month" value={through} onChange={(e) => setThrough(e.target.value)} title="Through month" />
+        </div>
+        <div style={{ padding: 12, overflowX: 'auto' }}>
+          {report.data && report.data.length === 0 ? <span className="muted">No budget set and nothing posted in this span</span> : null}
+          {report.data && report.data.length ? (
+            <table className="cc-table" style={{ fontSize: 13 }}>
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Cost centre</th>
+                  <th>Budget</th>
+                  <th>Actual</th>
+                  <th>Variance</th>
+                  <th>Used</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.data.map((l) => (
+                  <tr key={`${l.account.id}:${l.costCentre?.id ?? ''}`}>
+                    <td>
+                      {l.account.code} · {l.account.name}
+                    </td>
+                    <td>{l.costCentre ? `${l.costCentre.code} · ${l.costCentre.name}` : 'Whole clinic'}</td>
+                    <td>{taka(l.budgetBdt)}</td>
+                    <td>{taka(l.actualBdt)}</td>
+                    <td style={{ color: l.budgetBdt === 0 ? undefined : l.favourable ? 'var(--color-success, #067647)' : 'var(--color-danger, #c44)' }}>{taka(l.varianceBdt)}</td>
+                    <td>{l.usedPercent === null ? '—' : `${l.usedPercent}%`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
         </div>
       </Card>
     </>
@@ -880,13 +1016,14 @@ function BankTab({ canPost }: { canPost: boolean }) {
 
 export default function LedgerPage() {
   const { can, isLoading } = useMyPermissions();
-  const [tab, setTab] = useState<'accounts' | 'journal' | 'trial' | 'statements' | 'centres' | 'bank' | 'receivables' | 'period'>('journal');
+  const [tab, setTab] = useState<'accounts' | 'journal' | 'trial' | 'statements' | 'centres' | 'budgets' | 'bank' | 'receivables' | 'period'>('journal');
   const tabs = [
     ['journal', 'Journal'],
     ['accounts', 'Chart of accounts'],
     ['trial', 'Trial balance'],
     ['statements', 'Statements'],
     ['centres', 'Cost centres'],
+    ['budgets', 'Budgets'],
     ['bank', 'Bank'],
     ['receivables', 'Receivables'],
     ['period', 'Period'],
@@ -925,6 +1062,8 @@ export default function LedgerPage() {
         <StatementsTab />
       ) : tab === 'centres' ? (
         <CostCentresTab canPost={can('ledger:post')} />
+      ) : tab === 'budgets' ? (
+        <BudgetsTab canPost={can('ledger:post')} />
       ) : tab === 'bank' ? (
         <BankTab canPost={can('ledger:post')} />
       ) : tab === 'receivables' ? (

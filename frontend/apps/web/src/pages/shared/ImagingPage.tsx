@@ -244,7 +244,7 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
 export default function ImagingPage({ portal }: { portal: 'doctor' | 'desk' }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
-  const { can } = useMyPermissions();
+  const { can, isLoading: permsLoading } = useMyPermissions();
   const [view, setView] = useState<'open' | 'signed' | 'all'>('open');
   const [open, setOpen] = useState<string | null>(null);
   const [patientId, setPatientId] = useState('');
@@ -263,6 +263,9 @@ export default function ImagingPage({ portal }: { portal: 'doctor' | 'desk' }) {
   const list = useQuery({
     queryKey: ['imaging', view],
     queryFn: () => apiFetch<{ orders: Study[] }>(`/imaging/orders${view === 'open' ? '?open=1' : view === 'signed' ? '?status=signed' : ''}`),
+    // Asked without the permission, the list is refused -- and an empty list
+    // then read as "nothing ordered" to someone who simply may not look.
+    enabled: can('imaging:read'),
   });
 
   const create = useMutation({
@@ -364,8 +367,16 @@ export default function ImagingPage({ portal }: { portal: 'doctor' | 'desk' }) {
 
       <Card>
         <div style={{ padding: 12 }}>
-          {list.isLoading ? (
+          {permsLoading || list.isLoading ? (
             <p className="muted">Loading…</p>
+          ) : !can('imaging:read') ? (
+            <p className="muted" style={{ textAlign: 'center', padding: 32 }}>
+              Imaging is for the radiology team and the doctors who order it. Ask your administrator for a radiology role.
+            </p>
+          ) : list.isError ? (
+            <p className="muted" style={{ textAlign: 'center', padding: 32 }}>
+              The imaging list could not be loaded. Try again.
+            </p>
           ) : orders.length === 0 ? (
             <p className="muted" style={{ textAlign: 'center', padding: 32 }}>
               {view === 'open' ? 'Nothing waiting' : view === 'signed' ? 'No signed reports yet' : 'No imaging ordered yet'}

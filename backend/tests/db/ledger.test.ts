@@ -23,7 +23,11 @@ const tokens: Record<'accountant' | 'cfo' | 'admin' | 'owner', string> = {} as n
 const stamp = `${Date.now()}`;
 let seq = 0;
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+// Dates as the clinic sees them (Asia/Dhaka), which is how the ledger dates an
+// entry and judges "today". By UTC the day turns six hours late, and for those
+// hours a close "through today" was really through yesterday and was accepted.
+const clinicDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' });
+const daysAgo = (n: number) => clinicDay.format(new Date(Date.now() - n * 86_400_000));
 
 beforeAll(async () => {
   await seedRbac(prisma);
@@ -400,5 +404,60 @@ describe('bank reconciliation', () => {
     ]);
     await post('accountant', daysAgo(0), 'One deposit of 777', [[bank, 777, 0], [income, 0, 777]]);
     expect((await call('POST', '/ledger/bank/auto-match', 'accountant', { accountId: bank })).json()).toEqual({ matched: 0 });
+  });
+});
+
+describe('budgets', () => {
+  let chart: Record<string, Account>;
+  let ward: string;
+  const thisMonth = daysAgo(0).slice(0, 7);
+  const nextMonth = (() => {
+    const [y, m] = thisMonth.split('-').map(Number) as [number, number];
+    return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  })();
+  type Line = { account: { code: string }; costCentre: { code: string } | null; budgetBdt: number; actualBdt: number; varianceBdt: number; usedPercent: number | null; favourable: boolean };
+  const report = async () => (await call('GET', `/ledger/budgets/report?from=${thisMonth}&to=${nextMonth}`, 'accountant')).json().lines as Line[];
+  const line = (rows: Line[], code: string, centre: string | null = null) => rows.find((r) => r.account.code === code && (r.costCentre?.code ?? null) === centre);
+  const rentActual = async (costCentreId?: string) => {
+    const s = await prisma.journalLine.aggregate({
+      where: { accountId: chart['5100']!.id, ...(costCentreId && { costCentreId }), entry: { organizationId: orgId, entryDate: { gte: new Date(`${thisMonth}-01T00:00:00Z`) } } },
+      _sum: { debitBdt: true, creditBdt: true },
+    });
+    return (s._sum.debitBdt ?? 0) - (s._sum.creditBdt ?? 0);
+  };
+
+  beforeAll(async () => {
+    chart = await accounts();
+    ward = (await call('POST', '/ledger/cost-centres', 'accountant', { code: `BW${stamp.slice(-4)}`, name: 'Budget ward' })).json().id;
+  });
+
+  it('sets a budget month by month on income and expense accounts only', async () => {
+    const months = [{ period: thisMonth, amountBdt: 1000 }, { period: nextMonth, amountBdt: 1000 }];
+    expect((await call('PUT', '/ledger/budgets', 'admin', { accountId: chart['5100'].id, months })).statusCode).toBe(403);
+    expect((await call('PUT', '/ledger/budgets', 'accountant', { accountId: chart['1000'].id, months })).statusCode).toBe(400);
+    expect((await call('PUT', '/ledger/budgets', 'accountant', { accountId: chart['5100'].id, months: [months[0], months[0]] })).statusCode).toBe(400);
+    const foreign = (await prisma.costCentre.create({ data: { organizationId: otherOrgId, code: `F${stamp.slice(-4)}`, name: 'Foreign' } })).id;
+    expect((await call('PUT', '/ledger/budgets', 'accountant', { accountId: chart['5100'].id, costCentreId: foreign, months })).statusCode).toBe(400);
+    expect((await call('PUT', '/ledger/budgets', 'accountant', { accountId: chart['5100'].id, months })).json()).toEqual({ saved: 2 });
+    // Setting a month again replaces it.
+    expect((await call('PUT', '/ledger/budgets', 'accountant', { accountId: chart['5100'].id, months: [{ period: nextMonth, amountBdt: 1500 }] })).statusCode).toBe(200);
+    expect((await call('PUT', '/ledger/budgets', 'accountant', { accountId: chart['5100'].id, costCentreId: ward, months: [{ period: thisMonth, amountBdt: 300 }] })).statusCode).toBe(200);
+    const set = (await call('GET', `/ledger/budgets?from=${thisMonth}&to=${nextMonth}`, 'accountant')).json().budgets as Array<{ period: string; costCentre: unknown; amountBdt: number }>;
+    expect(set.filter((b) => !b.costCentre).map((b) => [b.period, b.amountBdt])).toEqual([[thisMonth, 1000], [nextMonth, 1500]]);
+    expect(await prisma.budget.count({ where: { organizationId: orgId } })).toBe(3);
+  });
+
+  it('measures each line against its postings: the whole clinic against all of them, a centre against its own', async () => {
+    expect((await post('accountant', daysAgo(0), 'Ward rent', [[chart['5100'].id, 0, 0], [chart['1000'].id, 0, 0]])).statusCode).toBe(400);
+    const tagged = await call('POST', '/ledger/entries', 'accountant', { entryDate: daysAgo(0), memo: 'Ward rent', lines: [{ accountId: chart['5100'].id, debitBdt: 400, costCentreId: ward }, { accountId: chart['1000'].id, creditBdt: 400 }] });
+    expect(tagged.statusCode, tagged.body).toBe(201);
+    const rows = await report();
+    const whole = line(rows, '5100')!;
+    expect(whole).toMatchObject({ budgetBdt: 2500, actualBdt: await rentActual() });
+    expect(whole.varianceBdt).toBe(whole.actualBdt - 2500);
+    expect(whole.favourable).toBe(whole.actualBdt <= 2500);
+    expect(line(rows, '5100', `BW${stamp.slice(-4)}`)).toMatchObject({ budgetBdt: 300, actualBdt: 400, varianceBdt: 100, usedPercent: 133.3, favourable: false });
+    // Income with postings and no budget still shows, against nothing.
+    expect(line(rows, '4000')).toMatchObject({ budgetBdt: 0, usedPercent: null });
   });
 });

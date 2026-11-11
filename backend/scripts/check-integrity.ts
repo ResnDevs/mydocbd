@@ -277,6 +277,43 @@ export function rules(prisma: PrismaClient): Rule[] {
                           WHERE e."source" = 'purchaseReturn' AND e."sourceRef" = x."id" AND l."creditBdt" = x."valueBdt")`,
     },
     {
+      rule: 'recovery-discharge-met-criteria',
+      why: 'a patient leaves recovery for a ward or home on a latest Modified Aldrete of 9 or more; one who left on less, or unscored, left before they were fit to',
+      query: (org) => prisma.$queryRaw`
+        SELECT r."id", 'left for ' || r."destination" || ' on ' || COALESCE((SELECT s."total"::text FROM "RecoveryScore" s WHERE s."recoveryId" = r."id" AND s."takenAt" <= r."dischargedAt" ORDER BY s."takenAt" DESC LIMIT 1), 'no score') AS detail
+        FROM "RecoveryRecord" r
+        WHERE r."dischargedAt" IS NOT NULL AND r."destination" IN ('ward', 'home') AND (${org}::text IS NULL OR r."organizationId" = ${org})
+          AND COALESCE((SELECT s."total" FROM "RecoveryScore" s WHERE s."recoveryId" = r."id" AND s."takenAt" <= r."dischargedAt" ORDER BY s."takenAt" DESC LIMIT 1), -1) < 9`,
+    },
+    {
+      rule: 'escalation-matches-its-observation',
+      why: "an escalation is raised by one observation set on its own admission in its own clinic; any other pairing alerts a doctor about the wrong patient",
+      query: (org) => prisma.$queryRaw`
+        SELECT x."id", 'escalation for another admission or clinic than its observation' AS detail
+        FROM "EscalationAlert" x JOIN "Observation" o ON o."id" = x."observationId" JOIN "Admission" a ON a."id" = x."admissionId"
+        WHERE (o."admissionId" <> x."admissionId" OR a."organizationId" <> x."organizationId" OR o."organizationId" <> x."organizationId")
+          AND (${org}::text IS NULL OR x."organizationId" = ${org})`,
+    },
+    {
+      rule: 'order-within-contract',
+      why: "no order prices an item above the supplier's contract running when it was raised; one that does paid more than was agreed",
+      query: (org) => prisma.$queryRaw`
+        SELECT l."id", 'PO ' || o."seq" || ' at ' || l."unitCostBdt" || ' against a contract of ' || c."unitCostBdt" AS detail
+        FROM "PurchaseOrderLine" l JOIN "PurchaseOrder" o ON o."id" = l."orderId"
+        JOIN "SupplierContract" c ON c."supplierId" = o."supplierId" AND c."itemId" = l."itemId" AND c."organizationId" = o."organizationId"
+        WHERE c."active" AND c."createdAt" <= o."createdAt" AND o."createdAt"::date BETWEEN c."validFrom" AND c."validTo"
+          AND l."unitCostBdt" > c."unitCostBdt" AND (${org}::text IS NULL OR o."organizationId" = ${org})`,
+    },
+    {
+      rule: 'budget-in-its-clinic',
+      why: "a budget line is set on its own clinic's income or expense account and cost centre; another clinic's, or a balance sheet account, is measured against the wrong books",
+      query: (org) => prisma.$queryRaw`
+        SELECT b."id", 'budget on ' || a."code" || CASE WHEN a."organizationId" <> b."organizationId" THEN ' of another clinic' WHEN a."type" NOT IN ('income', 'expense') THEN ' (a ' || a."type" || ' account)' ELSE ' with another clinic''s cost centre' END AS detail
+        FROM "Budget" b JOIN "LedgerAccount" a ON a."id" = b."accountId" LEFT JOIN "CostCentre" c ON c."id" = b."costCentreId"
+        WHERE (a."organizationId" <> b."organizationId" OR a."type" NOT IN ('income', 'expense') OR (c."id" IS NOT NULL AND c."organizationId" <> b."organizationId"))
+          AND (${org}::text IS NULL OR b."organizationId" = ${org})`,
+    },
+    {
       rule: 'bank-match-agrees',
       why: 'a statement line is matched to a book line on the same account, of the same clinic, for the same amount; any other match reconciles what does not agree',
       query: (org) => prisma.$queryRaw`

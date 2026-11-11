@@ -96,6 +96,16 @@ describe('deleting an organisation', () => {
     expect(await prisma.patient.count({ where: { organizationId: org.id } })).toBe(0);
   });
 
+  it("takes the clinic's own drugs with it, never into the global catalogue", async () => {
+    const org = await usedClinic('drugs');
+    const name = `Private brand ${Date.now()}`;
+    const drug = await prisma.drug.create({ data: { organizationId: org.id, name, generic: 'private', strength: '1mg', form: 'tablet', manufacturer: 'Own', priceBdt: 7 } });
+    await deleteOrganization(org.id);
+    // Null is the global catalogue: a drug left there is shown to every clinic.
+    expect(await prisma.drug.count({ where: { id: drug.id } })).toBe(0);
+    expect(await prisma.drug.count({ where: { name, organizationId: null } })).toBe(0);
+  });
+
   it('still refuses without the confirmation, and deletes nothing', async () => {
     const org = await usedClinic('bb');
     const res = await app.inject({

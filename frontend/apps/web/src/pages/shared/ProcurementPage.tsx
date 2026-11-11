@@ -591,6 +591,93 @@ function OrdersTab({ can }: { can: (k: string) => boolean }) {
   );
 }
 
+type Contract = { id: string; supplier: { id: string; name: string }; item: { id: string; name: string }; unitCostBdt: number; validFrom: string; validTo: string; reference: string | null; active: boolean; createdByName: string };
+
+/** Prices agreed with suppliers: an order to that supplier may not price the item above one while it runs. */
+function ContractsTab({ canAdminister }: { canAdminister: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const suppliers = useSuppliers(canAdminister);
+  const items = useItems(canAdminister);
+  const list = useQuery({ queryKey: ['procurement', 'contracts'], queryFn: async () => (await apiFetch<{ contracts: Contract[] }>('/procurement/contracts')).contracts });
+  const blank = { supplierId: '', itemId: '', unitCostBdt: '', validFrom: new Date().toLocaleDateString('en-CA'), validTo: '', reference: '' };
+  const [f, setF] = useState(blank);
+  const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const add = useMutation({
+    mutationFn: () => apiFetch('/procurement/contracts', { method: 'POST', body: JSON.stringify({ ...f, unitCostBdt: Number(f.unitCostBdt), reference: f.reference.trim() || null }) }),
+    onSuccess: () => {
+      showToast('Contract recorded');
+      setF(blank);
+      void qc.invalidateQueries({ queryKey: ['procurement'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not record the contract')),
+  });
+  const end = useMutation({
+    mutationFn: (id: string) => apiFetch(`/procurement/contracts/${id}/end`, { method: 'POST', body: '{}' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['procurement'] }),
+    onError: (e) => showToast(errorText(e, 'Could not end the contract')),
+  });
+  const todayIso = new Date().toLocaleDateString('en-CA');
+  return (
+    <>
+      {canAdminister ? (
+        <Card style={{ marginBottom: 16 }}>
+          <div className="card-h">
+            <h3>Agree a price</h3>
+          </div>
+          <div style={{ padding: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <select className="input" style={{ width: 200 }} value={f.supplierId} onChange={set('supplierId')}>
+              <option value="">Supplier…</option>
+              {(suppliers.data ?? []).filter((x) => x.active).map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+            <select className="input" style={{ width: 200 }} value={f.itemId} onChange={set('itemId')}>
+              <option value="">Item…</option>
+              {(items.data ?? []).map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.name}
+                </option>
+              ))}
+            </select>
+            <input className="input" style={{ width: 110 }} type="number" min={0} placeholder="৳ per unit" value={f.unitCostBdt} onChange={set('unitCostBdt')} />
+            <input className="input" type="date" title="From" value={f.validFrom} onChange={set('validFrom')} />
+            <input className="input" type="date" title="To" value={f.validTo} onChange={set('validTo')} />
+            <input className="input" style={{ width: 140 }} placeholder="Reference" value={f.reference} onChange={set('reference')} />
+            <button type="button" className="btn btn-primary btn-sm" disabled={!f.supplierId || !f.itemId || f.unitCostBdt === '' || !f.validFrom || !f.validTo || add.isPending} onClick={() => add.mutate()}>
+              Record contract
+            </button>
+          </div>
+        </Card>
+      ) : null}
+      <Card>
+        <div style={{ padding: 12, display: 'grid', gap: 6, fontSize: 13 }}>
+          {list.data && list.data.length === 0 ? <span className="muted">No contracts yet</span> : null}
+          {(list.data ?? []).map((c) => {
+            const running = c.active && c.validFrom <= todayIso && c.validTo >= todayIso;
+            return (
+              <div key={c.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Badge variant={running ? 'success' : c.active ? 'yellow' : 'muted'}>{running ? 'running' : c.active ? (c.validFrom > todayIso ? 'not yet' : 'lapsed') : 'ended'}</Badge>
+                <span>
+                  <strong>{c.supplier.name}</strong> · {c.item.name} at {taka(c.unitCostBdt)} · {day(c.validFrom)} to {day(c.validTo)}
+                  {c.reference ? ` · ${c.reference}` : ''}
+                </span>
+                {canAdminister && c.active ? (
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={end.isPending} onClick={() => end.mutate(c.id)}>
+                    End
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+    </>
+  );
+}
+
 function PayablesTab() {
   const q = useQuery({ queryKey: ['procurement', 'payables'], queryFn: () => apiFetch<Payables>('/procurement/payables') });
   return (
@@ -628,6 +715,7 @@ export default function ProcurementPage({ portal }: { portal: 'admin' | 'desk' }
       ['orders', 'Purchase orders', can('purchaseorder:create') || can('goodsreceipt:create') || can('ledger:read')],
       ['requisitions', 'Requisitions', can('requisition:create') || can('requisition:approve')],
       ['suppliers', 'Suppliers', can('inventory:read')],
+      ['contracts', 'Contracts', can('supplier:administer') || can('purchaseorder:create') || can('ledger:read')],
       ['payables', 'Payables', can('ledger:read') || can('purchaseorder:create')],
     ] as const
   ).filter(([, , ok]) => ok);
@@ -660,6 +748,8 @@ export default function ProcurementPage({ portal }: { portal: 'admin' | 'desk' }
         <RequisitionsTab can={can} />
       ) : tab === 'suppliers' ? (
         <SuppliersTab canAdminister={can('supplier:administer')} />
+      ) : tab === 'contracts' ? (
+        <ContractsTab canAdminister={can('supplier:administer')} />
       ) : (
         <PayablesTab />
       )}

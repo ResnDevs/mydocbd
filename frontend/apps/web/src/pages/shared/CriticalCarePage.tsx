@@ -31,6 +31,7 @@ type Row = {
   latest: Obs | null;
   ventilation: { mode: string; fio2: number; peep: number | null } | null;
   fluidBalance24hMl: number;
+  openEscalation: { id: string; news2: number; risk: string; createdAt: string } | null;
 };
 
 const RISK_BADGE = { low: 'success', 'low-medium': 'yellow', medium: 'orange', high: 'danger' } as const;
@@ -320,6 +321,122 @@ function Infusions({ admissionId, canRecord }: { admissionId: string; canRecord:
   );
 }
 
+type Escalation = { id: string; news2: number; risk: 'medium' | 'high'; createdAt: string; notifiedCount: number; patient: { id: string; name: string }; ward: string; bed: string };
+
+/** Escalations not yet answered, and the clinician's answer. */
+function Escalations({ canAnswer }: { canAnswer: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ['obs', 'escalations'], queryFn: async () => (await apiFetch<{ escalations: Escalation[] }>('/observations/escalations')).escalations, refetchInterval: 30_000 });
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const answer = useMutation({
+    mutationFn: (id: string) => apiFetch(`/observations/escalations/${id}/acknowledge`, { method: 'POST', body: JSON.stringify({ response: (answers[id] ?? '').trim() }) }),
+    onSuccess: () => {
+      showToast('Escalation answered');
+      void qc.invalidateQueries({ queryKey: ['obs'] });
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not answer the escalation'),
+  });
+  const rows = list.data ?? [];
+  if (rows.length === 0) return null;
+  return (
+    <Card style={{ marginBottom: 12, borderColor: 'var(--color-danger, #d92d20)' }}>
+      <div className="card-h">
+        <h3>Escalations waiting for review ({rows.length})</h3>
+      </div>
+      <div style={{ padding: 12, display: 'grid', gap: 8, fontSize: 13 }}>
+        {rows.map((e) => (
+          <div key={e.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <Badge variant={RISK_BADGE[e.risk]}>NEWS2 {e.news2}</Badge>
+            <span>
+              <strong>{e.patient.name}</strong> · {e.ward} bed {e.bed} · {when(e.createdAt)} · {e.notifiedCount ? `${e.notifiedCount} doctor(s) notified` : 'nobody on record to notify: escalate by phone'}
+            </span>
+            {canAnswer ? (
+              <>
+                <input className="input" style={{ flex: '1 1 220px' }} placeholder="What was done or decided" value={answers[e.id] ?? ''} onChange={(ev) => setAnswers((a) => ({ ...a, [e.id]: ev.target.value }))} />
+                <button type="button" className="btn btn-primary btn-sm" disabled={(answers[e.id] ?? '').trim().length < 3 || answer.isPending} onClick={() => answer.mutate(e.id)}>
+                  Answer
+                </button>
+              </>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/** Who is on call for each ward: told of escalations alongside the admitting doctor. */
+function OnCall() {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const wards = useQuery({ queryKey: ['obs', 'wards'], queryFn: () => apiFetch<Array<{ id: string; name: string }>>('/org/hospital/wards') });
+  const doctors = useQuery({ queryKey: ['obs', 'doctors'], queryFn: () => apiFetch<Array<{ userId: string; name: string; external?: boolean }>>('/org/doctors'), retry: false });
+  const [wardId, setWardId] = useState('');
+  const ward = wardId || wards.data?.[0]?.id || '';
+  const rota = useQuery({ queryKey: ['obs', 'on-call', ward], queryFn: async () => (await apiFetch<{ onCall: Array<{ id: string; user: { name: string }; startsAt: string; endsAt: string }> }>(`/wards/${ward}/on-call`)).onCall, enabled: Boolean(ward) });
+  const [f, setF] = useState({ userId: '', starts: '', ends: '' });
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['obs', 'on-call'] });
+  const add = useMutation({
+    mutationFn: () => apiFetch(`/wards/${ward}/on-call`, { method: 'POST', body: JSON.stringify({ userId: f.userId, startsAt: new Date(f.starts).toISOString(), endsAt: new Date(f.ends).toISOString() }) }),
+    onSuccess: () => {
+      setF({ userId: '', starts: '', ends: '' });
+      refresh();
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not add the shift'),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => apiFetch(`/wards/${ward}/on-call/${id}`, { method: 'DELETE' }),
+    onSuccess: refresh,
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not remove the shift'),
+  });
+  const list = Array.isArray(doctors.data) ? doctors.data.filter((d) => !d.external) : [];
+  return (
+    <Card style={{ marginTop: 12 }}>
+      <div className="card-h">
+        <h3>On call</h3>
+        <select className="input" style={{ width: 200 }} value={ward} onChange={(e) => setWardId(e.target.value)}>
+          {(wards.data ?? []).map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div style={{ padding: 12, display: 'grid', gap: 6, fontSize: 13 }}>
+        {(rota.data ?? []).map((r) => (
+          <div key={r.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span>
+              <strong>{r.user.name}</strong> · {when(r.startsAt)} – {when(r.endsAt)}
+            </span>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={remove.isPending} onClick={() => remove.mutate(r.id)}>
+              Remove
+            </button>
+          </div>
+        ))}
+        {rota.data && rota.data.length === 0 ? <span className="muted">Nobody on call; escalations go to the admitting doctor only</span> : null}
+        {list.length ? (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <select className="input" style={{ width: 200 }} value={f.userId} onChange={(e) => setF((x) => ({ ...x, userId: e.target.value }))}>
+              <option value="">Doctor…</option>
+              {list.map((d) => (
+                <option key={d.userId} value={d.userId}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <input className="input" style={{ width: 220 }} type="datetime-local" title="On call from" value={f.starts} onChange={(e) => setF((x) => ({ ...x, starts: e.target.value }))} />
+            <input className="input" style={{ width: 220 }} type="datetime-local" title="On call until" value={f.ends} onChange={(e) => setF((x) => ({ ...x, ends: e.target.value }))} />
+            <button type="button" className="btn btn-soft btn-sm" disabled={!ward || !f.userId || !f.starts || !f.ends || add.isPending} onClick={() => add.mutate()}>
+              Add shift
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
 export default function CriticalCarePage({ portal }: { portal: Portal }) {
   const { can, isLoading } = useMyPermissions();
   const [all, setAll] = useState(false);
@@ -346,6 +463,7 @@ export default function CriticalCarePage({ portal }: { portal: Portal }) {
       <div className="rr-warn" style={{ marginBottom: 12 }}>
         <span>NEWS2 on SpO₂ scale 1. Patients with a lower target saturation score too high here. The score supports clinical judgement; it does not replace it.</span>
       </div>
+      {!isLoading && allowed ? <Escalations canAnswer={can('encounter:create')} /> : null}
       {isLoading ? null : !allowed ? (
         <Card>
           <p className="muted" style={{ padding: 24, textAlign: 'center' }}>
@@ -383,6 +501,7 @@ export default function CriticalCarePage({ portal }: { portal: Portal }) {
                     )}
                     {r.ventilation ? <Badge variant="blue">{r.ventilation.mode} · FiO₂ {r.ventilation.fio2}%{r.ventilation.peep !== null ? ` · PEEP ${r.ventilation.peep}` : ''}</Badge> : null}
                     <span className="muted">· 24 h balance {r.fluidBalance24hMl > 0 ? '+' : ''}{r.fluidBalance24hMl} ml</span>
+                    {r.openEscalation ? <Badge variant="danger">Escalated {when(r.openEscalation.createdAt)}, not yet answered</Badge> : null}
                   </div>
                 </div>
                 <button type="button" className="btn btn-soft btn-sm" onClick={() => setOpen((v) => (v === r.admissionId ? null : r.admissionId))}>
@@ -401,6 +520,7 @@ export default function CriticalCarePage({ portal }: { portal: Portal }) {
           </div>
         </Card>
       )}
+      {!isLoading && can('ward:administer') ? <OnCall /> : null}
     </Frame>
   );
 }

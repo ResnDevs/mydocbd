@@ -5,6 +5,7 @@ import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { apiFetch } from '../../lib/api';
+import { TaxCertificate } from '../../components/TaxCertificate';
 
 type Leave = { id: string; kind: string; fromDate: string; toDate: string; days: number; reason: string; status: string; decidedByName: string | null; decisionNote: string | null };
 type Payslip = { period: string; grossBdt: number; unpaidDays: number; deductionBdt: number; pfBdt: number; taxBdt: number; netBdt: number };
@@ -144,6 +145,9 @@ export default function MyHrPage({ portal }: { portal: 'doctor' | 'desk' | 'admi
               ))}
             </div>
           </Card>
+          <div style={{ marginBottom: 16 }}>
+            <TaxCertificate path="/me/tax-certificate" />
+          </div>
           <Card>
             <div className="card-h">
               <h3>Payslips</h3>

@@ -4,6 +4,7 @@ import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { apiFetch, getApiToken } from '../../lib/api';
+import { TaxCertificate } from '../../components/TaxCertificate';
 import { useMyPermissions } from '../../hooks/roles';
 
 type Employee = {
@@ -609,6 +610,7 @@ function TaxTab({ canAdminister }: { canAdminister: boolean }) {
   const qc = useQueryClient();
   const [year, setYear] = useState(thisTaxYear);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [certFor, setCertFor] = useState<string | null>(null);
   const comp = useQuery({ queryKey: ['hr', 'tax', year], queryFn: () => apiFetch<{ taxYear: string; customRules: boolean; employees: TaxRow[] }>(`/hr/tax/computation?year=${year}`) });
   const policy = useQuery({ queryKey: ['hr', 'tax-policy'], queryFn: () => apiFetch<{ policy: TaxRules; defaults: TaxRules }>('/hr/tax-policy') });
   const apply = useMutation({
@@ -652,6 +654,7 @@ function TaxTab({ canAdminister }: { canAdminister: boolean }) {
                 <th>Months left</th>
                 <th>Suggested / month</th>
                 <th>Now / month</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -689,6 +692,11 @@ function TaxTab({ canAdminister }: { canAdminister: boolean }) {
                     <strong>{taka(r.suggestedMonthlyBdt)}</strong>
                   </td>
                   <td style={r.currentMonthlyBdt !== r.suggestedMonthlyBdt ? { color: 'var(--color-warning, #b54708)' } : undefined}>{taka(r.currentMonthlyBdt)}</td>
+                  <td>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCertFor((v) => (v === r.employee.id ? null : r.employee.id))}>
+                      Certificate
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -705,6 +713,11 @@ function TaxTab({ canAdminister }: { canAdminister: boolean }) {
           ) : null}
         </div>
       </Card>
+      {certFor ? (
+        <div style={{ marginBottom: 16 }}>
+          <TaxCertificate key={certFor} path={`/hr/employees/${certFor}/tax-certificate`} />
+        </div>
+      ) : null}
       {p ? (
         <Card>
           <div className="card-h">

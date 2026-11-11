@@ -314,3 +314,73 @@ describe('quotations', () => {
     expect(await prisma.supplierQuotation.count({ where: { requisitionId: r, status: 'accepted' } })).toBe(1);
   });
 });
+
+describe('supplier contracts', () => {
+  let supplierId: string;
+  let contractId: string;
+  const today = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date())}T00:00:00Z`);
+  const day = (offset: number) => new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+  const order = (unitCostBdt: number) => call('POST', '/procurement/orders', 'purchase', { supplierId, lines: [{ itemId, quantity: 10, unitCostBdt }] });
+
+  beforeAll(async () => {
+    supplierId = (await call('POST', '/procurement/suppliers', 'manager', { name: `Contracted ${stamp}` })).json().id;
+  });
+
+  it('agrees a price with the supplier administrators, never two running at once', async () => {
+    const terms = { supplierId, itemId, unitCostBdt: 4, validFrom: day(-10), validTo: day(80), reference: 'CT-2026-01' };
+    expect((await call('POST', '/procurement/contracts', 'purchase', terms)).statusCode).toBe(403);
+    expect((await call('POST', '/procurement/contracts', 'manager', { ...terms, validTo: day(-20) })).statusCode).toBe(400);
+    const made = await call('POST', '/procurement/contracts', 'manager', terms);
+    expect(made.statusCode, made.body).toBe(201);
+    contractId = made.json().id;
+    expect((await call('POST', '/procurement/contracts', 'manager', { ...terms, validFrom: day(50), validTo: day(120) })).statusCode).toBe(409);
+    // Two at once for the same item and supplier: one wins.
+    const later = { ...terms, validFrom: day(200), validTo: day(260) };
+    const both = await Promise.all([0, 1].map(() => call('POST', '/procurement/contracts', 'manager', later)));
+    expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect((await call('GET', `/procurement/contracts?supplierId=${supplierId}`, 'purchase')).json().contracts).toHaveLength(2);
+  });
+
+  it('makes a new contract wait for one being agreed for the same supplier and item, then refuses the overlap', async () => {
+    // Hold the contract lock while another contract is written: without the
+    // lock the request reads before that commits, sees no clash, and overlaps.
+    const other = (await prisma.inventoryItem.create({ data: { organizationId: orgId, name: `Held ${stamp}`, quantity: 0 } })).id;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+    const writing = prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`contract:${supplierId}:${other}`}))`;
+      await tx.supplierContract.create({ data: { organizationId: orgId, supplierId, itemId: other, unitCostBdt: 1, validFrom: new Date(`${day(0)}T00:00:00Z`), validTo: new Date(`${day(30)}T00:00:00Z`), createdById: 'x', createdByName: 'x' } });
+      locked();
+      await held;
+    }, { timeout: 20_000 });
+    await lockTaken;
+    const pending = call('POST', '/procurement/contracts', 'manager', { supplierId, itemId: other, unitCostBdt: 2, validFrom: day(10), validTo: day(40) });
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await writing;
+    expect((await pending).statusCode).toBe(409);
+    expect(await prisma.supplierContract.count({ where: { supplierId, itemId: other } })).toBe(1);
+  });
+
+  it('refuses an order, drafted or from a quote, above the contract price while it runs', async () => {
+    const above = await order(5);
+    expect(above.statusCode).toBe(409);
+    expect(above.json().error).toContain('contract price for Paracetamol 500mg is 4 (CT-2026-01)');
+    expect((await order(4)).statusCode).toBe(201);
+    expect((await order(3)).statusCode).toBe(201);
+
+    const r = await requisition('purchase', 10);
+    await call('POST', `/procurement/requisitions/${r}/approve`, 'manager');
+    const q = (await call('POST', `/procurement/requisitions/${r}/quotations`, 'purchase', { supplierId, lines: [{ itemId, quantity: 10, unitCostBdt: 6 }] })).json().id;
+    expect((await call('POST', `/procurement/quotations/${q}/accept`, 'purchase')).statusCode).toBe(409);
+    expect((await prisma.purchaseRequisition.findUniqueOrThrow({ where: { id: r } })).status).toBe('approved');
+  });
+
+  it('holds orders to nothing once the contract has ended', async () => {
+    expect((await call('POST', `/procurement/contracts/${contractId}/end`, 'manager')).json()).toMatchObject({ active: false });
+    expect((await call('POST', `/procurement/contracts/${contractId}/end`, 'manager')).statusCode).toBe(409);
+    expect((await order(5)).statusCode).toBe(201);
+  });
+});

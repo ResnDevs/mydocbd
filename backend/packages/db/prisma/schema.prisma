@@ -141,6 +141,11 @@ model Organization {
   taxPolicy           TaxPolicy?
   costCentres         CostCentre[]
   bankStatementLines  BankStatementLine[]
+  budgets             Budget[]
+  recoveryRecords     RecoveryRecord[]
+  escalationAlerts    EscalationAlert[]
+  wardOnCall          WardOnCall[]
+  supplierContracts   SupplierContract[]
   supplierQuotations  SupplierQuotation[]
   inventoryItems      InventoryItem[]
   stockBatches        StockBatch[]
@@ -190,6 +195,7 @@ model User {
 
   accessRoles  UserAccessRole[] @relation("grantee")
   accessGrants UserAccessRole[] @relation("granter")
+  onCall       WardOnCall[]
 
   @@unique([organizationId, phone, role])
   @@index([organizationId, role])
@@ -571,7 +577,10 @@ model Drug {
   drugClass      String?
   priceBdt       Int?
 
-  organization      Organization?        @relation(fields: [organizationId], references: [id])
+  /// A clinic's own drug goes with the clinic. It once fell back to null,
+  /// which is the global catalogue: a deleted clinic's private list, prices
+  /// and all, became every clinic's.
+  organization      Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   prescriptionLines PrescriptionLine[]
   favorites         DoctorFavoriteDrug[]
 
@@ -1401,6 +1410,7 @@ model InventoryItem {
   requisitionLines   RequisitionLine[]
   orderLines         PurchaseOrderLine[]
   quotationLines     SupplierQuotationLine[]
+  contracts          SupplierContract[]
   surgeryConsumables SurgeryConsumable[]
   movements          StockMovement[]
 
@@ -1519,6 +1529,7 @@ model Ward {
   beds         Bed[]
   admissions   Admission[]
   accessGrants UserAccessRole[]
+  onCall       WardOnCall[]
 
   @@unique([organizationId, name])
   @@index([organizationId, active])
@@ -1577,6 +1588,7 @@ model Admission {
   admittingDoctor DoctorProfile?      @relation(fields: [admittingDoctorId], references: [id], onDelete: SetNull)
   transfers       BedTransfer[]
   observations    Observation[]
+  escalations     EscalationAlert[]
   fluids          FluidEntry[]
   ventilation     VentilatorSetting[]
   infusions       Infusion[]
@@ -1883,6 +1895,7 @@ model LedgerAccount {
   organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   lines          JournalLine[]
   statementLines BankStatementLine[]
+  budgets        Budget[]
 
   @@unique([organizationId, code])
 }
@@ -1951,8 +1964,31 @@ model CostCentre {
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   lines        JournalLine[]
+  budgets      Budget[]
 
   @@unique([organizationId, code])
+}
+
+/// A month's budget for an income or expense account, for the whole clinic or
+/// one cost centre. Unique per account, centre and month: a hand-written index,
+/// since a null centre would not collide in a plain unique.
+model Budget {
+  id             String   @id @default(cuid())
+  organizationId String
+  year           Int
+  /// 1 to 12
+  month          Int
+  accountId      String
+  costCentreId   String?
+  amountBdt      Int
+  updatedById    String
+  updatedAt      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  account      LedgerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  costCentre   CostCentre?   @relation(fields: [costCentreId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, year])
 }
 
 /// A line of the bank's statement for one of the clinic's bank (or wallet)
@@ -2295,6 +2331,7 @@ model SurgeryCase {
   anaesthesia  AnaesthesiaRecord?
   consumables  SurgeryConsumable[]
   implants     SurgeryImplant[]
+  recovery     RecoveryRecord?
 
   @@index([organizationId, scheduledStart])
   @@index([theatreId, scheduledStart])
@@ -2323,9 +2360,10 @@ model Observation {
   recordedByName  String
   recordedAt      DateTime @default(now())
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  admission    Admission    @relation(fields: [admissionId], references: [id], onDelete: Cascade)
-  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  admission    Admission        @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  escalation   EscalationAlert?
 
   @@index([admissionId, recordedAt])
 }
@@ -2353,6 +2391,7 @@ model Supplier {
   organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   orders       PurchaseOrder[]
   quotations   SupplierQuotation[]
+  contracts    SupplierContract[]
 
   @@unique([organizationId, name])
 }
@@ -2725,6 +2764,112 @@ model BloodTransfusion {
 
 /// An implant placed in an operation, kept so a recall can find the patient
 /// by manufacturer and lot.
+/// The recovery room: the handover from theatre, Modified Aldrete scores while
+/// the patient recovers, and the discharge -- to a ward or home only once the
+/// latest score is 9 or more; to critical care at any score.
+model RecoveryRecord {
+  id               String    @id @default(cuid())
+  organizationId   String
+  caseId           String    @unique
+  arrivedAt        DateTime  @default(now())
+  handedOverByName String
+  receivedByName   String
+  handoverNote     String
+  dischargedAt     DateTime?
+  dischargedByName String?
+  /// ward | home | icu
+  destination      String?
+  dischargeNote    String?
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  case         SurgeryCase     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  scores       RecoveryScore[]
+}
+
+model RecoveryScore {
+  id            String   @id @default(cuid())
+  recoveryId    String
+  /// Modified Aldrete, each 0 to 2.
+  activity      Int
+  respiration   Int
+  circulation   Int
+  consciousness Int
+  saturation    Int
+  total         Int
+  painScore     Int?
+  takenAt       DateTime @default(now())
+  takenByName   String
+
+  recovery RecoveryRecord @relation(fields: [recoveryId], references: [id], onDelete: Cascade)
+
+  @@index([recoveryId, takenAt])
+}
+
+/// A rise in NEWS2 into an urgent band, who was told, and who answered.
+model EscalationAlert {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  admissionId        String
+  observationId      String    @unique
+  news2              Int
+  /// medium | high
+  risk               String
+  notifiedUserIds    String[]
+  createdAt          DateTime  @default(now())
+  acknowledgedAt     DateTime?
+  acknowledgedById   String?
+  acknowledgedByName String?
+  response           String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  admission    Admission    @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  observation  Observation  @relation(fields: [observationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, acknowledgedAt])
+}
+
+/// The doctor on call for a ward over a span of time; told of escalations
+/// alongside the admitting doctor.
+model WardOnCall {
+  id             String   @id @default(cuid())
+  organizationId String
+  wardId         String
+  userId         String
+  startsAt       DateTime
+  endsAt         DateTime
+  createdById    String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ward         Ward         @relation(fields: [wardId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([wardId, startsAt])
+}
+
+/// A price agreed with a supplier for an item over a span of time. An order
+/// to that supplier for that item may not be priced above it.
+model SupplierContract {
+  id             String   @id @default(cuid())
+  organizationId String
+  supplierId     String
+  itemId         String
+  unitCostBdt    Int
+  validFrom      DateTime @db.Date
+  validTo        DateTime @db.Date
+  reference      String?
+  active         Boolean  @default(true)
+  createdById    String
+  createdByName  String
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier     Supplier      @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  item         InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([supplierId, itemId])
+}
+
 model SurgeryImplant {
   id             String    @id @default(cuid())
   organizationId String

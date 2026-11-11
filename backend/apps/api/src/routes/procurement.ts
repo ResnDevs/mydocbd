@@ -23,6 +23,11 @@ import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
  * comes off what is owed, and past what is unpaid it is the supplier's credit.
  * Quotations are recorded against an approved requisition, one per supplier;
  * accepting one makes the draft order and declines the others.
+ *
+ * A contract fixes a supplier's price for an item over a span of dates. No
+ * order to that supplier -- drafted directly or from a quote -- may price the
+ * item above it while it runs, and two contracts for the same supplier and
+ * item may not overlap.
  */
 
 const STOCK_ACCOUNT = '1200';
@@ -43,8 +48,9 @@ const notFound = (what: string) => Object.assign(new Error(`${what} not found`),
 const actor = (request: FastifyRequest) => ({ id: request.user.sub, name: request.user.name ?? 'Staff' });
 const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
-async function todayIn(orgId: string) {
-  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true } });
+/** Today in the clinic's own time zone. Pass the transaction when inside one: the pool may hold a single connection. */
+async function todayIn(orgId: string, db: Prisma.TransactionClient = prisma) {
+  const org = await db.organization.findUnique({ where: { id: orgId }, select: { timezone: true } });
   return new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: org?.timezone || 'Asia/Dhaka' }).format(new Date())}T00:00:00.000Z`);
 }
 
@@ -94,6 +100,15 @@ async function createDraftOrder(
   who: { id: string; name: string },
   o: { supplierId: string; requisitionId: string | null; expectedAt: Date | null; note: string | null; lines: OrderLines },
 ) {
+  const today = await todayIn(orgId, tx);
+  const contracts = await tx.supplierContract.findMany({
+    where: { organizationId: orgId, supplierId: o.supplierId, itemId: { in: o.lines.map((l) => l.itemId) }, active: true, validFrom: { lte: today }, validTo: { gte: today } },
+    include: { item: { select: { name: true } } },
+  });
+  for (const l of o.lines) {
+    const c = contracts.find((x) => x.itemId === l.itemId);
+    if (c && l.unitCostBdt > c.unitCostBdt) throw conflict(`The contract price for ${c.item.name} is ${c.unitCostBdt}${c.reference ? ` (${c.reference})` : ''}; this order prices it at ${l.unitCostBdt}`);
+  }
   if (o.requisitionId) {
     const filled = await tx.purchaseRequisition.updateMany({ where: { id: o.requisitionId, organizationId: orgId, status: 'approved' }, data: { status: 'ordered' } });
     if (filled.count !== 1) {
@@ -530,6 +545,69 @@ export async function procurementRoutes(app: FastifyInstance) {
       { timeout: 30_000 },
     );
     return reply.status(201).send({ returnId: created.id, valueBdt: created.valueBdt, order: serializeOrder(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id }, include: orderInclude })) });
+  });
+
+  // ---- Contracts ------------------------------------------------------------
+
+  const serializeContract = (c: { id: string; supplier: { id: string; name: string }; item: { id: string; name: string }; unitCostBdt: number; validFrom: Date; validTo: Date; reference: string | null; active: boolean; createdByName: string }) => ({
+    id: c.id,
+    supplier: c.supplier,
+    item: c.item,
+    unitCostBdt: c.unitCostBdt,
+    validFrom: c.validFrom.toISOString().slice(0, 10),
+    validTo: c.validTo.toISOString().slice(0, 10),
+    reference: c.reference,
+    active: c.active,
+    createdByName: c.createdByName,
+  });
+  const contractInclude = { supplier: { select: { id: true, name: true } }, item: { select: { id: true, name: true } } } as const;
+
+  app.get('/procurement/contracts', { preHandler: [requireAnyPermission('supplier:administer', 'purchaseorder:create', 'ledger:read'), requireActiveSubscription] }, async (request) => {
+    const q = z.object({ supplierId: z.string().min(1).optional(), itemId: z.string().min(1).optional() }).parse(request.query);
+    const rows = await prisma.supplierContract.findMany({
+      where: { organizationId: request.user.orgId, ...(q.supplierId && { supplierId: q.supplierId }), ...(q.itemId && { itemId: q.itemId }) },
+      include: contractInclude,
+      orderBy: [{ active: 'desc' }, { validTo: 'desc' }],
+      take: 500,
+    });
+    return { contracts: rows.map(serializeContract) };
+  });
+
+  /** Agree a price with a supplier for an item over a span of dates; not overlapping another running contract. */
+  app.post('/procurement/contracts', { preHandler: SUPPLIER_ADMIN }, async (request, reply) => {
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+    const body = z
+      .object({ supplierId: z.string().min(1), itemId: z.string().min(1), unitCostBdt: z.number().int().min(0).max(10_000_000), validFrom: day, validTo: day, reference: z.string().trim().max(80).optional().nullable() })
+      .refine((x) => x.validTo >= x.validFrom, 'The contract ends before it starts')
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const supplier = await prisma.supplier.findFirst({ where: { id: body.supplierId, organizationId: orgId }, select: { id: true } });
+    if (!supplier) throw notFound('Supplier');
+    await assertItems(orgId, [body.itemId]);
+    const [from, to] = [new Date(`${body.validFrom}T00:00:00.000Z`), new Date(`${body.validTo}T00:00:00.000Z`)];
+    const who = actor(request);
+    const c = await prisma.$transaction(async (tx) => {
+      // Serialise contracts for one supplier and item, so two cannot overlap by arriving together.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`contract:${supplier.id}:${body.itemId}`}))`;
+      const clash = await tx.supplierContract.findFirst({ where: { organizationId: orgId, supplierId: supplier.id, itemId: body.itemId, active: true, validFrom: { lte: to }, validTo: { gte: from } }, select: { validFrom: true, validTo: true } });
+      if (clash) throw conflict(`A contract for this item already runs ${clash.validFrom.toISOString().slice(0, 10)} to ${clash.validTo.toISOString().slice(0, 10)}`);
+      return tx.supplierContract.create({
+        data: { organizationId: orgId, supplierId: supplier.id, itemId: body.itemId, unitCostBdt: body.unitCostBdt, validFrom: from, validTo: to, reference: body.reference ?? null, createdById: who.id, createdByName: who.name },
+        include: contractInclude,
+      });
+    });
+    return reply.status(201).send(serializeContract(c));
+  });
+
+  /** End a contract early: orders are no longer held to its price. */
+  app.post('/procurement/contracts/:id/end', { preHandler: SUPPLIER_ADMIN }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const moved = await prisma.supplierContract.updateMany({ where: { id, organizationId: request.user.orgId, active: true }, data: { active: false } });
+    if (moved.count !== 1) {
+      if (!(await prisma.supplierContract.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } }))) throw notFound('Contract');
+      throw conflict('This contract has already ended');
+    }
+    return serializeContract(await prisma.supplierContract.findUniqueOrThrow({ where: { id }, include: contractInclude }));
   });
 
   // ---- Quotations -----------------------------------------------------------

@@ -7,6 +7,8 @@ import websocket from '@fastify/websocket';
 import { PrismaClient } from '@prisma/client';
 import { seedRbac } from '@connected-care/db';
 import { patientRoutes } from '../../apps/api/src/routes/patients.js';
+import { aiRoutes } from '../../apps/api/src/routes/ai.js';
+import multipart from '@fastify/multipart';
 import { prescriptionRoutes } from '../../apps/api/src/routes/prescriptions.js';
 import { billingRoutes } from '../../apps/api/src/routes/billing.js';
 import { saveUpload } from '../../apps/api/src/services/storage.js';
@@ -330,6 +332,7 @@ beforeAll(async () => {
   });
   await app.register(jwt, { secret: process.env.JWT_SECRET ?? 'check-secret', sign: { expiresIn: '7d' } });
   await app.register(websocket);
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
   // Mirror the application's error handler (apps/api/src/index.ts). Without it
   // a handler that *throws* a 404 surfaces as 500 here, and a status assertion
   // would be testing the harness rather than the route. Duck-type on `issues`
@@ -375,6 +378,7 @@ beforeAll(async () => {
       await queueSocketRoutes(api);
       await meRoutes(api);
       await reportExtractionRoutes(api);
+      await aiRoutes(api);
       await pharmacyRoutes(api);
       await reviewRoutes(api);
       await vaccinationRoutes(api);
@@ -612,6 +616,27 @@ const bankIn = async (t: Tenant, matched = false) => {
   return { accountId: bank.id, statementLineId: line.id, description: line.description };
 };
 const lineForCentre = new Map<string, string>();
+/** A completed operation of a tenant, with its recovery record (and a passing score) if asked. */
+const recoveryCaseIn = async (t: Tenant, stage: 'completed' | 'received' | 'scored') => {
+  const id = await caseIn(t, { status: 'completed', signInAt: new Date(), timeOutAt: new Date(), startedAt: new Date(), signOutAt: new Date(), endedAt: new Date() });
+  if (stage !== 'completed') {
+    const r = await prisma.recoveryRecord.create({ data: { organizationId: t.orgId, caseId: id, handedOverByName: 'x', receivedByName: 'x', handoverNote: `${tagOf(t)} handover` } });
+    if (stage === 'scored') await prisma.recoveryScore.create({ data: { recoveryId: r.id, activity: 2, respiration: 2, circulation: 2, consciousness: 2, saturation: 2, total: 10, takenByName: 'x' } });
+  }
+  return id;
+};
+const wardOf = async (admissionId: string) => (await prisma.admission.findUniqueOrThrow({ where: { id: admissionId }, select: { wardId: true } })).wardId;
+const onCallSpan = () => ({ startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString() });
+const nearDoctorFor = new Map<string, string>();
+const alertIn = async (t: Tenant) => {
+  const admissionId = await criticalAdmissionIn(t);
+  const o = await prisma.observation.create({ data: { organizationId: t.orgId, admissionId, patientId: (await prisma.admission.findUniqueOrThrow({ where: { id: admissionId } })).patientId, respiratoryRate: 26, spo2: 90, onOxygen: true, systolicBp: 100, heartRate: 120, consciousness: 'A', temperature: 38, news2: 10, redFlag: false, recordedById: 'x', recordedByName: 'x' } });
+  return (await prisma.escalationAlert.create({ data: { organizationId: t.orgId, admissionId, observationId: o.id, news2: 10, risk: 'high' } })).id;
+};
+const incomeAccountIn = async (t: Tenant) => (await prisma.ledgerAccount.create({ data: { organizationId: t.orgId, code: `I${++seq}`, name: `${tagOf(t)} fees ${seq}`, type: 'income' } })).id;
+const contractIn = async (t: Tenant) =>
+  (await prisma.supplierContract.create({ data: { organizationId: t.orgId, supplierId: await supplierIn(t), itemId: await stockItemIn(t), unitCostBdt: 5, validFrom: new Date('2030-01-01'), validTo: new Date('2030-12-31'), reference: `${tagOf(t)} contract ${++seq}`, createdById: 'x', createdByName: 'x' } })).id;
+const contractSideFor = new Map<string, string>();
 /** A stock item of a tenant with five on the shelf and the ledger row that says so. */
 const stockedItemIn = async (t: Tenant) => {
   const item = await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} suture ${++seq}`, quantity: 5 } });
@@ -1538,6 +1563,126 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.employee.findUnique({ where: { id }, select: { monthlyTaxBdt: true } }),
     },
     {
+      label: 'receive a patient in recovery',
+      role: 'admin', method: 'POST',
+      seed: (t) => recoveryCaseIn(t, 'completed'),
+      url: (id) => `/theatre/cases/${id}/recovery`,
+      payload: () => ({ handedOverByName: 'Dr Anaes', handoverNote: 'Stable' }),
+      snapshot: (id) => prisma.recoveryRecord.count({ where: { caseId: id } }),
+    },
+    {
+      label: 'score a patient in recovery',
+      role: 'admin', method: 'POST',
+      seed: (t) => recoveryCaseIn(t, 'received'),
+      url: (id) => `/theatre/cases/${id}/recovery/scores`,
+      payload: () => ({ activity: 2, respiration: 2, circulation: 2, consciousness: 2, saturation: 2 }),
+      snapshot: (id) => prisma.recoveryScore.count({ where: { recovery: { caseId: id } } }),
+    },
+    {
+      label: 'discharge a patient from recovery',
+      role: 'admin', method: 'POST',
+      seed: (t) => recoveryCaseIn(t, 'scored'),
+      url: (id) => `/theatre/cases/${id}/recovery/discharge`,
+      payload: () => ({ destination: 'ward' }),
+      snapshot: (id) => prisma.recoveryRecord.findUnique({ where: { caseId: id }, select: { dischargedAt: true } }),
+    },
+    {
+      label: 'answer an escalation',
+      role: 'doctor', method: 'POST',
+      seed: (t) => alertIn(t),
+      url: (id) => `/observations/escalations/${id}/acknowledge`,
+      payload: () => ({ response: 'Reviewed' }),
+      snapshot: (id) => prisma.escalationAlert.findUnique({ where: { id }, select: { acknowledgedAt: true } }),
+    },
+    {
+      label: 'put a doctor on call for a ward',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const ward = await wardOf(await criticalAdmissionIn(t));
+        nearDoctorFor.set(ward, (await doctorIn(near)).userId);
+        return ward;
+      },
+      url: (id) => `/wards/${id}/on-call`,
+      payload: (_t, id) => ({ userId: nearDoctorFor.get(id), ...onCallSpan() }),
+      snapshot: (id) => prisma.wardOnCall.count({ where: { wardId: id } }),
+    },
+    {
+      label: "put another clinic's doctor on call",
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const doctor = (await doctorIn(t)).userId;
+        nearDoctorFor.set(doctor, await wardOf(await criticalAdmissionIn(near)));
+        return doctor;
+      },
+      url: (id) => `/wards/${nearDoctorFor.get(id)}/on-call`,
+      payload: (_t, id) => ({ userId: id, ...onCallSpan() }),
+      snapshot: (id) => prisma.wardOnCall.count({ where: { userId: id } }),
+    },
+    {
+      label: 'take a doctor off call',
+      role: 'admin', method: 'DELETE',
+      seed: async (t) => {
+        const ward = await wardOf(await criticalAdmissionIn(t));
+        const entry = await prisma.wardOnCall.create({ data: { organizationId: t.orgId, wardId: ward, userId: (await doctorIn(t)).userId, startsAt: new Date(), endsAt: new Date(Date.now() + 3_600_000), createdById: 'x' } });
+        nearDoctorFor.set(entry.id, ward);
+        return entry.id;
+      },
+      url: (id) => `/wards/${nearDoctorFor.get(id)}/on-call/${id}`,
+      snapshot: (id) => prisma.wardOnCall.count({ where: { id } }),
+    },
+    {
+      label: 'budget an account',
+      role: 'admin', method: 'PUT',
+      seed: (t) => incomeAccountIn(t),
+      url: () => '/ledger/budgets',
+      payload: (_t, id) => ({ accountId: id, months: [{ period: '2030-01', amountBdt: 100 }] }),
+      snapshot: (id) => prisma.budget.count({ where: { accountId: id } }),
+    },
+    {
+      label: "budget under another clinic's cost centre",
+      role: 'admin', method: 'PUT',
+      seed: async (t) => {
+        const centre = await costCentreIn(t);
+        contractSideFor.set(centre, await incomeAccountIn(near));
+        return centre;
+      },
+      url: () => '/ledger/budgets',
+      payload: (_t, id) => ({ accountId: contractSideFor.get(id), costCentreId: id, months: [{ period: '2030-02', amountBdt: 100 }] }),
+      snapshot: (id) => prisma.budget.count({ where: { costCentreId: id } }),
+    },
+    {
+      label: 'agree a contract with a supplier',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const supplier = await supplierIn(t);
+        contractSideFor.set(supplier, await stockItemIn(near));
+        return supplier;
+      },
+      url: () => '/procurement/contracts',
+      payload: (_t, id) => ({ supplierId: id, itemId: contractSideFor.get(id), unitCostBdt: 3, validFrom: '2031-01-01', validTo: '2031-06-30' }),
+      snapshot: (id) => prisma.supplierContract.count({ where: { supplierId: id } }),
+    },
+    {
+      label: "agree a contract for another clinic's item",
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const item = await stockItemIn(t);
+        contractSideFor.set(item, await supplierIn(near));
+        return item;
+      },
+      url: () => '/procurement/contracts',
+      payload: (_t, id) => ({ supplierId: contractSideFor.get(id), itemId: id, unitCostBdt: 3, validFrom: '2031-01-01', validTo: '2031-06-30' }),
+      snapshot: (id) => prisma.supplierContract.count({ where: { itemId: id } }),
+    },
+    {
+      label: 'end a supplier contract',
+      role: 'admin', method: 'POST',
+      seed: (t) => contractIn(t),
+      url: (id) => `/procurement/contracts/${id}/end`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.supplierContract.findUnique({ where: { id }, select: { active: true } }),
+    },
+    {
       label: 'return goods to the supplier',
       role: 'admin', method: 'POST',
       seed: (t) => receivedOrderIn(t),
@@ -1880,6 +2025,16 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const id = await purchaseOrderIn(t);
       return { url: `/procurement/orders/${id}`, text: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id } })).note! };
     } },
+    { label: "a ward's on-call rota", role: 'admin', seed: async (t) => {
+      const ward = await wardOf(await criticalAdmissionIn(t));
+      const doctor = await doctorIn(t);
+      await prisma.wardOnCall.create({ data: { organizationId: t.orgId, wardId: ward, userId: doctor.userId, startsAt: new Date(), endsAt: new Date(Date.now() + 3_600_000), createdById: 'x' } });
+      return { url: `/wards/${ward}/on-call`, text: (await prisma.user.findUniqueOrThrow({ where: { id: doctor.userId } })).name };
+    } },
+    { label: "an employee's tax certificate", role: 'admin', seed: async (t) => {
+      const id = await employeeIn(t, 'Certified');
+      return { url: `/hr/employees/${id}/tax-certificate?year=2026`, text: (await prisma.employee.findUniqueOrThrow({ where: { id } })).name };
+    } },
     { label: 'a bank reconciliation', role: 'admin', seed: async (t) => {
       const b = await bankIn(t);
       return { url: `/ledger/bank/reconciliation?accountId=${b.accountId}&through=2099-01-01`, text: b.description };
@@ -2092,6 +2247,22 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       await prisma.leaveRequest.create({ data: { organizationId: t.orgId, employeeId, kind: 'casual', fromDate: new Date('2021-06-01'), toDate: new Date('2021-06-01'), days: 1, reason, requestedById: 'x' } });
       return reason;
     } }],
+    ['escalations', { url: '/observations/escalations?all=1', role: 'admin', seed: async (t) => {
+      const id = await alertIn(t);
+      const a = await prisma.escalationAlert.findUniqueOrThrow({ where: { id }, include: { admission: { include: { patient: true } } } });
+      return a.admission.patient.name;
+    } }],
+    ['budgets', { url: '/ledger/budgets?from=2030-01&to=2030-12', role: 'admin', seed: async (t) => {
+      const accountId = await incomeAccountIn(t);
+      await prisma.budget.create({ data: { organizationId: t.orgId, year: 2030, month: 3, accountId, amountBdt: 50, updatedById: 'x' } });
+      return (await prisma.ledgerAccount.findUniqueOrThrow({ where: { id: accountId } })).name;
+    } }],
+    ['the budget report', { url: '/ledger/budgets/report?from=2030-01&to=2030-12', role: 'admin', seed: async (t) => {
+      const accountId = await incomeAccountIn(t);
+      await prisma.budget.create({ data: { organizationId: t.orgId, year: 2030, month: 4, accountId, amountBdt: 50, updatedById: 'x' } });
+      return (await prisma.ledgerAccount.findUniqueOrThrow({ where: { id: accountId } })).name;
+    } }],
+    ['supplier contracts', { url: '/procurement/contracts', role: 'admin', seed: async (t) => (await prisma.supplierContract.findUniqueOrThrow({ where: { id: await contractIn(t) } })).reference! }],
     ['cost centres', { url: '/ledger/cost-centres', role: 'admin', seed: async (t) => (await prisma.costCentre.findUniqueOrThrow({ where: { id: await costCentreIn(t) } })).name }],
     ['the cost centre report', { url: '/ledger/cost-centres/report?from=2000-01-01&to=2099-12-31', role: 'admin', seed: async (t) => (await prisma.costCentre.findUniqueOrThrow({ where: { id: await costCentreIn(t) } })).name }],
     ['the income tax computation', { url: '/hr/tax/computation?year=2026', role: 'admin', seed: async (t) => {
@@ -2810,3 +2981,168 @@ describe("a clinic's own settings and codes stay its own", () => {
     expect(await prisma.costCentre.count({ where: { organizationId: far.orgId, code } })).toBe(1);
   });
 });
+
+describe('identifiers and clinic-wide actions reached by hand', () => {
+  // Each of these lacks an ordinary near control -- a model this harness has
+  // not configured, a file upload, an action over the whole clinic -- so each
+  // asserts the far refusal and the near effect side by side.
+  beforeAll(async () => {
+    const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: near.orgId, role: 'admin' as never } });
+    for (const slug of ['accountant', 'cfo', 'hr_manager', 'radiology_technician', 'biomedical_engineer', 'procurement_manager']) {
+      const role = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug } });
+      if (!(await prisma.userAccessRole.findFirst({ where: { userId: admin.id, roleId: role.id } }))) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: role.id } });
+    }
+  });
+  const reportWithFile = async (t: Tenant) => {
+    const text = `${tagOf(t)} report bytes ${++seq}`;
+    const storageKey = await saveUpload(Buffer.from(text), 'scan.png');
+    return { id: (await prisma.reportUpload.create({ data: { patientId: t.patientId, uploadedById: 'x', type: 'report', storageKey } })).id, text };
+  };
+
+  it("serves a report's file only to its own clinic", async () => {
+    const [mine, theirs] = [await reportWithFile(near), await reportWithFile(far)];
+    const own = await call('GET', `/reports/${mine.id}/file`, 'admin');
+    expect(own.statusCode).toBe(200);
+    expect(own.body).toContain(mine.text);
+    const other = await call('GET', `/reports/${theirs.id}/file`, 'admin');
+    expect(other.statusCode).toBe(404);
+    expect(other.body).not.toContain(MARKER);
+  });
+
+  it("refuses to run or review an extraction of another clinic's report", async () => {
+    const [mine, theirs] = [await reportWithFile(near), await reportWithFile(far)];
+    // No vision model is configured here: the near run gets past tenancy and stops at the model.
+    expect((await call('POST', `/reports/${mine.id}/extraction`, 'admin')).statusCode).not.toBe(404);
+    expect((await call('POST', `/reports/${theirs.id}/extraction`, 'admin')).statusCode).toBe(404);
+    const values = new Map<string, string>();
+    for (const r of [mine, theirs]) {
+      const e = await prisma.reportExtraction.create({ data: { reportId: r.id, status: 'extracted', values: { create: [{ analyte: 'Hb', value: '12', sortOrder: 0 }] } }, include: { values: true } });
+      values.set(r.id, e.values[0]!.id);
+    }
+    const review = (id: string) => call('PATCH', `/reports/${id}/extraction`, 'admin', { values: [{ id: values.get(id), value: '99', confirmed: true }] });
+    expect((await review(mine.id)).statusCode).toBe(200);
+    expect((await review(theirs.id)).statusCode).toBe(404);
+    expect((await prisma.reportValue.findUniqueOrThrow({ where: { id: values.get(theirs.id)! } })).value).toBe('12');
+  });
+
+  it("gives the AI assistant and the scribe no context from another clinic's patient", async () => {
+    for (const url of ['/ai/chat', '/ai/scribe']) {
+      const body = (patientId: string) => (url === '/ai/chat' ? { message: 'summarise this patient', patientId } : { patientId, chiefComplaint: 'Fever for three days' });
+      const theirs = await call('POST', url, 'doctor', body(far.patientId));
+      expect(theirs.statusCode, theirs.body).toBe(200);
+      expect(theirs.body, url).not.toContain(MARKER);
+      expect((await call('POST', url, 'doctor', body(near.patientId))).statusCode).toBe(200);
+    }
+    // Without a model the chat answers from the record, so the near patient's own context shows.
+    const own = (await call('POST', '/ai/chat', 'doctor', { message: 'summarise this patient', patientId: near.patientId })).json() as { reply: string; source: string };
+    if (!own.source.includes('(')) expect(own.reply).toContain((await prisma.patient.findUniqueOrThrow({ where: { id: near.patientId } })).name);
+  });
+
+  it("lists only the caller's clinic's slots, whichever doctor is asked for", async () => {
+    const theirs = await prisma.appointmentSlot.create({ data: { organizationId: far.orgId, doctorId: far.doctorId, chamberId: far.chamberId, startsAt: new Date(Date.now() + 3_600_000), endsAt: new Date(Date.now() + 5_400_000) } });
+    const res = await call('GET', `/appointment-slots?doctorId=${far.doctorId}`, 'admin');
+    expect(res.statusCode).toBe(200);
+    expect(res.body).not.toContain(theirs.id);
+    const mine = await prisma.appointmentSlot.create({ data: { organizationId: near.orgId, doctorId: near.doctorId, chamberId: near.chamberId, startsAt: new Date(Date.now() + 3_600_000), endsAt: new Date(Date.now() + 5_400_000) } });
+    expect((await call('GET', `/appointment-slots?doctorId=${near.doctorId}`, 'admin')).body).toContain(mine.id);
+  });
+
+  it("attaches an image only to the caller's clinic's study", async () => {
+    const study = async (t: Tenant) => (await prisma.imagingOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, modality: 'xray', studyName: `${tagOf(t)} film`, status: 'performed', orderedById: 'x', orderedByName: 'Dr' } })).id;
+    const upload = (id: string) => {
+      const boundary = `----xt${++seq}`;
+      const payload = Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="film.png"\r\nContent-Type: image/png\r\n\r\n`),
+        Buffer.from('PNGBYTES'),
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      return app.inject({ method: 'POST', url: `/api/v1/imaging/orders/${id}/images`, payload, headers: { authorization: `Bearer ${near.tokens.admin}`, 'content-type': `multipart/form-data; boundary=${boundary}` } });
+    };
+    const [mine, theirs] = [await study(near), await study(far)];
+    expect((await upload(mine)).statusCode).toBe(201);
+    expect((await upload(theirs)).statusCode).toBe(404);
+    expect(await prisma.imagingImage.count({ where: { imagingOrderId: theirs } })).toBe(0);
+  });
+
+  it("prepares payroll from the caller's own employees only", async () => {
+    const [mine, theirs] = [await employeeIn(near, 'Payroll own'), await employeeIn(far, 'Payroll far')];
+    const d = new Date();
+    const period = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+    await prisma.payrollRun.deleteMany({ where: { organizationId: near.orgId, period } });
+    const res = await call('POST', '/hr/payroll/runs', 'admin', { period });
+    expect(res.statusCode, res.body).toBe(201);
+    const slips = await prisma.payslip.findMany({ where: { runId: res.json().id }, select: { employeeId: true, employee: { select: { organizationId: true } } } });
+    expect(slips.map((x) => x.employeeId)).toContain(mine);
+    expect(slips.map((x) => x.employeeId)).not.toContain(theirs);
+    expect(slips.every((x) => x.employee.organizationId === near.orgId)).toBe(true);
+  });
+
+  it("imports the caller's invoice payments only, and closes only the caller's books", async () => {
+    const [mine, theirs] = await Promise.all([near, far].map((t) => prisma.invoicePayment.create({ data: { invoiceId: t.invoiceId, amountBdt: 77, method: 'cash' } })));
+    const res = await call('POST', '/ledger/import-payments', 'admin');
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await prisma.journalEntry.count({ where: { source: 'invoicePayment', sourceRef: mine!.id, organizationId: near.orgId } })).toBe(1);
+    expect(await prisma.journalEntry.count({ where: { sourceRef: theirs!.id } })).toBe(0);
+
+    await prisma.ledgerPeriod.upsert({ where: { organizationId: far.orgId }, create: { organizationId: far.orgId, closedThrough: new Date('2001-01-31T00:00:00Z'), closedById: 'x' }, update: {} });
+    const read = await call('GET', '/ledger/period', 'admin');
+    expect(read.statusCode).toBe(200);
+    expect(read.body).not.toContain('2001-01-31');
+    expect((await call('POST', '/ledger/period/close', 'admin', { through: '2001-02-28' })).statusCode).toBe(200);
+    expect((await prisma.ledgerPeriod.findUniqueOrThrow({ where: { organizationId: far.orgId } })).closedThrough.toISOString().slice(0, 10)).toBe('2001-01-31');
+  });
+
+  it("expires the caller's own lapsed blood only", async () => {
+    const lapsed = { expiresAt: new Date(Date.now() - 86_400_000) };
+    const [mine, theirs] = [await unitIn(near, 'available', lapsed), await unitIn(far, 'available', lapsed)];
+    expect((await call('POST', '/blood/units/expire', 'admin')).statusCode).toBe(200);
+    expect((await prisma.bloodUnit.findUniqueOrThrow({ where: { id: mine } })).status).toBe('expired');
+    expect((await prisma.bloodUnit.findUniqueOrThrow({ where: { id: theirs } })).status).toBe('available');
+  });
+
+  it("reads and writes only the caller's settings, theme and feature flags", async () => {
+    await prisma.organization.update({ where: { id: far.orgId }, data: { themeTokens: { brand: MARKER }, featureFlags: { [MARKER]: true } } });
+    for (const url of ['/admin/settings', '/admin/theme', '/admin/feature-flags']) {
+      const res = await call('GET', url, 'admin');
+      expect(res.statusCode, url).toBe(200);
+      expect(res.body, url).not.toContain(MARKER);
+    }
+    expect((await call('PUT', '/admin/theme', 'admin', { tokens: { brand: 'OWN' } })).statusCode).toBe(200);
+    expect((await call('PUT', '/admin/feature-flags', 'admin', { flags: { ownFlag: true } })).statusCode).toBe(200);
+    expect((await call('PUT', '/admin/settings', 'admin', { settings: { org: { tagline: 'OWN' } } })).statusCode).toBe(200);
+    const farNow = await prisma.organization.findUniqueOrThrow({ where: { id: far.orgId } });
+    expect(farNow.themeTokens).toEqual({ brand: MARKER });
+    expect(farNow.featureFlags).toEqual({ [MARKER]: true });
+    expect(JSON.stringify(farNow.settings ?? {})).not.toContain('"tagline":"OWN"');
+  });
+
+  it("reads drug catalogue aggregates, blood stock and policies of the caller's clinic only", async () => {
+    // A far drug whose every field is the marker, so a list, a class, a price or a count from it shows.
+    await prisma.drug.create({ data: { organizationId: far.orgId, name: `${MARKER} Brand ${++seq}`, generic: MARKER, strength: '1mg', form: 'tablet', manufacturer: MARKER, drugClass: MARKER, priceBdt: 1 } });
+    await unitIn(far, 'available', { bloodGroup: 'AB-', component: `${MARKER}` });
+    await prisma.leavePolicy.upsert({ where: { organizationId_kind: { organizationId: far.orgId, kind: 'casual' } }, create: { organizationId: far.orgId, kind: 'casual', daysPerYear: 97 }, update: { daysPerYear: 97 } });
+    for (const url of ['/drugs/classes', '/drugs/prices', '/drugs/favorites', '/drugs/stats', `/drugs/lookup?name=${encodeURIComponent(MARKER)}`, '/blood/stock', '/hr/leave-policy', '/subscription-status']) {
+      const res = await call('GET', url, url.startsWith('/drugs') ? 'doctor' : 'admin');
+      expect([200, 404], `${url}: ${res.body.slice(0, 200)}`).toContain(res.statusCode);
+      expect(res.body, url).not.toContain(MARKER);
+      if (url === '/hr/leave-policy') expect(res.body).not.toContain('97');
+    }
+    expect((await call('PUT', '/hr/leave-policy', 'admin', { policy: [{ kind: 'casual', daysPerYear: 11 }] })).statusCode).toBe(200);
+    expect((await prisma.leavePolicy.findUniqueOrThrow({ where: { organizationId_kind: { organizationId: far.orgId, kind: 'casual' } } })).daysPerYear).toBe(97);
+  });
+
+  it("creates each clinic record in the caller's clinic", async () => {
+    const creates: Array<[string, unknown, (id: string) => Promise<{ organizationId: string } | null>]> = [
+      ['/equipment', { name: `Own monitor ${++seq}` }, (id) => prisma.equipment.findUnique({ where: { id } })],
+      ['/theatres', { name: `Own OT ${++seq}` }, (id) => prisma.theatre.findUnique({ where: { id } })],
+      ['/procurement/suppliers', { name: `Own supplier ${++seq}` }, (id) => prisma.supplier.findUnique({ where: { id } })],
+      ['/ledger/accounts', { code: `9${++seq}`, name: 'Own account', type: 'expense' }, (id) => prisma.ledgerAccount.findUnique({ where: { id } })],
+    ];
+    for (const [url, body, find] of creates) {
+      const res = await call('POST', url, 'admin', body);
+      expect(res.statusCode, `${url}: ${res.body}`).toBe(201);
+      expect((await find(res.json().id))?.organizationId, url).toBe(near.orgId);
+    }
+  });
+});
+

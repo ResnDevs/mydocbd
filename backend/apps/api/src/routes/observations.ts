@@ -18,7 +18,9 @@ import { notifyUser } from '../services/push.js';
  * The same admissions carry a fluid balance chart (in and out, totalled over
  * a window), a ventilator chart and an infusion chart, all recorded only on a
  * current admission. A set that moves a patient up into the medium or high
- * response band notifies the admitting doctor.
+ * response band raises an escalation: the admitting doctor and whoever is on
+ * call for the ward at that moment are notified, and it stays open on the
+ * board until a clinician answers it, once, with what they did.
  */
 
 const CONSCIOUSNESS = ['A', 'C', 'V', 'P', 'U'] as const;
@@ -98,6 +100,7 @@ export async function observationRoutes(app: FastifyInstance) {
         patient: { select: { name: true } },
         ward: { select: { name: true } },
         bed: { select: { label: true } },
+        wardId: true,
         admittingDoctor: { select: { userId: true } },
         observations: { orderBy: { recordedAt: 'desc' }, take: 1, select: { news2: true, redFlag: true } },
       },
@@ -114,17 +117,29 @@ export async function observationRoutes(app: FastifyInstance) {
     const risk = riskBand(score, redFlag);
     const before = admission.observations[0] ? riskBand(admission.observations[0].news2, admission.observations[0].redFlag) : 'low';
     const escalated = (risk === 'medium' || risk === 'high') && RANK[risk] > RANK[before];
-    const doctorUserId = admission.admittingDoctor?.userId;
-    if (escalated && doctorUserId) {
-      await notifyUser(
-        doctorUserId,
-        'ward',
-        `NEWS2 ${score} (${risk}) for ${admission.patient.name}, ${admission.ward.name} bed ${admission.bed.label}`,
-        JSON.stringify({ admissionId: admission.id, observationId: o.id }),
-        '/app/critical-care',
-      );
+    let notified = 0;
+    let alertId: string | null = null;
+    if (escalated) {
+      // The admitting doctor and whoever is on call for the ward now, each told once.
+      const now = new Date();
+      const onCall = await prisma.wardOnCall.findMany({ where: { organizationId: request.user.orgId, wardId: admission.wardId, startsAt: { lte: now }, endsAt: { gt: now } }, select: { userId: true } });
+      const recipients = [...new Set([admission.admittingDoctor?.userId, ...onCall.map((c) => c.userId)].filter((x): x is string => Boolean(x)))];
+      const alert = await prisma.escalationAlert.create({
+        data: { organizationId: request.user.orgId, admissionId: admission.id, observationId: o.id, news2: score, risk, notifiedUserIds: recipients },
+      });
+      alertId = alert.id;
+      for (const userId of recipients) {
+        await notifyUser(
+          userId,
+          'ward',
+          `NEWS2 ${score} (${risk}) for ${admission.patient.name}, ${admission.ward.name} bed ${admission.bed.label}`,
+          JSON.stringify({ admissionId: admission.id, observationId: o.id, alertId: alert.id }),
+          '/app/critical-care',
+        );
+      }
+      notified = recipients.length;
     }
-    return reply.status(201).send({ ...serialize(o), escalated, notified: escalated && Boolean(doctorUserId) });
+    return reply.status(201).send({ ...serialize(o), escalated, notified: notified > 0, notifiedCount: notified, alertId });
   });
 
   app.get('/admissions/:id/observations', { preHandler: [requirePermission('vitals:read'), requireActiveSubscription] }, async (request, reply) => {
@@ -152,6 +167,7 @@ export async function observationRoutes(app: FastifyInstance) {
         observations: { orderBy: { recordedAt: 'desc' }, take: 1 },
         ventilation: { orderBy: { recordedAt: 'desc' }, take: 1, select: { mode: true, fio2: true, peep: true, recordedAt: true } },
         fluids: { where: { recordedAt: { gte: new Date(Date.now() - DAY) } }, select: { direction: true, volumeMl: true } },
+        escalations: { where: { acknowledgedAt: null }, orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, news2: true, risk: true, createdAt: true } },
       },
     });
     const rows = admissions.map((a) => ({
@@ -164,12 +180,100 @@ export async function observationRoutes(app: FastifyInstance) {
       latest: a.observations[0] ? serialize(a.observations[0]) : null,
       ventilation: a.ventilation[0] ? { ...a.ventilation[0], recordedAt: a.ventilation[0].recordedAt.toISOString() } : null,
       fluidBalance24hMl: a.fluids.reduce((t, f) => t + (f.direction === 'in' ? f.volumeMl : -f.volumeMl), 0),
+      openEscalation: a.escalations[0] ? { ...a.escalations[0], createdAt: a.escalations[0].createdAt.toISOString() } : null,
     }));
     rows.sort((x, y) => (y.latest?.news2 ?? -1) - (x.latest?.news2 ?? -1));
     return { patients: rows };
   });
 
   /** A current admission of this clinic, or the reason there is none. */
+  // ---- Escalations and the on-call rota -------------------------------------
+
+  /** Escalations, open ones by default, newest first. */
+  app.get('/observations/escalations', { preHandler: [requirePermission('vitals:read'), requireActiveSubscription] }, async (request) => {
+    const q = z.object({ all: z.enum(['1', 'true']).optional() }).parse(request.query);
+    const rows = await prisma.escalationAlert.findMany({
+      where: { organizationId: request.user.orgId, ...(q.all ? {} : { acknowledgedAt: null }) },
+      include: { admission: { select: { id: true, patient: { select: { id: true, name: true } }, ward: { select: { name: true } }, bed: { select: { label: true } } } } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return {
+      escalations: rows.map((r) => ({
+        id: r.id,
+        news2: r.news2,
+        risk: r.risk,
+        createdAt: r.createdAt.toISOString(),
+        notifiedCount: r.notifiedUserIds.length,
+        acknowledgedAt: r.acknowledgedAt?.toISOString() ?? null,
+        acknowledgedByName: r.acknowledgedByName,
+        response: r.response,
+        admissionId: r.admission.id,
+        patient: r.admission.patient,
+        ward: r.admission.ward.name,
+        bed: r.admission.bed.label,
+      })),
+    };
+  });
+
+  /**
+   * A clinician answers an escalation: what they did or will do. Once. Held to
+   * `encounter:create`, the clinicians' key: nursing staff write notes too, but
+   * the review an escalation asks for is a doctor's.
+   */
+  app.post('/observations/escalations/:id/acknowledge', { preHandler: [requirePermission('encounter:create'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { response } = z.object({ response: z.string().trim().min(3).max(1000) }).parse(request.body);
+    const moved = await prisma.escalationAlert.updateMany({
+      where: { id, organizationId: request.user.orgId, acknowledgedAt: null },
+      data: { acknowledgedAt: new Date(), acknowledgedById: request.user.sub, acknowledgedByName: request.user.name ?? 'Clinician', response },
+    });
+    if (moved.count !== 1) {
+      const a = await prisma.escalationAlert.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
+      throw Object.assign(new Error(a ? 'This escalation has been answered' : 'Escalation not found'), { statusCode: a ? 409 : 404 });
+    }
+    const a = await prisma.escalationAlert.findUniqueOrThrow({ where: { id } });
+    return { id: a.id, acknowledgedAt: a.acknowledgedAt!.toISOString(), acknowledgedByName: a.acknowledgedByName, response: a.response };
+  });
+
+  const wardIn = async (orgId: string, id: string) => {
+    const w = await prisma.ward.findFirst({ where: { id, organizationId: orgId }, select: { id: true } });
+    if (!w) throw Object.assign(new Error('Ward not found'), { statusCode: 404 });
+    return w;
+  };
+
+  /** Who is on call for a ward from now on (and the last day). */
+  app.get('/wards/:id/on-call', { preHandler: [requirePermission('ward:read'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const w = await wardIn(request.user.orgId, id);
+    const rows = await prisma.wardOnCall.findMany({ where: { wardId: w.id, endsAt: { gte: new Date(Date.now() - DAY) } }, include: { user: { select: { id: true, name: true } } }, orderBy: { startsAt: 'asc' }, take: 200 });
+    return { onCall: rows.map((r) => ({ id: r.id, user: r.user, startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString() })) };
+  });
+
+  /** Put a doctor of this clinic on call for a ward over a span of time. */
+  app.post('/wards/:id/on-call', { preHandler: [requirePermission('ward:administer'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ userId: z.string().min(1), startsAt: z.string().datetime(), endsAt: z.string().datetime() }).parse(request.body);
+    const orgId = request.user.orgId;
+    const w = await wardIn(orgId, id);
+    const doctor = await prisma.user.findFirst({ where: { id: body.userId, organizationId: orgId, role: 'doctor' }, select: { id: true } });
+    if (!doctor) throw Object.assign(new Error("That is not one of this clinic's doctors"), { statusCode: 400 });
+    const startsAt = new Date(body.startsAt);
+    const endsAt = new Date(body.endsAt);
+    if (endsAt <= startsAt) throw Object.assign(new Error('The shift ends before it starts'), { statusCode: 400 });
+    if (endsAt.getTime() - startsAt.getTime() > 7 * DAY) throw Object.assign(new Error('A shift on call is at most a week'), { statusCode: 400 });
+    const row = await prisma.wardOnCall.create({ data: { organizationId: orgId, wardId: w.id, userId: doctor.id, startsAt, endsAt, createdById: request.user.sub }, include: { user: { select: { id: true, name: true } } } });
+    return reply.status(201).send({ id: row.id, user: row.user, startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() });
+  });
+
+  app.delete('/wards/:id/on-call/:entryId', { preHandler: [requirePermission('ward:administer'), requireActiveSubscription] }, async (request) => {
+    const { id, entryId } = z.object({ id: z.string(), entryId: z.string() }).parse(request.params);
+    const w = await wardIn(request.user.orgId, id);
+    const gone = await prisma.wardOnCall.deleteMany({ where: { id: entryId, wardId: w.id, organizationId: request.user.orgId } });
+    if (gone.count !== 1) throw Object.assign(new Error('On-call entry not found'), { statusCode: 404 });
+    return { ok: true };
+  });
+
   const current = async (orgId: string, id: string) => {
     const a = await prisma.admission.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true } });
     if (!a) throw Object.assign(new Error('Admission not found'), { statusCode: 404 });

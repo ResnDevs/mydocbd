@@ -6,6 +6,7 @@ import { seedRbac } from '@connected-care/db';
 import { appointmentRoutes } from '../../apps/api/src/routes/appointments.js';
 import { patientRoutes } from '../../apps/api/src/routes/patients.js';
 import { vaccinationRoutes } from '../../apps/api/src/routes/vaccinations.js';
+import { saveUpload } from '../../apps/api/src/services/storage.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -283,5 +284,50 @@ describe('a client-supplied identity is never trusted', () => {
   it('ignores a forged patient id on the avatar route', async () => {
     const res = await call('POST', `/patients/${aPatientId}/avatar?patientId=${aPatientId}`, 'patientB');
     expect(res.statusCode).toBe(403);
+  });
+});
+
+describe('report files and uploaded images', () => {
+  let reportId: string;
+  let reportKey: string;
+  let logoKey: string;
+  let farLogoKey: string;
+
+  beforeAll(async () => {
+    reportKey = await saveUpload(Buffer.from('AA-REPORT-BYTES'), 'report.pdf');
+    reportId = (await prisma.reportUpload.create({ data: { patientId: aPatientId, uploadedById: 'x', type: 'report', storageKey: reportKey } })).id;
+    logoKey = await saveUpload(Buffer.from('NEAR-LOGO-BYTES'), 'logo.png');
+    farLogoKey = await saveUpload(Buffer.from('FAR-LOGO-BYTES'), 'logo.png');
+    await prisma.organization.update({ where: { id: orgId }, data: { settings: { 'logo:org': logoKey } } });
+    await prisma.organization.update({ where: { id: farOrgId }, data: { settings: { 'logo:org': farLogoKey } } });
+  });
+
+  it("serves a report file to its patient and the clinic's staff, not to another patient", async () => {
+    const own = await call('GET', `/reports/${reportId}/file`, 'patientA');
+    expect(own.statusCode).toBe(200);
+    expect(own.body).toContain('AA-REPORT-BYTES');
+    expect((await call('GET', `/reports/${reportId}/file`, 'doctor')).statusCode).toBe(200);
+    const other = await call('GET', `/reports/${reportId}/file`, 'patientB');
+    expect(other.statusCode).toBe(404);
+    expect(other.body).not.toContain('AA-REPORT-BYTES');
+    expect((await call('GET', `/reports/${reportId}/file`, 'patientFar')).statusCode).toBe(404);
+  });
+
+  it('never hands out the storage key of a report', async () => {
+    const list = await call('GET', `/patients/${aPatientId}/reports`, 'doctor');
+    expect(list.statusCode).toBe(200);
+    expect(list.body).not.toContain(reportKey);
+  });
+
+  it("serves an avatar or logo only to the clinic that holds it, and never a report's file", async () => {
+    const mine = await call('GET', `/avatars/${encodeURIComponent(logoKey)}`, 'patientB');
+    expect(mine.statusCode).toBe(200);
+    expect(mine.body).toContain('NEAR-LOGO-BYTES');
+    const theirs = await call('GET', `/avatars/${encodeURIComponent(farLogoKey)}`, 'doctor');
+    expect(theirs.statusCode).toBe(404);
+    expect(theirs.body).not.toContain('FAR-LOGO-BYTES');
+    const report = await call('GET', `/avatars/${encodeURIComponent(reportKey)}`, 'patientB');
+    expect(report.statusCode).toBe(404);
+    expect(report.body).not.toContain('AA-REPORT-BYTES');
   });
 });

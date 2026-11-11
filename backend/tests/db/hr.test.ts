@@ -25,9 +25,11 @@ const users = {} as Record<(typeof who)[number], string>;
 const stamp = `${Date.now()}`;
 let seq = 0;
 
+// Months as the clinic sees them (Asia/Dhaka): payroll judges "this month" there,
+// and by UTC the month turns six hours late.
 const monthsAgo = (n: number) => {
-  const d = new Date();
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - n, 1)).toISOString().slice(0, 7);
+  const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date()).split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(y, m - 1 - n, 1)).toISOString().slice(0, 7);
 };
 const on = (period: string, dayOfMonth: number) => `${period}-${String(dayOfMonth).padStart(2, '0')}`;
 const daysIn = (period: string) => new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0)).getUTCDate();
@@ -369,3 +371,40 @@ describe('salary by bank, and income tax for the year', () => {
   });
 });
 
+
+describe('the tax deducted certificate', () => {
+  it("lists each approved month's pay and tax for the year, to payroll and to the employee themselves", async () => {
+    const nurse = await prisma.employee.findFirstOrThrow({ where: { organizationId: orgId, userId: users.nurse } });
+    const slips = await prisma.payslip.findMany({ where: { employeeId: nurse.id, run: { status: 'approved' } }, include: { run: { select: { period: true } } } });
+    expect(slips.length).toBeGreaterThan(0);
+    const period = slips[0]!.run.period;
+    const startYear = Number(period.slice(5, 7)) >= 7 ? Number(period.slice(0, 4)) : Number(period.slice(0, 4)) - 1;
+    const inYear = slips.filter((p) => taxYearMonths(startYear).includes(p.run.period));
+
+    expect((await call('GET', `/hr/employees/${nurse.id}/tax-certificate?year=${startYear}`, 'nurse')).statusCode).toBe(403);
+    const cert = await call('GET', `/hr/employees/${nurse.id}/tax-certificate?year=${startYear}`, 'payroll');
+    expect(cert.statusCode, cert.body).toBe(200);
+    const c = cert.json();
+    expect(c).toMatchObject({ employer: 'HR Clinic', employee: { id: nurse.id, name: 'Nurse Nila' } });
+    expect(c.months.map((m: { period: string }) => m.period)).toEqual(inYear.map((p) => p.run.period).sort());
+    expect(c.totals).toEqual({
+      earnedBdt: inYear.reduce((t, p) => t + p.grossBdt - p.deductionBdt, 0),
+      pfBdt: inYear.reduce((t, p) => t + p.pfBdt, 0),
+      taxBdt: inYear.reduce((t, p) => t + p.taxBdt, 0),
+      netBdt: inYear.reduce((t, p) => t + p.netBdt, 0),
+    });
+    // The employee reads the same certificate as their own, and nobody else's.
+    expect((await call('GET', `/me/tax-certificate?year=${startYear}`, 'nurse')).json()).toMatchObject({ employee: { id: nurse.id }, totals: c.totals });
+    expect((await call('GET', `/me/tax-certificate?year=${startYear}`, 'hr2')).statusCode).toBe(404);
+  });
+
+  it('counts approved payroll only', async () => {
+    const draft = await prisma.payrollRun.findFirst({ where: { organizationId: orgId, status: 'draft' }, include: { payslips: { take: 1 } } });
+    // The run for two months ago was left a draft by an earlier test.
+    expect(draft?.payslips[0]).toBeDefined();
+    if (!draft?.payslips[0]) return;
+    const startYear = Number(draft.period.slice(5, 7)) >= 7 ? Number(draft.period.slice(0, 4)) : Number(draft.period.slice(0, 4)) - 1;
+    const cert = (await call('GET', `/hr/employees/${draft.payslips[0].employeeId}/tax-certificate?year=${startYear}`, 'hr')).json();
+    expect(cert.months.map((m: { period: string }) => m.period)).not.toContain(draft.period);
+  });
+});

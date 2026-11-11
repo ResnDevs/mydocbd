@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
 import { takeStockIn } from '../lib/stock.js';
+import { aldreteTotal, mayLeaveRecovery, ALDRETE_DISCHARGE } from '../lib/aldrete.js';
 
 /**
  * Operating theatres: the schedule and the WHO surgical safety checklist.
@@ -22,6 +23,11 @@ import { takeStockIn } from '../lib/stock.js';
  * through lib/stock.ts, and is refused rather than recorded when the shelf is
  * short. Implants are registered by manufacturer and lot, so a recall finds
  * every patient who received one.
+ *
+ * After the operation the recovery room receives the patient, by name, once;
+ * scores them on the Modified Aldrete scale (lib/aldrete.ts); and discharges
+ * them to a ward or home only on a latest score of 9 or more, or to critical
+ * care at any score.
  */
 
 const READ = [requirePermission('theatre:read'), requireActiveSubscription];
@@ -69,6 +75,7 @@ const caseInclude = {
   anaesthesia: { include: { readings: { orderBy: { takenAt: 'asc' } } } },
   consumables: { orderBy: { createdAt: 'asc' } },
   implants: { orderBy: { createdAt: 'asc' } },
+  recovery: { include: { scores: { orderBy: { takenAt: 'asc' } } } },
 } as const;
 type CaseRow = Prisma.SurgeryCaseGetPayload<{ include: typeof caseInclude }>;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -119,6 +126,30 @@ const serializeCase = (c: CaseRow) => ({
     site: x.site,
     recordedByName: x.recordedByName,
   })),
+  recovery: c.recovery
+    ? {
+        arrivedAt: c.recovery.arrivedAt.toISOString(),
+        handedOverByName: c.recovery.handedOverByName,
+        receivedByName: c.recovery.receivedByName,
+        handoverNote: c.recovery.handoverNote,
+        dischargedAt: iso(c.recovery.dischargedAt),
+        dischargedByName: c.recovery.dischargedByName,
+        destination: c.recovery.destination,
+        dischargeNote: c.recovery.dischargeNote,
+        latestTotal: c.recovery.scores.at(-1)?.total ?? null,
+        scores: c.recovery.scores.map((x) => ({
+          takenAt: x.takenAt.toISOString(),
+          activity: x.activity,
+          respiration: x.respiration,
+          circulation: x.circulation,
+          consciousness: x.consciousness,
+          saturation: x.saturation,
+          total: x.total,
+          painScore: x.painScore,
+          takenByName: x.takenByName,
+        })),
+      }
+    : null,
 });
 
 /** Serialises bookings for one theatre. Transaction-scoped, so it works through the pooler. */
@@ -409,6 +440,63 @@ export async function theatreRoutes(app: FastifyInstance) {
       data: { organizationId: orgId, caseId: c.id, name: body.name, manufacturer: body.manufacturer, lotNumber: body.lotNumber, serialNumber: body.serialNumber ?? null, expiresAt, site: body.site ?? null, recordedByName: actor(request).name },
     });
     return reply.status(201).send(serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude })));
+  });
+
+  // ---- Recovery room ---------------------------------------------------------
+
+  const caseIn = async (orgId: string, id: string) => {
+    const c = await prisma.surgeryCase.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true, recovery: { select: { id: true, dischargedAt: true } } } });
+    if (!c) throw notFound('Case');
+    return c;
+  };
+
+  /** The patient arrives in recovery from a completed operation, handed over by name. Once. */
+  app.post('/theatre/cases/:id/recovery', { preHandler: CHECKLIST }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ handedOverByName: z.string().trim().min(2).max(120), handoverNote: z.string().trim().min(3).max(2000) }).parse(request.body);
+    const orgId = request.user.orgId;
+    const c = await caseIn(orgId, id);
+    if (c.status !== 'completed') throw conflict('A patient comes to recovery once the operation is complete');
+    try {
+      await prisma.recoveryRecord.create({ data: { organizationId: orgId, caseId: c.id, handedOverByName: body.handedOverByName, receivedByName: actor(request).name, handoverNote: body.handoverNote } });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw conflict('This patient has already been received in recovery');
+      throw err;
+    }
+    return reply.status(201).send(serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude })));
+  });
+
+  /** A Modified Aldrete score while the patient is in recovery. */
+  app.post('/theatre/cases/:id/recovery/scores', { preHandler: CHECKLIST }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const item = z.number().int().min(0).max(2);
+    const body = z.object({ activity: item, respiration: item, circulation: item, consciousness: item, saturation: item, painScore: z.number().int().min(0).max(10).optional().nullable() }).parse(request.body);
+    const c = await caseIn(request.user.orgId, id);
+    if (!c.recovery) throw conflict('The patient has not been received in recovery');
+    if (c.recovery.dischargedAt) throw conflict('The patient has left recovery');
+    await prisma.recoveryScore.create({ data: { recoveryId: c.recovery.id, ...body, painScore: body.painScore ?? null, total: aldreteTotal(body), takenByName: actor(request).name } });
+    return reply.status(201).send(serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude })));
+  });
+
+  /**
+   * Discharge from recovery: to a ward or home only on a latest Modified
+   * Aldrete of 9 or more; to critical care at any score. Once.
+   */
+  app.post('/theatre/cases/:id/recovery/discharge', { preHandler: CHECKLIST }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z.object({ destination: z.enum(['ward', 'home', 'icu']), note: z.string().trim().max(1000).optional().nullable() }).parse(request.body);
+    const c = await caseIn(request.user.orgId, id);
+    if (!c.recovery) throw conflict('The patient has not been received in recovery');
+    const latest = await prisma.recoveryScore.findFirst({ where: { recoveryId: c.recovery.id }, orderBy: { takenAt: 'desc' }, select: { total: true } });
+    if (!mayLeaveRecovery(body.destination, latest?.total ?? null)) {
+      throw conflict(latest ? `The latest Modified Aldrete is ${latest.total}; ${ALDRETE_DISCHARGE} or more to leave for a ward or home` : 'Score the patient before they leave recovery');
+    }
+    const moved = await prisma.recoveryRecord.updateMany({
+      where: { id: c.recovery.id, dischargedAt: null },
+      data: { dischargedAt: new Date(), dischargedByName: actor(request).name, destination: body.destination, dischargeNote: body.note ?? null },
+    });
+    if (moved.count !== 1) throw conflict('The patient has left recovery');
+    return serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude }));
   });
 
   /** A recall: every implant of a lot (or a manufacturer's), with the patient who has it. */

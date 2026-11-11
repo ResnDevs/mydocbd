@@ -182,3 +182,65 @@ describe('escalation and infusions', () => {
   });
 });
 
+
+describe('the on-call rota and answering an escalation', () => {
+  let wardId: string;
+  let admissionId: string;
+  let onCallUserId: string;
+  const extra = {} as Record<'wardManager' | 'doctor' | 'otherClinicDoctor', string>;
+  const as = (who: keyof typeof extra, method: string, url: string, payload?: unknown) =>
+    app.inject({ method: method as never, url: `/api/v1${url}`, headers: { authorization: `Bearer ${extra[who]}` }, ...(payload !== undefined && { payload: payload as never }) });
+  const sick = { ...normal, respiratoryRate: 26, spo2: 90, onOxygen: true, heartRate: 120 };
+
+  beforeAll(async () => {
+    const manager = await prisma.user.create({ data: { organizationId: orgId, phone: `0128${stamp.slice(-6)}${++seq}`, role: 'assistant' as never, name: 'Ward Manager' } });
+    const preset = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'ward_manager' } });
+    await prisma.userAccessRole.create({ data: { userId: manager.id, roleId: preset.id } });
+    const doctor = await prisma.user.create({ data: { organizationId: orgId, phone: `0128${stamp.slice(-6)}${++seq}`, role: 'doctor' as never, name: 'Dr On Call' } });
+    onCallUserId = doctor.id;
+    const elsewhere = await prisma.organization.create({ data: { slug: `obs-else-${stamp}`, name: 'Elsewhere' } });
+    const foreign = await prisma.user.create({ data: { organizationId: elsewhere.id, phone: `0128${stamp.slice(-6)}${++seq}`, role: 'doctor' as never, name: 'Dr Elsewhere' } });
+    extra.wardManager = app.jwt.sign({ sub: manager.id, orgId, role: 'assistant' as never, name: 'Ward Manager' });
+    extra.doctor = app.jwt.sign({ sub: doctor.id, orgId, role: 'doctor' as never, name: 'Dr On Call' });
+    extra.otherClinicDoctor = foreign.id;
+    const ward = await prisma.ward.create({ data: { organizationId: orgId, name: `CCU ${stamp}`, kind: 'ccu' } });
+    wardId = ward.id;
+    const patient = await prisma.patient.create({ data: { id: `P-OBS-${stamp}-oncall`, organizationId: orgId, name: 'Rota Patient', init: 'R', age: 66, sex: 'F', blood: 'A+', phone: `0125${stamp.slice(-6)}${++seq}` } });
+    const bed = await prisma.bed.create({ data: { organizationId: orgId, wardId, label: 'CCU-1', status: 'occupied' } });
+    admissionId = (await prisma.admission.create({ data: { organizationId: orgId, patientId: patient.id, bedId: bed.id, wardId } })).id;
+  });
+
+  it("keeps the ward's on-call doctors with whoever runs the ward, and only this clinic's doctors", async () => {
+    const span = { startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 8 * 3_600_000).toISOString() };
+    expect((await call('POST', `/wards/${wardId}/on-call`, 'nurse', { userId: onCallUserId, ...span })).statusCode).toBe(403);
+    expect((await as('wardManager', 'POST', `/wards/${wardId}/on-call`, { userId: extra.otherClinicDoctor, ...span })).statusCode).toBe(400);
+    expect((await as('wardManager', 'POST', `/wards/${wardId}/on-call`, { userId: onCallUserId, startsAt: span.endsAt, endsAt: span.startsAt })).statusCode).toBe(400);
+    const added = await as('wardManager', 'POST', `/wards/${wardId}/on-call`, { userId: onCallUserId, ...span });
+    expect(added.statusCode, added.body).toBe(201);
+    expect((await as('wardManager', 'GET', `/wards/${wardId}/on-call`)).json().onCall).toEqual([expect.objectContaining({ user: { id: onCallUserId, name: 'Dr On Call' } })]);
+  });
+
+  it('tells the on-call doctor of an escalation, shows it open on the board, and takes one answer', async () => {
+    const res = (await call('POST', `/admissions/${admissionId}/observations`, 'nurse', sick)).json();
+    expect(res).toMatchObject({ escalated: true, notified: true, notifiedCount: 1 });
+    expect(await prisma.notification.count({ where: { userId: onCallUserId } })).toBe(1);
+    type Alert = { id: string; admissionId: string };
+    const mine = async (url: string) => ((await call('GET', url, 'nurse')).json().escalations as Alert[]).filter((a) => a.admissionId === admissionId);
+    expect(await mine('/observations/escalations')).toEqual([expect.objectContaining({ id: res.alertId, risk: 'high', acknowledgedAt: null })]);
+    const board = (await call('GET', '/observations/board', 'nurse')).json().patients.find((p: { admissionId: string }) => p.admissionId === admissionId);
+    expect(board.openEscalation).toMatchObject({ id: res.alertId });
+
+    expect((await call('POST', `/observations/escalations/${res.alertId}/acknowledge`, 'nurse', { response: 'Seen' })).statusCode).toBe(403);
+    const answers = await Promise.all([0, 1].map(() => as('doctor', 'POST', `/observations/escalations/${res.alertId}/acknowledge`, { response: 'Reviewed at bedside, fluids started' })));
+    expect(answers.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect(await mine('/observations/escalations')).toEqual([]);
+    expect((await mine('/observations/escalations?all=1'))[0]).toMatchObject({ acknowledgedByName: 'Dr On Call', response: 'Reviewed at bedside, fluids started' });
+    expect((await call('GET', '/observations/board', 'nurse')).json().patients.find((p: { admissionId: string }) => p.admissionId === admissionId).openEscalation).toBeNull();
+  });
+
+  it('tells nobody once the shift has ended', async () => {
+    await prisma.wardOnCall.updateMany({ where: { wardId }, data: { endsAt: new Date(Date.now() - 1000), startsAt: new Date(Date.now() - 3_600_000) } });
+    await call('POST', `/admissions/${admissionId}/observations`, 'nurse', normal);
+    expect((await call('POST', `/admissions/${admissionId}/observations`, 'nurse', sick)).json()).toMatchObject({ escalated: true, notified: false, notifiedCount: 0 });
+  });
+});

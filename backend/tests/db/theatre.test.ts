@@ -230,3 +230,52 @@ describe('the implant register', () => {
   });
 });
 
+
+describe('the recovery room', () => {
+  const full = { activity: 2, respiration: 2, circulation: 2, consciousness: 2, saturation: 2 };
+  const operated = async (slot: number) => {
+    const id = (await book(slot, slot + 1)).json().id as string;
+    await step(id, 'checklist/sign-in', signIn);
+    await step(id, 'checklist/time-out', timeOut);
+    await step(id, 'start');
+    await step(id, 'checklist/sign-out', signOut);
+    await step(id, 'complete');
+    return id;
+  };
+
+  it('receives a patient once from a completed operation, scores them, and lets them go to a ward only at 9 or more', async () => {
+    const running = (await book(60, 61)).json().id as string;
+    expect((await call('POST', `/theatre/cases/${running}/recovery`, 'nurse', { handedOverByName: 'Dr Anaes', handoverNote: 'Spinal, stable' })).statusCode).toBe(409);
+
+    const id = await operated(62);
+    expect((await call('POST', `/theatre/cases/${id}/recovery/scores`, 'nurse', full)).statusCode).toBe(409);
+    expect((await call('POST', `/theatre/cases/${id}/recovery`, 'doctor', { handedOverByName: 'Dr Anaes', handoverNote: 'Spinal, stable' })).statusCode).toBe(403);
+    const arrived = await call('POST', `/theatre/cases/${id}/recovery`, 'nurse', { handedOverByName: 'Dr Anaes', handoverNote: 'Spinal, stable, 500 ml in' });
+    expect(arrived.statusCode, arrived.body).toBe(201);
+    expect(arrived.json().recovery).toMatchObject({ handedOverByName: 'Dr Anaes', latestTotal: null });
+    expect((await call('POST', `/theatre/cases/${id}/recovery`, 'nurse', { handedOverByName: 'Again', handoverNote: 'Twice' })).statusCode).toBe(409);
+
+    // Unscored, and then on 8: not to a ward.
+    expect((await call('POST', `/theatre/cases/${id}/recovery/discharge`, 'nurse', { destination: 'ward' })).statusCode).toBe(409);
+    expect((await call('POST', `/theatre/cases/${id}/recovery/scores`, 'nurse', { ...full, activity: 3 })).statusCode).toBe(400);
+    expect((await call('POST', `/theatre/cases/${id}/recovery/scores`, 'nurse', { ...full, consciousness: 1, saturation: 1, painScore: 4 })).json().recovery).toMatchObject({ latestTotal: 8 });
+    const early = await call('POST', `/theatre/cases/${id}/recovery/discharge`, 'nurse', { destination: 'ward' });
+    expect(early.statusCode).toBe(409);
+    expect(early.json().error).toContain('latest Modified Aldrete is 8');
+
+    expect((await call('POST', `/theatre/cases/${id}/recovery/scores`, 'nurse', { ...full, saturation: 1 })).json().recovery).toMatchObject({ latestTotal: 9 });
+    const out = await call('POST', `/theatre/cases/${id}/recovery/discharge`, 'nurse', { destination: 'ward', note: 'To surgical ward' });
+    expect(out.statusCode, out.body).toBe(200);
+    expect(out.json().recovery).toMatchObject({ destination: 'ward', dischargedByName: 'nurse' });
+    expect((await call('POST', `/theatre/cases/${id}/recovery/discharge`, 'nurse', { destination: 'home' })).statusCode).toBe(409);
+    expect((await call('POST', `/theatre/cases/${id}/recovery/scores`, 'nurse', full)).statusCode).toBe(409);
+  });
+
+  it('sends a patient to critical care at any score, and discharges once when two try together', async () => {
+    const id = await operated(64);
+    await call('POST', `/theatre/cases/${id}/recovery`, 'nurse', { handedOverByName: 'Dr Anaes', handoverNote: 'Unstable' });
+    await call('POST', `/theatre/cases/${id}/recovery/scores`, 'nurse', { activity: 0, respiration: 1, circulation: 1, consciousness: 0, saturation: 1 });
+    const both = await Promise.all([0, 1].map(() => call('POST', `/theatre/cases/${id}/recovery/discharge`, 'nurse', { destination: 'icu' })));
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+  });
+});

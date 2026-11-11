@@ -864,6 +864,48 @@ export async function hrRoutes(app: FastifyInstance) {
     return { updated: rows.map((r) => ({ employeeId: r.employee.id, monthlyTaxBdt: r.suggestedMonthlyBdt })) };
   });
 
+  /**
+   * The salary and tax deducted certificate for a tax year: each approved
+   * month's pay and the tax withheld from it, as the employee files with
+   * their return. Built from approved payroll only.
+   */
+  const taxCertificate = async (orgId: string, employeeId: string, startYear: number) => {
+    const months = taxYearMonths(startYear);
+    const [org, employee, slips] = await Promise.all([
+      prisma.organization.findUniqueOrThrow({ where: { id: orgId }, select: { name: true } }),
+      prisma.employee.findFirstOrThrow({ where: { id: employeeId, organizationId: orgId }, select: { id: true, name: true, designation: true, department: true, joinedAt: true, taxCategory: true } }),
+      prisma.payslip.findMany({ where: { employeeId, run: { organizationId: orgId, status: 'approved', period: { in: months } } }, include: { run: { select: { period: true } } } }),
+    ]);
+    const rows = slips
+      .map((p) => ({ period: p.run.period, grossBdt: p.grossBdt, deductionBdt: p.deductionBdt, earnedBdt: p.grossBdt - p.deductionBdt, pfBdt: p.pfBdt, taxBdt: p.taxBdt, netBdt: p.netBdt }))
+      .sort((a, b) => a.period.localeCompare(b.period));
+    const sum = (k: 'earnedBdt' | 'pfBdt' | 'taxBdt' | 'netBdt') => rows.reduce((t, r) => t + r[k], 0);
+    return {
+      taxYear: `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`,
+      employer: org.name,
+      employee: { ...employee, joinedAt: ymd(employee.joinedAt) },
+      months: rows,
+      totals: { earnedBdt: sum('earnedBdt'), pfBdt: sum('pfBdt'), taxBdt: sum('taxBdt'), netBdt: sum('netBdt') },
+      issuedAt: new Date().toISOString(),
+    };
+  };
+
+  app.get('/hr/employees/:id/tax-certificate', { preHandler: TAX_READ }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { year } = taxYearQuery.parse(request.query);
+    const e = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
+    if (!e) throw notFound('Employee');
+    return taxCertificate(request.user.orgId, e.id, year);
+  });
+
+  /** The caller's own certificate, through the employee record linked to their account. */
+  app.get('/me/tax-certificate', { preHandler: requireRole(...STAFF) }, async (request) => {
+    const { year } = taxYearQuery.parse(request.query);
+    const e = await prisma.employee.findFirst({ where: { userId: request.user.sub, organizationId: request.user.orgId }, select: { id: true } });
+    if (!e) throw notFound('Employee record');
+    return taxCertificate(request.user.orgId, e.id, year);
+  });
+
   /** The caller's own payslips, from approved payroll only. */
   app.get('/me/payslips', { preHandler: requireRole(...STAFF) }, async (request) => {
     const e = await prisma.employee.findFirst({ where: { userId: request.user.sub, organizationId: request.user.orgId }, select: { id: true } });

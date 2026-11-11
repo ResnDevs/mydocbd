@@ -40,7 +40,26 @@ type Case = {
   } | null;
   consumables: Array<{ id: string; itemName: string; quantity: number; recordedByName: string }>;
   implants: Array<{ id: string; name: string; manufacturer: string; lotNumber: string; serialNumber: string | null; expiresAt: string | null; site: string | null; recordedByName: string }>;
+  recovery: {
+    arrivedAt: string;
+    handedOverByName: string;
+    receivedByName: string;
+    handoverNote: string;
+    dischargedAt: string | null;
+    dischargedByName: string | null;
+    destination: 'ward' | 'home' | 'icu' | null;
+    dischargeNote: string | null;
+    latestTotal: number | null;
+    scores: Array<{ takenAt: string; activity: number; respiration: number; circulation: number; consciousness: number; saturation: number; total: number; painScore: number | null; takenByName: string }>;
+  } | null;
 };
+const ALDRETE: Array<[keyof Omit<NonNullable<Case['recovery']>['scores'][number], 'takenAt' | 'total' | 'painScore' | 'takenByName'>, string, [string, string, string]]> = [
+  ['activity', 'Activity', ['No limbs', 'Two limbs', 'All four limbs']],
+  ['respiration', 'Respiration', ['Apnoeic', 'Dyspnoea / shallow', 'Breathes deeply, coughs']],
+  ['circulation', 'Circulation (BP vs pre-op)', ['±50% or more', '±20–49%', 'Within ±20%']],
+  ['consciousness', 'Consciousness', ['Not responding', 'Rousable on calling', 'Fully awake']],
+  ['saturation', 'SpO₂', ['<90% even with O₂', 'Needs O₂ for >90%', '>92% on air']],
+];
 type RecallRow = { id: string; name: string; manufacturer: string; lotNumber: string; serialNumber: string | null; implantedAt: string; case: { id: string; procedure: string }; patient: { id: string; name: string; phone: string } };
 
 /** WHO surgical safety checklist. `true` where "not applicable" is a valid answer. */
@@ -346,6 +365,91 @@ function Implants({ c, editable, onDone }: { c: Case; editable: boolean; onDone:
   );
 }
 
+/** The recovery room: handover from theatre, Modified Aldrete scores, and discharge at 9 or more (or to critical care). */
+function Recovery({ c, editable, onDone }: { c: Case; editable: boolean; onDone: () => void }) {
+  const { showToast } = useToast();
+  const [handover, setHandover] = useState({ by: c.anaesthetistName ?? '', note: '' });
+  const [score, setScore] = useState<Record<string, number>>({ activity: 2, respiration: 2, circulation: 2, consciousness: 2, saturation: 2 });
+  const [pain, setPain] = useState('');
+  const [destination, setDestination] = useState<'ward' | 'home' | 'icu'>('ward');
+  const post = useMutation({
+    mutationFn: ({ path, body }: { path: string; body: unknown }) => apiFetch(`/theatre/cases/${c.id}/recovery${path}`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => onDone(),
+    onError: (e) => showToast(errorText(e, 'Could not update the recovery record')),
+  });
+  const r = c.recovery;
+  const total = Object.values(score).reduce((t, v) => t + v, 0);
+  if (!r) {
+    return editable ? (
+      <div style={{ display: 'grid', gap: 6 }}>
+        <strong style={{ fontSize: 13 }}>Recovery room</strong>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <input className="input" style={{ width: 180 }} placeholder="Handed over by" value={handover.by} onChange={(e) => setHandover((h) => ({ ...h, by: e.target.value }))} />
+          <input className="input" style={{ flex: '1 1 260px' }} placeholder="Handover: anaesthetic, events, drains, analgesia, plan" value={handover.note} onChange={(e) => setHandover((h) => ({ ...h, note: e.target.value }))} />
+          <button type="button" className="btn btn-primary btn-sm" disabled={handover.by.trim().length < 2 || handover.note.trim().length < 3 || post.isPending} onClick={() => post.mutate({ path: '', body: { handedOverByName: handover.by.trim(), handoverNote: handover.note.trim() } })}>
+            Receive in recovery
+          </button>
+        </div>
+      </div>
+    ) : null;
+  }
+  const ready = r.latestTotal !== null && r.latestTotal >= 9;
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <strong style={{ fontSize: 13 }}>Recovery room</strong>
+      <div className="muted">
+        Arrived {time(r.arrivedAt)} · handed over by {r.handedOverByName} to {r.receivedByName}: {r.handoverNote}
+      </div>
+      {r.scores.length ? (
+        <div className="muted" style={{ display: 'grid', gap: 2 }}>
+          {r.scores.map((x, i) => (
+            <div key={i}>
+              {time(x.takenAt)} · Aldrete <strong>{x.total}</strong> ({x.activity}/{x.respiration}/{x.circulation}/{x.consciousness}/{x.saturation}){x.painScore !== null ? ` · pain ${x.painScore}/10` : ''} · {x.takenByName}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <span className="muted">Not yet scored</span>
+      )}
+      {r.dischargedAt ? (
+        <Badge variant="success">
+          Left recovery {time(r.dischargedAt)} for {r.destination} · {r.dischargedByName}
+          {r.dischargeNote ? ` · ${r.dischargeNote}` : ''}
+        </Badge>
+      ) : editable ? (
+        <>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {ALDRETE.map(([key, label, levels]) => (
+              <select key={key} className="input" style={{ width: 190 }} title={label} value={score[key]} onChange={(e) => setScore((sc) => ({ ...sc, [key]: Number(e.target.value) }))}>
+                {levels.map((l, v) => (
+                  <option key={v} value={v}>
+                    {label}: {v} · {l}
+                  </option>
+                ))}
+              </select>
+            ))}
+            <input className="input" style={{ width: 90 }} type="number" min={0} max={10} placeholder="Pain /10" value={pain} onChange={(e) => setPain(e.target.value)} />
+            <button type="button" className="btn btn-soft btn-sm" disabled={post.isPending} onClick={() => post.mutate({ path: '/scores', body: { ...score, painScore: pain === '' ? null : Number(pain) } })}>
+              Record score ({total})
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select className="input" style={{ width: 150 }} value={destination} onChange={(e) => setDestination(e.target.value as typeof destination)}>
+              <option value="ward">To a ward</option>
+              <option value="home">Home</option>
+              <option value="icu">To critical care</option>
+            </select>
+            <button type="button" className="btn btn-primary btn-sm" disabled={(destination !== 'icu' && !ready) || post.isPending} onClick={() => post.mutate({ path: '/discharge', body: { destination } })}>
+              Discharge from recovery
+            </button>
+            {destination !== 'icu' && !ready ? <span className="muted">Needs a latest Aldrete of 9 or more{r.latestTotal !== null ? ` (now ${r.latestTotal})` : ''}</span> : null}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 /** Every patient given an implant of a lot, for a manufacturer's recall notice. */
 function Recall() {
   const [lot, setLot] = useState('');
@@ -461,6 +565,7 @@ function CaseRow({ c, can }: { c: Case; can: (key: string) => boolean }) {
           <Anaesthesia c={c} editable={false} onDone={refresh} />
           <Consumables c={c} editable={false} onDone={refresh} />
           <Implants c={c} editable={false} onDone={refresh} />
+          <Recovery c={c} editable={can('theatre:checklist')} onDone={refresh} />
         </div>
       ) : null}
       {open && live ? (

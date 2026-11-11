@@ -406,6 +406,122 @@ export async function ledgerRoutes(app: FastifyInstance) {
     return { from: q.from, to: q.to, centres: [...centres.map(report), ...(unassigned.lines.length ? [unassigned] : [])] };
   });
 
+  // ---- Budgets ---------------------------------------------------------------
+
+  const yyyymm = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
+  const monthStart = (p: string) => new Date(`${p}-01T00:00:00.000Z`);
+  const monthEnd = (p: string) => new Date(Date.UTC(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0));
+  const periodsBetween = (from: string, to: string) => {
+    const out: string[] = [];
+    for (let y = Number(from.slice(0, 4)), m = Number(from.slice(5, 7)); `${y}-${String(m).padStart(2, '0')}` <= to; m === 12 ? ((m = 1), y++) : m++) out.push(`${y}-${String(m).padStart(2, '0')}`);
+    return out;
+  };
+
+  /**
+   * Set the budget of one income or expense account (for the whole clinic, or
+   * one cost centre) month by month. The months given replace what was there;
+   * months not given are left alone.
+   */
+  app.put('/ledger/budgets', { preHandler: POST }, async (request) => {
+    const body = z
+      .object({
+        accountId: z.string().min(1),
+        costCentreId: z.string().min(1).optional().nullable(),
+        months: z.array(z.object({ period: yyyymm, amountBdt: z.number().int().min(0).max(1_000_000_000) })).min(1).max(36),
+      })
+      .refine((x) => new Set(x.months.map((m) => m.period)).size === x.months.length, 'A month is given twice')
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const account = await prisma.ledgerAccount.findFirst({ where: { id: body.accountId, organizationId: orgId }, select: { id: true, type: true } });
+    if (!account) throw notFound('Account');
+    if (account.type !== 'income' && account.type !== 'expense') throw badRequest('Budgets are set for income and expense accounts');
+    const centre = body.costCentreId ?? null;
+    await assertCostCentres(orgId, [centre]);
+    try {
+      await prisma.$transaction(async (tx) => {
+        for (const m of body.months) {
+          const [year, month] = [Number(m.period.slice(0, 4)), Number(m.period.slice(5, 7))];
+          await tx.budget.deleteMany({ where: { organizationId: orgId, accountId: account.id, costCentreId: centre, year, month } });
+          await tx.budget.create({ data: { organizationId: orgId, accountId: account.id, costCentreId: centre, year, month, amountBdt: m.amountBdt, updatedById: request.user.sub } });
+        }
+      });
+    } catch (err) {
+      // Two writers of the same line at once: the unique index keeps one.
+      if (isUniqueViolation(err)) throw conflict('Someone else is setting this budget; try again');
+      throw err;
+    }
+    return { saved: body.months.length };
+  });
+
+  /** The budget lines of a span of months, as set, month by month. */
+  app.get('/ledger/budgets', { preHandler: READ }, async (request) => {
+    const q = z.object({ from: yyyymm, to: yyyymm }).parse(request.query);
+    const periods = periodsBetween(q.from, q.to);
+    if (periods.length > 36) throw badRequest('At most 36 months at a time');
+    const rows = await prisma.budget.findMany({
+      where: { organizationId: request.user.orgId, OR: periods.map((p) => ({ year: Number(p.slice(0, 4)), month: Number(p.slice(5, 7)) })) },
+      include: { account: { select: { id: true, code: true, name: true } }, costCentre: { select: { id: true, code: true, name: true } } },
+      orderBy: [{ year: 'asc' }, { month: 'asc' }],
+    });
+    return { budgets: rows.map((b) => ({ period: `${b.year}-${String(b.month).padStart(2, '0')}`, account: b.account, costCentre: b.costCentre, amountBdt: b.amountBdt })) };
+  });
+
+  /**
+   * Budget against actual over a span of months: each budgeted line, and any
+   * income or expense account with activity but no budget. A whole-clinic line
+   * is measured against all of the account's postings; a cost centre's against
+   * that centre's.
+   */
+  app.get('/ledger/budgets/report', { preHandler: READ }, async (request) => {
+    const q = z.object({ from: yyyymm, to: yyyymm }).parse(request.query);
+    if (q.to < q.from) throw badRequest('The span ends before it starts');
+    const periods = periodsBetween(q.from, q.to);
+    if (periods.length > 36) throw badRequest('At most 36 months at a time');
+    const orgId = request.user.orgId;
+    const inSpan = periods.map((p) => ({ year: Number(p.slice(0, 4)), month: Number(p.slice(5, 7)) }));
+    const [budgets, accounts, centres, sums, byCentre] = await Promise.all([
+      prisma.budget.findMany({ where: { organizationId: orgId, OR: inSpan } }),
+      prisma.ledgerAccount.findMany({ where: { organizationId: orgId, type: { in: ['income', 'expense'] } }, select: { id: true, code: true, name: true, type: true } }),
+      prisma.costCentre.findMany({ where: { organizationId: orgId }, select: { id: true, code: true, name: true } }),
+      prisma.journalLine.groupBy({ by: ['accountId'], where: { entry: { organizationId: orgId, entryDate: { gte: monthStart(q.from), lte: monthEnd(q.to) } } }, _sum: { debitBdt: true, creditBdt: true } }),
+      prisma.journalLine.groupBy({ by: ['accountId', 'costCentreId'], where: { costCentreId: { not: null }, entry: { organizationId: orgId, entryDate: { gte: monthStart(q.from), lte: monthEnd(q.to) } } }, _sum: { debitBdt: true, creditBdt: true } }),
+    ]);
+    const account = new Map(accounts.map((a) => [a.id, a]));
+    const centre = new Map(centres.map((c) => [c.id, c]));
+    const actual = (accountId: string, costCentreId: string | null) => {
+      const a = account.get(accountId)!;
+      const row = costCentreId === null ? sums.find((x) => x.accountId === accountId) : byCentre.find((x) => x.accountId === accountId && x.costCentreId === costCentreId);
+      return normalBalance(a.type, row?._sum.debitBdt ?? 0, row?._sum.creditBdt ?? 0);
+    };
+    const lines = new Map<string, { accountId: string; costCentreId: string | null; budgetBdt: number }>();
+    for (const b of budgets) {
+      if (!account.has(b.accountId)) continue;
+      const key = `${b.accountId}:${b.costCentreId ?? ''}`;
+      const l = lines.get(key) ?? { accountId: b.accountId, costCentreId: b.costCentreId, budgetBdt: 0 };
+      l.budgetBdt += b.amountBdt;
+      lines.set(key, l);
+    }
+    for (const s of sums) if (account.has(s.accountId) && !lines.has(`${s.accountId}:`) && actual(s.accountId, null) !== 0) lines.set(`${s.accountId}:`, { accountId: s.accountId, costCentreId: null, budgetBdt: 0 });
+    const rows = [...lines.values()].map((l) => {
+      const a = account.get(l.accountId)!;
+      const actualBdt = actual(l.accountId, l.costCentreId);
+      const varianceBdt = actualBdt - l.budgetBdt;
+      // Over budget is bad for a cost and good for income.
+      const favourable = a.type === 'income' ? varianceBdt >= 0 : varianceBdt <= 0;
+      return {
+        account: { id: a.id, code: a.code, name: a.name, type: a.type },
+        costCentre: l.costCentreId ? (centre.get(l.costCentreId) ?? null) : null,
+        budgetBdt: l.budgetBdt,
+        actualBdt,
+        varianceBdt,
+        usedPercent: l.budgetBdt > 0 ? Math.round((actualBdt / l.budgetBdt) * 1000) / 10 : null,
+        favourable,
+      };
+    });
+    rows.sort((x, y) => x.account.code.localeCompare(y.account.code) || (x.costCentre?.code ?? '').localeCompare(y.costCentre?.code ?? ''));
+    return { from: q.from, to: q.to, lines: rows };
+  });
+
   // ---- Bank reconciliation ---------------------------------------------------
 
   /** The clinic's asset account named, or a 404. Statements are kept for bank and wallet accounts. */
