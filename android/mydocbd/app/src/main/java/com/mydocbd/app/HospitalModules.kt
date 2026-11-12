@@ -70,6 +70,15 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             header = READ_ONLY,
             emptyTitle = "Nothing booked",
         ), c, section()))
+        add(moduleList("${prefix}_theatre_utilisation", "Theatre utilisation", Icons.Filled.Balance, ListSpec(
+            path = "theatre/utilisation",
+            collection = "theatres",
+            title = listOf("name"),
+            subtitle = listOf("usedOfBookedPct", "completed"),
+            trailing = listOf("usedMinutes"),
+            header = "Last 30 days: minutes used of minutes booked.",
+            emptyTitle = "No theatres",
+        ), c, section()))
     }
     if (HospitalModule.IMAGING in modules) {
         add(moduleList("${prefix}_imaging", "Imaging", Icons.Filled.CameraAlt, ListSpec(
@@ -103,6 +112,14 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             trailing = listOf("varianceBdt"),
             header = READ_ONLY,
             emptyTitle = "No shifts in the last 7 days",
+        ), c, section()))
+        add(moduleList("${prefix}_invoices_due", "Invoices due", Icons.Filled.RequestQuote, ListSpec(
+            path = "invoices?status=due",
+            title = listOf("number"),
+            subtitle = listOf("patient.name", "status"),
+            trailing = listOf("dueBdt"),
+            header = "Take payments and issue credit notes at the web counter.",
+            emptyTitle = "Nothing due",
         ), c, section()))
     }
     if (HospitalModule.RECORDS in modules) {
@@ -171,6 +188,24 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             subtitle = listOf("note"),
             meta = listOf("createdAt"),
             emptyTitle = "No counts",
+        ), c, section()))
+        add(moduleList("${prefix}_controlled_register", "Controlled drugs", Icons.Filled.Inventory, ListSpec(
+            path = "inventory/controlled/register",
+            collection = "register",
+            title = listOf("item.name"),
+            subtitle = listOf("item.unit"),
+            trailing = listOf("item.onHand"),
+            header = READ_ONLY,
+            emptyTitle = "No controlled items",
+        ), c, section()))
+        add(moduleList("${prefix}_supplier_performance", "Supplier performance", Icons.Filled.Checklist, ListSpec(
+            path = "procurement/suppliers/performance",
+            collection = "suppliers",
+            title = listOf("name"),
+            subtitle = listOf("fillRatePct", "onTimePct"),
+            trailing = listOf("orders"),
+            header = "Last 12 months: fill rate and on-time delivery, in %.",
+            emptyTitle = "No orders in the period",
         ), c, section()))
         add(objOf("${prefix}_payables", "Supplier payables", Icons.Filled.Payments, "procurement/payables", c, section()))
     }

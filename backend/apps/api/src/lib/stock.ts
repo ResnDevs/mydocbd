@@ -202,7 +202,9 @@ export async function countStock(orgId: string, itemId: string, quantity: number
 export async function writeOffExpired(orgId: string, ref: StockRef) {
   const now = new Date();
   const expired = await prisma.stockBatch.findMany({
-    where: { organizationId: orgId, quantity: { gt: 0 }, expiresAt: { lte: now } },
+    // A controlled drug's expired stock leaves through a counted, approved
+    // stock count, never this one-person sweep.
+    where: { organizationId: orgId, quantity: { gt: 0 }, expiresAt: { lte: now }, item: { controlled: false } },
     select: { id: true, itemId: true },
   });
   let units = 0;

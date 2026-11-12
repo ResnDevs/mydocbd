@@ -4,6 +4,7 @@ import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { apiFetch } from '../../lib/api';
+import { ControlledDrugsTab, SupplierPerformanceTab } from '../../components/StoresReports';
 import { useMyPermissions } from '../../hooks/roles';
 
 type Supplier = { id: string; name: string; contactPerson: string | null; phone: string | null; active: boolean };
@@ -858,6 +859,8 @@ export default function ProcurementPage({ portal }: { portal: 'admin' | 'desk' }
       ['counts', 'Stock counts', can('stockcount:submit') || can('stockcount:approve')],
       ['contracts', 'Contracts', can('supplier:administer') || can('purchaseorder:create') || can('ledger:read')],
       ['payables', 'Payables', can('ledger:read') || can('purchaseorder:create')],
+      ['performance', 'Supplier performance', can('inventory:read')],
+      ['controlled', 'Controlled drugs', can('inventory:read')],
     ] as const
   ).filter(([, , ok]) => ok);
   const [chosen, setTab] = useState<string | null>(null);
@@ -893,6 +896,10 @@ export default function ProcurementPage({ portal }: { portal: 'admin' | 'desk' }
         <CountsTab canSubmit={can('stockcount:submit')} canApprove={can('stockcount:approve')} />
       ) : tab === 'contracts' ? (
         <ContractsTab canAdminister={can('supplier:administer')} />
+      ) : tab === 'performance' ? (
+        <SupplierPerformanceTab />
+      ) : tab === 'controlled' ? (
+        <ControlledDrugsTab canAdminister={can('inventory:administer')} />
       ) : (
         <PayablesTab />
       )}

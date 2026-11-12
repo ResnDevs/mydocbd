@@ -246,6 +246,51 @@ export async function theatreRoutes(app: FastifyInstance) {
   });
 
   /** The schedule: by default from yesterday to a week ahead. */
+  /**
+   * Theatre utilisation over a period: per theatre, the minutes booked (cases
+   * not cancelled), the minutes actually used (start to end of completed
+   * cases), cases completed and cancelled, how late cases started on average
+   * and how many ran past their booked end. There are no session hours in the
+   * model, so this is use against bookings, not against opening time.
+   */
+  app.get('/theatre/utilisation', { preHandler: READ }, async (request) => {
+    const q = z.object({ from: z.string().date().optional(), to: z.string().date().optional() }).parse(request.query);
+    const to = q.to ? new Date(`${q.to}T23:59:59.999+06:00`) : new Date();
+    const from = q.from ? new Date(`${q.from}T00:00:00+06:00`) : new Date(to.getTime() - 30 * 86_400_000);
+    const orgId = request.user.orgId;
+    const rows = await prisma.$queryRaw<
+      Array<{ theatreId: string; name: string; booked: number | null; used: number | null; completed: bigint; cancelled: bigint; lateStart: number | null; overran: bigint }>
+    >`
+      SELECT t.id AS "theatreId", t.name,
+             SUM(EXTRACT(EPOCH FROM (c."scheduledEnd" - c."scheduledStart")) / 60) FILTER (WHERE c.status <> 'cancelled')::float AS booked,
+             SUM(EXTRACT(EPOCH FROM (c."endedAt" - c."startedAt")) / 60) FILTER (WHERE c.status = 'completed' AND c."startedAt" IS NOT NULL AND c."endedAt" IS NOT NULL)::float AS used,
+             COUNT(c.id) FILTER (WHERE c.status = 'completed') AS completed,
+             COUNT(c.id) FILTER (WHERE c.status = 'cancelled') AS cancelled,
+             AVG(EXTRACT(EPOCH FROM (c."startedAt" - c."scheduledStart")) / 60) FILTER (WHERE c."startedAt" IS NOT NULL)::float AS "lateStart",
+             COUNT(c.id) FILTER (WHERE c."endedAt" IS NOT NULL AND c."endedAt" > c."scheduledEnd") AS overran
+      FROM "Theatre" t
+      LEFT JOIN "SurgeryCase" c ON c."theatreId" = t.id AND c."scheduledStart" BETWEEN ${from} AND ${to}
+      WHERE t."organizationId" = ${orgId}
+      GROUP BY t.id, t.name
+      ORDER BY t.name`;
+    const round = (n: number | null) => (n === null ? null : Math.round(n));
+    return {
+      from: from.toISOString(),
+      to: to.toISOString(),
+      theatres: rows.map((r) => ({
+        theatreId: r.theatreId,
+        name: r.name,
+        bookedMinutes: round(r.booked) ?? 0,
+        usedMinutes: round(r.used) ?? 0,
+        usedOfBookedPct: r.booked ? Math.round(((r.used ?? 0) / r.booked) * 1000) / 10 : null,
+        completed: Number(r.completed),
+        cancelled: Number(r.cancelled),
+        averageLateStartMinutes: round(r.lateStart),
+        overran: Number(r.overran),
+      })),
+    };
+  });
+
   app.get('/theatre/cases', { preHandler: READ }, async (request) => {
     const q = z.object({ from: z.string().datetime().optional(), to: z.string().datetime().optional(), theatreId: z.string().optional() }).parse(request.query);
     const from = q.from ? new Date(q.from) : new Date(Date.now() - 86_400_000);

@@ -38,6 +38,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
         sku: r.sku,
         chamberId: r.chamberId,
         low: r.quantity <= r.reorderAt,
+        controlled: r.controlled,
         updatedAt: r.updatedAt.toISOString(),
       }))
       .filter((r) => (q.lowOnly ? r.low : true));
@@ -111,9 +112,14 @@ export async function inventoryRoutes(app: FastifyInstance) {
 
     const existing = await prisma.inventoryItem.findFirst({
       where: { id, organizationId: request.user.orgId },
-      select: { id: true },
+      select: { id: true, controlled: true },
     });
     if (!existing) return reply.code(404).send({ error: { message: 'Item not found' } });
+    // A controlled drug's count is never changed by one person: the difference
+    // goes through a stock count, which someone else approves.
+    if (existing.controlled && (body.quantity !== undefined || body.delta !== undefined)) {
+      return reply.code(409).send({ error: { message: 'A controlled drug is adjusted only through a stock count approved by someone else' } });
+    }
 
     // The count goes through the stock ledger, under the item's lock: a delta
     // applied to a quantity read earlier let movements arriving together
@@ -190,6 +196,82 @@ export async function inventoryRoutes(app: FastifyInstance) {
       { actorId: request.user.sub, note: body.supplier ? `Received from ${body.supplier}` : 'Received' },
     );
     return reply.status(201).send({ batchId: batch.id, batchNo: batch.batchNo, batchQuantity: batch.quantity, quantity });
+  });
+
+  /**
+   * Mark an item as a controlled drug, or no longer. From then on its count
+   * changes only by receipt, dispensing, return to the supplier or an approved
+   * stock count, and the register lists every movement. The switch is logged.
+   */
+  app.put('/inventory/:id/controlled', { preHandler: [requirePermission('inventory:administer'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { controlled } = z.object({ controlled: z.boolean() }).parse(request.body);
+    const moved = await prisma.inventoryItem.updateMany({
+      where: { id, organizationId: request.user.orgId, controlled: !controlled },
+      data: controlled ? { controlled: true, controlledSince: new Date() } : { controlled: false, controlledSince: null },
+    });
+    const item = await prisma.inventoryItem.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, name: true, controlled: true, controlledSince: true } });
+    if (!item) return reply.code(404).send({ error: { message: 'Item not found' } });
+    if (moved.count === 1) {
+      await prisma.auditLog.create({
+        data: {
+          organizationId: request.user.orgId,
+          actorId: request.user.sub,
+          actorName: request.user.name ?? 'Staff',
+          actorRole: request.user.role,
+          action: controlled ? 'inventory.controlled_on' : 'inventory.controlled_off',
+          target: id,
+          detail: item.name,
+        },
+      });
+    }
+    return { id: item.id, name: item.name, controlled: item.controlled, controlledSince: item.controlledSince?.toISOString() ?? null };
+  });
+
+  /**
+   * The controlled drugs register: every movement of every controlled item
+   * since it was marked, oldest first, with the running balance and who made
+   * it. The balance is the stock ledger's own, so the register cannot disagree
+   * with the count on the books.
+   */
+  app.get('/inventory/controlled/register', { preHandler: [requirePermission('inventory:read'), requireActiveSubscription] }, async (request) => {
+    const q = z.object({ itemId: z.string().optional(), from: z.string().date().optional(), to: z.string().date().optional() }).parse(request.query);
+    const orgId = request.user.orgId;
+    const items = await prisma.inventoryItem.findMany({
+      where: { organizationId: orgId, controlled: true, ...(q.itemId && { id: q.itemId }) },
+      select: { id: true, name: true, unit: true, quantity: true, controlledSince: true },
+      orderBy: { name: 'asc' },
+    });
+    const from = q.from ? new Date(`${q.from}T00:00:00+06:00`) : null;
+    const to = q.to ? new Date(`${q.to}T23:59:59.999+06:00`) : null;
+    const register = [];
+    for (const item of items) {
+      const since = item.controlledSince!;
+      const rows = await prisma.stockMovement.findMany({
+        where: { organizationId: orgId, itemId: item.id, createdAt: { gte: from && from > since ? from : since, ...(to && { lte: to }) } },
+        orderBy: { seq: 'asc' },
+        include: { batch: { select: { batchNo: true } } },
+        take: 2000,
+      });
+      const ids = [...new Set(rows.map((r) => r.actorId).filter((x): x is string => Boolean(x)))];
+      const actors = await prisma.user.findMany({ where: { id: { in: ids }, organizationId: orgId }, select: { id: true, name: true } });
+      const nameOf = new Map(actors.map((a) => [a.id, a.name]));
+      register.push({
+        item: { id: item.id, name: item.name, unit: item.unit, onHand: item.quantity, controlledSince: since.toISOString() },
+        entries: rows.map((m) => ({
+          at: m.createdAt.toISOString(),
+          reason: m.reason,
+          delta: m.delta,
+          balanceAfter: m.balanceAfter,
+          batchNo: m.batch?.batchNo ?? null,
+          refType: m.refType,
+          refId: m.refId,
+          note: m.note,
+          by: m.actorId ? (nameOf.get(m.actorId) ?? null) : null,
+        })),
+      });
+    }
+    return { register };
   });
 
   /** The ledger for one item, newest first. */

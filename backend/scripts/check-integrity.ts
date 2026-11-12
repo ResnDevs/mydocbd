@@ -324,6 +324,33 @@ export function rules(prisma: PrismaClient): Rule[] {
           AND (l."countedQty" - l."systemQty") <> COALESCE((SELECT SUM(m."delta") FROM "StockMovement" m WHERE m."refType" = 'stockCount' AND m."refId" = c."id" AND m."itemId" = l."itemId"), 0)`,
     },
     {
+      rule: 'invoice-credited-matches-credit-notes',
+      why: "creditedBdt is what credit notes took off the bill, and the total is already net of it; a figure that disagrees with the notes changed the bill without one",
+      query: (org) => prisma.$queryRaw`
+        SELECT i."id", 'creditedBdt ' || i."creditedBdt" || ' vs credit notes ' || COALESCE(SUM(c."amountBdt"), 0) AS detail
+        FROM "Invoice" i LEFT JOIN "CreditNote" c ON c."invoiceId" = i."id"
+        WHERE ${org}::text IS NULL OR i."organizationId" = ${org}
+        GROUP BY i."id" HAVING i."creditedBdt" <> COALESCE(SUM(c."amountBdt"), 0)`,
+    },
+    {
+      rule: 'credit-refund-is-on-its-invoice',
+      why: 'a credit note that returned money names the refund, a negative payment on the same invoice; any other link is money out with no bill behind it',
+      query: (org) => prisma.$queryRaw`
+        SELECT c."id", c."number" || CASE WHEN p."id" IS NULL THEN ': refund missing' WHEN p."invoiceId" <> c."invoiceId" THEN ': refund on another invoice' ELSE ': refund is not money out' END AS detail
+        FROM "CreditNote" c LEFT JOIN "InvoicePayment" p ON p."id" = c."refundPaymentId"
+        WHERE c."refundPaymentId" IS NOT NULL AND (${org}::text IS NULL OR c."organizationId" = ${org})
+          AND (p."id" IS NULL OR p."invoiceId" <> c."invoiceId" OR p."amountBdt" >= 0)`,
+    },
+    {
+      rule: 'controlled-drug-moves-by-the-rules',
+      why: "a controlled drug's count changes only by receipt, dispensing, return or an approved stock count; a one-person adjustment or an expiry sweep after it was marked is a gap in the register",
+      query: (org) => prisma.$queryRaw`
+        SELECT m."id", i."name" || ': ' || m."reason" || ' of ' || m."delta" || COALESCE(' (' || m."refType" || ')', '') AS detail
+        FROM "StockMovement" m JOIN "InventoryItem" i ON i."id" = m."itemId"
+        WHERE i."controlled" AND m."createdAt" >= i."controlledSince" AND (${org}::text IS NULL OR m."organizationId" = ${org})
+          AND (m."reason" = 'expire' OR (m."reason" = 'adjust' AND COALESCE(m."refType", '') <> 'stockCount'))`,
+    },
+    {
       rule: 'closed-shift-balances-to-its-payments',
       why: "a closed cashier shift expected its float plus the cash taken in it; a payment attached after the count, or a total that does not add up, hides a short or long drawer",
       query: (org) => prisma.$queryRaw`

@@ -563,6 +563,37 @@ function Recovery({ c, editable, onDone }: { c: Case; editable: boolean; onDone:
 }
 
 /** Every patient given an implant of a lot, for a manufacturer's recall notice. */
+type Util = { theatreId: string; name: string; bookedMinutes: number; usedMinutes: number; usedOfBookedPct: number | null; completed: number; cancelled: number; averageLateStartMinutes: number | null; overran: number };
+const hours = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
+
+/** The last 30 days per theatre: booked against used time, cases done and cancelled, late starts and overruns. */
+function Utilisation() {
+  const q = useQuery({ queryKey: ['theatre', 'utilisation'], queryFn: () => apiFetch<{ theatres: Util[] }>('/theatre/utilisation') });
+  if (!q.data?.theatres.length) return null;
+  return (
+    <Card style={{ marginTop: 16 }}>
+      <div className="card-h">
+        <h3>Utilisation · last 30 days</h3>
+      </div>
+      <div style={{ padding: '0 16px 16px', display: 'grid', gap: 6, fontSize: 13 }}>
+        {q.data.theatres.map((t) => (
+          <div key={t.theatreId} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', borderTop: '1px solid var(--color-border)', paddingTop: 6 }}>
+            <strong>{t.name}</strong>
+            <span>
+              booked {hours(t.bookedMinutes)} · used {hours(t.usedMinutes)}
+              {t.usedOfBookedPct !== null ? ` (${t.usedOfBookedPct}%)` : ''}
+            </span>
+            <span className="muted">
+              {t.completed} done · {t.cancelled} cancelled
+              {t.averageLateStartMinutes !== null ? ` · starts ${t.averageLateStartMinutes} min late on average` : ''} · {t.overran} overran
+            </span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function Recall() {
   const [lot, setLot] = useState('');
   const [manufacturer, setManufacturer] = useState('');
@@ -875,6 +906,7 @@ export default function TheatrePage({ portal }: { portal: Portal }) {
             </div>
           </Card>
           <Recall />
+          {can('theatre:read') ? <Utilisation /> : null}
         </>
       )}
     </Frame>

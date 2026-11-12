@@ -174,6 +174,65 @@ const serializeRequisition = (r: RequisitionRow) => ({
 export async function procurementRoutes(app: FastifyInstance) {
   // ---- Suppliers ------------------------------------------------------------
 
+  /**
+   * How each supplier has served the clinic over a period, from the orders
+   * issued in it: what was ordered, received and sent back, how much of each
+   * order arrived, whether the first delivery came by the date the order
+   * expected, and the days from issue to first delivery. Figures, not a
+   * score: a supplier with two orders and one with two hundred are not ranked
+   * against each other here.
+   */
+  app.get('/procurement/suppliers/performance', { preHandler: SUPPLIER_READ }, async (request) => {
+    const q = z.object({ from: z.string().date().optional(), to: z.string().date().optional() }).parse(request.query);
+    const to = q.to ? new Date(`${q.to}T23:59:59.999+06:00`) : new Date();
+    const from = q.from ? new Date(`${q.from}T00:00:00+06:00`) : new Date(to.getTime() - 365 * 86_400_000);
+    const orgId = request.user.orgId;
+    const rows = await prisma.$queryRaw<
+      Array<{ supplierId: string; name: string; orders: bigint; orderedBdt: bigint; receivedBdt: bigint; returnedBdt: bigint; withDue: bigint; onTime: bigint; delivered: bigint; leadDays: number | null }>
+    >`
+      WITH o AS (
+        SELECT po.*, (SELECT MIN(r."receivedAt") FROM "GoodsReceipt" r WHERE r."orderId" = po.id) AS "firstReceipt"
+        FROM "PurchaseOrder" po
+        WHERE po."organizationId" = ${orgId} AND po."issuedAt" IS NOT NULL AND po."issuedAt" BETWEEN ${from} AND ${to} AND po.status <> 'cancelled'
+      )
+      SELECT s.id AS "supplierId", s.name,
+             COUNT(o.id) AS orders,
+             COALESCE(SUM(o."totalBdt"), 0) AS "orderedBdt",
+             COALESCE(SUM(o."receivedBdt"), 0) AS "receivedBdt",
+             COALESCE(SUM(o."returnedBdt"), 0) AS "returnedBdt",
+             COUNT(o.id) FILTER (WHERE o."expectedAt" IS NOT NULL AND o."firstReceipt" IS NOT NULL) AS "withDue",
+             COUNT(o.id) FILTER (WHERE o."expectedAt" IS NOT NULL AND o."firstReceipt" IS NOT NULL AND o."firstReceipt" <= o."expectedAt" + interval '1 day') AS "onTime",
+             COUNT(o.id) FILTER (WHERE o."firstReceipt" IS NOT NULL) AS delivered,
+             AVG(EXTRACT(EPOCH FROM (o."firstReceipt" - o."issuedAt")) / 86400.0) FILTER (WHERE o."firstReceipt" IS NOT NULL)::float AS "leadDays"
+      FROM "Supplier" s JOIN o ON o."supplierId" = s.id
+      WHERE s."organizationId" = ${orgId}
+      GROUP BY s.id, s.name
+      ORDER BY s.name`;
+    const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
+    return {
+      from: from.toISOString(),
+      to: to.toISOString(),
+      suppliers: rows.map((r) => {
+        const ordered = Number(r.orderedBdt);
+        const received = Number(r.receivedBdt);
+        return {
+          supplierId: r.supplierId,
+          name: r.name,
+          orders: Number(r.orders),
+          orderedBdt: ordered,
+          receivedBdt: received,
+          returnedBdt: Number(r.returnedBdt),
+          fillRatePct: pct(received, ordered),
+          returnRatePct: pct(Number(r.returnedBdt), received),
+          onTimePct: pct(Number(r.onTime), Number(r.withDue)),
+          ordersWithDueDate: Number(r.withDue),
+          delivered: Number(r.delivered),
+          averageLeadDays: r.leadDays === null ? null : Math.round(r.leadDays * 10) / 10,
+        };
+      }),
+    };
+  });
+
   app.get('/procurement/suppliers', { preHandler: SUPPLIER_READ }, async (request) => {
     const rows = await prisma.supplier.findMany({ where: { organizationId: request.user.orgId }, orderBy: { name: 'asc' } });
     return { suppliers: rows.map((s) => ({ id: s.id, name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, address: s.address, active: s.active })) };

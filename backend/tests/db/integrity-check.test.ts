@@ -216,6 +216,21 @@ beforeAll(async () => {
   await prisma.supplierQuotation.create({ data: { organizationId: d.org, requisitionId: dReq.id, supplierId: dPo.supplierId, status: 'accepted', totalBdt: 50, recordedById: 'x', recordedByName: 'x' } }); // accepted, and no order made
   await prisma.goodsReceipt.create({ data: { organizationId: d.org, orderId: dPo.id, valueBdt: 30, receivedById: 'x', receivedByName: 'x' } }); // and never posted
 
+  // Credit notes: the clean invoice credited 100 with its note and a refund on itself; the dirty one claims a credit with no note, and a note whose refund is money in.
+  const cInv = await prisma.invoice.create({ data: { organizationId: c.org, patientId: c.patient, number: `CN-C-${Date.now()}`, status: 'paid', subtotalBdt: 500, totalBdt: 400, creditedBdt: 100, paidBdt: 400, issuedAt: new Date() } });
+  await prisma.invoicePayment.create({ data: { invoiceId: cInv.id, amountBdt: 500 } });
+  const cRefund = await prisma.invoicePayment.create({ data: { invoiceId: cInv.id, amountBdt: -100 } });
+  await prisma.creditNote.create({ data: { organizationId: c.org, invoiceId: cInv.id, number: `CN-C-${Date.now()}-1`, amountBdt: 100, reason: 'r', refundPaymentId: cRefund.id, issuedById: 'x', issuedByName: 'x' } });
+  const dInv = await prisma.invoice.create({ data: { organizationId: d.org, patientId: d.patient, number: `CN-D-${Date.now()}`, status: 'paid', subtotalBdt: 500, totalBdt: 400, creditedBdt: 100, paidBdt: 400, issuedAt: new Date() } });
+  const dPay = await prisma.invoicePayment.create({ data: { invoiceId: dInv.id, amountBdt: 400 } });
+  await prisma.creditNote.create({ data: { organizationId: d.org, invoiceId: dInv.id, number: `CN-D-${Date.now()}-1`, amountBdt: 50, reason: 'r', refundPaymentId: dPay.id, issuedById: 'x', issuedByName: 'x' } });
+  // Controlled drugs: the clean one moved by an approved count, the dirty one adjusted by hand after it was marked.
+  for (const [org, refType] of [[c.org, 'stockCount'], [d.org, null]] as const) {
+    const item = await prisma.inventoryItem.create({ data: { organizationId: org, name: `Morphine ${org}`, quantity: 9, controlled: true, controlledSince: daysAgo(2) } });
+    await prisma.stockMovement.create({ data: { organizationId: org, itemId: item.id, delta: 10, balanceAfter: 10, reason: 'opening' } });
+    await prisma.stockMovement.create({ data: { organizationId: org, itemId: item.id, delta: -1, balanceAfter: 9, reason: 'adjust', refType } });
+  }
+
   // Cashier shifts: the clean one closed at its float, the dirty one expecting more than it took.
   await prisma.cashierShift.create({ data: { organizationId: c.org, cashierId: 'x', cashierName: 'Clean', openingFloatBdt: 500, closedAt: new Date(), expectedCashBdt: 500, countedCashBdt: 500 } });
   await prisma.cashierShift.create({ data: { organizationId: d.org, cashierId: 'x', cashierName: 'Dirty', openingFloatBdt: 500, closedAt: new Date(), expectedCashBdt: 900, countedCashBdt: 900 } });

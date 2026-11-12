@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { PageState } from '../../components/PageState';
 import { CashierShiftCard } from '../../components/CashierShiftCard';
+import { InvoicesCard } from '../../components/InvoicesCard';
 import { apiFetch } from '../../lib/api';
 import { useAdminDashboard } from '../../hooks/clinical';
 
@@ -39,6 +40,7 @@ export default function BillingPage() {
     <AdminPortal activePage="billing" title="Billing & Revenue">
       <PageHeader title="Billing &amp; revenue" subtitle={dash?.subtitle ?? 'Organization billing overview'} />
       <CashierShiftCard />
+      <InvoicesCard />
       <PageState loading={loading} error={error} onRetry={refetch}>
         {dash && (
           <>

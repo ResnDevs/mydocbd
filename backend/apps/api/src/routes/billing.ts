@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { Prisma, prisma } from '@connected-care/db';
-import { requirePermission } from '../plugins/permissions.js';
+import { hasPermission, requirePermission } from '../plugins/permissions.js';
 import { acceptablePayment, computeInvoice, dueOf, formatInvoiceNumber, statusFor } from '../lib/invoice-math.js';
 
 /**
@@ -57,6 +57,8 @@ function serialize(inv: {
   lines?: Array<{ id: string; description: string; qty: number; unitPriceBdt: number; amountBdt: number }>;
   payments?: Array<{ id: string; amountBdt: number; method: string; reference: string | null; receivedAt: Date }>;
   patient?: { name: string; phone: string } | null;
+  creditedBdt?: number;
+  creditNotes?: Array<{ id: string; number: string; amountBdt: number; reason: string; refundPaymentId: string | null; issuedByName: string; createdAt: Date }>;
 }) {
   return {
     id: inv.id,
@@ -66,6 +68,7 @@ function serialize(inv: {
     discountBdt: inv.discountBdt,
     totalBdt: inv.totalBdt,
     paidBdt: inv.paidBdt,
+    creditedBdt: inv.creditedBdt ?? 0,
     dueBdt: dueOf(inv.totalBdt, inv.paidBdt),
     note: inv.note,
     patientId: inv.patientId,
@@ -82,6 +85,16 @@ function serialize(inv: {
         method: p.method,
         reference: p.reference,
         receivedAt: p.receivedAt.toISOString(),
+      })) ?? [],
+    creditNotes:
+      inv.creditNotes?.map((c) => ({
+        id: c.id,
+        number: c.number,
+        amountBdt: c.amountBdt,
+        reason: c.reason,
+        refunded: Boolean(c.refundPaymentId),
+        issuedByName: c.issuedByName,
+        createdAt: c.createdAt.toISOString(),
       })) ?? [],
   };
 }
@@ -318,7 +331,7 @@ export async function billingRoutes(app: FastifyInstance) {
           ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } }
           : {}),
       },
-      include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: true, patient: { select: { name: true, phone: true } } },
+      include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: true, creditNotes: { orderBy: { createdAt: 'asc' } }, patient: { select: { name: true, phone: true } } },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
@@ -329,7 +342,12 @@ export async function billingRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string };
     const inv = await prisma.invoice.findFirst({
       where: { id, organizationId: request.user.orgId },
-      include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: { orderBy: { receivedAt: 'asc' } }, patient: { select: { name: true, phone: true } } },
+      include: {
+        lines: { orderBy: { sortOrder: 'asc' } },
+        payments: { orderBy: { receivedAt: 'asc' } },
+        creditNotes: { orderBy: { createdAt: 'asc' } },
+        patient: { select: { name: true, phone: true } },
+      },
     });
     if (!inv) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Invoice not found' } });
     return serialize(inv);
@@ -409,7 +427,7 @@ export async function billingRoutes(app: FastifyInstance) {
       if (!inv) return { failed: true, status: 404, code: 'NOT_FOUND', message: 'Invoice not found' } as const;
       if (inv.voidedAt) return { failed: true, status: 409, code: 'VOIDED', message: 'Already void.' } as const;
       if (inv.paidBdt > 0) {
-        return { failed: true, status: 409, code: 'HAS_PAYMENTS', message: 'Money has been taken against this invoice. Refund and reconcile before voiding.' } as const;
+        return { failed: true, status: 409, code: 'HAS_PAYMENTS', message: 'Money has been taken against this invoice. Credit it in full instead: the credit note refunds what was paid.' } as const;
       }
       await tx.invoice.update({
         where: { id },
@@ -433,6 +451,79 @@ export async function billingRoutes(app: FastifyInstance) {
       },
     });
     return { status: 'void' };
+  });
+
+  /**
+   * A credit note takes part or all of an issued invoice off the bill. The
+   * total falls by the amount (creditedBdt keeps the running sum), and if the
+   * patient has now paid more than the bill, the difference goes back to them
+   * in the same transaction -- a negative payment, attached to the refunder's
+   * open cashier shift like any other -- so an invoice is never left
+   * overpaid. Returning money needs payment:refund as well as the credit's
+   * invoice:void, and says how it went back.
+   */
+  app.post('/invoices/:id/credit-notes', { preHandler: requirePermission('invoice:void') }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        amountBdt: z.number().int().min(1).max(100_000_000),
+        reason: z.string().trim().min(3).max(300),
+        refundMethod: z.enum(['cash', 'bkash', 'nagad', 'rocket', 'card', 'other']).optional(),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const mayRefund = await hasPermission(request, 'payment:refund');
+    const who = request.user.name ?? 'Staff';
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      await lockInvoice(tx, id);
+      const inv = await tx.invoice.findFirst({ where: { id, organizationId: orgId } });
+      if (!inv) return { failed: true, status: 404, message: 'Invoice not found' } as const;
+      if (inv.voidedAt) return { failed: true, status: 409, message: 'This invoice is void.' } as const;
+      if (inv.status === 'draft') return { failed: true, status: 409, message: 'A draft is corrected, not credited.' } as const;
+      if (body.amountBdt > inv.totalBdt) return { failed: true, status: 400, message: `Only ৳${inv.totalBdt} is left on the bill to credit.` } as const;
+      const newTotal = inv.totalBdt - body.amountBdt;
+      const refund = Math.max(0, inv.paidBdt - newTotal);
+      if (refund > 0 && !mayRefund) return { failed: true, status: 403, message: `This credit returns ৳${refund} already paid, which needs the refund permission.` } as const;
+      if (refund > 0 && !body.refundMethod) return { failed: true, status: 400, message: `This credit returns ৳${refund} already paid: say how it is refunded.` } as const;
+
+      const count = await tx.creditNote.count({ where: { invoiceId: id } });
+      let refundPaymentId: string | null = null;
+      if (refund > 0) {
+        const [shift] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "CashierShift"
+          WHERE "organizationId" = ${orgId} AND "cashierId" = ${request.user.sub} AND "closedAt" IS NULL
+          FOR SHARE`;
+        refundPaymentId = (
+          await tx.invoicePayment.create({
+            data: { invoiceId: id, amountBdt: -refund, method: body.refundMethod!, note: `Refund: ${body.reason}`.slice(0, 200), receivedById: request.user.sub, shiftId: shift?.id ?? null },
+          })
+        ).id;
+      }
+      const note = await tx.creditNote.create({
+        data: { organizationId: orgId, invoiceId: id, number: `CN-${inv.number}-${count + 1}`, amountBdt: body.amountBdt, reason: body.reason, refundPaymentId, issuedById: request.user.sub, issuedByName: who },
+      });
+      await tx.invoice.update({ where: { id }, data: { totalBdt: newTotal, creditedBdt: { increment: body.amountBdt } } });
+      await resyncInvoice(id, tx);
+      return { failed: false, note, refund, number: inv.number } as const;
+    });
+    if (outcome.failed) return reply.status(outcome.status).send({ error: { message: outcome.message } });
+    await prisma.auditLog.create({
+      data: {
+        organizationId: orgId,
+        actorId: request.user.sub,
+        actorName: who,
+        actorRole: request.user.role,
+        action: 'billing.credit_note',
+        target: id,
+        detail: `${outcome.note.number}: ৳${outcome.note.amountBdt} off ${outcome.number}${outcome.refund ? `, ৳${outcome.refund} refunded by ${body.refundMethod}` : ''}: ${body.reason}`,
+      },
+    });
+    const inv = await prisma.invoice.findUniqueOrThrow({
+      where: { id },
+      include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: { orderBy: { receivedAt: 'asc' } }, creditNotes: { orderBy: { createdAt: 'asc' } }, patient: { select: { name: true, phone: true } } },
+    });
+    return reply.status(201).send({ creditNote: { id: outcome.note.id, number: outcome.note.number, amountBdt: outcome.note.amountBdt }, refundedBdt: outcome.refund, invoice: serialize(inv) });
   });
 
   /* ── Reconciliation and dues ───────────────────────────────────────────── */

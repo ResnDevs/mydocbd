@@ -1964,6 +1964,22 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.patient.count({ where: { id } }),
     },
     {
+      label: 'credit an invoice',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.invoice.create({ data: { organizationId: t.orgId, patientId: t.patientId, number: `INV-CN-${tagOf(t)}-${Date.now()}-${++seq}`, status: 'issued', subtotalBdt: 500, totalBdt: 500, issuedAt: new Date() } })).id,
+      url: (id) => `/invoices/${id}/credit-notes`,
+      payload: () => ({ amountBdt: 100, reason: 'credited by an outsider' }),
+      snapshot: (id) => prisma.invoice.findUnique({ where: { id }, select: { totalBdt: true, creditedBdt: true } }),
+    },
+    {
+      label: 'mark a controlled drug',
+      role: 'admin', method: 'PUT',
+      seed: async (t) => (await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Morphine ${++seq}` } })).id,
+      url: (id) => `/inventory/${id}/controlled`,
+      payload: () => ({ controlled: true }),
+      snapshot: (id) => prisma.inventoryItem.findUnique({ where: { id }, select: { controlled: true } }),
+    },
+    {
       label: 'record a pre-operative assessment',
       role: 'admin', method: 'PUT',
       seed: (t) => caseIn(t),
@@ -1979,7 +1995,7 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
     // Likewise performing, reporting and signing imaging, keeping the ledger, HR, releasing blood, the surgical checklist, and purchasing.
-    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer', 'inventory_manager', 'consultant', 'medical_records_officer', 'cashier'] } } });
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer', 'inventory_manager', 'consultant', 'medical_records_officer', 'cashier', 'billing_officer'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
       for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
@@ -2259,6 +2275,22 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       const p = await namedPatient(t, 'Appointment Patient');
       await prisma.appointment.create({ data: { patientId: p.id, doctorId: t.doctorId, chamberId: t.chamberId, slotAt: soon(), status: 'confirmed' as never } });
       return p.name;
+    } }],
+    ['controlled drugs register', { url: '/inventory/controlled/register', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Controlled');
+      const item = await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name, quantity: 0, controlled: true, controlledSince: new Date(Date.now() - 60_000) } });
+      return item.name;
+    } }],
+    ['supplier performance', { url: '/procurement/suppliers/performance', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Supplier');
+      const s = await prisma.supplier.create({ data: { organizationId: t.orgId, name } });
+      await prisma.purchaseOrder.create({ data: { organizationId: t.orgId, supplierId: s.id, status: 'issued', totalBdt: 10, issuedAt: new Date(), createdById: 'x', createdByName: 'x' } });
+      return name;
+    } }],
+    ['theatre utilisation', { url: '/theatre/utilisation', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Theatre');
+      await prisma.theatre.create({ data: { organizationId: t.orgId, name } });
+      return name;
     } }],
     ['report templates', { url: '/imaging/templates', role: 'admin', seed: async (t) => {
       const name = named(t, 'Template');

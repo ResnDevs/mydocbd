@@ -35,6 +35,37 @@
 
 ## Log
 
+### 2026-11-12 16:00 (UTC+06:00) — Credit notes with refunds, controlled drugs register, supplier performance, theatre utilisation
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Continue and build what's left" · **Where:** `main`, in the commit that adds this entry
+
+**Built**
+
+- ✏️ **Modified** `backend/apps/api/src/routes/billing.ts` — **credit notes.** `POST /invoices/:id/credit-notes` (`invoice:void`) takes part or all of an issued invoice off the bill under the invoice lock, numbered `CN-<invoice>-<n>`, with its reason, audit-logged. If the bill falls below what was paid, the difference is **refunded in the same transaction** — needs `payment:refund` (until now unused) and a method — as a negative `InvoicePayment` attached to the refunder's open cashier shift. An invoice is therefore never overpaid, and the ledger import already posts a negative payment as money out. The void refusal on a paid invoice now points to a full credit. Invoices (list and detail) carry `creditedBdt` and their credit notes.
+- 🔎 **Diagnosed** — the previous entry's note "refunds are negative payments" and `cashier.ts`'s "refunds included" were wrong when written: `acceptablePayment` refuses anything below 1, and nothing created a refund. Both are true from this commit, because credit notes are now the one way money goes back.
+- ✏️ **Modified** `routes/inventory.ts`, `lib/stock.ts` — **controlled drugs.** `PUT /inventory/:id/controlled` (`inventory:administer`, logged once per change) marks an item. A marked item's count cannot be changed by `PATCH /inventory/:id` (409: it goes through a stock count someone else approves), and the expired write-off skips it. `GET /inventory/controlled/register` lists every movement since the mark, oldest first, with the stock ledger's own running balance and who made it. The inventory list shows `controlled`.
+- ✏️ **Modified** `routes/procurement.ts` — **supplier performance** `GET /procurement/suppliers/performance` over a period (default 12 months): orders, ordered/received/returned value, fill rate, return rate, on-time delivery against the order's expected date (one day's grace), lead days to first delivery; cancelled orders left out.
+- ✏️ **Modified** `routes/theatre.ts` — **theatre utilisation** `GET /theatre/utilisation` (default 30 days): booked against used minutes, completed and cancelled cases, average late start, overruns.
+- ➕ **Added** migration `20261113000000_credit_notes_controlled_drugs` — `CreditNote`, `Invoice.creditedBdt`, `InventoryItem.controlled/controlledSince`; CHECKs: a credit above zero, credited never negative, a controlled item says since when.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — rules `invoice-credited-matches-credit-notes`, `credit-refund-is-on-its-invoice`, `controlled-drug-moves-by-the-rules` (**37** in all).
+- ➕ **Added** `frontend/apps/web/src/components/InvoicesCard.tsx` (desk and admin billing: take a payment, issue a credit note, the refund it implies shown before it is issued) and `StoresReports.tsx` (Purchasing → Supplier performance, Controlled drugs tabs); ✏️ **Modified** `ProcurementPage.tsx`, both `BillingPage.tsx`, `TheatrePage.tsx` (utilisation card).
+- ✏️ **Modified** `android/.../HospitalModules.kt` — theatre utilisation, controlled drugs register, supplier performance and invoices due, read-only.
+- ⚙️ **Config** — counts in `CLAUDE.md` (584 endpoints), `README.md`, `docs/testing.md`, `docs/COMPLETION-PLAN.md`, `docs/feature-status.md`, `docs/tenant-isolation-audit.md`; regenerated `docs/endpoint-inventory.md`, `docs/isolation-coverage.md` (**360 of 398**).
+
+**Tests**
+
+- ➕ **Added** `backend/tests/db/credit-controlled-reports.test.ts` (**11**), including a held-lock credit.
+- ✏️ **Modified** `cross-tenant.test.ts` (**367**: credit an invoice, mark a controlled drug, and the register, supplier performance and utilisation lists), `integrity-check.test.ts` (three plants).
+- 🔎 **Diagnosed** — mutations: **24 run, all killed.** Two survived at first: the credit's invoice lock (the test app's one-connection pool serialises three concurrent credits, so the race test cannot see it → a held-lock test now does) and the supplier report's cancelled-order filter (no cancelled order in the fixture → added). The supplier report's two org filters each back the other; removing both fails the cross-tenant suite.
+- ⚠️ **Diagnosed** — `scripts/isolation-coverage.ts --write` was first run without the scratch `DATABASE_URL` and fell back to `backend/.env` → the **local** docker database `connectedcare` (localhost:5433); it failed in the seed before any test ran. Not production. Rerun against the scratch database.
+- ✅ **Verified** — API and web typecheck **0 errors**; scripts/packages typecheck clean; `npm test` **105 passed**; `npm run test:db` **603 passed**; the five check scripts pass; `prisma migrate diff` **no difference**; Android `compileDebugKotlin` passes; in the browser against the scratch database: the Supplier performance and Controlled drugs tabs and the Invoices card.
+
+⚠️ **Notes**
+
+- Unmarking a controlled drug restarts its register; it is logged but not refused, and the permission sits in the assistant identity preset. A clinic that needs it locked should take `inventory:administer` from that preset.
+- No standalone refund (money back without a credit note) and no approval step for large credits.
+- Still left: fuzzy duplicate matching; prescriptions on draft/signed/amended; clinical notes on Android; 38 isolation endpoints; 2 unclassified endpoints; SMS call-out, blood component rules, HR gratuity/loans/rosters, equipment spare parts, notification outbox, HL7/FHIR, multi-branch; the owner-blocked items.
+
 ### 2026-11-12 15:45 (UTC+06:00) — 🚀 Production deploy of `e8f8169` confirmed
 
 **Who:** Claude Code (Claude Opus 5.5) · **Where:** `main` @ `e8f8169` → Vercel `mydocbd-api`, `mydocbd`

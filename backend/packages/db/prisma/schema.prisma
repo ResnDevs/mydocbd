@@ -140,6 +140,7 @@ model Organization {
   purchaseReturns     PurchaseReturn[]
   stockCounts         StockCount[]
   clinicalNotes       ClinicalNote[]
+  creditNotes         CreditNote[]
   preOpAssessments    PreOpAssessment[]
   reportTemplates     ReportTemplate[]
   cashierShifts       CashierShift[]
@@ -1334,6 +1335,8 @@ model Invoice {
   totalBdt    Int @default(0)
   /// Sum of payments. Denormalised so a due list is one indexed query.
   paidBdt     Int @default(0)
+  /// What credit notes have taken off the bill; totalBdt is already net of it.
+  creditedBdt Int @default(0)
 
   note           String?
   /// What this bills, when it bills something specific.
@@ -1355,6 +1358,7 @@ model Invoice {
   patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Cascade)
   lines        InvoiceLine[]
   payments     InvoicePayment[]
+  creditNotes  CreditNote[]
 
   @@unique([organizationId, number])
   @@index([organizationId, status])
@@ -1405,17 +1409,21 @@ model InvoicePayment {
 
 /// Clinic-side pharmacy / consumable stock.
 model InventoryItem {
-  id             String   @id @default(cuid())
-  organizationId String
-  chamberId      String?
-  name           String
-  generic        String?
-  quantity       Int      @default(0)
-  unit           String   @default("pcs")
-  reorderAt      Int      @default(10)
-  sku            String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id              String    @id @default(cuid())
+  organizationId  String
+  chamberId       String?
+  name            String
+  generic         String?
+  quantity        Int       @default(0)
+  unit            String    @default("pcs")
+  reorderAt       Int       @default(10)
+  sku             String?
+  /// A controlled drug: its stock moves only by receipt, dispensing, return
+  /// or a two-person count, and every movement is on the register.
+  controlled      Boolean   @default(false)
+  controlledSince DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   batches            StockBatch[]
@@ -2875,6 +2883,29 @@ model WardOnCall {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([wardId, startsAt])
+}
+
+/// A credit note: part or all of an issued invoice taken off the bill, with
+/// its reason. When the bill falls below what was paid, the difference is
+/// refunded in the same step, as a negative payment it names.
+model CreditNote {
+  id              String   @id @default(cuid())
+  organizationId  String
+  invoiceId       String
+  number          String
+  amountBdt       Int
+  reason          String
+  /// The negative InvoicePayment that returned the overpayment, if any.
+  refundPaymentId String?  @unique
+  issuedById      String
+  issuedByName    String
+  createdAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoice      Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, number])
+  @@index([invoiceId])
 }
 
 /// A clinical note on a patient: written as a draft, signed once by its

@@ -3,6 +3,7 @@ import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { PageState } from '../../components/PageState';
 import { CashierShiftCard } from '../../components/CashierShiftCard';
+import { InvoicesCard } from '../../components/InvoicesCard';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { openHtmlReceipt } from '../../lib/openReceipt';
 import { useDeskBilling, usePatients } from '../../hooks/clinical';
@@ -63,6 +64,7 @@ export default function BillingPage() {
         }
       />
       <CashierShiftCard />
+      <InvoicesCard />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         {data && (
           <>
