@@ -35,6 +35,14 @@
 
 ## Log
 
+### 2026-11-12 16:10 (UTC+06:00) — 🚀 Production deploy of `72539c1` confirmed
+
+**Who:** Claude Code (Claude Opus 5.5) · **Where:** `main` @ `72539c1` → Vercel `mydocbd-api`, `mydocbd`
+
+- 🌿 **Git** — pushed `main` `8c6008a..72539c1` to `resndevs`.
+- 🚀 **Deployed** — Vercel built `72539c1`; the API build ran migration `20261113000000_credit_notes_controlled_drugs`.
+- ✅ **Verified** — `GET /health` reports `revision: 72539c1` and the database up; `/inventory/controlled/register`, `/theatre/utilisation` and `/procurement/suppliers/performance` answer **401** unauthenticated (present and guarded).
+
 ### 2026-11-12 16:00 (UTC+06:00) — Credit notes with refunds, controlled drugs register, supplier performance, theatre utilisation
 
 **Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Continue and build what's left" · **Where:** `main`, in the commit that adds this entry
