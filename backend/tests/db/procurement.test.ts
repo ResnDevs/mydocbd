@@ -384,3 +384,70 @@ describe('supplier contracts', () => {
     expect((await order(5)).statusCode).toBe(201);
   });
 });
+
+describe('tenders', () => {
+  let a: string;
+  let b: string;
+  const quote = (r: string, supplierId: string, unitCostBdt: number, as: (typeof who)[number] = 'purchase') =>
+    call('POST', `/procurement/requisitions/${r}/quotations`, as, { supplierId, lines: [{ itemId: (tenderItem), quantity: 10, unitCostBdt }] });
+  let tenderItem: string;
+  const approved = async () => {
+    const res = await call('POST', '/procurement/requisitions', 'purchase', { lines: [{ itemId: tenderItem, quantity: 10 }] });
+    await call('POST', `/procurement/requisitions/${res.json().id}/approve`, 'manager');
+    return res.json().id as string;
+  };
+  const close = (r: string) => prisma.purchaseRequisition.update({ where: { id: r }, data: { quotesDueAt: new Date(Date.now() - 1000) } });
+
+  beforeAll(async () => {
+    tenderItem = (await prisma.inventoryItem.create({ data: { organizationId: orgId, name: `Tendered ${stamp}`, quantity: 0 } })).id;
+    a = (await call('POST', '/procurement/suppliers', 'manager', { name: `Tender A ${stamp}` })).json().id;
+    b = (await call('POST', '/procurement/suppliers', 'manager', { name: `Tender B ${stamp}` })).json().id;
+  });
+
+  it('seals quotes until the tender closes, and takes none after', async () => {
+    const r = await approved();
+    const due = new Date(Date.now() + 3_600_000).toISOString();
+    expect((await call('POST', `/procurement/requisitions/${r}/tender`, 'purchase', { quotesDueAt: new Date(Date.now() - 1000).toISOString() })).statusCode).toBe(400);
+    expect((await call('POST', `/procurement/requisitions/${r}/tender`, 'assistant', { quotesDueAt: due })).statusCode).toBe(403);
+    expect((await call('POST', `/procurement/requisitions/${r}/tender`, 'purchase', { quotesDueAt: due })).json()).toMatchObject({ quotesDueAt: due });
+    expect((await call('POST', `/procurement/requisitions/${r}/tender`, 'purchase', { quotesDueAt: due })).statusCode).toBe(409);
+    const qa = (await quote(r, a, 6)).json().id as string;
+    await quote(r, b, 5);
+
+    const sealed = await call('GET', `/procurement/requisitions/${r}/quotations`, 'manager');
+    expect(sealed.json().sealedUntil).toBe(due);
+    expect(sealed.json().quotations).toHaveLength(2);
+    // Who quoted, never what.
+    expect(sealed.body).not.toContain('totalBdt');
+    expect(sealed.body).not.toContain('unitCostBdt');
+    expect((await call('POST', `/procurement/quotations/${qa}/accept`, 'manager')).statusCode).toBe(409);
+
+    await close(r);
+    // A supplier who has not quoted: refused because the tender is closed, not as a second quote.
+    const late = (await call('POST', '/procurement/suppliers', 'manager', { name: `Tender late ${stamp}` })).json().id;
+    expect((await quote(r, late, 1)).statusCode).toBe(409);
+    expect(await prisma.supplierQuotation.count({ where: { requisitionId: r } })).toBe(2);
+    const open = (await call('GET', `/procurement/requisitions/${r}/quotations`, 'manager')).json();
+    expect(open.sealedUntil).toBeNull();
+    expect(open.quotations.map((q: { totalBdt: number }) => q.totalBdt)).toEqual([50, 60]);
+  });
+
+  it('is awarded by someone other than whoever recorded the quote, with a reason when it is not the cheapest', async () => {
+    const r = await approved();
+    await call('POST', `/procurement/requisitions/${r}/tender`, 'purchase', { quotesDueAt: new Date(Date.now() + 3_600_000).toISOString() });
+    const dear = (await quote(r, a, 6)).json().id as string;
+    await quote(r, b, 5);
+    await close(r);
+    expect((await call('POST', `/procurement/quotations/${dear}/accept`, 'purchase')).statusCode).toBe(403);
+    expect((await call('POST', `/procurement/quotations/${dear}/accept`, 'manager')).statusCode).toBe(400);
+    const won = await call('POST', `/procurement/quotations/${dear}/accept`, 'manager', { reason: 'Supplier B cannot deliver within the month' });
+    expect(won.statusCode, won.body).toBe(201);
+    expect(await prisma.supplierQuotation.findUniqueOrThrow({ where: { id: dear } })).toMatchObject({ status: 'accepted', acceptedByName: 'manager', awardReason: 'Supplier B cannot deliver within the month' });
+  });
+
+  it('cannot be sealed once quotes have been taken openly', async () => {
+    const r = await approved();
+    await quote(r, a, 6);
+    expect((await call('POST', `/procurement/requisitions/${r}/tender`, 'purchase', { quotesDueAt: new Date(Date.now() + 3_600_000).toISOString() })).statusCode).toBe(409);
+  });
+});

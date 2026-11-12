@@ -279,3 +279,24 @@ describe('the recovery room', () => {
     expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
   });
 });
+
+describe('one surgeon, one theatre at a time', () => {
+  it('refuses the same surgeon in another theatre over the same time, however the name is typed', async () => {
+    const other = (await call('POST', '/theatres', 'manager', { name: `OT-B ${stamp}` })).json().id as string;
+    const slot = (from: number, to: number) => ({ scheduledStart: at(from), scheduledEnd: at(to) });
+    const inOther = (surgeonName: string, from: number, to: number) => call('POST', '/theatre/cases', 'surgeon', { theatreId: other, patientId, procedure: 'Second list', surgeonName, ...slot(from, to) });
+    const first = await call('POST', '/theatre/cases', 'surgeon', { theatreId: other, patientId, procedure: 'First list', surgeonName: 'Dr Busy Surgeon', ...slot(200, 202) });
+    expect(first.statusCode, first.body).toBe(201);
+    const mine = (await book(201, 203)).json();
+    // book() uses the suite's own surgeon; move that booking onto the busy one.
+    const clash = await call('PATCH', `/theatre/cases/${mine.id}`, 'surgeon', { surgeonName: '  dr  busy SURGEON ' });
+    expect(clash.statusCode).toBe(409);
+    expect(clash.json().error).toContain('already booked for First list');
+    expect((await call('PATCH', `/theatre/cases/${mine.id}`, 'surgeon', { surgeonName: 'Dr Busy Surgeon', ...slot(202, 204) })).statusCode).toBe(200);
+    expect((await inOther('Dr Free Surgeon', 204, 205)).statusCode).toBe(201);
+    // A cancelled case frees the surgeon.
+    await call('POST', `/theatre/cases/${first.json().id}/cancel`, 'manager', { reason: 'Postponed' });
+    expect((await inOther('Dr Busy Surgeon', 200, 201)).statusCode).toBe(201);
+  });
+});
+

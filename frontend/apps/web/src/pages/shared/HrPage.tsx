@@ -605,7 +605,46 @@ const thisTaxYear = () => {
   return d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1;
 };
 
-function TaxTab({ canAdminister }: { canAdminister: boolean }) {
+/** The employer's statement of tax deducted from salaries: the figures a withholding return is filled in from. */
+function Withholding({ year }: { year: number }) {
+  const { showToast } = useToast();
+  const st = useQuery({
+    queryKey: ['hr', 'withholding', year],
+    queryFn: () => apiFetch<{ taxYear: string; months: Array<{ period: string; employees: number; earnedBdt: number; taxBdt: number }>; totals: { earnedBdt: number; taxBdt: number } }>(`/hr/tax/withholding?year=${year}`),
+  });
+  const d = st.data;
+  return (
+    <Card style={{ marginBottom: 16 }}>
+      <div className="card-h">
+        <h3>Tax withheld from salaries {d?.taxYear ?? ''}</h3>
+        <button type="button" className="btn btn-soft btn-sm" disabled={!d || d.months.length === 0} onClick={() => downloadCsv(`/hr/tax/withholding?year=${year}&format=csv`, `tax-withheld-${year}.csv`).catch((e) => showToast(errorText(e, 'Could not download')))}>
+          Download (CSV)
+        </button>
+      </div>
+      <div style={{ padding: 12, fontSize: 13, display: 'grid', gap: 4 }}>
+        {d && d.months.length === 0 ? <span className="muted">No approved payroll in this tax year</span> : null}
+        {(d?.months ?? []).map((m) => (
+          <div key={m.period} style={{ display: 'grid', gridTemplateColumns: '90px 1fr 140px 140px', gap: 8 }}>
+            <strong>{m.period}</strong>
+            <span className="muted">{m.employees} employee(s)</span>
+            <span style={{ textAlign: 'right' }}>earned {taka(m.earnedBdt)}</span>
+            <span style={{ textAlign: 'right' }}>tax {taka(m.taxBdt)}</span>
+          </div>
+        ))}
+        {d && d.months.length ? (
+          <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 140px 140px', gap: 8, borderTop: '1px solid var(--color-border)', paddingTop: 4 }}>
+            <strong>Total</strong>
+            <span />
+            <strong style={{ textAlign: 'right' }}>{taka(d.totals.earnedBdt)}</strong>
+            <strong style={{ textAlign: 'right' }}>{taka(d.totals.taxBdt)}</strong>
+          </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+function TaxTab({ canAdminister, canApprove }: { canAdminister: boolean; canApprove: boolean }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const [year, setYear] = useState(thisTaxYear);
@@ -713,6 +752,7 @@ function TaxTab({ canAdminister }: { canAdminister: boolean }) {
           ) : null}
         </div>
       </Card>
+      {canApprove ? <Withholding year={year} /> : null}
       {certFor ? (
         <div style={{ marginBottom: 16 }}>
           <TaxCertificate key={certFor} path={`/hr/employees/${certFor}/tax-certificate`} />
@@ -917,7 +957,7 @@ export default function HrPage({ portal }: { portal: 'admin' | 'desk' }) {
           <LeaveTab canDecide={can('leave:approve')} />
         </>
       ) : tab === 'tax' ? (
-        <TaxTab canAdminister={can('employee:administer')} />
+        <TaxTab canAdminister={can('employee:administer')} canApprove={can('payroll:approve')} />
       ) : (
         <PayrollTab canRun={can('payroll:run')} canApprove={can('payroll:approve')} />
       )}

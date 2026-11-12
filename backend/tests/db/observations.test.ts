@@ -244,3 +244,24 @@ describe('the on-call rota and answering an escalation', () => {
     expect((await call('POST', `/admissions/${admissionId}/observations`, 'nurse', sick)).json()).toMatchObject({ escalated: true, notified: false, notifiedCount: 0 });
   });
 });
+
+describe('SpO2 scale 2', () => {
+  it('is set by a clinician on a current admission, and scores later sets on it', async () => {
+    const doctor = await prisma.user.create({ data: { organizationId: orgId, phone: `0124${stamp.slice(-6)}${++seq}`, role: 'doctor' as never, name: 'Dr Scale' } });
+    const token = app.jwt.sign({ sub: doctor.id, orgId, role: 'doctor' as never, name: 'Dr Scale' });
+    const put = (id: string, scale: number, bearer = token) => app.inject({ method: 'PUT', url: `/api/v1/admissions/${id}/spo2-scale`, headers: { authorization: `Bearer ${bearer}` }, payload: { scale } });
+    const low = { ...normal, spo2: 90 };
+    // On scale 1, 90% scores 3 and is a red flag.
+    expect((await call('POST', `/admissions/${adm.general}/observations`, 'nurse', low)).json()).toMatchObject({ news2: 3, scale: 1, redFlag: true });
+    expect((await put(adm.general, 2, tokens.nurse)).statusCode).toBe(403);
+    expect((await put(adm.general, 3)).statusCode).toBe(400);
+    expect((await put(adm.discharged, 2)).statusCode).toBe(409);
+    expect((await put(adm.general, 2)).json()).toEqual({ admissionId: adm.general, spo2Scale: 2 });
+    // The same set now scores nothing, and says which scale it used; the earlier set keeps its own.
+    expect((await call('POST', `/admissions/${adm.general}/observations`, 'nurse', low)).json()).toMatchObject({ news2: 0, scale: 2, redFlag: false });
+    const chart = (await call('GET', `/admissions/${adm.general}/observations`, 'nurse')).json().observations as Array<{ scale: number; news2: number }>;
+    expect(chart.slice(0, 2).map((o) => [o.scale, o.news2])).toEqual([[2, 0], [1, 3]]);
+    expect(await prisma.auditLog.count({ where: { organizationId: orgId, action: 'admission.spo2_scale', target: adm.general } })).toBe(1);
+  });
+});
+

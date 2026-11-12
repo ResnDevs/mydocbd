@@ -9,10 +9,10 @@ import { notifyUser } from '../services/push.js';
  * Observation charts for admitted patients, scored with NEWS2, and the
  * critical-care board that ranks the ICU, CCU and HDU by that score.
  *
- * The score is the Royal College of Physicians' National Early Warning Score 2,
- * SpO2 scale 1. Scale 2 (for patients with hypercapnic respiratory failure,
- * whose target saturation is lower) is not implemented: those patients score
- * too high here, and the chart says which scale it used. A score supports a
+ * The score is the Royal College of Physicians' National Early Warning Score 2.
+ * SpO2 is scored on scale 1 unless a clinician has put the admission on scale 2
+ * (for patients with hypercapnic respiratory failure, whose target saturation
+ * is 88-92%); each set records the scale it was scored on. A score supports a
  * clinician's judgement; it does not replace it.
  *
  * The same admissions carry a fluid balance chart (in and out, totalled over
@@ -40,12 +40,26 @@ export type ObservationSet = {
   temperature: number;
 };
 
-/** NEWS2 (scale 1): the total, and whether any single parameter scored 3. */
-export function news2(o: ObservationSet) {
+/**
+ * NEWS2: the total, and whether any single parameter scored 3.
+ *
+ * SpO2 is scored on scale 1 unless a clinician has put the patient on scale 2
+ * (target saturation 88-92%, hypercapnic respiratory failure). On scale 2 a
+ * saturation of 88-92 scores nothing, lower scores as it falls, and a
+ * saturation ABOVE the target scores too -- but only on oxygen, where it means
+ * too much is being given; on air it scores nothing.
+ */
+export function news2(o: ObservationSet, scale: 1 | 2 = 1) {
   const band = (v: number, bands: Array<[number, number]>) => bands.find(([upTo]) => v <= upTo)![1];
+  const saturation =
+    scale === 1
+      ? band(o.spo2, [[91, 3], [93, 2], [95, 1], [Infinity, 0]])
+      : o.spo2 <= 92 || !o.onOxygen
+        ? band(o.spo2, [[83, 3], [85, 2], [87, 1], [Infinity, 0]])
+        : band(o.spo2, [[94, 1], [96, 2], [Infinity, 3]]);
   const parts = [
     band(o.respiratoryRate, [[8, 3], [11, 1], [20, 0], [24, 2], [Infinity, 3]]),
-    band(o.spo2, [[91, 3], [93, 2], [95, 1], [Infinity, 0]]),
+    saturation,
     o.onOxygen ? 2 : 0,
     band(o.systolicBp, [[90, 3], [100, 2], [110, 1], [219, 0], [Infinity, 3]]),
     band(o.heartRate, [[40, 3], [50, 1], [90, 0], [110, 1], [130, 2], [Infinity, 3]]),
@@ -60,7 +74,7 @@ export function news2(o: ObservationSet) {
 export const riskBand = (score: number, redFlag: boolean) => (score >= 7 ? 'high' : score >= 5 ? 'medium' : redFlag ? 'low-medium' : 'low');
 const RANK = { low: 0, 'low-medium': 1, medium: 2, high: 3 } as const;
 
-const serialize = (o: { id: string; respiratoryRate: number; spo2: number; onOxygen: boolean; systolicBp: number; heartRate: number; consciousness: string; temperature: number; news2: number; redFlag: boolean; recordedByName: string; recordedAt: Date }) => ({
+const serialize = (o: { id: string; respiratoryRate: number; spo2: number; onOxygen: boolean; systolicBp: number; heartRate: number; consciousness: string; temperature: number; news2: number; spo2Scale: number; redFlag: boolean; recordedByName: string; recordedAt: Date }) => ({
   id: o.id,
   respiratoryRate: o.respiratoryRate,
   spo2: o.spo2,
@@ -72,7 +86,7 @@ const serialize = (o: { id: string; respiratoryRate: number; spo2: number; onOxy
   news2: o.news2,
   redFlag: o.redFlag,
   risk: riskBand(o.news2, o.redFlag),
-  scale: 1,
+  scale: o.spo2Scale,
   recordedByName: o.recordedByName,
   recordedAt: o.recordedAt.toISOString(),
 });
@@ -97,6 +111,7 @@ export async function observationRoutes(app: FastifyInstance) {
         id: true,
         patientId: true,
         status: true,
+        spo2Scale: true,
         patient: { select: { name: true } },
         ward: { select: { name: true } },
         bed: { select: { label: true } },
@@ -107,9 +122,10 @@ export async function observationRoutes(app: FastifyInstance) {
     });
     if (!admission) return reply.code(404).send({ error: { message: 'Admission not found' } });
     if (admission.status !== 'admitted') return reply.code(409).send({ error: { message: 'Observations are recorded on a current admission' } });
-    const { score, redFlag } = news2(body);
+    const scale = admission.spo2Scale === 2 ? 2 : 1;
+    const { score, redFlag } = news2(body, scale);
     const o = await prisma.observation.create({
-      data: { organizationId: request.user.orgId, admissionId: admission.id, patientId: admission.patientId, ...body, news2: score, redFlag, recordedById: request.user.sub, recordedByName: request.user.name ?? 'Staff' },
+      data: { organizationId: request.user.orgId, admissionId: admission.id, patientId: admission.patientId, ...body, news2: score, spo2Scale: scale, redFlag, recordedById: request.user.sub, recordedByName: request.user.name ?? 'Staff' },
     });
     // Escalate when this set moves the patient up into a band that calls for
     // urgent review (medium) or an emergency response (high), not on every set
@@ -161,6 +177,7 @@ export async function observationRoutes(app: FastifyInstance) {
       select: {
         id: true,
         admittedAt: true,
+        spo2Scale: true,
         patient: { select: { id: true, name: true, age: true, sex: true } },
         ward: { select: { name: true, kind: true } },
         bed: { select: { label: true } },
@@ -177,6 +194,7 @@ export async function observationRoutes(app: FastifyInstance) {
       wardKind: a.ward.kind,
       bed: a.bed.label,
       admittedAt: a.admittedAt.toISOString(),
+      spo2Scale: a.spo2Scale,
       latest: a.observations[0] ? serialize(a.observations[0]) : null,
       ventilation: a.ventilation[0] ? { ...a.ventilation[0], recordedAt: a.ventilation[0].recordedAt.toISOString() } : null,
       fluidBalance24hMl: a.fluids.reduce((t, f) => t + (f.direction === 'in' ? f.volumeMl : -f.volumeMl), 0),
@@ -187,6 +205,23 @@ export async function observationRoutes(app: FastifyInstance) {
   });
 
   /** A current admission of this clinic, or the reason there is none. */
+  /**
+   * Put a current admission on SpO2 scale 2, or back on scale 1. A clinician's
+   * decision (`encounter:create`): it changes how every later set is scored.
+   * Sets already recorded keep the scale they were scored on.
+   */
+  app.put('/admissions/:id/spo2-scale', { preHandler: [requirePermission('encounter:create'), requireActiveSubscription] }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { scale } = z.object({ scale: z.union([z.literal(1), z.literal(2)]) }).parse(request.body);
+    const moved = await prisma.admission.updateMany({ where: { id, organizationId: request.user.orgId, status: 'admitted' }, data: { spo2Scale: scale } });
+    if (moved.count !== 1) {
+      const a = await prisma.admission.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
+      throw Object.assign(new Error(a ? 'The scale is set on a current admission' : 'Admission not found'), { statusCode: a ? 409 : 404 });
+    }
+    await prisma.auditLog.create({ data: { organizationId: request.user.orgId, actorId: request.user.sub, actorName: request.user.name ?? 'Clinician', actorRole: request.user.role, action: 'admission.spo2_scale', target: id, detail: `scale ${scale}` } });
+    return { admissionId: id, spo2Scale: scale };
+  });
+
   // ---- Escalations and the on-call rota -------------------------------------
 
   /** Escalations, open ones by default, newest first. */

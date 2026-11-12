@@ -165,6 +165,20 @@ export async function returnStockIn(tx: Tx, orgId: string, itemId: string, batch
   return record(tx, item, -quantity, 'return', ref, batch.id);
 }
 
+/**
+ * A signed correction inside a caller's transaction: an approved stock count
+ * moves the count, its lines and the ledger together. Refuses to take more
+ * than the shelf holds rather than flooring at zero and losing the difference.
+ */
+export async function adjustStockIn(tx: Tx, orgId: string, itemId: string, delta: number, ref: StockRef) {
+  const item = await lockItem(tx, orgId, itemId);
+  if (delta === 0) return item.quantity;
+  if (delta > 0) return record(tx, item, delta, 'adjust', ref);
+  const taken = await take(tx, item, -delta, 'adjust', ref);
+  if (taken.shortfall > 0) throw Object.assign(new Error(`${item.name} has only ${item.quantity + taken.taken} on the system; the count would take ${-delta}`), { statusCode: 409 });
+  return taken.quantity;
+}
+
 /** A signed correction: more goes in unbatched, less comes out as an adjustment. */
 export async function changeStock(orgId: string, itemId: string, delta: number, ref: StockRef) {
   return prisma.$transaction(async (tx) => {

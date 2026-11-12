@@ -32,6 +32,7 @@ type Row = {
   ventilation: { mode: string; fio2: number; peep: number | null } | null;
   fluidBalance24hMl: number;
   openEscalation: { id: string; news2: number; risk: string; createdAt: string } | null;
+  spo2Scale: 1 | 2;
 };
 
 const RISK_BADGE = { low: 'success', 'low-medium': 'yellow', medium: 'orange', high: 'danger' } as const;
@@ -321,6 +322,38 @@ function Infusions({ admissionId, canRecord }: { admissionId: string; canRecord:
   );
 }
 
+/** Which SpO2 scale the patient is scored on; a clinician's decision. */
+function ScaleSwitch({ admissionId, scale, canSet }: { admissionId: string; scale: 1 | 2; canSet: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: (next: 1 | 2) => apiFetch(`/admissions/${admissionId}/spo2-scale`, { method: 'PUT', body: JSON.stringify({ scale: next }) }),
+    onSuccess: (_d, next) => {
+      showToast(`Later observations are scored on SpO₂ scale ${next}`);
+      void qc.invalidateQueries({ queryKey: ['obs'] });
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not change the scale'),
+  });
+  return (
+    <div style={{ flexBasis: '100%', display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+      <span className="muted">Scored on SpO₂ scale {scale}{scale === 2 ? ' (target 88–92%)' : ''}</span>
+      {canSet ? (
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={set.isPending}
+          onClick={() => {
+            const next = scale === 1 ? 2 : 1;
+            if (window.confirm(next === 2 ? 'Score this patient on SpO₂ scale 2? Only for a patient with a prescribed target saturation of 88–92%.' : 'Return this patient to SpO₂ scale 1?')) set.mutate(next);
+          }}
+        >
+          {scale === 1 ? 'Use scale 2' : 'Back to scale 1'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 type Escalation = { id: string; news2: number; risk: 'medium' | 'high'; createdAt: string; notifiedCount: number; patient: { id: string; name: string }; ward: string; bed: string };
 
 /** Escalations not yet answered, and the clinician's answer. */
@@ -461,7 +494,7 @@ export default function CriticalCarePage({ portal }: { portal: Portal }) {
         }
       />
       <div className="rr-warn" style={{ marginBottom: 12 }}>
-        <span>NEWS2 on SpO₂ scale 1. Patients with a lower target saturation score too high here. The score supports clinical judgement; it does not replace it.</span>
+        <span>NEWS2. SpO₂ is scored on scale 1 unless a clinician has put the patient on scale 2 (target 88–92%). The score supports clinical judgement; it does not replace it.</span>
       </div>
       {!isLoading && allowed ? <Escalations canAnswer={can('encounter:create')} /> : null}
       {isLoading ? null : !allowed ? (
@@ -501,6 +534,7 @@ export default function CriticalCarePage({ portal }: { portal: Portal }) {
                     )}
                     {r.ventilation ? <Badge variant="blue">{r.ventilation.mode} · FiO₂ {r.ventilation.fio2}%{r.ventilation.peep !== null ? ` · PEEP ${r.ventilation.peep}` : ''}</Badge> : null}
                     <span className="muted">· 24 h balance {r.fluidBalance24hMl > 0 ? '+' : ''}{r.fluidBalance24hMl} ml</span>
+                    {r.spo2Scale === 2 ? <Badge variant="blue">SpO₂ scale 2</Badge> : null}
                     {r.openEscalation ? <Badge variant="danger">Escalated {when(r.openEscalation.createdAt)}, not yet answered</Badge> : null}
                   </div>
                 </div>
@@ -509,6 +543,7 @@ export default function CriticalCarePage({ portal }: { portal: Portal }) {
                 </button>
                 {open === r.admissionId ? (
                   <>
+                    <ScaleSwitch admissionId={r.admissionId} scale={r.spo2Scale} canSet={can('encounter:create')} />
                     <Chart admissionId={r.admissionId} canRecord={can('vitals:create')} />
                     <Fluids admissionId={r.admissionId} canRecord={can('vitals:create')} />
                     <Ventilation admissionId={r.admissionId} canRecord={can('vitals:create')} />

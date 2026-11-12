@@ -35,6 +35,79 @@
 
 ## Log
 
+### 2026-11-12 14:53 (UTC+06:00) — Tenders, stock counts, SpO2 scale 2, surgeon double-booking, withholding statement; what is left and how to build it
+
+**Who:** Claude Code (Claude Fable 5.2, then Claude Opus 5.5 after the owner switched models), asked by the owner (ResnDevs) · **Where:** `main`, in the commit that adds this entry
+
+**Built**
+
+- ✏️ **Modified** `backend/apps/api/src/routes/theatre.ts` — **a surgeon is not booked into two theatres at once.** The surgeon's name is free text, so the match ignores case and spacing; it takes its own advisory lock (`surgeon:<org>:<name>`) after the theatre's, so the lock order is always theatre then surgeon. A cancelled case frees the surgeon.
+- ✏️ **Modified** `routes/observations.ts` — **NEWS2 on SpO2 scale 2.** `PUT /admissions/:id/spo2-scale` (`encounter:create`, a clinician's decision, audit-logged) puts a current admission on scale 2 (target 88-92%). Every observation set now records the scale it was scored on, so earlier sets keep theirs. On scale 2 a saturation above the target scores only on oxygen, as the RCP chart has it.
+- ✏️ **Modified** `routes/inventory.ts`, `lib/stock.ts` — **physical stock counts.** `POST /inventory/counts` (`stockcount:submit`) records what was found against what the system held; `…/:id/approve` and `…/:id/reject` (`stockcount:approve`) are for someone other than the counter, once. Approval moves each **difference found** (not the number counted) through the stock ledger with the new `adjustStockIn`, in one transaction, and refuses whole if the shelf can no longer give it. The two `stockcount:*` permissions existed and were unused until now.
+- ✏️ **Modified** `routes/procurement.ts` — **sealed tenders.** `POST /procurement/requisitions/:id/tender` sets a closing time (only before any quote is in). Until it closes the quote list shows who quoted, never what, and nothing can be accepted; after it no quote is taken. The award is made by someone other than whoever recorded the winning quote, and needs a reason when it is not the cheapest; who awarded it and why are stored.
+- ✏️ **Modified** `routes/hr.ts` — **the employer's statement of tax withheld** for a tax year, by month and employee, approved payroll only: `GET /hr/tax/withholding` (`payroll:approve`), as figures or CSV. It is what the withholding return is filled in from, not the return.
+- ➕ **Added** migration `20261111000000_spo2_scale_stock_counts_tenders` — `Admission.spo2Scale`, `Observation.spo2Scale`, `StockCount`, `StockCountLine`, `PurchaseRequisition.quotesDueAt`, award fields on `SupplierQuotation`; CHECK constraints on the scales, the count status and the quantities.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — rule `approved-count-is-in-the-stock-ledger` (32 in all).
+- ✏️ **Modified** `frontend/apps/web/src/pages/shared/ProcurementPage.tsx` (Stock counts tab; tender opening, sealed list, award reason), `CriticalCarePage.tsx` (scale switch and badge), `HrPage.tsx` (withholding statement with CSV download).
+
+**Tests**
+
+- ✏️ **Modified** `theatre.test.ts` (10), `observations.test.ts` (11), `stock.test.ts` (7), `procurement.test.ts` (19), `hr.test.ts` (19), `tests/unit/news2.test.ts` (52), `integrity-check.test.ts`, `cross-tenant.test.ts` (**346**; isolation coverage **338 of 376**).
+- 🔎 **Diagnosed** — one mutation survived: the closed-tender check, because the test's late quote came from a supplier who had already quoted and was refused for that instead. The test now uses a fresh supplier and kills it.
+- ✅ **Verified** — API, web, scripts and tests typecheck with **0 errors**; `npm test` **105 passed**; `npm run test:db` **556 passed**; the five check scripts pass; `prisma migrate diff` **no difference**; **22 mutations** across this batch, each killed; the four new screens opened in the browser against the scratch database.
+
+### 2026-11-11 17:55 (UTC+06:00) — 🚀 Production deploy of `a0d761a` confirmed
+
+**Who:** Claude Code (Claude Fable 5.2) · **Where:** `main` @ `a0d761a` → Vercel `mydocbd-api`, `mydocbd`
+
+- 🚀 **Deployed** — Vercel built `a0d761a` from the push to `resndevs`. The API build ran migrations `20261105000000_recovery_escalation_budgets_contracts` and `20261105010000_clinic_drugs_go_with_the_clinic`.
+- ✅ **Verified** — `GET /health` reports `revision: a0d761a` and the database up; `/ledger/budgets`, `/procurement/contracts`, `/observations/escalations` and `/me/tax-certificate` answer **401** unauthenticated (present and guarded); the web app answers 200.
+- ⚠️ **Notes** — the first check was interrupted by the owner, so this entry was written a day later from a single read-only probe.
+
+### 2026-11-12 — What is left, and how to build it
+
+**Who:** Claude Code (Claude Opus 5.5) · **Where:** reference, not a change
+
+Everything below is **not built**. Each item says where it goes and how to do it the way this codebase does everything else: a migration with CHECK constraints for what the schema cannot say, a route guarded by an existing permission (`backend/packages/db/src/rbac/catalog.ts`; add a key only if none fits, and run `check-rbac`), every query scoped by `request.user.orgId`, a case in `backend/tests/db/cross-tenant.test.ts` for every identifier the route takes, an integrity rule in `scripts/check-integrity.ts` for any cross-record invariant, and every guard removed once to watch its test fail.
+
+**Blocked on the owner (cannot be done from this machine)**
+
+- ⚠️ **Production database checks.** Schema drift, `scripts/check-integrity.ts`, `User.passwordPlain` and the 10 reported missing foreign keys all need a connection to the production Supabase database. The Supabase connector here is signed in to another account. *How:* sign the connector in to the account that owns the MyDocBD project, or run `DATABASE_URL=<production, read-only role> npx tsx backend/scripts/check-integrity.ts` yourself; `check-integrity` is the only script that may touch production.
+- ⚠️ **Drugs already promoted to the global catalogue.** If a clinic was ever deleted in production, its drugs are now catalogue entries. *How:* `SELECT id, name, manufacturer, "priceBdt" FROM "Drug" WHERE "organizationId" IS NULL AND "medexBrandId" IS NULL;` — remove what was a clinic's own (nothing in the code can tell).
+- ⚠️ **Decisions:** CI (GitHub Actions minutes), the cron caller and `CRON_SECRET`, `ALLOW_DEMO_PAYMENTS`, Nagad/Rocket confirmation.
+- ⚠️ **Specialist review before real use:** blood bank, NEWS2 and escalations, surgical checklist, anaesthetic and recovery records, tax rules, certificate and withholding statement.
+
+**Tenant isolation — 38 endpoints the harness never reaches** (`docs/isolation-coverage.md` lists them)
+
+- *How:* most create a record in the caller's own clinic from a body (staff, doctors, invites, drugs, roles, patients, services, announcements). Add them to the `creates each clinic record in the caller's clinic` test at the end of `cross-tenant.test.ts`: post a valid body, assert 201 and that the row's `organizationId` is the near clinic; where the body carries an identifier (a chamber, a role), also post the far clinic's and assert it is refused. Uploads (logo, signature, avatar) need the multipart helper used by `attaches an image only to the caller's clinic's study`. The 2FA and push-token routes are the caller's own account: one case each asserting the far user's record is untouched. Record-share lookup and import cross clinics **by design**; test that a revoked or expired code is refused instead.
+- Two endpoints the inventory cannot classify (`GET /billing/plans`, `GET /admin/permissions`): read each handler, decide, and teach `scripts/endpoint-inventory.ts` the shape.
+
+**Clinical**
+
+- **Repeat alert for an unanswered escalation.** *Where:* `routes/observations.ts`. *How:* there is no long-running process on Vercel, so do it in the cron route (`GET /api/v1/internal/cron/reminders`, `routes/cron.ts`): find `EscalationAlert` rows with `acknowledgedAt` null older than N minutes, notify the same recipients again plus the ward's on-call doctor, and record `remindedAt` (new column) so each is repeated once per interval. Needs the owner to wire a caller (see Deployment in `CLAUDE.md`).
+- **SMS call-out** for a high escalation. *How:* reuse the SMS provider behind OTP login (`services/`), behind an organisation setting written through `changeOrgSettings`; never put the patient's name in the SMS, only ward and bed.
+- **Draft, signed and amended clinical notes.** *Where:* `routes/clinical-docs.ts`. *How:* a `status` column (`draft | signed | amended`), sign as a conditional `updateMany … where status = 'draft'` (`note:sign`), amend by a new row pointing at the old (`amendsId`, unique) — never edit a signed note, exactly as ledger reversals work.
+- **Pre-operative assessment** on a surgical case. *How:* a `PreOpAssessment` row 1:1 with `SurgeryCase` (ASA grade, airway, fasting, consent), required before the sign-in phase in `routes/theatre.ts`.
+- **Radiology:** report templates (a `ReportTemplate` table per modality, `imaging:report` to manage) and a PACS/DICOM link. PACS needs a server to talk to (Orthanc is the usual open-source one); the in-page viewer only shows exported images and says so.
+- **Blood bank:** platelet and cryoprecipitate group rules (extend `lib/blood-compatibility.ts` and its unit test), component preparation, a storage temperature log, haemovigilance reporting.
+- **Pharmacy:** a controlled-drug register (every movement of a scheduled drug signed by two people, a running balance checked by an integrity rule) and patient returns (through `lib/stock.ts`, never a direct write).
+
+**Operations and finance**
+
+- **Patient merge and duplicate detection.** *Where:* `routes/patients.ts`. *How:* find candidates by phone and name; a merge moves every child row (appointments, prescriptions via patient, invoices, admissions, observations, lab orders, imaging, reports) to the surviving id in one transaction, records the merge in `AuditLog`, and keeps the old `Patient.id` as an alias row so printed IDs still resolve.
+- **Multi-branch clinics.** A `Branch` under `Organization`, a `branchId` on chambers, wards and theatres, and a branch filter on the boards. Large: every list query gains an optional branch scope.
+- **Cashier shifts, reconciliation and credit notes.** *Where:* `routes/billing.ts`. A `CashierShift` (opened, counted, closed) that every payment records, and a credit note as a negative invoice line that never edits the original — then post both to the ledger as `importPayments` does.
+- **HR:** gratuity (a yearly accrual posted to a new liability account), loans and advances (a balance repaid from payroll as another deduction in `writePayslips`), shift rosters (like the on-call rota, per ward).
+- **Equipment:** spare parts as `InventoryItem`s drawn through `lib/stock.ts` against a repair, vendor contracts like supplier contracts, facility work orders.
+- **Procurement:** supplier performance (on-time and short deliveries from `GoodsReceipt` against `expectedAt`), goods-in quality inspection before stock is received.
+- **Notifications:** delivery, retry and idempotency (an outbox table written in the same transaction as the event, drained by the cron route).
+- **Integrations:** HL7 v2 / ASTM for lab analysers, FHIR for exchange — each a separate project.
+
+**Platform**
+
+- **Android app.** Every module built since 2026-11-03 exists on the web only. `android/mydocbd` would need screens for each; the API is ready for them.
+- **Automated UI tests.** There are none; `e2e/` has one Playwright spec. The browser checks in these entries were done by hand.
+
 ### 2026-11-11 10:47 (UTC+06:00) — Recovery room, on-call rota and answered escalations, budgets, tax certificate, supplier contracts; three leaks closed
 
 **Who:** Claude Code (Claude Fable 5.2; the first half of the work on Claude Opus 5.5, before the owner switched models), asked by the owner (ResnDevs) · **Where:** `main`, in the commit that adds this entry

@@ -408,3 +408,24 @@ describe('the tax deducted certificate', () => {
     expect(cert.months.map((m: { period: string }) => m.period)).not.toContain(draft.period);
   });
 });
+
+describe("the employer's statement of tax withheld", () => {
+  it('totals each approved month for the year, for payroll approvers, as figures or a file', async () => {
+    const approved = await prisma.payrollRun.findMany({ where: { organizationId: orgId, status: 'approved' }, include: { payslips: true } });
+    const period = approved[0]!.period;
+    const startYear = Number(period.slice(5, 7)) >= 7 ? Number(period.slice(0, 4)) : Number(period.slice(0, 4)) - 1;
+    const inYear = approved.filter((r) => taxYearMonths(startYear).includes(r.period));
+    expect((await call('GET', `/hr/tax/withholding?year=${startYear}`, 'payroll')).statusCode).toBe(403);
+    const st = (await call('GET', `/hr/tax/withholding?year=${startYear}`, 'hr')).json();
+    expect(st.months.map((m: { period: string }) => m.period)).toEqual(inYear.map((r) => r.period).sort());
+    expect(st.totals.taxBdt).toBe(inYear.reduce((t, r) => t + r.taxBdt, 0));
+    expect(st.totals.earnedBdt).toBe(inYear.reduce((t, r) => t + r.grossBdt - r.deductionsBdt, 0));
+    // A draft month is not in it.
+    const draft = await prisma.payrollRun.findFirstOrThrow({ where: { organizationId: orgId, status: 'draft' } });
+    expect(st.months.map((m: { period: string }) => m.period)).not.toContain(draft.period);
+    const csv = await call('GET', `/hr/tax/withholding?year=${startYear}&format=csv`, 'hr');
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.body.split('\r\n').filter(Boolean)).toHaveLength(st.rows.length + 1);
+  });
+});
+

@@ -172,3 +172,67 @@ describe('stock batches and the ledger', () => {
     await ledgerAgrees(item);
   });
 });
+
+describe('physical stock counts', () => {
+  const people = {} as Record<'counter' | 'manager' | 'other', string>;
+  const as = (who: keyof typeof people, method: string, url: string, payload?: unknown) =>
+    app.inject({ method: method as never, url: `/api/v1${url}`, headers: { authorization: `Bearer ${people[who]}` }, ...(payload !== undefined && { payload: payload as never }) });
+  const qty = async (id: string) => (await prisma.inventoryItem.findUniqueOrThrow({ where: { id } })).quantity;
+
+  beforeAll(async () => {
+    const make = async (key: keyof typeof people, slugs: string[]) => {
+      const u = await prisma.user.create({ data: { organizationId: orgId, phone: `0159${stamp.slice(-6)}${Object.keys(people).length}`, role: 'assistant' as never, name: key } });
+      for (const slug of slugs) {
+        const r = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug } });
+        await prisma.userAccessRole.create({ data: { userId: u.id, roleId: r.id } });
+      }
+      people[key] = app.jwt.sign({ sub: u.id, orgId, role: 'assistant' as never, name: key });
+    };
+    await make('counter', ['stock_controller']);
+    await make('manager', ['inventory_manager']);
+    await make('other', []);
+  });
+
+  it('changes nothing until someone other than the counter approves, then moves each difference through the ledger', async () => {
+    const [short, over, right] = [await newItem('Counted short', 10), await newItem('Counted over', 5), await newItem('Counted right', 7)];
+    expect((await as('other', 'POST', '/inventory/counts', { lines: [{ itemId: short, countedQty: 8 }] })).statusCode).toBe(403);
+    expect((await as('counter', 'POST', '/inventory/counts', { lines: [{ itemId: short, countedQty: 8 }, { itemId: short, countedQty: 9 }] })).statusCode).toBe(400);
+    expect((await as('counter', 'POST', '/inventory/counts', { lines: [{ itemId: 'not-an-item', countedQty: 1 }] })).statusCode).toBe(400);
+    const made = await as('counter', 'POST', '/inventory/counts', { note: 'Month end', lines: [{ itemId: short, countedQty: 8 }, { itemId: over, countedQty: 6 }, { itemId: right, countedQty: 7 }] });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = made.json().id as string;
+    expect(made.json().lines.map((l: { variance: number }) => l.variance)).toEqual([-2, 1, 0]);
+    expect([await qty(short), await qty(over)]).toEqual([10, 5]);
+
+    // The counter holds no approval; the manager who approves must not be the counter.
+    expect((await as('counter', 'POST', `/inventory/counts/${id}/approve`)).statusCode).toBe(403);
+    const mine = (await as('manager', 'POST', '/inventory/counts', { lines: [{ itemId: right, countedQty: 6 }] })).json().id;
+    expect((await as('manager', 'POST', `/inventory/counts/${mine}/approve`)).statusCode).toBe(403);
+    expect(await qty(right)).toBe(7);
+
+    const both = await Promise.all([0, 1].map(() => as('manager', 'POST', `/inventory/counts/${id}/approve`)));
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect([await qty(short), await qty(over), await qty(right)]).toEqual([8, 6, 7]);
+    const moves = await prisma.stockMovement.findMany({ where: { refType: 'stockCount', refId: id } });
+    expect(moves.map((m) => m.delta).sort()).toEqual([-2, 1]);
+    expect((await as('manager', 'POST', `/inventory/counts/${id}/reject`, { note: 'Too late' })).statusCode).toBe(409);
+  });
+
+  it('applies the difference found, not the number counted, when stock moved in between; and refuses what the shelf cannot give', async () => {
+    const item = await newItem('Moved since', 10);
+    const id = (await as('counter', 'POST', '/inventory/counts', { lines: [{ itemId: item, countedQty: 9 }] })).json().id;
+    await receive(item, 'LATE', 20, 90);
+    expect((await as('manager', 'POST', `/inventory/counts/${id}/approve`)).statusCode).toBe(200);
+    expect(await qty(item)).toBe(29);
+
+    const gone = await newItem('Dispensed since', 5);
+    const big = (await as('counter', 'POST', '/inventory/counts', { lines: [{ itemId: gone, countedQty: 0 }] })).json().id;
+    await call('PATCH', `/inventory/${gone}`, { quantity: 2 });
+    const refused = await as('manager', 'POST', `/inventory/counts/${big}/approve`);
+    expect(refused.statusCode).toBe(409);
+    // Refused whole: the count is still waiting and the shelf untouched.
+    expect((await prisma.stockCount.findUniqueOrThrow({ where: { id: big } })).status).toBe('submitted');
+    expect(await qty(gone)).toBe(2);
+    expect((await as('manager', 'POST', `/inventory/counts/${big}/reject`, { note: 'Recount: stock was issued meanwhile' })).json()).toMatchObject({ status: 'rejected' });
+  });
+});

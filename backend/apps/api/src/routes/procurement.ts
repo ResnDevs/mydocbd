@@ -24,6 +24,11 @@ import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
  * Quotations are recorded against an approved requisition, one per supplier;
  * accepting one makes the draft order and declines the others.
  *
+ * A requisition put out to tender has a closing time. Until then its quotes
+ * are sealed -- who quoted is shown, what they quoted is not -- and none can be
+ * accepted; after it none is taken. The award is made by someone other than
+ * whoever recorded the winning quote, and says why if it is not the cheapest.
+ *
  * A contract fixes a supplier's price for an item over a span of dates. No
  * order to that supplier -- drafted directly or from a quote -- may price the
  * item above it while it runs, and two contracts for the same supplier and
@@ -145,6 +150,8 @@ const serializeQuotation = (q: QuotationRow) => ({
   note: q.note,
   orderId: q.orderId,
   recordedByName: q.recordedByName,
+  acceptedByName: q.acceptedByName,
+  awardReason: q.awardReason,
   createdAt: q.createdAt.toISOString(),
   lines: q.lines.map((l) => ({ item: l.item, quantity: l.quantity, unitCostBdt: l.unitCostBdt })),
 });
@@ -159,6 +166,7 @@ const serializeRequisition = (r: RequisitionRow) => ({
   requestedByName: r.requestedByName,
   decidedByName: r.decidedByName,
   createdAt: r.createdAt.toISOString(),
+  quotesDueAt: r.quotesDueAt?.toISOString() ?? null,
   lines: r.lines.map((l) => ({ item: l.item, quantity: l.quantity, note: l.note })),
   order: r.order ? { id: r.order.id, number: r.order.seq } : null,
 });
@@ -624,9 +632,10 @@ export async function procurementRoutes(app: FastifyInstance) {
       })
       .parse(request.body);
     const orgId = request.user.orgId;
-    const r = await prisma.purchaseRequisition.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true, lines: { select: { itemId: true } } } });
+    const r = await prisma.purchaseRequisition.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true, quotesDueAt: true, lines: { select: { itemId: true } } } });
     if (!r) throw notFound('Requisition');
     if (r.status !== 'approved') throw conflict(`Quotes are taken for an approved requisition; this one is ${r.status}`);
+    if (r.quotesDueAt && r.quotesDueAt <= new Date()) throw conflict('This tender has closed; no more quotes are taken');
     const asked = new Set(r.lines.map((l) => l.itemId));
     if (body.lines.some((l) => !asked.has(l.itemId))) throw badRequest('A quoted item is not on the requisition');
     if (new Set(body.lines.map((l) => l.itemId)).size !== body.lines.length) throw badRequest('An item is quoted twice');
@@ -655,14 +664,38 @@ export async function procurementRoutes(app: FastifyInstance) {
     }
   });
 
+  /** Put an approved requisition out to tender: quotes sealed until the closing time, none after it. */
+  app.post('/procurement/requisitions/:id/tender', { preHandler: ORDER_WRITE }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { quotesDueAt } = z.object({ quotesDueAt: z.string().datetime() }).parse(request.body);
+    const due = new Date(quotesDueAt);
+    if (due <= new Date()) throw badRequest('The tender must close in the future');
+    // Only before any quote is in: sealing afterwards would hide what has been seen.
+    const moved = await prisma.purchaseRequisition.updateMany({ where: { id, organizationId: request.user.orgId, status: 'approved', quotesDueAt: null, quotations: { none: {} } }, data: { quotesDueAt: due } });
+    if (moved.count !== 1) {
+      const r = await prisma.purchaseRequisition.findFirst({ where: { id, organizationId: request.user.orgId }, select: { status: true, quotesDueAt: true } });
+      if (!r) throw notFound('Requisition');
+      throw conflict(r.quotesDueAt ? 'This requisition is already out to tender' : r.status !== 'approved' ? `This requisition is ${r.status}` : 'Quotes have already been taken openly for this requisition');
+    }
+    return serializeRequisition(await prisma.purchaseRequisition.findUniqueOrThrow({ where: { id }, include: requisitionInclude }));
+  });
+
   /** The quotes for a requisition, cheapest first, with what each leaves out. */
   app.get('/procurement/requisitions/:id/quotations', { preHandler: ORDER_READ }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
-    const r = await prisma.purchaseRequisition.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, lines: { select: { itemId: true } } } });
+    const r = await prisma.purchaseRequisition.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, quotesDueAt: true, lines: { select: { itemId: true } } } });
     if (!r) throw notFound('Requisition');
     const rows = await prisma.supplierQuotation.findMany({ where: { requisitionId: r.id, organizationId: request.user.orgId }, include: quotationInclude, orderBy: { totalBdt: 'asc' } });
     const asked = r.lines.map((l) => l.itemId);
+    if (r.quotesDueAt && r.quotesDueAt > new Date()) {
+      // Sealed: who has quoted, in the order they did, and nothing of what.
+      return {
+        sealedUntil: r.quotesDueAt.toISOString(),
+        quotations: [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((q) => ({ id: q.id, supplier: q.supplier, status: q.status, createdAt: q.createdAt.toISOString(), sealed: true })),
+      };
+    }
     return {
+      sealedUntil: null,
       quotations: rows.map((q) => {
         const quoted = new Set(q.lines.map((l) => l.item.id));
         return { ...serializeQuotation(q), missingItemIds: asked.filter((i) => !quoted.has(i)) };
@@ -673,6 +706,7 @@ export async function procurementRoutes(app: FastifyInstance) {
   /** Accept a quote: it becomes the requisition's draft order, and the other quotes are declined. */
   app.post('/procurement/quotations/:id/accept', { preHandler: ORDER_WRITE }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { reason } = z.object({ reason: z.string().trim().min(10).max(500).optional().nullable() }).parse(request.body ?? {});
     const orgId = request.user.orgId;
     const who = actor(request);
     try {
@@ -683,9 +717,16 @@ export async function procurementRoutes(app: FastifyInstance) {
         if (q.status !== 'received') throw conflict(`This quotation is ${q.status}`);
         if (q.validUntil && q.validUntil < new Date()) throw conflict('This quotation has lapsed');
         if (!q.supplier.active) throw conflict('This supplier is no longer active');
+        const requisition = await tx.purchaseRequisition.findUniqueOrThrow({ where: { id: q.requisitionId }, select: { quotesDueAt: true } });
+        if (requisition.quotesDueAt) {
+          if (requisition.quotesDueAt > new Date()) throw conflict('This tender is sealed until it closes');
+          if (q.recordedById === who.id) throw forbidden('You recorded this quote; someone else must award it');
+          const cheaper = await tx.supplierQuotation.count({ where: { requisitionId: q.requisitionId, status: 'received', totalBdt: { lt: q.totalBdt }, OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }] } });
+          if (cheaper > 0 && !reason) throw badRequest('This is not the cheapest quote; say why it is chosen');
+        }
         // The requisition claim inside makes a second acceptance, of this quote or another, refuse.
         const order = await createDraftOrder(tx, orgId, who, { supplierId: q.supplierId, requisitionId: q.requisitionId, expectedAt: null, note: q.note ?? `From quotation`, lines: q.lines });
-        await tx.supplierQuotation.update({ where: { id: q.id }, data: { status: 'accepted', orderId: order.id } });
+        await tx.supplierQuotation.update({ where: { id: q.id }, data: { status: 'accepted', orderId: order.id, acceptedById: who.id, acceptedByName: who.name, awardReason: reason ?? null } });
         await tx.supplierQuotation.updateMany({ where: { requisitionId: q.requisitionId, id: { not: q.id }, status: 'received' }, data: { status: 'declined' } });
         return order;
       });

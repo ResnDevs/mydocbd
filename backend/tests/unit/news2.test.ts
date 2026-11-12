@@ -40,3 +40,29 @@ describe('NEWS2', () => {
     ]);
   });
 });
+
+describe('NEWS2 SpO2 scale 2 (target 88-92%)', () => {
+  const sat = (spo2: number, onOxygen: boolean) => news2({ ...normal, spo2, onOxygen }, 2).score - (onOxygen ? 2 : 0);
+
+  it('scores a low saturation at the edges of the published chart', () => {
+    expect([83, 84, 85, 86, 87, 88, 92].map((v) => sat(v, false))).toEqual([3, 2, 2, 1, 1, 0, 0]);
+    expect([83, 85, 87, 88, 92].map((v) => sat(v, true))).toEqual([3, 2, 1, 0, 0]);
+  });
+
+  it('scores a saturation above the target only on oxygen', () => {
+    expect([93, 94, 95, 96, 97, 100].map((v) => sat(v, true))).toEqual([1, 1, 2, 2, 3, 3]);
+    expect([93, 96, 100].map((v) => sat(v, false))).toEqual([0, 0, 0]);
+  });
+
+  it('still adds two for supplemental oxygen, and flags a single 3', () => {
+    expect(news2({ ...normal, spo2: 90, onOxygen: true }, 2)).toEqual({ score: 2, redFlag: false });
+    expect(news2({ ...normal, spo2: 98, onOxygen: true }, 2)).toEqual({ score: 5, redFlag: true });
+  });
+
+  it('differs from scale 1 exactly where the chart does', () => {
+    // 90% on air: 3 on scale 1, nothing on scale 2.
+    expect(news2({ ...normal, spo2: 90 }, 1).score).toBe(3);
+    expect(news2({ ...normal, spo2: 90 }, 2).score).toBe(0);
+  });
+});
+

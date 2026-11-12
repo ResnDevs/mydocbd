@@ -152,6 +152,16 @@ beforeAll(async () => {
   const dAdm = await admitted(d.org, d.ward, dObsPatient.id);
   await obs(d.org, dAdm.id, d.patient); // charted against someone else's admission
 
+  // Stock counts: an approved count whose difference is in the ledger (clean), and one whose is not (dirty).
+  const counted = async (org: string, withMovement: boolean) => {
+    const item = await prisma.inventoryItem.create({ data: { organizationId: org, name: `Counted ${org.slice(-4)}`, quantity: withMovement ? 3 : 5 } });
+    await prisma.stockMovement.create({ data: { organizationId: org, itemId: item.id, delta: 5, balanceAfter: 5, reason: 'opening' } });
+    const count = await prisma.stockCount.create({ data: { organizationId: org, status: 'approved', countedById: 'x', countedByName: 'x', lines: { create: [{ itemId: item.id, systemQty: 5, countedQty: 3 }] } } });
+    if (withMovement) await prisma.stockMovement.create({ data: { organizationId: org, itemId: item.id, delta: -2, balanceAfter: 3, reason: 'adjust', refType: 'stockCount', refId: count.id } });
+  };
+  await counted(c.org, true);
+  await counted(d.org, false);
+
   // Recovery: left for a ward on 10 (clean), for home on 7 (dirty).
   const recovered = async (org: string, theatreId: string, patientId: string, slot: number, destination: string, total: number) => {
     const op = await surgery(org, theatreId, patientId, slot, slot + 1, done);

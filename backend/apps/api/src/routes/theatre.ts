@@ -16,7 +16,8 @@ import { aldreteTotal, mayLeaveRecovery, ALDRETE_DISCHARGE } from '../lib/aldret
  * cannot start before both sign in and time out are recorded, nor complete
  * before sign out, and each phase is recorded once. An item answered "no"
  * stops the phase: the checklist exists to stop the operation until it is put
- * right, so the server will not record it as done.
+ * right, so the server will not record it as done. A surgeon is not booked
+ * into two theatres at once either.
  *
  * The anaesthetic is recorded on the case from sign in until it is completed,
  * with readings while it runs. Stock used in the operation comes off the shelf
@@ -164,6 +165,22 @@ async function assertSlotFree(tx: Prisma.TransactionClient, theatreId: string, s
   if (clash) throw conflict(`The theatre is booked for ${clash.procedure} from ${clash.scheduledStart.toISOString()} to ${clash.scheduledEnd.toISOString()}`);
 }
 
+/**
+ * A surgeon operates in one place at a time. The name is free text, so the
+ * match is on the name as typed, ignoring case and spacing; it takes its own
+ * lock, because two theatres' locks do not exclude each other. Call after
+ * lockTheatre, so the order of locks is always theatre, then surgeon.
+ */
+async function assertSurgeonFree(tx: Prisma.TransactionClient, orgId: string, surgeonName: string, start: Date, end: Date, exceptId?: string) {
+  const name = surgeonName.trim().replace(/\s+/g, ' ');
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`surgeon:${orgId}:${name.toLowerCase()}`}))`;
+  const clash = await tx.surgeryCase.findFirst({
+    where: { organizationId: orgId, surgeonName: { equals: name, mode: 'insensitive' }, status: { in: ['scheduled', 'in_progress'] }, scheduledStart: { lt: end }, scheduledEnd: { gt: start }, ...(exceptId && { id: { not: exceptId } }) },
+    select: { procedure: true, theatre: { select: { name: true } } },
+  });
+  if (clash) throw conflict(`${name} is already booked for ${clash.procedure} in ${clash.theatre.name} at that time`);
+}
+
 const times = (start: string, end: string) => {
   const s = new Date(start);
   const e = new Date(end);
@@ -234,7 +251,7 @@ export async function theatreRoutes(app: FastifyInstance) {
         theatreId: z.string().min(1),
         patientId: z.string().min(1),
         procedure: z.string().trim().min(2).max(200),
-        surgeonName: z.string().trim().min(2).max(120),
+        surgeonName: z.string().trim().min(2).max(120).transform((v) => v.replace(/\s+/g, ' ')),
         anaesthetistName: z.string().trim().max(120).optional().nullable(),
         scheduledStart: z.string().datetime(),
         scheduledEnd: z.string().datetime(),
@@ -252,6 +269,7 @@ export async function theatreRoutes(app: FastifyInstance) {
     const created = await prisma.$transaction(async (tx) => {
       await lockTheatre(tx, theatre.id);
       await assertSlotFree(tx, theatre.id, s, e);
+      await assertSurgeonFree(tx, orgId, body.surgeonName, s, e);
       return tx.surgeryCase.create({
         data: {
           organizationId: orgId,
@@ -295,6 +313,7 @@ export async function theatreRoutes(app: FastifyInstance) {
     const updated = await prisma.$transaction(async (tx) => {
       await lockTheatre(tx, theatreId);
       await assertSlotFree(tx, theatreId, s, e, id);
+      await assertSurgeonFree(tx, orgId, body.surgeonName ?? current.surgeonName, s, e, id);
       const moved = await tx.surgeryCase.updateMany({
         where: { id, organizationId: orgId, status: 'scheduled', signInAt: null },
         data: {

@@ -890,6 +890,47 @@ export async function hrRoutes(app: FastifyInstance) {
     };
   };
 
+  /**
+   * The employer's statement of tax deducted from salaries for a tax year:
+   * each approved month, each employee, what was earned and what was withheld.
+   * It is the figures a withholding return is filled in from, not the return.
+   */
+  app.get('/hr/tax/withholding', { preHandler: [requirePermission('payroll:approve'), requireActiveSubscription] }, async (request, reply) => {
+    const { year, format } = taxYearQuery.extend({ format: z.enum(['json', 'csv']).default('json') }).parse(request.query);
+    const orgId = request.user.orgId;
+    const months = taxYearMonths(year);
+    const slips = await prisma.payslip.findMany({
+      where: { run: { organizationId: orgId, status: 'approved', period: { in: months } } },
+      include: { run: { select: { period: true } }, employee: { select: { id: true, name: true, designation: true } } },
+    });
+    const rows = slips
+      .map((p) => ({ period: p.run.period, employee: p.employee, earnedBdt: p.grossBdt - p.deductionBdt, taxBdt: p.taxBdt }))
+      .sort((a, b) => a.period.localeCompare(b.period) || a.employee.name.localeCompare(b.employee.name));
+    const byMonth = months
+      .map((period) => {
+        const mine = rows.filter((r) => r.period === period);
+        return { period, employees: mine.length, earnedBdt: mine.reduce((t, r) => t + r.earnedBdt, 0), taxBdt: mine.reduce((t, r) => t + r.taxBdt, 0) };
+      })
+      .filter((m) => m.employees > 0);
+    if (format === 'csv') {
+      const cell = (v: string | number) => {
+        const t = String(v);
+        return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+      };
+      const lines = [['Month', 'Employee', 'Designation', 'Salary earned (BDT)', 'Tax deducted (BDT)'], ...rows.map((r) => [r.period, r.employee.name, r.employee.designation, r.earnedBdt, r.taxBdt])];
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', `attachment; filename="tax-withheld-${year}-${String((year + 1) % 100).padStart(2, '0')}.csv"`)
+        .send(lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n');
+    }
+    return {
+      taxYear: `${year}-${String((year + 1) % 100).padStart(2, '0')}`,
+      months: byMonth,
+      rows,
+      totals: { earnedBdt: rows.reduce((t, r) => t + r.earnedBdt, 0), taxBdt: rows.reduce((t, r) => t + r.taxBdt, 0) },
+    };
+  });
+
   app.get('/hr/employees/:id/tax-certificate', { preHandler: TAX_READ }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const { year } = taxYearQuery.parse(request.query);

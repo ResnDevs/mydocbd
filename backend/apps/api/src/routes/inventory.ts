@@ -2,9 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
-import { requirePermission } from '../plugins/permissions.js';
+import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
-import { changeStock, countStock, openStock, receiveStock, writeOffExpired } from '../lib/stock.js';
+import { adjustStockIn, changeStock, countStock, openStock, receiveStock, writeOffExpired } from '../lib/stock.js';
 
 export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/inventory', { preHandler: [requirePermission('inventory:read'), requireActiveSubscription] }, async (request) => {
@@ -248,6 +248,96 @@ export async function inventoryRoutes(app: FastifyInstance) {
   /** Takes what is left of every expired batch off the books. Expired stock leaves no other way. */
   app.post('/inventory/expired/write-off', { preHandler: [requirePermission('inventory:adjust'), requireActiveSubscription] }, async (request) => {
     return writeOffExpired(request.user.orgId, { actorId: request.user.sub, note: 'Expired stock written off' });
+  });
+
+  // ---- Physical stock counts --------------------------------------------------
+  //
+  // A count is what someone found on the shelf, against what the system held
+  // when they submitted it. Nothing moves until someone else approves it; then
+  // each difference goes through the stock ledger, in one transaction with the
+  // count itself.
+
+  const countInclude = { lines: { include: { item: { select: { id: true, name: true } } } } } as const;
+  const serializeCount = (c: { id: string; seq: number; status: string; note: string | null; countedByName: string; createdAt: Date; decidedByName: string | null; decidedAt: Date | null; decisionNote: string | null; lines: Array<{ item: { id: string; name: string }; systemQty: number; countedQty: number }> }) => ({
+    id: c.id,
+    number: c.seq,
+    status: c.status,
+    note: c.note,
+    countedByName: c.countedByName,
+    createdAt: c.createdAt.toISOString(),
+    decidedByName: c.decidedByName,
+    decidedAt: c.decidedAt?.toISOString() ?? null,
+    decisionNote: c.decisionNote,
+    lines: c.lines.map((l) => ({ item: l.item, systemQty: l.systemQty, countedQty: l.countedQty, variance: l.countedQty - l.systemQty })),
+  });
+  const COUNT_READ = [requireAnyPermission('stockcount:submit', 'stockcount:approve'), requireActiveSubscription];
+  const COUNT_APPROVE = [requirePermission('stockcount:approve'), requireActiveSubscription];
+  const fail = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode });
+
+  app.get('/inventory/counts', { preHandler: COUNT_READ }, async (request) => {
+    const q = z.object({ status: z.enum(['submitted', 'approved', 'rejected']).optional() }).parse(request.query);
+    const rows = await prisma.stockCount.findMany({ where: { organizationId: request.user.orgId, ...(q.status && { status: q.status }) }, include: countInclude, orderBy: { seq: 'desc' }, take: 100 });
+    return { counts: rows.map(serializeCount) };
+  });
+
+  app.post('/inventory/counts', { preHandler: [requirePermission('stockcount:submit'), requireActiveSubscription] }, async (request, reply) => {
+    const body = z
+      .object({ note: z.string().trim().max(500).optional().nullable(), lines: z.array(z.object({ itemId: z.string().min(1), countedQty: z.number().int().min(0).max(10_000_000) })).min(1).max(500) })
+      .refine((x) => new Set(x.lines.map((l) => l.itemId)).size === x.lines.length, 'An item is counted twice')
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const items = await prisma.inventoryItem.findMany({ where: { id: { in: body.lines.map((l) => l.itemId) }, organizationId: orgId }, select: { id: true, quantity: true } });
+    if (items.length !== body.lines.length) throw fail(400, 'A line names an item this clinic does not stock');
+    const system = new Map(items.map((i) => [i.id, i.quantity]));
+    const c = await prisma.stockCount.create({
+      data: {
+        organizationId: orgId,
+        note: body.note ?? null,
+        countedById: request.user.sub,
+        countedByName: request.user.name ?? 'Staff',
+        lines: { create: body.lines.map((l) => ({ itemId: l.itemId, systemQty: system.get(l.itemId)!, countedQty: l.countedQty })) },
+      },
+      include: countInclude,
+    });
+    return reply.status(201).send(serializeCount(c));
+  });
+
+  /** Approve a count: by someone other than whoever counted, once, moving every difference through the ledger. */
+  app.post('/inventory/counts/:id/approve', { preHandler: COUNT_APPROVE }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const orgId = request.user.orgId;
+    const found = await prisma.stockCount.findFirst({ where: { id, organizationId: orgId }, select: { countedById: true } });
+    if (!found) throw fail(404, 'Stock count not found');
+    if (found.countedById === request.user.sub) throw fail(403, 'You submitted this count; someone else must approve it');
+    await prisma.$transaction(
+      async (tx) => {
+        const claimed = await tx.stockCount.updateMany({
+          where: { id, organizationId: orgId, status: 'submitted' },
+          data: { status: 'approved', decidedById: request.user.sub, decidedByName: request.user.name ?? 'Staff', decidedAt: new Date() },
+        });
+        if (claimed.count !== 1) throw fail(409, 'This count has already been decided');
+        const count = await tx.stockCount.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+        for (const l of count.lines) {
+          await adjustStockIn(tx, orgId, l.itemId, l.countedQty - l.systemQty, { refType: 'stockCount', refId: count.id, actorId: request.user.sub, note: `Stock count ${count.seq}` });
+        }
+      },
+      { timeout: 30_000 },
+    );
+    return serializeCount(await prisma.stockCount.findUniqueOrThrow({ where: { id }, include: countInclude }));
+  });
+
+  app.post('/inventory/counts/:id/reject', { preHandler: COUNT_APPROVE }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { note } = z.object({ note: z.string().trim().min(3).max(500) }).parse(request.body);
+    const moved = await prisma.stockCount.updateMany({
+      where: { id, organizationId: request.user.orgId, status: 'submitted' },
+      data: { status: 'rejected', decidedById: request.user.sub, decidedByName: request.user.name ?? 'Staff', decidedAt: new Date(), decisionNote: note },
+    });
+    if (moved.count !== 1) {
+      if (!(await prisma.stockCount.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } }))) throw fail(404, 'Stock count not found');
+      throw fail(409, 'This count has already been decided');
+    }
+    return serializeCount(await prisma.stockCount.findUniqueOrThrow({ where: { id }, include: countInclude }));
   });
 
   app.delete('/inventory/:id', { preHandler: [requirePermission('inventory:administer'), requireActiveSubscription] }, async (request, reply) => {

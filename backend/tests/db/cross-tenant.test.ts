@@ -1631,6 +1631,38 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.wardOnCall.count({ where: { id } }),
     },
     {
+      label: "put an admission on SpO2 scale 2",
+      role: 'doctor', method: 'PUT',
+      seed: (t) => criticalAdmissionIn(t),
+      url: (id) => `/admissions/${id}/spo2-scale`,
+      payload: () => ({ scale: 2 }),
+      snapshot: (id) => prisma.admission.findUnique({ where: { id }, select: { spo2Scale: true } }),
+    },
+    {
+      label: 'count a stock item',
+      role: 'admin', method: 'POST',
+      seed: (t) => stockedItemIn(t),
+      url: () => '/inventory/counts',
+      payload: (_t, id) => ({ lines: [{ itemId: id, countedQty: 4 }] }),
+      snapshot: (id) => prisma.stockCountLine.count({ where: { itemId: id } }),
+    },
+    ...(['approve', 'reject'] as const).map((step): Case => ({
+      label: `${step} a stock count`,
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.stockCount.create({ data: { organizationId: t.orgId, countedById: 'x', countedByName: 'x', lines: { create: [{ itemId: await stockedItemIn(t), systemQty: 5, countedQty: 4 }] } } })).id,
+      url: (id) => `/inventory/counts/${id}/${step}`,
+      payload: () => ({ note: 'Recount' }),
+      snapshot: async (id) => ({ count: await prisma.stockCount.findUnique({ where: { id }, select: { status: true } }), moves: await prisma.stockMovement.count({ where: { refId: id } }) }),
+    })),
+    {
+      label: 'put a requisition out to tender',
+      role: 'admin', method: 'POST',
+      seed: (t) => approvedRequisitionIn(t),
+      url: (id) => `/procurement/requisitions/${id}/tender`,
+      payload: () => ({ quotesDueAt: new Date(Date.now() + 3_600_000).toISOString() }),
+      snapshot: (id) => prisma.purchaseRequisition.findUnique({ where: { id }, select: { quotesDueAt: true } }),
+    },
+    {
       label: 'budget an account',
       role: 'admin', method: 'PUT',
       seed: (t) => incomeAccountIn(t),
@@ -1860,7 +1892,7 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
     // Likewise performing, reporting and signing imaging, keeping the ledger, HR, releasing blood, the surgical checklist, and purchasing.
-    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer'] } } });
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer', 'inventory_manager'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
       for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
@@ -2246,6 +2278,17 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       const employeeId = await employeeIn(t);
       await prisma.leaveRequest.create({ data: { organizationId: t.orgId, employeeId, kind: 'casual', fromDate: new Date('2021-06-01'), toDate: new Date('2021-06-01'), days: 1, reason, requestedById: 'x' } });
       return reason;
+    } }],
+    ['stock counts', { url: '/inventory/counts', role: 'admin', seed: async (t) => {
+      const itemId = await stockedItemIn(t);
+      await prisma.stockCount.create({ data: { organizationId: t.orgId, countedById: 'x', countedByName: 'x', lines: { create: [{ itemId, systemQty: 5, countedQty: 5 }] } } });
+      return (await prisma.inventoryItem.findUniqueOrThrow({ where: { id: itemId } })).name;
+    } }],
+    ['the tax withheld statement', { url: '/hr/tax/withholding?year=2026', role: 'admin', seed: async (t) => {
+      const id = await employeeIn(t, 'Withheld');
+      const run = await prisma.payrollRun.create({ data: { organizationId: t.orgId, period: `2026-${String(7 + (++seq % 5)).padStart(2, '0')}`, status: 'approved', preparedById: 'x', preparedByName: `x${seq}` } }).catch(() => prisma.payrollRun.findFirstOrThrow({ where: { organizationId: t.orgId, status: 'approved', period: { gte: '2026-07', lte: '2027-06' } } }));
+      await prisma.payslip.create({ data: { runId: run.id, employeeId: id, basicBdt: 1, allowancesBdt: 0, grossBdt: 1, daysInMonth: 30, unpaidDays: 0, deductionBdt: 0, netBdt: 1 } });
+      return (await prisma.employee.findUniqueOrThrow({ where: { id } })).name;
     } }],
     ['escalations', { url: '/observations/escalations?all=1', role: 'admin', seed: async (t) => {
       const id = await alertIn(t);

@@ -8,7 +8,7 @@ import { useMyPermissions } from '../../hooks/roles';
 
 type Supplier = { id: string; name: string; contactPerson: string | null; phone: string | null; active: boolean };
 type Item = { id: string; name: string; quantity?: number };
-type Requisition = { id: string; number: number; status: string; note: string | null; requestedByName: string; decidedByName: string | null; lines: Array<{ item: Item; quantity: number }>; order: { id: string; number: number } | null };
+type Requisition = { id: string; number: number; status: string; quotesDueAt: string | null; note: string | null; requestedByName: string; decidedByName: string | null; lines: Array<{ item: Item; quantity: number }>; order: { id: string; number: number } | null };
 type Order = {
   id: string;
   number: number;
@@ -25,7 +25,8 @@ type Order = {
   payments: Array<{ id: string; amountBdt: number; method: string; paidAt: string; recordedByName: string }>;
   returns: Array<{ id: string; valueBdt: number; reason: string; returnedByName: string; returnedAt: string }>;
 };
-type Quotation = { id: string; supplier: { id: string; name: string }; status: 'received' | 'accepted' | 'declined'; totalBdt: number; validUntil: string | null; note: string | null; recordedByName: string; lines: Array<{ item: Item; quantity: number; unitCostBdt: number }>; missingItemIds: string[] };
+type SealedQuote = { id: string; supplier: { id: string; name: string }; status: string; createdAt: string; sealed: true };
+type Quotation = { id: string; supplier: { id: string; name: string }; status: 'received' | 'accepted' | 'declined'; awardReason?: string | null; acceptedByName?: string | null; totalBdt: number; validUntil: string | null; note: string | null; recordedByName: string; lines: Array<{ item: Item; quantity: number; unitCostBdt: number }>; missingItemIds: string[] };
 type Payables = { suppliers: Array<{ supplier: { id: string; name: string }; receivedBdt: number; returnedBdt: number; paidBdt: number; outstandingBdt: number; orders: Array<{ id: string; number: number; outstandingBdt: number; since: string | null }> }>; totalOutstandingBdt: number };
 
 const taka = (n: number) => `৳${n.toLocaleString('en-BD')}`;
@@ -146,7 +147,21 @@ function Quotes({ r, canQuote }: { r: Requisition; canQuote: boolean }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const suppliers = useSuppliers(canQuote);
-  const list = useQuery({ queryKey: ['procurement', 'quotes', r.id], queryFn: async () => (await apiFetch<{ quotations: Quotation[] }>(`/procurement/requisitions/${r.id}/quotations`)).quotations });
+  const raw = useQuery({ queryKey: ['procurement', 'quotes', r.id], queryFn: () => apiFetch<{ sealedUntil: string | null; quotations: Array<Quotation | SealedQuote> }>(`/procurement/requisitions/${r.id}/quotations`) });
+  const sealedUntil = raw.data?.sealedUntil ?? null;
+  // While a tender is sealed the server sends who quoted and nothing of what.
+  const list = { data: raw.data ? (sealedUntil ? [] : (raw.data.quotations as Quotation[])) : undefined };
+  const sealed = sealedUntil ? (raw.data!.quotations as SealedQuote[]) : [];
+  const [due, setDue] = useState('');
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const tender = useMutation({
+    mutationFn: () => apiFetch(`/procurement/requisitions/${r.id}/tender`, { method: 'POST', body: JSON.stringify({ quotesDueAt: new Date(due).toISOString() }) }),
+    onSuccess: () => {
+      showToast('Out to tender: quotes are sealed until it closes');
+      void qc.invalidateQueries({ queryKey: ['procurement'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not open the tender')),
+  });
   const [supplierId, setSupplierId] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [costs, setCosts] = useState<Record<string, string>>({});
@@ -169,7 +184,7 @@ function Quotes({ r, canQuote }: { r: Requisition; canQuote: boolean }) {
     onError: (e) => showToast(errorText(e, 'Could not record the quote')),
   });
   const accept = useMutation({
-    mutationFn: (id: string) => apiFetch<Order>(`/procurement/quotations/${id}/accept`, { method: 'POST', body: '{}' }),
+    mutationFn: (id: string) => apiFetch<Order>(`/procurement/quotations/${id}/accept`, { method: 'POST', body: JSON.stringify({ reason: (reasons[id] ?? '').trim() || null }) }),
     onSuccess: (o) => {
       showToast(`Draft PO #${o.number} made from the quote`);
       void qc.invalidateQueries({ queryKey: ['procurement'] });
@@ -179,7 +194,23 @@ function Quotes({ r, canQuote }: { r: Requisition; canQuote: boolean }) {
   const quoted = Object.values(costs).filter((c) => c !== '');
   return (
     <div style={{ flexBasis: '100%', display: 'grid', gap: 6, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
-      <strong>Quotations</strong>
+      <strong>
+        Quotations
+        {r.quotesDueAt ? <span className="muted"> · tender {sealedUntil ? 'sealed until' : 'closed'} {new Date(r.quotesDueAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span> : null}
+      </strong>
+      {sealed.map((q) => (
+        <div key={q.id} className="muted">
+          {q.supplier.name} has quoted · sealed
+        </div>
+      ))}
+      {!r.quotesDueAt && canQuote && r.status === 'approved' && raw.data && raw.data.quotations.length === 0 ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input className="input" style={{ width: 220 }} type="datetime-local" title="Tender closes" value={due} onChange={(e) => setDue(e.target.value)} />
+          <button type="button" className="btn btn-soft btn-sm" disabled={!due || tender.isPending} onClick={() => tender.mutate()}>
+            Put out to tender (sealed quotes)
+          </button>
+        </div>
+      ) : null}
       {(list.data ?? []).map((q, i) => (
         <div key={q.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <span>
@@ -193,15 +224,21 @@ function Quotes({ r, canQuote }: { r: Requisition; canQuote: boolean }) {
             </span>
           </span>
           <Badge variant={q.status === 'accepted' ? 'success' : q.status === 'declined' ? 'muted' : 'yellow'}>{q.status}</Badge>
+          {q.awardReason ? <span className="muted">awarded by {q.acceptedByName}: {q.awardReason}</span> : null}
           {q.status === 'received' && r.status === 'approved' && canQuote ? (
-            <button type="button" className="btn btn-primary btn-sm" disabled={accept.isPending} onClick={() => accept.mutate(q.id)}>
-              Accept and draft order
-            </button>
+            <>
+              {r.quotesDueAt && i > 0 ? (
+                <input className="input" style={{ width: 240 }} placeholder="Why this one, not the cheapest" value={reasons[q.id] ?? ''} onChange={(e) => setReasons((x) => ({ ...x, [q.id]: e.target.value }))} />
+              ) : null}
+              <button type="button" className="btn btn-primary btn-sm" disabled={accept.isPending || Boolean(r.quotesDueAt && i > 0 && (reasons[q.id] ?? '').trim().length < 10)} onClick={() => accept.mutate(q.id)}>
+                {r.quotesDueAt ? 'Award and draft order' : 'Accept and draft order'}
+              </button>
+            </>
           ) : null}
         </div>
       ))}
-      {list.data && list.data.length === 0 ? <span className="muted">No quotes yet</span> : null}
-      {canQuote && r.status === 'approved' ? (
+      {raw.data && raw.data.quotations.length === 0 ? <span className="muted">No quotes yet</span> : null}
+      {canQuote && r.status === 'approved' && !(r.quotesDueAt && !sealedUntil) ? (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <select className="input" style={{ width: 180 }} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
             <option value="">Supplier…</option>
@@ -591,6 +628,109 @@ function OrdersTab({ can }: { can: (k: string) => boolean }) {
   );
 }
 
+type StockCount = { id: string; number: number; status: 'submitted' | 'approved' | 'rejected'; note: string | null; countedByName: string; createdAt: string; decidedByName: string | null; decisionNote: string | null; lines: Array<{ item: Item; systemQty: number; countedQty: number; variance: number }> };
+
+/** Physical counts: what was found on the shelf, approved by someone else before the stock changes. */
+function CountsTab({ canSubmit, canApprove }: { canSubmit: boolean; canApprove: boolean }) {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const items = useItems(canSubmit);
+  const list = useQuery({ queryKey: ['procurement', 'counts'], queryFn: async () => (await apiFetch<{ counts: StockCount[] }>('/inventory/counts')).counts });
+  const [counted, setCounted] = useState<Record<string, string>>({});
+  const [note, setNote] = useState('');
+  const lines = Object.entries(counted).filter(([, v]) => v !== '').map(([itemId, v]) => ({ itemId, countedQty: Number(v) }));
+  const submit = useMutation({
+    mutationFn: () => apiFetch('/inventory/counts', { method: 'POST', body: JSON.stringify({ note: note.trim() || null, lines }) }),
+    onSuccess: () => {
+      showToast('Count submitted for approval');
+      setCounted({});
+      setNote('');
+      void qc.invalidateQueries({ queryKey: ['procurement'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not submit the count')),
+  });
+  const decide = useMutation({
+    mutationFn: ({ id, step, note: n }: { id: string; step: 'approve' | 'reject'; note?: string }) => apiFetch(`/inventory/counts/${id}/${step}`, { method: 'POST', body: JSON.stringify(n ? { note: n } : {}) }),
+    onSuccess: (_d, v) => {
+      showToast(v.step === 'approve' ? 'Count approved: differences are in the stock ledger' : 'Count rejected');
+      void qc.invalidateQueries({ queryKey: ['procurement'] });
+    },
+    onError: (e) => showToast(errorText(e, 'Could not decide the count')),
+  });
+  return (
+    <>
+      {canSubmit ? (
+        <Card style={{ marginBottom: 16 }}>
+          <div className="card-h">
+            <h3>Count the shelf</h3>
+          </div>
+          <div style={{ padding: 12, display: 'grid', gap: 6, fontSize: 13 }}>
+            {(items.data ?? []).map((i) => (
+              <div key={i.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <span style={{ flex: '1 1 220px' }}>
+                  {i.name} <span className="muted">· system {i.quantity ?? 0}</span>
+                </span>
+                <input className="input" style={{ width: 110 }} type="number" min={0} placeholder="Counted" value={counted[i.id] ?? ''} onChange={(e) => setCounted((c) => ({ ...c, [i.id]: e.target.value }))} />
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input className="input" style={{ flex: '1 1 240px' }} placeholder="Note, e.g. month-end count" value={note} onChange={(e) => setNote(e.target.value)} />
+              <button type="button" className="btn btn-primary btn-sm" disabled={lines.length === 0 || submit.isPending} onClick={() => submit.mutate()}>
+                Submit {lines.length || ''} item(s) for approval
+              </button>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+      <Card>
+        <div style={{ padding: 12, display: 'grid', gap: 8, fontSize: 13 }}>
+          {list.data && list.data.length === 0 ? <span className="muted">No counts yet</span> : null}
+          {(list.data ?? []).map((c) => (
+            <div key={c.id} style={{ padding: '8px 10px', border: '1px solid var(--color-border)', borderRadius: 10, display: 'grid', gap: 4 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>
+                  <strong>Count #{c.number}</strong> <Badge variant={c.status === 'approved' ? 'success' : c.status === 'rejected' ? 'muted' : 'yellow'}>{c.status}</Badge>
+                  <span className="muted">
+                    {' '}
+                    · by {c.countedByName} · {day(c.createdAt)}
+                    {c.decidedByName ? ` · decided by ${c.decidedByName}` : ''}
+                    {c.note ? ` · ${c.note}` : ''}
+                    {c.decisionNote ? ` · ${c.decisionNote}` : ''}
+                  </span>
+                </span>
+                {c.status === 'submitted' && canApprove ? (
+                  <span style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="btn btn-primary btn-sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: c.id, step: 'approve' })}>
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={decide.isPending}
+                      onClick={() => {
+                        const why = window.prompt('Why is this count rejected?');
+                        if (why && why.trim().length >= 3) decide.mutate({ id: c.id, step: 'reject', note: why.trim() });
+                      }}
+                    >
+                      Reject
+                    </button>
+                  </span>
+                ) : null}
+              </div>
+              {c.lines.map((l) => (
+                <div key={l.item.id} className="muted">
+                  {l.item.name}: system {l.systemQty}, counted {l.countedQty}
+                  {l.variance ? <strong style={{ color: l.variance < 0 ? 'var(--color-danger, #c44)' : undefined }}> ({l.variance > 0 ? '+' : ''}{l.variance})</strong> : ' (agrees)'}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </Card>
+    </>
+  );
+}
+
 type Contract = { id: string; supplier: { id: string; name: string }; item: { id: string; name: string }; unitCostBdt: number; validFrom: string; validTo: string; reference: string | null; active: boolean; createdByName: string };
 
 /** Prices agreed with suppliers: an order to that supplier may not price the item above one while it runs. */
@@ -715,6 +855,7 @@ export default function ProcurementPage({ portal }: { portal: 'admin' | 'desk' }
       ['orders', 'Purchase orders', can('purchaseorder:create') || can('goodsreceipt:create') || can('ledger:read')],
       ['requisitions', 'Requisitions', can('requisition:create') || can('requisition:approve')],
       ['suppliers', 'Suppliers', can('inventory:read')],
+      ['counts', 'Stock counts', can('stockcount:submit') || can('stockcount:approve')],
       ['contracts', 'Contracts', can('supplier:administer') || can('purchaseorder:create') || can('ledger:read')],
       ['payables', 'Payables', can('ledger:read') || can('purchaseorder:create')],
     ] as const
@@ -748,6 +889,8 @@ export default function ProcurementPage({ portal }: { portal: 'admin' | 'desk' }
         <RequisitionsTab can={can} />
       ) : tab === 'suppliers' ? (
         <SuppliersTab canAdminister={can('supplier:administer')} />
+      ) : tab === 'counts' ? (
+        <CountsTab canSubmit={can('stockcount:submit')} canApprove={can('stockcount:approve')} />
       ) : tab === 'contracts' ? (
         <ContractsTab canAdminister={can('supplier:administer')} />
       ) : (

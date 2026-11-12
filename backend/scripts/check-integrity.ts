@@ -314,6 +314,16 @@ export function rules(prisma: PrismaClient): Rule[] {
           AND (${org}::text IS NULL OR b."organizationId" = ${org})`,
     },
     {
+      rule: 'approved-count-is-in-the-stock-ledger',
+      why: 'an approved stock count moved each difference it found through the stock ledger; a difference with no movement behind it changed the books and not the shelf, or the reverse',
+      query: (org) => prisma.$queryRaw`
+        SELECT l."id", 'count ' || c."seq" || ': variance ' || (l."countedQty" - l."systemQty") || ' vs ledger ' ||
+               COALESCE((SELECT SUM(m."delta") FROM "StockMovement" m WHERE m."refType" = 'stockCount' AND m."refId" = c."id" AND m."itemId" = l."itemId"), 0) AS detail
+        FROM "StockCountLine" l JOIN "StockCount" c ON c."id" = l."countId"
+        WHERE c."status" = 'approved' AND (${org}::text IS NULL OR c."organizationId" = ${org})
+          AND (l."countedQty" - l."systemQty") <> COALESCE((SELECT SUM(m."delta") FROM "StockMovement" m WHERE m."refType" = 'stockCount' AND m."refId" = c."id" AND m."itemId" = l."itemId"), 0)`,
+    },
+    {
       rule: 'bank-match-agrees',
       why: 'a statement line is matched to a book line on the same account, of the same clinic, for the same amount; any other match reconciles what does not agree',
       query: (org) => prisma.$queryRaw`
