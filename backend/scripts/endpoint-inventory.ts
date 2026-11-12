@@ -31,7 +31,19 @@ export type Classification =
   | 'PUBLIC_OR_TOKEN'
   | 'CROSS_ORG_INTEGRATION'
   | 'MIXED_SELF_OR_STAFF'
+  | 'GLOBAL_REFERENCE'
   | 'UNKNOWN';
+
+/**
+ * Tables that hold no clinic's data: the subscription plans every clinic is
+ * offered and the permission vocabulary every role is built from. Neither has
+ * a tenant key because neither belongs to a tenant. A handler that only READS
+ * these has nothing of another clinic's to leak; one that writes them, or
+ * touches anything else as well, is not covered by this and is classified by
+ * the rules below.
+ */
+const GLOBAL_REFERENCE_MODELS = new Set(['subscriptionPlan', 'permission']);
+const READS = new Set(['findMany', 'findFirst', 'findUnique', 'findFirstOrThrow', 'findUniqueOrThrow', 'count']);
 
 export type Endpoint = {
   method: string;
@@ -204,6 +216,12 @@ function analyse(file: string, src: string, prefix: string): Endpoint[] {
     } else if (!models.length) {
       classification = 'IDENTITY';
       why = 'no database access in the handler';
+    } else if (
+      models.every((mod) => GLOBAL_REFERENCE_MODELS.has(mod)) &&
+      [...body.matchAll(/prisma\.\w+\.(\w+)\(/g)].every((x) => READS.has(x[1]!))
+    ) {
+      classification = 'GLOBAL_REFERENCE';
+      why = `reads only tables that hold no clinic's data (${models.join(', ')})`;
     }
 
     found.push({
@@ -244,6 +262,7 @@ const ORDER: Classification[] = [
   'PUBLIC_OR_TOKEN',
   'MIXED_SELF_OR_STAFF',
   'CROSS_ORG_INTEGRATION',
+  'GLOBAL_REFERENCE',
   'UNKNOWN',
 ];
 
@@ -276,6 +295,7 @@ function markdown(rows: Endpoint[]): string {
     PUBLIC_OR_TOKEN: 'no session guard: public, or authorized by a token in the URL',
     MIXED_SELF_OR_STAFF: 'one guard admits staff **or** the subject of the record',
     CROSS_ORG_INTEGRATION: 'deliberate cross-organisation integration',
+    GLOBAL_REFERENCE: "reads only shared reference tables (subscription plans, the permission vocabulary) that hold no clinic's data",
     UNKNOWN: '**unresolved** — the reader could not decide; must not be assumed safe',
   };
   for (const c of ORDER) {

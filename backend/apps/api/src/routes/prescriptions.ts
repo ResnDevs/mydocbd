@@ -178,11 +178,15 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Draft not found' } });
     await assertDrugsUsable(request.user.orgId, (body.lines ?? []).map((l) => l.drugId));
 
-    if (body.lines) {
-      await prisma.prescriptionLine.deleteMany({ where: { prescriptionId: id } });
-    }
-
-    const rx = await prisma.prescription.update({
+    // One transaction: the old lines went in a statement of their own, so a
+    // failure writing the new ones left a draft with no medicines on it. The
+    // draft is claimed again inside it, so an edit cannot land on a
+    // prescription issued since the read above.
+    const rx = await prisma.$transaction(async (tx) => {
+      const still = await tx.prescription.updateMany({ where: { id, status: 'draft' }, data: { updatedAt: new Date() } });
+      if (still.count !== 1) return null;
+      if (body.lines) await tx.prescriptionLine.deleteMany({ where: { prescriptionId: id } });
+      return tx.prescription.update({
       where: { id },
       data: {
         ...(body.dx !== undefined && { dx: body.dx }),
@@ -202,7 +206,9 @@ export async function prescriptionRoutes(app: FastifyInstance) {
         }),
       },
       include: { lines: true, patient: { select: { name: true, phone: true, age: true, sex: true, blood: true, allergies: true } } },
+      });
     });
+    if (!rx) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Draft not found' } });
 
     return serializeRx(rx);
   });
@@ -225,9 +231,11 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       },
     });
     if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Prescription not found' } });
-    if (existing.status === 'issued') {
-      return reply.status(409).send({ error: { code: 'ALREADY_ISSUED', message: 'This prescription was already issued' } });
-    }
+    const refuse = (status: string) =>
+      status === 'issued'
+        ? reply.status(409).send({ error: { code: 'ALREADY_ISSUED', message: 'This prescription was already issued' } })
+        : reply.status(409).send({ error: { code: 'NOT_A_DRAFT', message: `This prescription is ${status}; only a draft can be issued` } });
+    if (existing.status !== 'draft') return refuse(existing.status);
 
     const doctor = await prisma.doctorProfile.findUnique({
       where: { id: existing.doctorId },
@@ -253,9 +261,18 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     if (bodyDx !== undefined) issueData.dx = bodyDx;
     if (clinicalNote !== undefined) issueData.clinicalNote = clinicalNote.trim() || null;
 
-    const rx = await prisma.prescription.update({
+    // The claim, not the read above, decides. Only a draft was ever meant to
+    // be issued, and the check used to be a separate statement that refused
+    // nothing but 'issued': a voided prescription could be sent to the patient,
+    // and two issues at once both went through, the second replacing the link
+    // the first had already sent by SMS.
+    const claimed = await prisma.prescription.updateMany({ where: { id, status: 'draft' }, data: issueData });
+    if (claimed.count !== 1) {
+      const now = await prisma.prescription.findUnique({ where: { id }, select: { status: true } });
+      return refuse(now?.status ?? 'issued');
+    }
+    const rx = await prisma.prescription.findUniqueOrThrow({
       where: { id },
-      data: issueData,
       include: {
         lines: true,
         patient: { select: { name: true, phone: true, age: true, sex: true, blood: true, allergies: true } },

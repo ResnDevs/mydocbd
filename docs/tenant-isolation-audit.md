@@ -320,6 +320,22 @@ database. The key now cascades (migration `20261105010000`);
 Rows already promoted in production, if a clinic was ever deleted there,
 cannot be identified by the code: see `docs/COMPLETION-PLAN.md`, open risk 1.
 
+### 9. An assistant invite could carry another clinic's chamber
+
+`POST /admin/staff/invites` and `POST /assistants/invites` took `chamberIds`
+from the body and stored them. Both checked the doctor; neither checked the
+chambers. Accepting the invite writes the list onto the assistant's link to the
+doctor and makes the first chamber the assistant's working chamber
+(`services/register.ts`), so an invite naming another clinic's chamber put that
+chamber in this clinic's assistant's hands. The queue routes refuse a foreign
+chamber on their own (`assertChamberInOrg`), so no queue was reachable through
+it; the reference itself was written, and outlived the request.
+
+Found on 2026-11-12 by the first case that ever sent these routes a request.
+`createAndSendAssistantInvite` now calls `assertChambersInOrg`, where both
+routes meet. Removing the call fails `invites an assistant only for the
+caller's own doctor and chambers`.
+
 ## Intentionally excluded
 
 - **84 IDENTITY endpoints** resolve their subject from `request.user.sub` or the
@@ -337,7 +353,8 @@ cannot be identified by the code: see `docs/COMPLETION-PLAN.md`, open risk 1.
 
 ## Not yet verified
 
-- **38 in-scope endpoints** the harness never reaches; `docs/isolation-coverage.md` lists them.
+- Nothing in scope is unreached: the harness sends a request to **396 of 396** in-scope endpoints (`docs/isolation-coverage.md`). Reached is not proved — a route reached only by a positive control is exercised, not attacked — so the by-id blocks remain the evidence, and this figure the worklist.
+- `GET /billing/plans` and `GET /admin/permissions` are out of scope as `GLOBAL_REFERENCE`: each only reads a table that holds no clinic's data.
 ### Same-organisation record ownership
 
 The 4 resource-level `MIXED_SELF_OR_STAFF` routes are now covered by

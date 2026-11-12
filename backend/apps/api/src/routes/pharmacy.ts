@@ -7,6 +7,8 @@ import { notifyUser } from '../services/push.js';
 import { takeStock } from '../lib/stock.js';
 
 const STATUSES = ['pending', 'preparing', 'ready', 'dispensed', 'cancelled'] as const;
+/** Nothing leaves these: the medicine has been handed over, or the order withdrawn. */
+const FINAL = ['dispensed', 'cancelled'] as const;
 
 function asLines(rx: { lines: Array<{ name: string; dose: string; duration: string; generic: string | null }> }) {
   return rx.lines.map((l) => ({
@@ -95,21 +97,30 @@ export async function pharmacyRoutes(app: FastifyInstance) {
       });
     }
 
-    // Only the request that moves the order into 'dispensed' deducts stock.
-    // Every PATCH saying "dispensed" used to deduct again, so a second click,
-    // or two pharmacists at once, took the medicine off the shelf twice.
-    const firstDispense =
-      body.status === 'dispensed' &&
-      (await prisma.pharmacyOrder.updateMany({ where: { id, status: { not: 'dispensed' } }, data: { status: 'dispensed' } })).count === 1;
-
-    const updated = await prisma.pharmacyOrder.update({
-      where: { id },
+    // One claim moves the order, and only out of a state that is still open.
+    // Dispensed and cancelled are final: "dispensed before" used to be judged
+    // by the current status alone, so an order set back to pending and
+    // dispensed again took the medicine off the shelf a second time, and a
+    // cancelled order could be dispensed. Only the request whose claim moves
+    // the order into 'dispensed' deducts stock, so a second click, or two
+    // pharmacists at once, deduct once.
+    const moved = await prisma.pharmacyOrder.updateMany({
+      where: { id, organizationId: request.user.orgId, status: { notIn: [...FINAL] } },
       data: {
         status: body.status,
         ...(body.note !== undefined ? { note: body.note } : {}),
-        ...(firstDispense ? { fulfilledById: request.user.sub, fulfilledAt: new Date() } : {}),
+        ...(body.status === 'dispensed' ? { fulfilledById: request.user.sub, fulfilledAt: new Date() } : {}),
       },
     });
+    if (moved.count !== 1) {
+      const now = await prisma.pharmacyOrder.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, status: true } });
+      if (!now) return reply.code(404).send({ error: { message: 'Order not found' } });
+      // Saying again what is already so is a second click, not a change.
+      if (now.status === body.status) return { id: now.id, status: now.status };
+      return reply.code(409).send({ error: { code: 'ORDER_FINAL', message: `This order is ${now.status} and cannot be changed` } });
+    }
+    const firstDispense = body.status === 'dispensed';
+    const updated = { id, status: body.status };
 
     if (body.deductInventory && firstDispense) {
       const rx = await prisma.prescription.findFirst({

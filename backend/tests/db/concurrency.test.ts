@@ -8,6 +8,8 @@ import { inventoryRoutes } from '../../apps/api/src/routes/inventory.js';
 import { pharmacyRoutes } from '../../apps/api/src/routes/pharmacy.js';
 import { appointmentRoutes } from '../../apps/api/src/routes/appointments.js';
 import { availabilityRoutes } from '../../apps/api/src/routes/availability.js';
+import { prescriptionRoutes } from '../../apps/api/src/routes/prescriptions.js';
+import { labRoutes } from '../../apps/api/src/routes/lab.js';
 import { lockAppointmentTime } from '../../apps/api/src/lib/availability.js';
 import { deleteOrganization } from '../../apps/api/src/lib/organization.js';
 
@@ -29,6 +31,7 @@ let patientId: string;
 let doctorId: string;
 let chamberId: string;
 let adminToken: string;
+let doctorToken: string;
 const patientTokens: string[] = [];
 const stamp = `${Date.now()}`;
 let seq = 0;
@@ -50,6 +53,8 @@ beforeAll(async () => {
       await pharmacyRoutes(api);
       await appointmentRoutes(api);
       await availabilityRoutes(api);
+      await prescriptionRoutes(api);
+      await labRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -59,6 +64,7 @@ beforeAll(async () => {
   const admin = await prisma.user.create({ data: { organizationId: orgId, phone: `0178${stamp.slice(-7)}`, role: 'admin' as never, name: 'Race Admin' } });
   adminToken = app.jwt.sign({ sub: admin.id, orgId, role: 'admin' as never, name: admin.name });
   const doctorUser = await prisma.user.create({ data: { organizationId: orgId, phone: `0179${stamp.slice(-7)}`, role: 'doctor' as never, name: 'Race Doctor' } });
+  doctorToken = app.jwt.sign({ sub: doctorUser.id, orgId, role: 'doctor' as never, name: doctorUser.name });
   doctorId = (await prisma.doctorProfile.create({ data: { userId: doctorUser.id, spec: 'GP', init: 'RD', grad: 'none' } })).id;
   chamberId = (await prisma.chamber.create({ data: { organizationId: orgId, doctorId, name: 'Race Room', city: 'Dhaka', address: 'Road', schedule: 'Daily' } })).id;
   patientId = (await prisma.patient.create({ data: { id: `P-RACE-${stamp}`, organizationId: orgId, name: 'Race Patient', init: 'RP', age: 40, sex: 'M', blood: 'O+', phone: `0170${stamp.slice(-7)}` } })).id;
@@ -146,6 +152,56 @@ describe('requests that arrive together', () => {
     await Promise.all(Array.from({ length: 4 }, () => dispense(order.id)));
 
     expect((await prisma.inventoryItem.findUniqueOrThrow({ where: { id: item.id } })).quantity).toBe(9);
+  });
+
+  // "Dispensed before" was judged by the status alone, so an order moved back
+  // to pending and dispensed again took the medicine off the shelf twice.
+  it('a dispensed order is final: it cannot be reopened and dispensed a second time', async () => {
+    const name = `Race Capsule ${stamp}`;
+    const item = await prisma.inventoryItem.create({ data: { organizationId: orgId, name, quantity: 10 } });
+    const order = await dispensable(name);
+    expect((await dispense(order.id)).statusCode).toBe(200);
+
+    expect((await call('PATCH', `/pharmacy/orders/${order.id}`, { status: 'pending' })).statusCode).toBe(409);
+    expect((await call('PATCH', `/pharmacy/orders/${order.id}`, { status: 'cancelled' })).statusCode).toBe(409);
+    await dispense(order.id);
+
+    expect((await prisma.pharmacyOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('dispensed');
+    expect((await prisma.inventoryItem.findUniqueOrThrow({ where: { id: item.id } })).quantity).toBe(9);
+  });
+
+  it('a cancelled order is final too', async () => {
+    const order = await dispensable(`Race Drops ${stamp}`);
+    expect((await call('PATCH', `/pharmacy/orders/${order.id}`, { status: 'cancelled' })).statusCode).toBe(200);
+    expect((await dispense(order.id)).statusCode).toBe(409);
+    expect((await prisma.pharmacyOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('cancelled');
+  });
+
+  const draftRx = (status: 'draft' | 'voided' = 'draft') =>
+    prisma.prescription.create({
+      data: { patientId, doctorId, status: status as never, lines: { create: [{ name: 'Race Rx', dose: '1', timing: '1+0+0', duration: '1 day' }] } },
+    });
+
+  // Issue refused only a prescription that was already issued, so a voided
+  // one -- withdrawn because it was wrong -- could be sent to the patient.
+  it('a voided prescription cannot be issued', async () => {
+    const rx = await draftRx('voided');
+    const res = await call('POST', `/prescriptions/${rx.id}/issue`, {}, doctorToken);
+
+    expect(res.statusCode).toBe(409);
+    const after = await prisma.prescription.findUniqueOrThrow({ where: { id: rx.id } });
+    expect(after.status).toBe('voided');
+    expect(after.shareToken).toBeNull();
+  });
+
+  it('a prescription issued twice: the second is refused and the link the patient was sent stands', async () => {
+    const rx = await draftRx();
+    const first = await call('POST', `/prescriptions/${rx.id}/issue`, {}, doctorToken);
+    expect(first.statusCode, first.body).toBe(200);
+    const second = await call('POST', `/prescriptions/${rx.id}/issue`, {}, doctorToken);
+
+    expect(second.statusCode).toBe(409);
+    expect((await prisma.prescription.findUniqueOrThrow({ where: { id: rx.id } })).shareToken).toBe(first.json().shareToken);
   });
 
   it('five patients booking one time: one of them gets it', async () => {
@@ -278,5 +334,55 @@ describe('a request arriving while another transaction holds the record', () => 
 
     expect(res.statusCode).toBe(409);
     expect((await prisma.appointmentRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe('pending');
+  });
+
+  it('an issue waits for one in progress, then is refused: the first link is not replaced', async () => {
+    const rx = await prisma.prescription.create({
+      data: { patientId, doctorId, lines: { create: [{ name: 'Held Rx', dose: '1', timing: '1+0+0', duration: '1 day' }] } },
+    });
+    const other = holding(async (tx) => {
+      await tx.prescription.update({ where: { id: rx.id }, data: { status: 'issued', shareToken: `held-${stamp}`, issuedAt: new Date() } });
+    });
+    await pause(150);
+    const res = await call('POST', `/prescriptions/${rx.id}/issue`, {}, doctorToken);
+    await other;
+
+    expect(res.statusCode).toBe(409);
+    expect((await prisma.prescription.findUniqueOrThrow({ where: { id: rx.id } })).shareToken).toBe(`held-${stamp}`);
+    expect(await prisma.historyEvent.count({ where: { patientId, payload: { path: ['prescriptionId'], equals: rx.id } } })).toBe(0);
+  });
+
+  it('an edit arriving while the draft is being issued changes nothing: the issued lines stand', async () => {
+    const rx = await prisma.prescription.create({
+      data: { patientId, doctorId, dx: 'as issued', lines: { create: [{ name: 'Issued Line', dose: '1', timing: '1+0+0', duration: '1 day' }] } },
+    });
+    const other = holding(async (tx) => {
+      await tx.prescription.update({ where: { id: rx.id }, data: { status: 'issued', shareToken: `edit-${stamp}`, issuedAt: new Date() } });
+    });
+    await pause(150);
+    const res = await call('PUT', `/prescriptions/${rx.id}`, { dx: 'edited after', lines: [{ name: 'Swapped Line', dose: '2', timing: '0+0+1', duration: '9 days' }] }, doctorToken);
+    await other;
+
+    expect(res.statusCode).toBe(404);
+    const after = await prisma.prescription.findUniqueOrThrow({ where: { id: rx.id }, include: { lines: true } });
+    expect(after.dx).toBe('as issued');
+    expect(after.lines.map((l) => l.name)).toEqual(['Issued Line']);
+  });
+
+  it('a verification waits for one in progress, then is refused: one verifier on the record', async () => {
+    const order = await prisma.labOrder.create({
+      data: { organizationId: orgId, patientId, orderedById: 'x', status: 'sample_collected', results: { create: [{ analyte: 'Hb', value: '13.1' }] } },
+    });
+    const first = new Date(Date.now() - 1000);
+    const other = holding(async (tx) => {
+      await tx.labOrder.update({ where: { id: order.id }, data: { status: 'completed', verifiedAt: first, verifiedById: 'first-verifier' } });
+    });
+    await pause(150);
+    const res = await call('POST', `/lab/orders/${order.id}/verify`);
+    await other;
+
+    expect(res.statusCode).toBe(409);
+    expect((await prisma.labOrder.findUniqueOrThrow({ where: { id: order.id } })).verifiedById).toBe('first-verifier');
+    expect(await prisma.auditLog.count({ where: { organizationId: orgId, action: 'lab.order_verified', target: order.id } })).toBe(0);
   });
 });

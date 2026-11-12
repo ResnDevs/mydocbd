@@ -364,16 +364,21 @@ export async function labRoutes(app: FastifyInstance) {
     }
 
     const now = new Date();
-    await prisma.$transaction([
-      prisma.labResult.updateMany({
+    // The order is claimed first, and only while unverified. The check above
+    // was the only one, so two verifiers at once both signed: the second
+    // replaced the first's name on a report already released, and both were
+    // audited as the releaser.
+    const claimed = await prisma.$transaction(async (tx) => {
+      const mine = await tx.labOrder.updateMany({
+        where: { id, organizationId: request.user.orgId, verifiedAt: null },
+        data: { status: 'completed', verifiedAt: now, verifiedById: request.user.sub },
+      });
+      if (mine.count !== 1) return false;
+      await tx.labResult.updateMany({
         where: { orderId: id },
         data: { verifiedById: request.user.sub, verifiedAt: now },
-      }),
-      prisma.labOrder.update({
-        where: { id },
-        data: { status: 'completed', verifiedAt: now, verifiedById: request.user.sub },
-      }),
-      prisma.auditLog.create({
+      });
+      await tx.auditLog.create({
         data: {
           organizationId: request.user.orgId,
           actorId: request.user.sub,
@@ -383,8 +388,12 @@ export async function labRoutes(app: FastifyInstance) {
           target: id,
           detail: `${order.results.length} result${order.results.length === 1 ? '' : 's'} released`,
         },
-      }),
-    ]);
+      });
+      return true;
+    });
+    if (!claimed) {
+      return reply.status(409).send({ error: { code: 'ALREADY_VERIFIED', message: 'Already verified.' } });
+    }
 
     return { status: 'completed', verifiedAt: now.toISOString(), released: order.results.length };
   });

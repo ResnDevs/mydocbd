@@ -29,6 +29,20 @@ export async function assertChamberInOrg(orgId: string, chamberId: string | unde
   return chamber.id;
 }
 
+/**
+ * Every chamber in a list, inside the organisation, or refuse the whole list.
+ * One query for the lot; the same 404 whether an id is unknown or another
+ * clinic's.
+ */
+export async function assertChambersInOrg(orgId: string, chamberIds: string[]) {
+  const ids = [...new Set(chamberIds.map((c) => c.trim()).filter(Boolean))];
+  if (ids.length === 0) return;
+  const found = await prisma.chamber.count({ where: { id: { in: ids }, organizationId: orgId } });
+  if (found !== ids.length) {
+    throw Object.assign(new Error('Chamber not found'), { statusCode: 404 });
+  }
+}
+
 /** A doctor inside the caller's organisation, or refuse. 404 for the same reason. */
 export async function assertDoctorInOrg(orgId: string, doctorId: string | undefined | null) {
   const id = doctorId?.trim();

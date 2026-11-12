@@ -3,6 +3,7 @@ import { loadEnv } from '@connected-care/backend-shared';
 import { prisma } from '@connected-care/db';
 import { sendEmail } from './email.js';
 import { sendSms } from './sms.js';
+import { assertChambersInOrg } from '../lib/chamber-scope.js';
 
 export type AssistantInviteInput = {
   organizationId: string;
@@ -56,6 +57,13 @@ export async function createAndSendAssistantInvite(input: AssistantInviteInput):
   const expiresAt = new Date(Date.now() + 7 * 86400000);
   const phone = input.phone?.replace(/\s/g, '') || null;
   const email = input.email?.trim().toLowerCase() || null;
+
+  // The chambers the assistant will work in came straight from the body, at
+  // both routes that invite. Accepting the invite writes them onto the
+  // assistant's link to the doctor and makes the first one their working
+  // chamber, so an invite naming another clinic's chamber put that chamber in
+  // this clinic's assistant's hands. Checked here, where both routes meet.
+  await assertChambersInOrg(input.organizationId, input.chamberIds);
 
   const invite = await prisma.assistantInvite.create({
     data: {

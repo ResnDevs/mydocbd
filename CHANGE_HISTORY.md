@@ -35,6 +35,46 @@
 
 ## Log
 
+### 2026-11-12 17:10 (UTC+06:00) — Phase 1: five defects closed, every in-scope endpoint reached
+
+**Who:** Claude Code (Claude Fable 5.2), on the owner's (ResnDevs) approval of the master plan · **Where:** `main`, in the commit that adds this entry
+
+**Defects — each proved by a test that fails on the code before the fix**
+
+- ✏️ **Modified** `backend/apps/api/src/routes/prescriptions.ts` — **issue** refused only a prescription already issued, so a **voided one could be issued and sent to the patient**, and its check and update were separate statements, so two issues at once both succeeded and the second replaced the link the first had sent by SMS. Issue is now one conditional claim on `status = 'draft'`; anything else answers 409. **Edit** (`PUT /prescriptions/:id`) deleted the old lines in a statement of its own; it is one transaction that claims the draft again, so a failure cannot leave a draft with no lines and an edit cannot land on a prescription being issued.
+- ✏️ **Modified** `routes/pharmacy.ts` — **a dispensed or cancelled order is final.** "Dispensed before" was judged by the current status, so an order set back to pending and dispensed again **deducted stock twice**, and a cancelled order could be dispensed. One claim moves the order, only out of an open state; repeating the state it is in is a no-op (200), any other change answers 409.
+- ✏️ **Modified** `routes/lab.ts` — **verification is a claim** on `verifiedAt: null` inside the transaction. Two verifiers at once both signed; the second replaced the first's name on a released report and both were audited as the releaser.
+- ✏️ **Modified** `services/assistant-invite.ts`, `lib/chamber-scope.ts` (➕ `assertChambersInOrg`) — 🔎 **found by the new isolation cases:** `POST /admin/staff/invites` and `POST /assistants/invites` stored `chamberIds` from the body unchecked, and accepting the invite made the first one the assistant's working chamber — **another clinic's, if the invite named it.** Checked where both routes meet. Recorded as defect 9 in `docs/tenant-isolation-audit.md`.
+
+**Tenant isolation**
+
+- ✏️ **Modified** `backend/tests/db/cross-tenant.test.ts` — **377 cases (was 367)**: the 36 endpoints the harness had never sent a request to — own-clinic creates (staff, doctors, drugs, price list, donors, patients, roles, an owner's doctor and chamber, the organisation's own details), invites, the chamber and donor-contact lists, content under a key both clinics use (edit, history, revert), uploads (logo, signature, avatars, patient avatar and report) and where each is served, two-factor and push tokens, assistant and doctor preferences, announcements, teleconsult, subscription payment, and record-share lookup and import with a revoked and an expired code. The harness now registers the auth routes. **Isolation coverage 396 of 396 (was 360 of 398).**
+- ✏️ **Modified** `backend/scripts/endpoint-inventory.ts` — new classification **`GLOBAL_REFERENCE`**: a handler that only reads tables holding no clinic's data (`SubscriptionPlan`, `Permission`). `GET /billing/plans` and `GET /admin/permissions` were the two unresolved endpoints; **0 unresolved** now.
+- ✏️ **Modified** `backend/tests/db/concurrency.test.ts` — **20 (was 13)**: the pharmacy, prescription and lab cases above, three of them holding the row in a competing transaction.
+- ⚙️ **Config** — regenerated `docs/endpoint-inventory.md` and `docs/isolation-coverage.md`; figures and the fixed-defects table in `docs/COMPLETION-PLAN.md`, `docs/feature-status.md`, `docs/testing.md`, `docs/tenant-isolation-audit.md`; Phase 0 and 1 marked done in the master plan.
+
+- 🔎 **Diagnosed** — mutations: the five new defect tests **failed on the old code** (run before the fixes); the draft claim in the edit removed → its test fails; **7 tenancy guards removed in turn** (contact and email-log list filters, the chamber list filter, the invite's chamber check and its doctor filter, the teleconsult filter, the announcement audience) → **all 7 killed**. Not mutated: the patient-avatar clinic check, which `assertOwnPatientOrStaff` backs.
+- 🔎 **Diagnosed** — the new two-factor case failed one run in three: it looked up "the clinic's admin" after an earlier case had created a second one. It reads the user from the token now; five runs in a row pass.
+- ✅ **Verified** — API typecheck **0 errors**; scripts, packages and tests typecheck clean; `npm test` **105 passed**; `npm run test:db` **620 passed** on the scratch database `cc_check`; `check-rbac`, `check-roles-api`, `check-route-guards`, `check-guard-parity` (168 mappings), `check-body-validation` all pass. No schema change, so no migration. No frontend change: the pharmacy page already offers no action on a dispensed or cancelled order.
+
+⚠️ **Notes**
+
+- ⚠️ **Not deployed.** Production still runs `72539c1` with all five defects until this is pushed.
+- A dispense still deducts **one unit per prescription line** whatever was prescribed; fixing that needs the dispensing lines planned for Phase 3.
+- `PushToken` has no key to its user or clinic, so its rows outlive a deleted clinic. Harmless (a token is looked up by user id), but it is data left behind; not changed here.
+- Corrects the entry below: it called `PUT /prescriptions/:id` a fourth defect "not yet proved by a test"; all four are proved now, and a fifth was found.
+
+### 2026-11-12 16:40 (UTC+06:00) — Master plan for everything still left; four defects found by reading
+
+**Who:** Claude Code (Claude Fable 5.2), asked by the owner (ResnDevs): "inspect the entire project … create an implementation plan before writing any code … complete everything what is left" · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `docs/superpowers/plans/2026-11-12-complete-what-is-left.md` — fifteen phases (0–14) covering every open item in the 2026-11-12 "What is left" entry and `docs/feature-status.md`, with files, interfaces, proof owed, what stays blocked, and six decisions for the owner. **No code changed.**
+- 🔎 **Diagnosed** (by reading, **not yet proved by a test**) — `POST /prescriptions/:id/issue` refuses only an issued prescription, so a **voided one can be issued again**, and its check and update are separate statements; `PATCH /pharmacy/orders/:id` deducts stock again when a dispensed order is set back and dispensed a second time, and always deducts 1 per line; `POST /lab/orders/:id/verify` is check-then-write; `PUT /prescriptions/:id` replaces lines outside a transaction.
+- 🔎 **Diagnosed** — ten catalogue permissions are used by no route: `queue:read`, `specimen:collect`, `result:release`, `result:amend`, `labqc:read`, `labqc:record`, `inventory:transfer`, `discount:approve`, `incident:create`, `incident:review`.
+- 🔎 **Diagnosed** — stale documents: `backend/docs/01-architecture.md` (Fastify 4, four roles), the header and verification table of `docs/COMPLETION-PLAN.md`, "Measured size" in `docs/feature-status.md`.
+- ✅ **Verified** — nothing run; read-only inspection at `b730f6d`. The scratch database container `backend-postgres-1` is up with `cc_check` and `cc_shadow`.
+- ⚠️ **Notes** — the four defects are live in production until Phase 1 lands. `backend/.env` points at `connectedcare`, not the scratch database; every test command must set `DATABASE_URL`.
+
 ### 2026-11-12 16:10 (UTC+06:00) — 🚀 Production deploy of `72539c1` confirmed
 
 **Who:** Claude Code (Claude Opus 5.5) · **Where:** `main` @ `72539c1` → Vercel `mydocbd-api`, `mydocbd`

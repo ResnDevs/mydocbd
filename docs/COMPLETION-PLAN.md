@@ -29,7 +29,7 @@ what the `revision` field makes visible.
 |---|---|---|---|---|---|---|
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
-| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 367 tests, 360 of 398 endpoints exercised (`docs/isolation-coverage.md`) | PARTIALLY IMPLEMENTED | 38 in-scope endpoints never reached: the 2FA and push-token routes (own account), own-clinic creates that take a body (staff, doctors, invites, drugs, roles, patients, services, announcements), uploads (logo, signature, avatar), CMS content by key, blood-donor contact lists, subscription payment, record-share lookup and import |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 377 tests, 396 of 396 in-scope endpoints exercised (`docs/isolation-coverage.md`) | IMPLEMENTED, TESTS INCOMPLETE | every in-scope endpoint is reached; reached is not attacked, and a route reached only by its positive control is not proved. The last 36 were reached on 2026-11-12 and one of them was a defect (an invite carrying another clinic's chamber) |
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 21 tests, 9 proved against the defects | COMPLETE AND VERIFIED for these 4 routes and for report files and uploaded images | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
@@ -127,11 +127,20 @@ reuse the token.
 | Lab results could store another clinic's test or order line, an admission another clinic's doctor as admitting, and a new lab test could join another clinic's panel | `routes/lab.ts`, `routes/hospital.ts` | 4 cases fail against the old handlers, plus the admissions list case |
 | A prescription line could name another clinic's private drug, on create and on edit; the edit and issue bodies were type casts that turned malformed input into a 500 | `routes/prescriptions.ts`, `lib/chamber-scope.ts` `assertDrugsUsable` | the case fails with either check removed, and with validation removed |
 | A clinic administrator could take over any account in the clinic — the owner's, or a doctor's, prescribing under their name — by changing its email and using forgot-password; and could switch the owner off | `routes/admin-mgmt.ts` `assertMayEdit` | 4 tests fail against the old handler; the email rule alone mutation-proven |
+| A **voided prescription could be issued** and sent to the patient; two issues at once both went through, the second replacing the link already sent by SMS; an edit could land on a prescription being issued | `routes/prescriptions.ts` | 3 tests fail against the old code, two of them holding the row; the edit's claim removed fails its test |
+| A dispensed pharmacy order could be set back to pending and dispensed again, **deducting stock twice**; a cancelled one could be dispensed | `routes/pharmacy.ts` | 2 tests fail against the old code |
+| Two verifiers at once both signed a lab order, the second replacing the first's name on a released report | `routes/lab.ts` | held-row test fails against the old code |
+| An assistant invite could carry another clinic's chamber, which became the assistant's working chamber on acceptance | `services/assistant-invite.ts` `assertChambersInOrg` | 1 test fails against the old code and with the call removed |
 | **A clinic could mark its own subscription paid without paying** — by posting `{"status":"VALID"}` to the IPN, by `demoMode: true` on `/billing/confirm`, by `/billing/demo-complete`, or with a `val_id` from an earlier or cheaper payment | `routes/payments.ts`, `lib/payment-confirm.ts` | 11 of 12 tests fail against the old code; 7 targeted mutations each caught |
 
 ## Next task, precisely
 
-Phase 1b: extend `cross-tenant.test.ts` toward the 38 in-scope endpoints it
+The live plan is `docs/superpowers/plans/2026-11-12-complete-what-is-left.md`;
+its Phase 1 (four defects, and the last unreached endpoints) is done and Phase 2
+(prescription amendments, lab report versions and quality control) is next.
+What follows is the earlier note on Phase 1b, kept for its ordering advice.
+
+Phase 1b: extend `cross-tenant.test.ts` toward the in-scope endpoints it
 never reaches, listed by file in `docs/isolation-coverage.md` (regenerate with
 `backend/scripts/isolation-coverage.ts`). New cases belong in the by-id block,
 whose near control is what makes a refusal mean something. Order by blast
@@ -447,8 +456,8 @@ checked against their documentation, and neither integration is enabled.
 
 ## Open risks
 
-1. **38 in-scope endpoints are never reached by the cross-tenant harness**
-   (`docs/isolation-coverage.md`). Five defects were found in or around the
+1. **Every in-scope endpoint is now reached by the cross-tenant harness, which is not the same as proved**
+   (`docs/isolation-coverage.md`, 396 of 396). A ninth defect, an invite carrying another clinic's chamber, was found reaching the last 36 on 2026-11-12. Five defects were found in or around the
    first 81 examined, a sixth — lab results and admissions storing other clinics' references — in the positive-control cases added on 2026-10-29, and two more on 2026-11-05 while reaching 30 of the remaining 68: report files and uploaded images readable across patients and clinics, and a deleted clinic's drugs joining the global catalogue.
    **Production may already hold such drugs** if a clinic was ever deleted there: they cannot be told from real catalogue entries by code alone, so the owner should read `SELECT name, manufacturer FROM "Drug" WHERE "organizationId" IS NULL AND "medexBrandId" IS NULL` and remove what was a clinic's own.
 2. **`User.passwordPlain` may still hold plaintext credentials in production.**

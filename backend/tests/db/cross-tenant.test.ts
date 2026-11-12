@@ -52,6 +52,7 @@ import { procurementRoutes } from '../../apps/api/src/routes/procurement.js';
 import { clinicalNoteRoutes } from '../../apps/api/src/routes/clinical-notes.js';
 import { cashierRoutes } from '../../apps/api/src/routes/cashier.js';
 import { patientMergeRoutes } from '../../apps/api/src/routes/patient-merge.js';
+import { authRoutes } from '../../apps/api/src/routes/auth.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -399,6 +400,7 @@ beforeAll(async () => {
       await clinicalNoteRoutes(api);
       await cashierRoutes(api);
       await patientMergeRoutes(api);
+      await authRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -3365,3 +3367,286 @@ describe('identifiers and clinic-wide actions reached by hand', () => {
   });
 });
 
+describe("the caller's own clinic and own account, where nothing in the request names either", () => {
+  // The endpoints the harness had never sent a request to. Most take no
+  // identifier: the clinic comes from the session. What can still go wrong is
+  // an identifier inside the body, a list that forgets its filter, or a write
+  // keyed by something the other clinic also has -- so the far clinic holds a
+  // row of each kind first, and is re-read afterwards.
+  const phone = () => `013${String(Date.now()).slice(-5)}${String(++seq).padStart(3, '0')}`;
+  // From the token, not by looking for "the clinic's admin": the first case
+  // below creates a second one, and a query for either would pick at random.
+  const userOf = (t: Tenant, role: 'admin' | 'doctor') => (app.jwt.decode(t.tokens[role]) as { sub: string }).sub;
+  const upload = (url: string, role: 'admin' | 'doctor' | 'patient', bytes = 'PNGBYTES') => {
+    const boundary = `----own${++seq}`;
+    const payload = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="pic.png"\r\nContent-Type: image/png\r\n\r\n`),
+      Buffer.from(bytes),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    return app.inject({ method: 'POST', url: `/api/v1${url}`, payload, headers: { authorization: `Bearer ${near.tokens[role]}`, 'content-type': `multipart/form-data; boundary=${boundary}` } });
+  };
+  const keyOf = (url: string) => decodeURIComponent(url.split('/avatars/')[1]!);
+
+  it("creates staff, doctors, drugs, prices, donors, patients and roles in the caller's clinic", async () => {
+    const before = {
+      users: await prisma.user.count({ where: { organizationId: far.orgId } }),
+      drugs: await prisma.drug.count({ where: { organizationId: far.orgId } }),
+      services: await prisma.serviceItem.count({ where: { organizationId: far.orgId } }),
+      donors: await prisma.bloodDonor.count({ where: { organizationId: far.orgId } }),
+      patients: await prisma.patient.count({ where: { organizationId: far.orgId } }),
+      roles: await prisma.accessRole.count({ where: { organizationId: far.orgId } }),
+      chambers: await prisma.chamber.count({ where: { organizationId: far.orgId } }),
+    };
+    const org = async (found: Promise<{ organizationId: string | null } | null>) => (await found)?.organizationId;
+
+    const doctor = await call('POST', '/admin/doctors', 'admin', { name: 'Own Doctor Two', phone: phone(), password: 'secret-pass-1', specialty: 'Medicine', bmdc: 'A-1' });
+    expect(doctor.statusCode, doctor.body).toBe(201);
+    expect(await org(prisma.user.findUnique({ where: { id: doctor.json().userId } }))).toBe(near.orgId);
+
+    const staff = await call('POST', '/admin/staff', 'admin', { name: 'Own Staff Two', phone: phone(), password: 'secret-pass-1', role: 'admin' });
+    expect(staff.statusCode, staff.body).toBe(201);
+    expect(await org(prisma.user.findUnique({ where: { id: staff.json().id } }))).toBe(near.orgId);
+
+    const drug = await call('POST', '/admin/drugs', 'admin', { name: `Own Brand ${++seq}`, generic: 'Ownamol', strength: '5mg', form: 'tablet', manufacturer: 'Own Pharma', organizationId: far.orgId });
+    expect(drug.statusCode, drug.body).toBe(201);
+    expect(await org(prisma.drug.findUnique({ where: { id: drug.json().id } }))).toBe(near.orgId);
+
+    // The same code the other clinic already uses: unique per clinic, not across them.
+    const code = `SVC${++seq}`;
+    await prisma.serviceItem.create({ data: { organizationId: far.orgId, code, name: `${MARKER} service` } });
+    const service = await call('POST', '/billing/services', 'admin', { code, name: 'Own service', priceBdt: 100 });
+    expect(service.statusCode, service.body).toBe(200);
+    expect(service.body).not.toContain(MARKER);
+    expect(await org(prisma.serviceItem.findUnique({ where: { id: service.json().id } }))).toBe(near.orgId);
+
+    const donor = await call('POST', '/admin/blood/donors', 'admin', { name: 'Own Donor', mobile: phone(), bloodGroup: 'O+', organizationId: far.orgId });
+    expect(donor.statusCode, donor.body).toBe(201);
+    expect(await org(prisma.bloodDonor.findUnique({ where: { id: donor.json().id } }))).toBe(near.orgId);
+
+    const patient = await call('POST', '/patients', 'admin', { name: 'Own Registered', age: 30, sex: 'F', blood: 'A+', phone: phone(), organizationId: far.orgId });
+    expect(patient.statusCode, patient.body).toBe(201);
+    expect(await org(prisma.patient.findUnique({ where: { id: patient.json().id } }))).toBe(near.orgId);
+
+    const role = await call('POST', '/admin/roles', 'admin', { name: `Own role ${++seq}`, permissions: ['patient:read'] });
+    expect(role.statusCode, role.body).toBe(201);
+    expect(await org(prisma.accessRole.findUnique({ where: { id: role.json().id } }))).toBe(near.orgId);
+
+    const orgDoctor = await call('POST', '/org/doctors', 'owner', { name: 'Own Org Doctor', phone: phone(), password: 'secret-pass-1', specialty: 'Surgery', chamber: { name: 'Own new chamber', city: 'Dhaka', address: 'Road 2', schedule: 'Daily 9-5' } });
+    expect(orgDoctor.statusCode, orgDoctor.body).toBe(201);
+    expect(await org(prisma.chamber.findUnique({ where: { id: orgDoctor.json().chambers[0].id } }))).toBe(near.orgId);
+
+    const renamed = await call('PATCH', '/admin/organization', 'admin', { supportPhone: '01700000000', id: far.orgId, organizationId: far.orgId });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    expect(renamed.json().id).toBe(near.orgId);
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: far.orgId } })).supportPhone).not.toBe('01700000000');
+
+    expect({
+      users: await prisma.user.count({ where: { organizationId: far.orgId } }),
+      drugs: await prisma.drug.count({ where: { organizationId: far.orgId } }),
+      services: await prisma.serviceItem.count({ where: { organizationId: far.orgId } }),
+      donors: await prisma.bloodDonor.count({ where: { organizationId: far.orgId } }),
+      patients: await prisma.patient.count({ where: { organizationId: far.orgId } }),
+      roles: await prisma.accessRole.count({ where: { organizationId: far.orgId } }),
+      chambers: await prisma.chamber.count({ where: { organizationId: far.orgId } }),
+    }).toEqual({ ...before, services: before.services + 1 });
+  });
+
+  it("invites an assistant only for the caller's own doctor and chambers", async () => {
+    const invite = (url: string, role: 'admin' | 'doctor', extra: Record<string, unknown>) =>
+      call('POST', url, role, { name: 'Invited', phone: phone(), perms: [], chamberIds: [near.chamberId], ...extra });
+    const stored = async (res: { json: () => { inviteToken: string } }) => prisma.assistantInvite.findUniqueOrThrow({ where: { token: res.json().inviteToken } });
+
+    const own = await invite('/admin/staff/invites', 'admin', { doctorId: near.doctorId });
+    expect(own.statusCode, own.body).toBe(201);
+    expect(await stored(own)).toMatchObject({ organizationId: near.orgId, doctorId: near.doctorId });
+    expect((await invite('/admin/staff/invites', 'admin', { doctorId: far.doctorId })).statusCode).toBe(404);
+
+    const byDoctor = await invite('/assistants/invites', 'doctor', {});
+    expect(byDoctor.statusCode, byDoctor.body).toBe(200);
+    expect(await stored(byDoctor)).toMatchObject({ organizationId: near.orgId, doctorId: near.doctorId });
+
+    // An invite carries the chambers the assistant will work in, and accepting
+    // it makes the first of them the assistant's working chamber.
+    const invites = await prisma.assistantInvite.count();
+    for (const [url, role, extra] of [['/admin/staff/invites', 'admin', { doctorId: near.doctorId }], ['/assistants/invites', 'doctor', {}]] as const) {
+      const res = await invite(url, role, { ...extra, chamberIds: [near.chamberId, far.chamberId] });
+      expect(res.statusCode, `${url}: ${res.body}`).toBe(404);
+      expect(res.body).not.toContain(MARKER);
+    }
+    expect(await prisma.assistantInvite.count()).toBe(invites);
+  });
+
+  it("lists the caller's chambers, donor contacts and email log only", async () => {
+    for (const t of [near, far]) {
+      await prisma.bloodContactSubmission.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} asker`, mobile: '01700000001', subject: `${tagOf(t)} subject`, message: `${tagOf(t)} message` } });
+      await prisma.bloodEmailLog.create({ data: { organizationId: t.orgId, kind: 'contact', toAddress: `${tagOf(t).toLowerCase()}@example.test`, subject: `${tagOf(t)} mail` } });
+    }
+    for (const [url, role, own] of [['/chambers', 'admin', 'OWN Chamber'], ['/admin/blood/contacts', 'admin', 'OWN asker'], ['/admin/blood/email-logs', 'admin', 'OWN mail']] as const) {
+      const res = await call('GET', url, role);
+      expect(res.statusCode, `${url}: ${res.body}`).toBe(200);
+      expect(res.body, url).toContain(own);
+      expect(res.body, url).not.toContain(MARKER);
+      expect(res.body.toLowerCase(), url).not.toContain(MARKER.toLowerCase());
+    }
+  });
+
+  it("edits, lists the history of and reverts only the caller's content, under a key both clinics use", async () => {
+    const key = `shared.key.${++seq}`;
+    const theirs = await prisma.contentEntry.create({ data: { organizationId: far.orgId, locale: 'en', key, value: `${MARKER} copy`, version: 7 } });
+    await prisma.organization.update({ where: { id: far.orgId }, data: { settings: { [`cmsHistory:en:${key}`]: [{ version: 6, value: `${MARKER} old copy`, savedAt: new Date().toISOString() }] } } });
+
+    for (const value of ['Own copy one', 'Own copy two']) {
+      const put = await call('PUT', `/admin/content/${key}`, 'admin', { locale: 'en', value });
+      expect(put.statusCode, put.body).toBe(200);
+      expect(put.json().entry.organizationId).toBe(near.orgId);
+    }
+    const history = await call('GET', `/admin/content/${key}/history?locale=en`, 'admin');
+    expect(history.statusCode).toBe(200);
+    expect(history.body).toContain('Own copy one');
+    expect(history.body).not.toContain(MARKER);
+    expect(history.json().currentVersion).toBe(2);
+
+    // The other clinic's revision 6 is not this clinic's to revert to.
+    expect((await call('POST', `/admin/content/${key}/revert`, 'admin', { locale: 'en', version: 6 })).statusCode).toBe(404);
+    const reverted = await call('POST', `/admin/content/${key}/revert`, 'admin', { locale: 'en', version: 1 });
+    expect(reverted.statusCode, reverted.body).toBe(200);
+    expect(reverted.json().entry.value).toBe('Own copy one');
+    expect(await prisma.contentEntry.findUniqueOrThrow({ where: { id: theirs.id } })).toMatchObject({ value: `${MARKER} copy`, version: 7 });
+  });
+
+  it("stores a logo, a signature and an avatar under the caller's clinic, and serves each only there", async () => {
+    const farKey = await saveUpload(Buffer.from(`${MARKER} logo bytes`), 'far-logo.png');
+    await changeFarSettings({ 'logo:org': farKey });
+
+    const logo = await upload('/org/logo', 'admin', 'OWN LOGO');
+    const signature = await upload('/doctor/profile/signature', 'doctor', 'OWN SIGNATURE');
+    const avatar = await upload('/doctor/profile/avatar', 'doctor', 'OWN AVATAR');
+    const patientAvatar = await upload(`/patients/${near.patientId}/avatar`, 'admin', 'OWN FACE');
+    for (const res of [logo, signature, avatar, patientAvatar]) expect(res.statusCode, res.body).toBe(200);
+    const urls = [logo.json().logoUrl, signature.json().signatureUrl, avatar.json().avatarUrl, patientAvatar.json().avatarUrl] as string[];
+
+    const nearSettings = JSON.stringify((await prisma.organization.findUniqueOrThrow({ where: { id: near.orgId } })).settings);
+    const farSettings = (await prisma.organization.findUniqueOrThrow({ where: { id: far.orgId } })).settings as Record<string, unknown>;
+    for (const url of urls) {
+      expect(nearSettings).toContain(keyOf(url));
+      expect(JSON.stringify(farSettings)).not.toContain(keyOf(url));
+      expect((await call('GET', url.replace('/api/v1', ''), 'admin')).statusCode).toBe(200);
+    }
+    expect(farSettings['logo:org']).toBe(farKey);
+
+    const other = await call('GET', `/avatars/${encodeURIComponent(farKey)}`, 'admin');
+    expect(other.statusCode).toBe(404);
+    expect(other.body).not.toContain(MARKER);
+
+    // A patient's picture and report go to a patient of the caller's clinic, or nowhere.
+    expect((await upload(`/patients/${far.patientId}/avatar`, 'admin')).statusCode).toBe(404);
+    expect((await upload(`/patients/${far.patientId}/reports`, 'admin')).statusCode).toBe(404);
+    const reports = await prisma.reportUpload.count({ where: { patientId: far.patientId } });
+    const report = await upload(`/patients/${near.patientId}/reports`, 'admin');
+    expect(report.statusCode, report.body).toBeLessThan(300);
+    expect(await prisma.reportUpload.count({ where: { patientId: far.patientId } })).toBe(reports);
+    expect(JSON.stringify((await prisma.organization.findUniqueOrThrow({ where: { id: far.orgId } })).settings)).not.toContain(`avatar:patient:${far.patientId}`);
+  });
+
+  it("keeps two-factor, push tokens and preferences on the caller's own account", async () => {
+    const [mine, theirs] = [userOf(near, 'admin'), userOf(far, 'admin')];
+    await prisma.userTwoFactor.upsert({ where: { userId: theirs }, create: { userId: theirs, secret: 'FARSECRETFARSECRET', enabled: true }, update: { secret: 'FARSECRETFARSECRET', enabled: true } });
+    await prisma.userTwoFactor.deleteMany({ where: { userId: mine } });
+    await prisma.pushToken.create({ data: { userId: theirs, orgId: far.orgId, token: `far-device-${Date.now()}-${++seq}`, platform: 'android' } });
+
+    expect((await call('GET', '/auth/2fa/status', 'admin')).json()).toEqual({ enabled: false, configured: false });
+    const setup = await call('POST', '/auth/2fa/setup', 'admin');
+    expect(setup.statusCode, setup.body).toBe(200);
+    expect(setup.body).not.toContain('FARSECRETFARSECRET');
+    expect((await prisma.userTwoFactor.findUniqueOrThrow({ where: { userId: mine } })).enabled).toBe(false);
+    // A wrong code changes nobody's enrolment, the caller's included. Turning
+    // off what is not on is a no-op, whoever's id rides along in the body.
+    expect((await call('POST', '/auth/2fa/enable', 'admin', { code: '000000', userId: theirs })).statusCode).toBeGreaterThanOrEqual(400);
+    expect((await call('POST', '/auth/2fa/disable', 'admin', { code: '000000', userId: theirs })).json()).toEqual({ ok: true, enabled: false });
+    expect(await prisma.userTwoFactor.findUniqueOrThrow({ where: { userId: theirs } })).toMatchObject({ secret: 'FARSECRETFARSECRET', enabled: true });
+    expect((await prisma.userTwoFactor.findUniqueOrThrow({ where: { userId: mine } })).enabled).toBe(false);
+
+    // PushToken has no key to its user or clinic, so rows outlive both: the
+    // token is unique to this run, and both are removed below.
+    const token = `own-device-${Date.now()}-${++seq}`;
+    expect((await call('POST', '/me/push-token', 'admin', { token, platform: 'android', userId: theirs, orgId: far.orgId })).statusCode).toBe(200);
+    expect(await prisma.pushToken.findFirstOrThrow({ where: { token } })).toMatchObject({ userId: mine, orgId: near.orgId });
+    expect(await prisma.pushToken.count({ where: { userId: theirs } })).toBe(1);
+
+    expect((await call('PUT', '/assistants/prefs', 'assistant', { printToken: false })).statusCode).toBe(200);
+    expect((await call('GET', '/assistants/prefs', 'assistant')).json().printToken).toBe(false);
+    expect((await call('PUT', '/doctor/settings', 'doctor', { worksWithoutAssistant: true })).statusCode).toBe(200);
+    expect((await prisma.doctorProfile.findUniqueOrThrow({ where: { id: near.doctorId } })).worksWithoutAssistant).toBe(true);
+    expect((await prisma.doctorProfile.findUniqueOrThrow({ where: { id: far.doctorId } })).worksWithoutAssistant).toBe(false);
+    const farSettings = JSON.stringify((await prisma.organization.findUniqueOrThrow({ where: { id: far.orgId } })).settings);
+    expect(farSettings).not.toContain(token);
+    expect(farSettings).not.toContain(`assistant:${near.assistantUserId}`);
+    await prisma.pushToken.deleteMany({ where: { userId: { in: [mine, theirs] } } });
+  });
+
+  it("announces to the caller's clinic only", async () => {
+    const theirs = await prisma.notification.count({ where: { user: { organizationId: far.orgId } } });
+    const res = await call('POST', '/org/announcements', 'admin', { title: 'Own notice', message: 'Clinic closes early' });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().sent).toBe(await prisma.user.count({ where: { organizationId: near.orgId, active: true } }));
+    expect(await prisma.notification.count({ where: { user: { organizationId: far.orgId } } })).toBe(theirs);
+    expect(await prisma.notification.count({ where: { text: 'Own notice', user: { organizationId: far.orgId } } })).toBe(0);
+  });
+
+  it("opens a teleconsult for the caller's clinic's appointment only", async () => {
+    const [mine, theirs] = [await appointmentIn(near), await appointmentIn(far)];
+    const own = await call('GET', `/appointments/${mine}/teleconsult`, 'doctor');
+    expect(own.statusCode, own.body).toBe(200);
+    const other = await call('GET', `/appointments/${theirs}/teleconsult`, 'doctor');
+    expect(other.statusCode).toBe(404);
+    expect(other.body).not.toContain(MARKER);
+  });
+
+  it("starts a subscription payment for the caller's clinic", async () => {
+    const plan = await prisma.subscriptionPlan.create({ data: { name: `XT plan ${++seq}`, priceBdt: 1234 } });
+    try {
+      const res = await call('POST', '/billing/pay', 'admin', { planId: plan.id, gateway: 'bkash', organizationId: far.orgId });
+      expect(res.statusCode, res.body).toBeLessThan(600);
+      const rows = await prisma.payment.findMany({ where: { planId: plan.id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.organizationId).toBe(near.orgId);
+    } finally {
+      await prisma.payment.deleteMany({ where: { planId: plan.id } });
+      await prisma.subscriptionPlan.delete({ where: { id: plan.id } });
+    }
+  });
+
+  it('reads or imports a shared record only while its code stands', async () => {
+    // Crossing clinics is what a record share is for; what must hold is that
+    // a code the patient withdrew, or one that ran out, opens nothing.
+    const share = (extra: Record<string, unknown>) =>
+      prisma.patientRecordShare.create({
+        data: { sourceOrgId: far.orgId, sourcePatientId: far.patientId, shareCode: `XT${++seq}${Math.random().toString(36).slice(2, 10).toUpperCase()}`, expiresAt: new Date(Date.now() + 86_400_000), createdById: 'x', createdByName: 'x', ...extra },
+      });
+    const patients = await prisma.patient.count({ where: { organizationId: near.orgId } });
+    for (const dead of [await share({ revokedAt: new Date() }), await share({ expiresAt: new Date(Date.now() - 1000) })]) {
+      const looked = await call('GET', `/record-shares/lookup?code=${dead.shareCode}`, 'doctor');
+      expect(looked.statusCode, looked.body).toBeGreaterThanOrEqual(400);
+      expect(looked.body).not.toContain(MARKER);
+      const imported = await call('POST', '/record-shares/import', 'doctor', { code: dead.shareCode });
+      expect(imported.statusCode, imported.body).toBeGreaterThanOrEqual(400);
+      expect(imported.body).not.toContain(MARKER);
+    }
+    expect(await prisma.patient.count({ where: { organizationId: near.orgId } })).toBe(patients);
+
+    const live = await share({});
+    expect((await call('GET', `/record-shares/lookup?code=${live.shareCode}`, 'doctor')).statusCode).toBe(200);
+    const imported = await call('POST', '/record-shares/import', 'doctor', { code: live.shareCode });
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: imported.json().patientId } })).organizationId).toBe(near.orgId);
+    // The source clinic's patient is copied, never moved.
+    expect((await prisma.patient.findUniqueOrThrow({ where: { id: far.patientId } })).organizationId).toBe(far.orgId);
+  });
+});
+
+/** Sets keys on the far clinic's settings without disturbing what other cases put there. */
+async function changeFarSettings(patch: Record<string, unknown>) {
+  const now = ((await prisma.organization.findUniqueOrThrow({ where: { id: far.orgId } })).settings ?? {}) as Record<string, unknown>;
+  await prisma.organization.update({ where: { id: far.orgId }, data: { settings: { ...now, ...patch } as never } });
+}
