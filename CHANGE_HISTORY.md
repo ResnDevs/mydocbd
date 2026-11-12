@@ -35,6 +35,14 @@
 
 ## Log
 
+### 2026-11-12 14:55 (UTC+06:00) — 🚀 Production deploy of `dab080a` confirmed
+
+**Who:** Claude Code (Claude Opus 5.5) · **Where:** `main` @ `dab080a` → Vercel `mydocbd-api`, `mydocbd`
+
+- 🌿 **Git** — pushed `main` `a0d761a..dab080a` to `resndevs`.
+- 🚀 **Deployed** — Vercel built `dab080a`; the API build ran migration `20261111000000_spo2_scale_stock_counts_tenders`.
+- ✅ **Verified** — `GET /health` reports `revision: dab080a` and the database up; `/inventory/counts` and `/hr/tax/withholding` answer **401** unauthenticated (present and guarded).
+
 ### 2026-11-12 14:53 (UTC+06:00) — Tenders, stock counts, SpO2 scale 2, surgeon double-booking, withholding statement; what is left and how to build it
 
 **Who:** Claude Code (Claude Fable 5.2, then Claude Opus 5.5 after the owner switched models), asked by the owner (ResnDevs) · **Where:** `main`, in the commit that adds this entry
