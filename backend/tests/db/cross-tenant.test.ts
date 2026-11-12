@@ -53,6 +53,7 @@ import { clinicalNoteRoutes } from '../../apps/api/src/routes/clinical-notes.js'
 import { cashierRoutes } from '../../apps/api/src/routes/cashier.js';
 import { patientMergeRoutes } from '../../apps/api/src/routes/patient-merge.js';
 import { authRoutes } from '../../apps/api/src/routes/auth.js';
+import { labQcRoutes } from '../../apps/api/src/routes/lab-qc.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -401,6 +402,7 @@ beforeAll(async () => {
       await cashierRoutes(api);
       await patientMergeRoutes(api);
       await authRoutes(api);
+      await labQcRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -693,6 +695,17 @@ const orderIn = async (t: Tenant) => {
   const orderedById = (await prisma.doctorProfile.findUniqueOrThrow({ where: { id: t.doctorId } })).userId;
   return (await prisma.labOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, orderedById, tests: ['Hb'] } })).id;
 };
+/** A lab order signed and not yet released, with one result. */
+const verifiedOrderIn = async (t: Tenant) => {
+  const id = await orderIn(t);
+  await prisma.labResult.create({ data: { orderId: id, analyte: 'Hb', value: '13.1', verifiedAt: new Date(), verifiedById: 'x' } });
+  await prisma.labOrder.update({ where: { id }, data: { status: 'verified', verifiedAt: new Date(), verifiedById: 'x' } });
+  return id;
+};
+const issuedRxIn = async (t: Tenant) =>
+  (await prisma.prescription.create({ data: { patientId: t.patientId, doctorId: t.doctorId, status: 'issued' as never, issuedAt: new Date(), dx: `${tagOf(t)} dx`, lines: { create: [{ name: `${tagOf(t)} drug`, dose: '1', timing: 'x', duration: '1 day' }] } } })).id;
+const qcLotIn = async (t: Tenant) =>
+  (await prisma.labQcLot.create({ data: { organizationId: t.orgId, testId: await testIn(t), level: 2, lotNo: `${tagOf(t)}-LOT-${++seq}`, mean: 5, sd: 0.2, createdById: 'x' } })).id;
 const testIn = async (t: Tenant) =>
   (await prisma.labTest.create({ data: { organizationId: t.orgId, code: `XT${Date.now()}${++seq}`, name: `${tagOf(t)} Haemoglobin`, unit: 'g/dL' } })).id;
 const wardIn = async (t: Tenant) => (await prisma.ward.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Ward ${++seq}` } })).id;
@@ -1021,6 +1034,69 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       },
       url: (id) => `/lab/orders/${id}/verify`,
       snapshot: (id) => prisma.labOrder.findUnique({ where: { id }, select: { verifiedAt: true } }),
+    },
+    {
+      label: 'correct an issued prescription',
+      role: 'doctor', method: 'POST',
+      seed: issuedRxIn,
+      url: (id) => `/prescriptions/${id}/amend`,
+      payload: () => ({ reason: 'Wrong strength', lines: [{ name: 'Corrected', dose: '1', timing: 'After meal', duration: '3 days' }] }),
+      snapshot: async (id) => ({ rx: await prisma.prescription.findUnique({ where: { id }, select: { status: true } }), corrections: await prisma.prescription.count({ where: { amendsId: id } }) }),
+    },
+    {
+      label: 'record a sample drawn for a lab order',
+      role: 'admin', method: 'POST',
+      seed: orderIn,
+      url: (id) => `/lab/orders/${id}/collect`,
+      payload: () => ({}),
+      snapshot: (id) => prisma.specimen.count({ where: { orderId: id } }),
+    },
+    {
+      label: 'reject a sample',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.specimen.create({ data: { orderId: await orderIn(t), accession: `XT-${Date.now()}-${++seq}` } })).id,
+      url: (id) => `/lab/specimens/${id}/reject`,
+      payload: () => ({ reason: 'Haemolysed' }),
+      snapshot: (id) => prisma.specimen.findUnique({ where: { id }, select: { rejectedAt: true, rejectReason: true } }),
+    },
+    {
+      label: 'release a verified lab report',
+      role: 'admin', method: 'POST',
+      seed: verifiedOrderIn,
+      url: (id) => `/lab/orders/${id}/release`,
+      snapshot: (id) => prisma.labOrder.findUnique({ where: { id }, select: { deliveredAt: true, status: true } }),
+    },
+    {
+      label: 'correct a signed lab report',
+      role: 'admin', method: 'POST',
+      seed: verifiedOrderIn,
+      url: (id) => `/lab/orders/${id}/amend`,
+      payload: () => ({ reason: 'Decimal point', results: [{ analyte: 'Hb', value: '14.1' }] }),
+      snapshot: async (id) => ({ order: await prisma.labOrder.findUnique({ where: { id }, select: { reportVersion: true } }), rows: await prisma.labResult.count({ where: { orderId: id } }) }),
+    },
+    {
+      label: 'set up a control lot for a test',
+      role: 'admin', method: 'POST',
+      seed: testIn,
+      url: () => '/lab/qc/lots',
+      payload: (_t, id) => ({ testId: id, level: 1, lotNo: `XT-${++seq}`, mean: 1, sd: 0.1 }),
+      snapshot: (id) => prisma.labQcLot.count({ where: { testId: id } }),
+    },
+    {
+      label: 'retire a control lot',
+      role: 'admin', method: 'PATCH',
+      seed: qcLotIn,
+      url: (id) => `/lab/qc/lots/${id}`,
+      payload: () => ({ active: false }),
+      snapshot: (id) => prisma.labQcLot.findUnique({ where: { id }, select: { active: true, mean: true } }),
+    },
+    {
+      label: 'record a control run',
+      role: 'admin', method: 'POST',
+      seed: qcLotIn,
+      url: () => '/lab/qc/runs',
+      payload: (_t, id) => ({ lotId: id, value: 5.1 }),
+      snapshot: (id) => prisma.labQcRun.count({ where: { lotId: id } }),
     },
     {
       label: 'purge a patient',
@@ -1997,7 +2073,7 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
     // Likewise performing, reporting and signing imaging, keeping the ledger, HR, releasing blood, the surgical checklist, and purchasing.
-    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer', 'inventory_manager', 'consultant', 'medical_records_officer', 'cashier', 'billing_officer'] } } });
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['laboratory_director', 'phlebotomist', 'biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer', 'inventory_manager', 'consultant', 'medical_records_officer', 'cashier', 'billing_officer'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
       for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
@@ -2234,6 +2310,15 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const note = `${tagOf(t)} vent note ${++seq}`;
       await prisma.ventilatorSetting.create({ data: { organizationId: t.orgId, admissionId: id, mode: 'CPAP', fio2: 30, note, recordedByName: 'x' } });
       return { url: `/admissions/${id}/ventilation`, text: note };
+    } },
+    { label: "a control lot's runs", role: 'admin', refuse: true, seed: async (t) => {
+      const id = await qcLotIn(t);
+      await prisma.labQcRun.create({ data: { organizationId: t.orgId, lotId: id, value: 5, z: 0, verdict: 'accept', recordedById: 'x', recordedByName: `${tagOf(t)} bench` } });
+      return { url: `/lab/qc/runs?lotId=${id}`, text: `${tagOf(t)} bench` };
+    } },
+    { label: 'the control lots', role: 'admin', seed: async (t) => {
+      const id = await qcLotIn(t);
+      return { url: '/lab/qc/lots', text: (await prisma.labQcLot.findUniqueOrThrow({ where: { id } })).lotNo };
     } },
     { label: 'a custom role', role: 'admin', seed: async (t) => {
       const name = `${tagOf(t)} Readable Role ${++seq}`;

@@ -60,6 +60,7 @@ import { queueSocketRoutes } from './routes/queue-socket.js';
 import { checkinRoutes } from './routes/checkin.js';
 import { reportExtractionRoutes } from './routes/report-extraction.js';
 import { labRoutes } from './routes/lab.js';
+import { labQcRoutes } from './routes/lab-qc.js';
 import { billingRoutes } from './routes/billing.js';
 import { jitsiJwtConfigured } from './lib/jitsi-jwt.js';
 import { assessProductionSecurity, logProductionWarnings } from './lib/production-security.js';
@@ -280,6 +281,7 @@ await app.register(
     await checkinRoutes(api);
     await reportExtractionRoutes(api);
     await labRoutes(api);
+    await labQcRoutes(api);
     await billingRoutes(api);
     await appointmentRoutes(api);
     await reviewRoutes(api);

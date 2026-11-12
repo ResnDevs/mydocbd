@@ -61,6 +61,14 @@ function Sparkline({ label, unit, values, color, flag }: { label: string; unit: 
   );
 }
 
+type LabReport = {
+  orderId: string;
+  tests: string[];
+  releasedAt: string;
+  corrected: boolean;
+  results: Array<{ analyte: string; value: string; unit: string | null; refText: string | null; abnormal: 'low' | 'high' | 'critical' | null; note: string | null }>;
+};
+
 export function HealthSheet({ open, onClose, viewport = false }: { open: boolean; onClose: () => void; viewport?: boolean }) {
   const [tab, setTab] = useState<Tab>('vitals');
   const [vitals, setVitals] = useState<Vital[]>([]);
@@ -71,6 +79,7 @@ export function HealthSheet({ open, onClose, viewport = false }: { open: boolean
   const [meds, setMeds] = useState<MedItem[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
   const [labOrders, setLabOrders] = useState<LabOrder[]>([]);
+  const [labReports, setLabReports] = useState<LabReport[]>([]);
   const [labSelected, setLabSelected] = useState<string[]>([]);
   const [labHome, setLabHome] = useState(false);
   const [labNote, setLabNote] = useState('');
@@ -95,6 +104,10 @@ export function HealthSheet({ open, onClose, viewport = false }: { open: boolean
     void patientFetch<{ items: LabOrder[] }>('/me/lab-orders')
       .then((res) => setLabOrders(res.items ?? []))
       .catch(() => setLabOrders([]));
+    // Reports the laboratory has released. Until release this list is empty for an order, whatever its status says.
+    void patientFetch<{ reports: LabReport[] }>('/me/lab-results')
+      .then((res) => setLabReports(res.reports ?? []))
+      .catch(() => setLabReports([]));
     void patientFetch<{ items: VaxItem[] }>('/me/vaccinations')
       .then((res) => setVaxItems(res.items ?? []))
       .catch(() => setVaxItems([]));
@@ -447,6 +460,36 @@ export function HealthSheet({ open, onClose, viewport = false }: { open: boolean
                 ))
               )}
             </div>
+            {labReports.length > 0 && (
+              <>
+                <div style={{ fontWeight: 700, fontSize: 14, marginTop: 8 }}>Your results</div>
+                <div style={{ maxHeight: 280, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {labReports.map((rep) => (
+                    <div key={rep.orderId} style={{ fontSize: 13, borderBottom: '1px solid var(--color-border)', paddingBottom: 8 }}>
+                      <div style={{ fontWeight: 600 }}>{rep.tests.join(' · ') || 'Lab report'}</div>
+                      <div className="muted">
+                        Released {new Date(rep.releasedAt).toLocaleDateString()}
+                        {rep.corrected ? ' · corrected report: this replaces an earlier one' : ''}
+                      </div>
+                      {rep.results.map((x, i) => (
+                        <div key={`${x.analyte}-${i}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}>
+                          <span>{x.analyte}</span>
+                          <span style={{ textAlign: 'right' }}>
+                            <strong>
+                              {x.value}
+                              {x.unit ? ` ${x.unit}` : ''}
+                            </strong>
+                            {x.abnormal ? ` (${x.abnormal})` : ''}
+                            {x.refText ? <span className="muted"> · ref {x.refText}</span> : null}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <p className="muted" style={{ fontSize: 12 }}>Ask your doctor what these results mean for you.</p>
+              </>
+            )}
           </>
         )}
 

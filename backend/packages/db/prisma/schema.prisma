@@ -54,6 +54,8 @@ enum PrescriptionStatus {
   draft
   issued
   voided
+  /// Replaced by a correction, which names it in amendsId. Never edited.
+  amended
 }
 
 enum ContentType {
@@ -178,6 +180,8 @@ model Organization {
   beds                Bed[]
   admissions          Admission[]
   accessRoleDefs      AccessRole[]
+  labQcLots           LabQcLot[]
+  labQcRuns           LabQcRun[]
 }
 
 model User {
@@ -553,11 +557,17 @@ model Prescription {
   shareToken   String?            @unique
   smsSentAt    DateTime?
   issuedAt     DateTime?
+  /// The issued prescription this one corrects. One correction per
+  /// prescription: a second is a correction of the first.
+  amendsId     String?            @unique
+  amendReason  String?
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @default(now()) @updatedAt
 
-  patient Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  lines   PrescriptionLine[]
+  patient   Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  lines     PrescriptionLine[]
+  amends    Prescription?      @relation("PrescriptionAmendment", fields: [amendsId], references: [id], onDelete: SetNull)
+  amendedBy Prescription?      @relation("PrescriptionAmendment")
 }
 
 model PrescriptionLine {
@@ -1140,16 +1150,22 @@ model LabOrder {
 
   /// Set when a verifier signs the whole order off. Results are not released
   /// to the patient or the referring doctor before this.
-  verifiedAt   DateTime?
-  verifiedById String?
-  deliveredAt  DateTime?
+  verifiedAt    DateTime?
+  verifiedById  String?
+  /// When the report was released to the patient and the referring doctor,
+  /// and by whom. Verification signs a report; only release sends it out.
+  deliveredAt   DateTime?
+  releasedById  String?
+  /// The version of the report now standing. 1 until it is amended.
+  reportVersion Int       @default(1)
 
-  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  patient      Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  doctor       DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient              @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor       DoctorProfile?       @relation(fields: [doctorId], references: [id], onDelete: SetNull)
   items        LabOrderItem[]
   specimens    Specimen[]
   results      LabResult[]
+  amendments   LabReportAmendment[]
 
   @@index([organizationId, status])
   @@index([patientId, createdAt])
@@ -1187,6 +1203,7 @@ model LabTest {
   ranges       LabReferenceRange[]
   orderItems   LabOrderItem[]
   results      LabResult[]
+  qcLots       LabQcLot[]
 
   @@unique([organizationId, code])
   @@index([organizationId, department])
@@ -1245,6 +1262,10 @@ model Specimen {
   /// insufficient, wrong tube.
   rejectedAt    DateTime?
   rejectReason  String?
+  rejectedById  String?
+  /// When the bench took the tube in, if it was collected elsewhere first.
+  receivedAt    DateTime?
+  receivedById  String?
   createdAt     DateTime  @default(now())
 
   order   LabOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -1281,6 +1302,10 @@ model LabResult {
   verifiedById String?
   verifiedAt   DateTime?
   sortOrder    Int       @default(0)
+  /// The report version this row belongs to, and when a later version
+  /// replaced it. A superseded row is kept, never edited or deleted.
+  version      Int       @default(1)
+  supersededAt DateTime?
 
   order     LabOrder      @relation(fields: [orderId], references: [id], onDelete: Cascade)
   orderItem LabOrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
@@ -3124,4 +3149,69 @@ model InfusionRate {
   infusion Infusion @relation(fields: [infusionId], references: [id], onDelete: Cascade)
 
   @@index([infusionId, changedAt])
+}
+
+/// One row per corrected version of a lab report: why it was corrected and by
+/// whom. Version 1 is the report as first verified and has no row.
+model LabReportAmendment {
+  id            String   @id @default(cuid())
+  orderId       String
+  version       Int
+  reason        String
+  amendedById   String
+  amendedByName String
+  createdAt     DateTime @default(now())
+
+  order LabOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, version])
+}
+
+/// A lot of control material for one test at one level, with the mean and SD
+/// the laboratory established for it. Runs are judged against these.
+model LabQcLot {
+  id             String    @id @default(cuid())
+  organizationId String
+  testId         String
+  /// 1 low · 2 normal · 3 high
+  level          Int
+  lotNo          String
+  mean           Float
+  sd             Float
+  expiresAt      DateTime?
+  active         Boolean   @default(true)
+  createdById    String
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  test         LabTest      @relation(fields: [testId], references: [id], onDelete: Cascade)
+  runs         LabQcRun[]
+
+  @@unique([organizationId, testId, level, lotNo])
+  @@index([organizationId, active])
+}
+
+model LabQcRun {
+  id             String   @id @default(cuid())
+  /// Order of recording; createdAt alone cannot order two runs in one second.
+  seq            Int      @default(autoincrement())
+  organizationId String
+  lotId          String
+  value          Float
+  /// (value - mean) / sd of the lot, as it stood when the run was recorded.
+  z              Float
+  /// accept | warning | reject
+  verdict        String
+  /// The Westgard rule that gave the verdict, e.g. 1-3s. Null when accepted.
+  rule           String?
+  note           String?
+  recordedById   String
+  recordedByName String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lot          LabQcLot     @relation(fields: [lotId], references: [id], onDelete: Cascade)
+
+  @@index([lotId, seq])
+  @@index([organizationId, createdAt])
 }

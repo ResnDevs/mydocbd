@@ -80,5 +80,7 @@ export async function fetchPublicPrescription(token: string) {
     doctor: { name: string; spec: string; bmdc: string; signatureUrl?: string | null };
     patient: { name: string; phone: string; age: number; sex: string; blood: string; allergies: string[] };
     issuedAt: string;
+    /** Set when this link was issued for a prescription since corrected: what is shown is the correction. */
+    replaces: { id: string; reason: string | null } | null;
   }>(`/rx/${token}`);
 }

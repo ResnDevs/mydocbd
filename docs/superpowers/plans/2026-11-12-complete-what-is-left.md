@@ -89,7 +89,9 @@ Order is by blast radius and dependency: defects and isolation first (no schema)
 
 **Proof:** D1–D3 tests fail on current code; isolation coverage 398 of 398; inventory 0 unresolved. Any defect a new case finds is fixed in this phase and recorded in `docs/tenant-isolation-audit.md`.
 
-### Phase 2 — Clinical records and laboratory
+### Phase 2 — Clinical records and laboratory — ✅ done 2026-11-12
+
+**Outcome:** built as planned in `2026-11-12-phase-02-clinical-records-and-lab.md`. `npm test` 117, `npm run test:db` 659, 40 integrity rules, isolation 406 of 406, 38 mutations all killed. One decision made in the open: a verifier who may also release releases in the same step unless they hold.
 
 - **Prescriptions amended, never edited.** Migration: `PrescriptionStatus` gains `amended`; `Prescription.amendsId` (unique, self-FK), `amendReason`, CHECK that an amendment has a reason. `POST /prescriptions/:id/amend` (`prescription:issue`, the issuing doctor): creates the corrected prescription issued in the same transaction, marks the original `amended`, withdraws its share token, re-points the pharmacy order if not yet dispensed. Integrity rule `amended-prescription-has-its-amendment`.
 - **Lab report versions.** `POST /lab/orders/:id/amend` (`result:amend`): corrected values as a new version; the old stays readable, marked superseded; reason required; audit-logged. `LabResult.version`, `supersededAt`, `LabOrder.reportVersion`. Release split from verification: `POST /lab/orders/:id/release` (`result:release`) sets `deliveredAt`; patient and doctor reads require it. ⚠️ behaviour change — existing verified orders are back-filled as released in the migration.

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { prescriptionCreateSchema } from '@connected-care/backend-shared';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { prisma } from '@connected-care/db';
 import { requireAuth, requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
@@ -15,6 +16,27 @@ import { enqueuePharmacyOrder } from './pharmacy.js';
 import { assertDrugsUsable, assertRefsInOrg } from '../lib/chamber-scope.js';
 
 const prescriptionUpdateSchema = prescriptionCreateSchema.pick({ dx: true, advice: true, clinicalNote: true, lines: true });
+
+/** A correction is a whole prescription, and says why it replaces the other. */
+const amendSchema = z.object({
+  reason: z.string().trim().min(3).max(300),
+  dx: z.string().max(500).optional(),
+  advice: z.array(z.string()).optional(),
+  clinicalNote: z.string().max(4000).optional(),
+  lines: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        generic: z.string().optional(),
+        dose: z.string(),
+        timing: z.string(),
+        duration: z.string(),
+        drugId: z.string().optional(),
+      }),
+    )
+    .min(1)
+    .max(60),
+});
 
 function inferTimeOfDay(timing: string, dose: string): string {
   const t = timing.toLowerCase();
@@ -38,6 +60,8 @@ function serializeRx(rx: {
   createdAt: Date;
   lines: Array<{ name: string; generic: string | null; dose: string; timing: string; duration: string }>;
   patient?: { name: string; phone: string; age: number; sex: string; blood: string; allergies: unknown };
+  amendsId?: string | null;
+  amendReason?: string | null;
 }) {
   return {
     id: rx.id,
@@ -53,19 +77,40 @@ function serializeRx(rx: {
     createdAt: rx.createdAt,
     lines: rx.lines,
     patient: rx.patient,
+    amendsId: rx.amendsId ?? null,
+    amendReason: rx.amendReason ?? null,
   };
 }
 
 export async function prescriptionRoutes(app: FastifyInstance) {
   app.get('/rx/:token', async (request, reply) => {
     const { token } = request.params as { token: string };
-    const rx = await prisma.prescription.findFirst({
-      where: { shareToken: token, status: 'issued' },
-      include: {
-        lines: true,
-        patient: { select: { name: true, phone: true, age: true, sex: true, blood: true, allergies: true } },
-      },
-    });
+    const include = {
+      lines: true,
+      patient: { select: { name: true, phone: true, age: true, sex: true, blood: true, allergies: true } },
+    } as const;
+    let rx = await prisma.prescription.findFirst({ where: { shareToken: token, status: 'issued' }, include });
+    // The link a patient was sent for a prescription since corrected. It must
+    // not show the wrong prescription, and a 404 would leave them with
+    // nothing: it answers with what stands now, and says it is a correction.
+    // A correction can itself be corrected, so the chain is followed to its
+    // end; it stops at anything not issued, a voided correction included.
+    let replaces: { id: string; reason: string | null } | null = null;
+    if (!rx) {
+      const original = await prisma.prescription.findFirst({ where: { shareToken: token, status: 'amended' }, select: { id: true } });
+      let at = original?.id;
+      for (let hop = 0; at && hop < 20; hop += 1) {
+        const next = await prisma.prescription.findFirst({ where: { amendsId: at }, include });
+        if (!next) break;
+        if (next.status === 'issued') {
+          rx = next;
+          replaces = { id: original!.id, reason: next.amendReason };
+          break;
+        }
+        if (next.status !== 'amended') break;
+        at = next.id;
+      }
+    }
     if (!rx) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Prescription not found' } });
 
     const doctor = await prisma.doctorProfile.findUnique({
@@ -88,6 +133,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
 
     return {
       ...serializeRx(rx),
+      replaces,
       doctor: {
         name: doctor?.user.name ?? 'Doctor',
         spec: doctor?.spec ?? '',
@@ -383,7 +429,10 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       doctorName: doctor?.user.name,
     });
 
-    void enqueuePharmacyOrder({
+    // Awaited: it was fired and forgotten, so a correction made straight after
+    // issue could run first, and the order then arrived for a prescription
+    // already amended. It catches its own failures, so waiting cannot fail the issue.
+    await enqueuePharmacyOrder({
       organizationId: request.user.orgId,
       patientId: existing.patientId,
       prescriptionId: id,
@@ -417,10 +466,19 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     });
     if (!existing) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Prescription not found' } });
     if (existing.status === 'voided') return { ok: true, status: 'voided' };
-    const rx = await prisma.prescription.update({
-      where: { id },
+    // An amended prescription is already off the record as something to
+    // dispense; voiding it would only erase the fact that it was corrected,
+    // and the link that leads to its correction. The correction is what
+    // stands, and what is voided. Claimed, so a void and a correction arriving
+    // together cannot both act on it.
+    const claimed = await prisma.prescription.updateMany({
+      where: { id, status: { in: ['draft', 'issued'] } },
       data: { status: 'voided', shareToken: null },
     });
+    if (claimed.count !== 1) {
+      return reply.status(409).send({ error: { code: 'AMENDED', message: 'This prescription was corrected. Void the correction instead.' } });
+    }
+    const rx = { status: 'voided' as const };
     await prisma.auditLog.create({
       data: {
         organizationId: existing.patient.organizationId,
@@ -433,6 +491,154 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       },
     });
     return { ok: true, status: rx.status };
+  });
+
+  /**
+   * Correct an issued prescription. Nothing on the original changes but its
+   * status: the correction is a new prescription, issued here and now by the
+   * same doctor, that names the one it replaces and says why. Everything that
+   * lists what a patient is taking reads issued prescriptions only, so the
+   * original leaves those lists and the correction enters them in one step.
+   *
+   * The original is claimed out of 'issued' before anything is written, in the
+   * same transaction, so two corrections of one prescription, or a correction
+   * and a void, cannot both go through.
+   */
+  app.post('/prescriptions/:id/amend', { preHandler: [requirePermission('prescription:issue'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = amendSchema.parse(request.body ?? {});
+    const orgId = request.user.orgId;
+
+    const doctor = await prisma.doctorProfile.findUnique({ where: { userId: request.user.sub }, include: { user: { select: { name: true } } } });
+    if (!doctor) return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Doctor profile required' } });
+    // The doctor who issued it: a correction is signed by whoever signed the original.
+    const original = await prisma.prescription.findFirst({
+      where: { id, doctorId: doctor.id, patient: { organizationId: orgId } },
+      include: { lines: true, patient: true },
+    });
+    if (!original) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Prescription not found' } });
+    await assertDrugsUsable(orgId, body.lines.map((l) => l.drugId));
+
+    const shareToken = randomBytes(16).toString('hex');
+    const now = new Date();
+    const outcome = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.prescription.updateMany({ where: { id, status: 'issued' }, data: { status: 'amended' } });
+      if (claimed.count !== 1) {
+        const at = await tx.prescription.findUnique({ where: { id }, select: { status: true } });
+        return { refused: at?.status ?? 'amended' } as const;
+      }
+      const correction = await tx.prescription.create({
+        data: {
+          patientId: original.patientId,
+          doctorId: doctor.id,
+          chamberId: original.chamberId,
+          dx: body.dx ?? original.dx,
+          advice: body.advice ?? (original.advice as string[]),
+          clinicalNote: body.clinicalNote !== undefined ? body.clinicalNote.trim() || null : original.clinicalNote,
+          status: 'issued',
+          shareToken,
+          issuedAt: now,
+          amendsId: id,
+          amendReason: body.reason,
+          lines: { create: body.lines.map((l) => ({ name: l.name, generic: l.generic, dose: l.dose, timing: l.timing, duration: l.duration, drugId: l.drugId })) },
+        },
+        include: { lines: true, patient: { select: { name: true, phone: true, age: true, sex: true, blood: true, allergies: true } } },
+      });
+
+      // The pharmacy works from the order, and the order from its prescription.
+      // One not yet handed over now means the correction. One already
+      // dispensed records what was actually given and stays with the original;
+      // the correction then needs dispensing in its own right.
+      const moved = await tx.pharmacyOrder.updateMany({
+        where: { prescriptionId: id, organizationId: orgId, status: { notIn: ['dispensed', 'cancelled'] } },
+        data: { prescriptionId: correction.id, status: 'pending', note: `Corrected prescription: ${body.reason}`.slice(0, 500) },
+      });
+      if (moved.count === 0) {
+        await tx.pharmacyOrder.create({
+          data: { organizationId: orgId, patientId: original.patientId, prescriptionId: correction.id, status: 'pending', note: `Corrects an earlier prescription: ${body.reason}`.slice(0, 500) },
+        });
+      }
+
+      // Reminders are kept by medicine name, not by prescription. Doses still
+      // to come for a medicine the correction dropped are removed -- reminding
+      // a patient to take the wrong drug is the harm a correction exists to
+      // stop -- and a dose already marked taken is left: it happened.
+      const key = (n: string) => n.trim().toLowerCase();
+      const before = new Set(original.lines.map((l) => key(l.name)));
+      const after = new Set(body.lines.map((l) => key(l.name)));
+      const dropped = original.lines.filter((l) => !after.has(key(l.name))).map((l) => l.name);
+      if (dropped.length) {
+        await tx.medicineDose.deleteMany({ where: { patientId: original.patientId, takenAt: null, name: { in: dropped } } });
+      }
+      const hasPortal = await tx.patientProfile.findUnique({ where: { patientId: original.patientId }, select: { userId: true } });
+      if (hasPortal) {
+        for (const l of body.lines.filter((x) => !before.has(key(x.name)))) {
+          await tx.medicineDose.create({
+            data: { patientId: original.patientId, name: l.name, generic: l.generic, timeOfDay: inferTimeOfDay(l.timing, l.dose), whenText: l.timing },
+          });
+        }
+      }
+
+      await tx.historyEvent.create({
+        data: {
+          patientId: original.patientId,
+          type: 'Prescription',
+          cat: 'rx',
+          eventDate: now,
+          doc: doctor.user.name,
+          summary: `Corrected prescription: ${correction.lines.map((l) => l.name).join(', ')}`,
+          payload: {
+            prescriptionId: correction.id,
+            amendsId: id,
+            amendReason: body.reason,
+            shareToken,
+            shareUrl: prescriptionShareUrl(shareToken),
+            dx: correction.dx,
+            advice: correction.advice as string[],
+            lines: correction.lines,
+            icon: 'rx',
+            color: ['#E7F0FD', '#2563A8'],
+          },
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId: orgId,
+          actorId: request.user.sub,
+          actorName: request.user.name ?? doctor.user.name,
+          actorRole: request.user.role,
+          action: 'prescription.amended',
+          target: id,
+          detail: `corrected by ${correction.id}: ${body.reason}`,
+        },
+      });
+      return { correction, portalUserId: hasPortal?.userId ?? null } as const;
+    });
+    if ('refused' in outcome) {
+      const message =
+        outcome.refused === 'amended'
+          ? 'This prescription was already corrected. Correct the correction instead.'
+          : `This prescription is ${outcome.refused}; only an issued prescription can be corrected`;
+      return reply.status(409).send({ error: { code: 'NOT_ISSUED', message } });
+    }
+
+    // Telling the patient is best-effort and outside the transaction, as on
+    // issue: a failed SMS must not undo a correction that is already on record.
+    const shareUrl = prescriptionShareUrl(shareToken);
+    if (outcome.portalUserId) {
+      await notifyUser(outcome.portalUserId, 'rx', `Your prescription from ${doctor.user.name} was corrected`, outcome.correction.dx ?? undefined, `/rx/${shareToken}`).catch(() => undefined);
+    }
+    let smsSent = false;
+    try {
+      await sendPrescriptionSms(original.patient.phone, shareUrl, original.patient.name, doctor.user.name);
+      smsSent = true;
+      await prisma.prescription.update({ where: { id: outcome.correction.id }, data: { smsSentAt: new Date() } });
+    } catch {
+      /* the correction stands; the doctor can resend */
+    }
+    void dispatchWebhook(orgId, 'prescription.issued', { prescriptionId: outcome.correction.id, patientId: original.patientId, shareUrl, doctorName: doctor.user.name, amendsId: id });
+
+    return reply.status(201).send({ ...serializeRx(outcome.correction), sms: { sent: smsSent, phone: original.patient.phone, shareUrl } });
   });
 
   app.post('/prescriptions/:id/resend-sms', { preHandler: requirePermission('prescription:resend') }, async (request, reply) => {
@@ -502,10 +708,15 @@ export async function prescriptionRoutes(app: FastifyInstance) {
         id,
         patient: { organizationId: request.user.orgId },
       },
-      include: { lines: true, patient: { select: { name: true, phone: true, age: true, sex: true, blood: true, allergies: true } } },
+      include: {
+        lines: true,
+        patient: { select: { name: true, phone: true, age: true, sex: true, blood: true, allergies: true } },
+        amends: { select: { id: true, issuedAt: true } },
+        amendedBy: { select: { id: true, issuedAt: true, amendReason: true, status: true } },
+      },
     });
     if (!rx) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Prescription not found' } });
-    return serializeRx(rx);
+    return { ...serializeRx(rx), amends: rx.amends, amendedBy: rx.amendedBy };
   });
 
   // ---------------------------------------------------- Refill requests (clinic side)

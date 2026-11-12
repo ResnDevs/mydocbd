@@ -234,6 +234,25 @@ beforeAll(async () => {
   // Cashier shifts: the clean one closed at its float, the dirty one expecting more than it took.
   await prisma.cashierShift.create({ data: { organizationId: c.org, cashierId: 'x', cashierName: 'Clean', openingFloatBdt: 500, closedAt: new Date(), expectedCashBdt: 500, countedCashBdt: 500 } });
   await prisma.cashierShift.create({ data: { organizationId: d.org, cashierId: 'x', cashierName: 'Dirty', openingFloatBdt: 500, closedAt: new Date(), expectedCashBdt: 900, countedCashBdt: 900 } });
+  // Prescriptions: the clean one amended by a correction that names it, the dirty one marked amended with none.
+  const rxOf = (t: { patient: string }, extra: Record<string, unknown>) =>
+    prisma.prescription.create({ data: { patientId: t.patient, doctorId: 'x', issuedAt: new Date(), ...extra } as never });
+  const cRx = await rxOf(c, { status: 'amended' });
+  await rxOf(c, { status: 'issued', amendsId: cRx.id, amendReason: 'corrected' });
+  await rxOf(d, { status: 'amended' });
+  // Lab reports. Clean: released at version 2, its first version superseded and its amendment on record.
+  const labOf = (t: { org: string; patient: string }, extra: Record<string, unknown>) =>
+    prisma.labOrder.create({ data: { organizationId: t.org, patientId: t.patient, orderedById: 'x', status: 'completed', verifiedAt: new Date(), deliveredAt: new Date(), ...extra } as never });
+  const signed = { verifiedAt: new Date(), verifiedById: 'x' };
+  const cLab = await labOf(c, { reportVersion: 2 });
+  await prisma.labResult.create({ data: { orderId: cLab.id, analyte: 'Hb', value: '5', version: 1, supersededAt: new Date(), ...signed } });
+  await prisma.labResult.create({ data: { orderId: cLab.id, analyte: 'Hb', value: '15', version: 2, ...signed } });
+  await prisma.labReportAmendment.create({ data: { orderId: cLab.id, version: 2, reason: 'decimal', amendedById: 'x', amendedByName: 'x' } });
+  // Dirty: a released report with an unsigned result; and one at version 2 that nobody amended.
+  const dUnsigned = await labOf(d, {});
+  await prisma.labResult.create({ data: { orderId: dUnsigned.id, analyte: 'Hb', value: '9' } });
+  const dVersion = await labOf(d, { reportVersion: 2 });
+  await prisma.labResult.create({ data: { orderId: dVersion.id, analyte: 'Hb', value: '9', version: 2, ...signed } });
   // Notes: the clean one amended by a signed note, the dirty one marked amended with nothing behind it.
   const cNote = await prisma.clinicalNote.create({ data: { organizationId: c.org, patientId: c.patient, kind: 'progress', body: 'b', status: 'amended', signedAt: new Date(), authorId: 'x', authorName: 'x' } });
   await prisma.clinicalNote.create({ data: { organizationId: c.org, patientId: c.patient, kind: 'progress', body: 'b2', status: 'signed', signedAt: new Date(), authorId: 'x', authorName: 'x', amendsId: cNote.id, amendReason: 'r' } });

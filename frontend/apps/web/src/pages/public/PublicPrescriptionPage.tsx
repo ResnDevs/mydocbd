@@ -52,6 +52,11 @@ export default function PublicPrescriptionPage() {
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, fontSize: 14 }}>Verified MyDocBD prescription</div>
             <div className="muted" style={{ fontSize: 12.5 }}>Issued digitally · QR-authenticated · status: {data.status}</div>
+            {data.replaces && (
+              <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 4 }}>
+                This is a corrected prescription. It replaces the one this link was first sent for — follow this one.
+              </div>
+            )}
           </div>
           {verifyUrl && <VerifyQr url={verifyUrl} size={64} label="Share" />}
         </div>

@@ -147,6 +147,7 @@ export const labNav: NavItem[] = [
   { sec: 'Bench' },
   { id: 'worklist', label: 'Worklist', icon: 'queue', href: '/lab' },
   { id: 'catalogue', label: 'Test catalogue', icon: 'drug', href: '/lab/tests' },
+  { id: 'qc', label: 'Quality control', icon: 'analytics', href: '/lab/qc' },
   { id: 'blood-bank', label: 'Blood bank', icon: 'followup', href: '/lab/blood-bank' },
   { sec: 'Account' },
   { id: 'help', label: 'Help & FAQ', icon: 'help', href: '/lab/help' },

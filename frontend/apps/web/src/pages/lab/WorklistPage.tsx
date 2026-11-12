@@ -21,12 +21,16 @@ interface WorklistRow {
   verified: number;
   abnormalCount: number;
   verifiedAt: string | null;
+  releasedAt: string | null;
+  reportVersion: number;
+  sampleRejected: boolean;
 }
 
 const FILTERS = [
   { id: 'open', label: 'Open' },
   { id: 'sample_collected', label: 'On the bench' },
   { id: 'resulted', label: 'Awaiting verification' },
+  { id: 'verified', label: 'Awaiting release' },
   { id: 'completed', label: 'Released' },
 ] as const;
 
@@ -37,6 +41,7 @@ const STATUS_VARIANT: Record<string, 'blue' | 'orange' | 'yellow' | 'success' | 
   scheduled: 'yellow',
   sample_collected: 'blue',
   resulted: 'orange',
+  verified: 'blue',
   completed: 'success',
   cancelled: 'muted',
 };
@@ -134,6 +139,11 @@ export default function LabWorklistPage() {
                   </td>
                   <td data-label="Status">
                     <Badge variant={STATUS_VARIANT[row.status] ?? 'muted'}>{row.status.replace(/_/g, ' ')}</Badge>
+                    {row.sampleRejected && !row.verifiedAt && (
+                      <span className="lab-abnormal">
+                        <TriangleAlert size={12} aria-hidden /> sample rejected
+                      </span>
+                    )}
                     {row.abnormalCount > 0 && (
                       <span className="lab-abnormal">
                         <TriangleAlert size={12} aria-hidden /> {row.abnormalCount} abnormal
@@ -141,8 +151,10 @@ export default function LabWorklistPage() {
                     )}
                   </td>
                   <td data-label="Progress" className="num">
-                    {row.verifiedAt ? (
-                      <span className="lab-released">released</span>
+                    {row.releasedAt ? (
+                      <span className="lab-released">released{row.reportVersion > 1 ? ` · v${row.reportVersion}` : ''}</span>
+                    ) : row.verifiedAt ? (
+                      <span className="muted">verified, held</span>
                     ) : (
                       `${row.resulted}/${row.itemCount}`
                     )}

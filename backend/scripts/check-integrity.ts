@@ -370,6 +370,38 @@ export function rules(prisma: PrismaClient): Rule[] {
           AND ((n."status" = 'amended' AND a."id" IS NULL) OR (a."id" IS NOT NULL AND (a."patientId" <> n."patientId" OR n."status" <> 'amended')))`,
     },
     {
+      rule: 'amended-prescription-has-its-amendment',
+      why: 'a prescription marked amended has left every list of what the patient is taking; it must have a correction, on the same patient, that names it, or the patient is left with no prescription at all',
+      query: (org) => prisma.$queryRaw`
+        SELECT rx."id", 'prescription ' || rx."status" || CASE WHEN a."id" IS NULL THEN ' with no correction' WHEN a."patientId" <> rx."patientId" THEN ' corrected on another patient' ELSE ' has a correction but is not marked amended' END AS detail
+        FROM "Prescription" rx JOIN "Patient" p ON p."id" = rx."patientId" LEFT JOIN "Prescription" a ON a."amendsId" = rx."id"
+        WHERE (${org}::text IS NULL OR p."organizationId" = ${org})
+          AND ((rx."status" = 'amended' AND a."id" IS NULL) OR (a."id" IS NOT NULL AND (a."patientId" <> rx."patientId" OR rx."status" <> 'amended')))`,
+    },
+    {
+      rule: 'released-report-is-verified',
+      why: 'a lab report reaches the patient and the referring doctor only once released, and every result on the version that stands must have been signed; an unsigned result on a released report is one nobody answered for',
+      query: (org) => prisma.$queryRaw`
+        SELECT o."id", count(*) || ' unsigned result(s) on a released report' AS detail
+        FROM "LabOrder" o JOIN "LabResult" r ON r."orderId" = o."id"
+        WHERE (${org}::text IS NULL OR o."organizationId" = ${org})
+          AND o."deliveredAt" IS NOT NULL AND r."supersededAt" IS NULL AND r."verifiedAt" IS NULL
+        GROUP BY o."id"`,
+    },
+    {
+      rule: 'report-version-has-its-amendment',
+      why: 'each version of a lab report after the first exists because someone corrected it and said why; the results that stand are those of the latest version and no other',
+      query: (org) => prisma.$queryRaw`
+        SELECT o."id",
+               CASE WHEN o."reportVersion" <> 1 + (SELECT count(*) FROM "LabReportAmendment" a WHERE a."orderId" = o."id")
+                    THEN 'version ' || o."reportVersion" || ' with ' || (SELECT count(*) FROM "LabReportAmendment" a WHERE a."orderId" = o."id") || ' amendment(s)'
+                    ELSE 'results standing that are not of version ' || o."reportVersion" END AS detail
+        FROM "LabOrder" o
+        WHERE (${org}::text IS NULL OR o."organizationId" = ${org})
+          AND (o."reportVersion" <> 1 + (SELECT count(*) FROM "LabReportAmendment" a WHERE a."orderId" = o."id")
+               OR EXISTS (SELECT 1 FROM "LabResult" r WHERE r."orderId" = o."id" AND ((r."supersededAt" IS NULL) <> (r."version" = o."reportVersion"))))`,
+    },
+    {
       rule: 'bank-match-agrees',
       why: 'a statement line is matched to a book line on the same account, of the same clinic, for the same amount; any other match reconciles what does not agree',
       query: (org) => prisma.$queryRaw`

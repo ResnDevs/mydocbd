@@ -66,6 +66,12 @@ export default function PrescriptionPage() {
   const [saving, setSaving] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [issued, setIssued] = useState(false);
+  // Correcting an issued prescription: the form unlocks, but nothing is saved
+  // until the correction is issued -- an issued prescription is never edited,
+  // so the auto-save below stays off (it is keyed on `issued`).
+  const [correcting, setCorrecting] = useState(false);
+  const [amendReason, setAmendReason] = useState('');
+  const locked = issued && !correcting;
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [intakeDiagnosis, setIntakeDiagnosis] = useState<string | null>(null);
   const doctorUserId = getSession()?.user?.id ?? '';
@@ -338,6 +344,42 @@ export default function PrescriptionPage() {
     }
   };
 
+  const handleCorrect = async () => {
+    if (!draftId) return;
+    if (meds.length === 0) {
+      showToast('A corrected prescription needs at least one medicine');
+      return;
+    }
+    if (amendReason.trim().length < 3) {
+      showToast('Say why this prescription is being corrected');
+      return;
+    }
+    setIssuing(true);
+    try {
+      const corrected = await apiFetch<{ id: string; shareUrl: string | null; sms?: { phone: string } }>(`/prescriptions/${draftId}/amend`, {
+        method: 'POST',
+        body: JSON.stringify({
+          reason: amendReason.trim(),
+          dx,
+          advice: prepareAdvice(),
+          clinicalNote,
+          lines: meds.map(({ name: n, generic, dose, timing, duration }) => ({ name: n, generic, dose, timing, duration })),
+        }),
+      });
+      // The correction is the prescription on this page from here on.
+      setDraftId(corrected.id);
+      setShareUrl(corrected.shareUrl);
+      setCorrecting(false);
+      setAmendReason('');
+      showToast(`Corrected prescription issued${corrected.sms ? ` · SMS sent to +88 ${corrected.sms.phone}` : ''}. The earlier one is marked amended.`);
+      requestAnimationFrame(() => setTimeout(() => void printPrescription(), 200));
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not issue the correction');
+    } finally {
+      setIssuing(false);
+    }
+  };
+
   const handleVoid = async () => {
     if (!draftId || !window.confirm('Void this prescription? The patient verify link will stop working.')) return;
     try {
@@ -466,8 +508,8 @@ export default function PrescriptionPage() {
                 <Card className="sec">
                   <div className="sec-h"><span className="num">1</span><h3>{t('prescription.diagnosis', 'Diagnosis')}</h3></div>
                   <div className="sec-b">
-                    <textarea className="input" rows={3} value={dx} onChange={(e) => setDx(e.target.value)} disabled={issued} placeholder={t('prescription.enterDiagnosis', 'Enter diagnosis…')} />
-                    {intakeDiagnosis && !issued && (
+                    <textarea className="input" rows={3} value={dx} onChange={(e) => setDx(e.target.value)} disabled={locked} placeholder={t('prescription.enterDiagnosis', 'Enter diagnosis…')} />
+                    {intakeDiagnosis && !locked && (
                       <p className="muted rx-hint">
                         {t('prescription.intakeDxHint', 'Pre-filled from assistant intake — edit, add, or clear before issuing.')}
                       </p>
@@ -477,13 +519,13 @@ export default function PrescriptionPage() {
                 <Card className="sec">
                   <div className="sec-h"><span className="num">2</span><h3>{t('prescription.medicines', 'Medicines')}</h3><span className="cnt">{meds.length} {t('prescription.items', 'items')}</span></div>
                   <div className="sec-b">
-                    {lastIssued && !issued && (
+                    {lastIssued && !locked && (
                       <PreviousRxCard
                         rx={lastIssued}
                         existingNames={meds.map((m) => m.name)}
                         onRepeatAll={repeatPrevious}
                         onAddLine={(l) => addPreviousLine(l)}
-                        disabled={issued}
+                        disabled={locked}
                       />
                     )}
                     {interactionWarnings.length > 0 && (
@@ -498,7 +540,7 @@ export default function PrescriptionPage() {
                         </ul>
                       </div>
                     )}
-                    {!issued && (
+                    {!locked && (
                       <>
                         {favoriteDrugs.length > 0 && !search.trim() && (
                           <div className="rx-favs">
@@ -631,13 +673,13 @@ export default function PrescriptionPage() {
                             dose={m.dose}
                             timing={m.timing}
                             duration={m.duration}
-                            disabled={issued}
+                            disabled={locked}
                             onDoseChange={(v) => updateMedField(m.id, 'dose', v)}
                             onTimingChange={(v) => updateMedField(m.id, 'timing', v)}
                             onDurationChange={(v) => updateMedField(m.id, 'duration', v)}
                           />
                         </div>
-                        {!issued && (
+                        {!locked && (
                           <button type="button" className="med-del" onClick={() => setMeds((ms) => ms.filter((x) => x.id !== m.id))}><Trash2 size={15} /></button>
                         )}
                       </div>
@@ -652,7 +694,7 @@ export default function PrescriptionPage() {
                         {advice.map((a, i) => (
                           <span key={`${i}-${a}`} className="tag">
                             {a}
-                            {!issued && (
+                            {!locked && (
                               <button type="button" aria-label="Remove advice" onClick={() => removeAdvice(i)}>
                                 ×
                               </button>
@@ -661,7 +703,7 @@ export default function PrescriptionPage() {
                         ))}
                       </div>
                     )}
-                    {!issued && (
+                    {!locked && (
                       <>
                         <div className={`suggrow${advice.length ? ' rx-suggrow-gap' : ''}`}>
                           {COMMON_ADVICE.map((text) => (
@@ -700,7 +742,7 @@ export default function PrescriptionPage() {
                 <Card className="sec">
                   <div className="sec-h"><span className="num">4</span><h3>Rx templates & note shortcuts</h3></div>
                   <div className="sec-b cc-stack g3">
-                    {!issued && (
+                    {!locked && (
                       <>
                         <div className="cc-row g1">
                           {CLINICAL_NOTE_TEMPLATES.map((tpl) => (
@@ -750,7 +792,7 @@ export default function PrescriptionPage() {
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              disabled={issued}
+                              disabled={locked}
                               onClick={() => {
                                 setDx(tpl.dx);
                                 setMeds(tpl.meds.map((m, i) => ({ id: `tpl-${tpl.id}-${i}`, ...m, generic: m.generic ?? '' })));
@@ -780,7 +822,7 @@ export default function PrescriptionPage() {
                 <Card className="sec">
                   <div className="sec-h"><span className="num">5</span><h3>{t('prescription.clinicalNote', 'Clinical note')}</h3></div>
                   <div className="sec-b cc-stack g3">
-                    {!issued && (
+                    {!locked && (
                       <div className="rx-scribe">
                         <div className="rx-scribe-title">AI scribe</div>
                         <input
@@ -851,7 +893,7 @@ export default function PrescriptionPage() {
                       placeholder={t('prescription.clinicalNotePlaceholder', 'Assessment, plan, follow-up instructions (printed on prescription & saved to history)…')}
                       value={clinicalNote}
                       onChange={(e) => setClinicalNote(e.target.value)}
-                      disabled={issued}
+                      disabled={locked}
                     />
                   </div>
                 </Card>
@@ -896,10 +938,47 @@ export default function PrescriptionPage() {
                         <Printer size={16} /> {issuing ? t('prescription.issuing', 'Issuing…') : t('prescription.issuePrescription', 'Issue prescription')}
                       </button>
                     </>
+                  ) : correcting ? (
+                    <div className="rx-correct">
+                      <label className="field" htmlFor="rx-amend-reason">
+                        <span>Why is this prescription being corrected?</span>
+                        <input
+                          id="rx-amend-reason"
+                          className="input"
+                          value={amendReason}
+                          maxLength={300}
+                          onChange={(e) => setAmendReason(e.target.value)}
+                          placeholder="e.g. wrong strength, allergy noted after issue"
+                        />
+                      </label>
+                      <p className="muted">
+                        Change the prescription above, then issue the correction. The one already issued is kept on the record,
+                        marked amended; the patient’s link will open the correction.
+                      </p>
+                      <div className="cc-row g2">
+                        <button type="button" className="btn btn-primary" onClick={() => void handleCorrect()} disabled={issuing || amendReason.trim().length < 3}>
+                          <Printer size={16} /> {issuing ? 'Issuing…' : 'Issue correction'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost"
+                          disabled={issuing}
+                          onClick={() => {
+                            setCorrecting(false);
+                            setAmendReason('');
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <div className="cc-row g2">
                       <button type="button" className="btn btn-primary" onClick={() => void printPrescription()}>
                         <Printer size={16} /> {t('prescription.printAgain', 'Print again')}
+                      </button>
+                      <button type="button" className="btn btn-soft" onClick={() => setCorrecting(true)}>
+                        Correct Rx
                       </button>
                       <button type="button" className="btn btn-ghost" onClick={() => void handleVoid()}>
                         Void Rx
@@ -912,7 +991,7 @@ export default function PrescriptionPage() {
                     </div>
                   )}
                 </div>
-                {issued && shareUrl && (
+                {issued && !correcting && shareUrl && (
                   <div className="rx-consent">
                     <VerifyQr url={shareUrl} size={72} label="Patient verify QR" />
                     <p className="muted">
@@ -922,7 +1001,7 @@ export default function PrescriptionPage() {
                 )}
                 <div className="autosave">
                   <span className="pulse" />
-                  {issued ? t('prescription.issuedSent', 'Issued · sent to patient') : saving ? t('common.saving', 'Saving…') : lastSaved ? `Saved ${lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : t('prescription.autoSave', 'Changes auto-save')}
+                  {correcting ? 'Correcting — nothing changes until the correction is issued' : issued ? t('prescription.issuedSent', 'Issued · sent to patient') : saving ? t('common.saving', 'Saving…') : lastSaved ? `Saved ${lastSaved.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : t('prescription.autoSave', 'Changes auto-save')}
                 </div>
                 <p className="text-muted rx-foot-note">
                   {t('prescription.doseDefaultsHint', 'Dose defaults (1+0+0, After meal) are remembered per medicine for your account.')}

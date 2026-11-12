@@ -63,7 +63,7 @@ export default function AdminPrescriptionsPage() {
                     <td>{r.dx ?? '—'}</td>
                     <td>{r.lineCount}</td>
                     <td>
-                      <Badge variant={r.status === 'issued' ? 'success' : r.status === 'voided' ? 'orange' : 'yellow'}>
+                      <Badge variant={r.status === 'issued' ? 'success' : r.status === 'voided' ? 'orange' : r.status === 'amended' ? 'muted' : 'yellow'}>
                         {r.status}
                       </Badge>
                     </td>

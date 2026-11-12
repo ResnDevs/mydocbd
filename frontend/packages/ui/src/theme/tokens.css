@@ -1571,6 +1571,21 @@ html[data-theme='dark'] .lab-verified-banner { color: #4ADE80; }
 .lab-verified-banner svg { flex-shrink: 0; margin-top: 2px; }
 
 table.lab-results td { padding: var(--sp-1) var(--sp-2); vertical-align: middle; }
+/* Correcting a report, and the control-run forms: inputs side by side, wrapping on a phone. */
+.lab-form { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; padding: 0 var(--pad-card) var(--sp-3); }
+.lab-form .field { flex: 1 1 160px; min-width: 0; margin: 0; }
+.lab-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--pad-card) var(--pad-card); }
+.lab-note { padding: 0 var(--pad-card) var(--sp-3); margin: 0; font-size: var(--fs-sm); color: var(--color-muted); line-height: var(--lh-snug); }
+.lab-version { padding: var(--sp-2) var(--pad-card); border-top: 1px solid var(--color-border); font-size: var(--fs-sm); }
+.lab-version p { margin: 0 0 var(--sp-1); }
+/* Levey-Jennings strip: one dot per run, placed by its distance from the mean. */
+.lab-lj { position: relative; height: 132px; margin: var(--sp-2) var(--pad-card) var(--sp-3); border: 1px solid var(--color-border); border-radius: var(--radius-btn); background: var(--color-surface); overflow: hidden; }
+.lab-lj-line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--color-border); }
+.lab-lj-line.mean { border-top-style: solid; }
+.lab-lj-line span { position: absolute; left: var(--sp-1); top: -0.75em; font-size: var(--fs-2xs); color: var(--color-muted); background: var(--color-surface); padding: 0 2px; }
+.lab-lj-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--color-success); }
+.lab-lj-dot.warning { background: var(--color-warn-text); }
+.lab-lj-dot.reject { background: var(--color-danger, #DC2626); }
 .lab-locked {
   display: flex; align-items: center; gap: var(--sp-1);
   font-size: var(--fs-xs); color: var(--color-muted);
@@ -1600,3 +1615,8 @@ table.lab-results td { padding: var(--sp-1) var(--sp-2); vertical-align: middle;
 @media (prefers-reduced-motion: reduce) {
   .cc-spinner { animation-duration: 2s; }
 }
+
+/* Correcting an issued prescription: the reason, then the two actions. */
+.rx-correct { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
+.rx-correct .field { margin: 0; }
+.rx-correct p { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); }
