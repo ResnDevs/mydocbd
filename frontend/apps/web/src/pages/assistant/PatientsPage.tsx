@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { PageState } from '../../components/PageState';
+import { DuplicatePatientsCard } from '../../components/DuplicatePatientsCard';
 import { useAssistantSession } from '../../context/AssistantSessionContext';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { usePatients, useQueueActions } from '../../hooks/clinical';
@@ -28,6 +29,7 @@ export default function PatientsPage() {
   return (
     <AssistantPortal activePage="patients" title="Patient Directory">
       <PageHeader title={t('patients.title', 'Patient directory')} subtitle={t('patients.subtitle', 'Search-only — assistants cannot view clinical history')} />
+      <DuplicatePatientsCard />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         <Card>
           {patients.length === 0 ? (

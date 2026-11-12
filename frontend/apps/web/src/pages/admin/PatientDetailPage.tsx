@@ -4,6 +4,7 @@ import { Card, PageHeader } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { PageState } from '../../components/PageState';
 import { HistoryViewSwitcher } from '../../components/HistoryViews';
+import { ClinicalNotesPanel } from '../../components/ClinicalNotesPanel';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { usePatient, usePatientHistory } from '../../hooks/clinical';
 
@@ -38,6 +39,11 @@ export default function AdminPatientDetailPage() {
           </div>
         )}
       </PageState>
+      {patient ? (
+        <div style={{ marginBottom: 18 }}>
+          <ClinicalNotesPanel patientId={patient.id} />
+        </div>
+      ) : null}
       <PageState loading={historyLoading} error={historyError}>
         <HistoryViewSwitcher events={events as never[]} />
       </PageState>

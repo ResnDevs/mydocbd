@@ -77,6 +77,12 @@ const signIn = yes(['identityConfirmed', 'consentSigned', 'anaesthesiaCheckCompl
 const timeOut = yes(['teamIntroduced', 'patientSiteProcedureConfirmed', 'antibioticProphylaxisGiven', 'criticalEventsReviewed'], ['imagingDisplayed']);
 const signOut = yes(['procedureRecorded', 'countsCorrect', 'equipmentProblemsAddressed', 'recoveryConcernsReviewed'], ['specimensLabelled']);
 const step = (id: string, path: string, body?: unknown) => call('POST', `/theatre/cases/${id}/${path}`, 'nurse', body ?? {});
+const preOp = { asaGrade: 2, mallampati: 2, fastingSince: new Date(Date.now() - 8 * HOUR).toISOString(), allergies: 'Penicillin', anticoagulants: false, consentConfirmed: true };
+/** Sign in, after the pre-operative assessment it now requires. */
+const assessAndSignIn = async (id: string) => {
+  expect((await call('PUT', `/theatre/cases/${id}/pre-op`, 'nurse', preOp)).statusCode).toBe(200);
+  return step(id, 'checklist/sign-in', signIn);
+};
 
 describe('the operating theatre', () => {
   let caseId: string;
@@ -136,7 +142,20 @@ describe('the operating theatre', () => {
     expect((await step(caseId, 'checklist/sign-in', { ...signIn, identityConfirmed: 'na' })).statusCode).toBe(409);
     expect((await prisma.surgeryCase.findUniqueOrThrow({ where: { id: caseId } })).signInAt).toBeNull();
 
+    // Not before the anaesthetist's pre-operative assessment, with consent confirmed.
+    expect((await step(caseId, 'checklist/sign-in', signIn)).statusCode).toBe(409);
+    expect((await call('PUT', `/theatre/cases/${caseId}/pre-op`, 'nurse', { ...preOp, consentConfirmed: false })).statusCode).toBe(200);
+    expect((await step(caseId, 'checklist/sign-in', signIn)).statusCode).toBe(409);
+    expect((await call('PUT', `/theatre/cases/${caseId}/pre-op`, 'nurse', { ...preOp, mallampati: 5 })).statusCode).toBe(400);
+    expect((await call('PUT', `/theatre/cases/${caseId}/pre-op`, 'nurse', { ...preOp, fastingSince: new Date(Date.now() + 2 * HOUR).toISOString() })).statusCode).toBe(400);
+    expect((await call('PUT', `/theatre/cases/${caseId}/pre-op`, 'doctor', preOp)).statusCode).toBe(403);
+    const assessed = await call('PUT', `/theatre/cases/${caseId}/pre-op`, 'nurse', preOp);
+    expect(assessed.json().preOp).toMatchObject({ asaGrade: 2, mallampati: 2, consentConfirmed: true, assessedByName: 'nurse' });
+    expect(assessed.json().preOp.fastingHours).toBeGreaterThanOrEqual(7);
+
     expect((await step(caseId, 'checklist/sign-in', signIn)).statusCode).toBe(200);
+    // What sign in was recorded against is fixed.
+    expect((await call('PUT', `/theatre/cases/${caseId}/pre-op`, 'nurse', { ...preOp, asaGrade: 3 })).statusCode).toBe(409);
     expect((await step(caseId, 'checklist/sign-in', signIn)).statusCode).toBe(409);
     // Once the checklist has begun, the booking is fixed.
     expect((await call('PATCH', `/theatre/cases/${caseId}`, 'surgeon', { scheduledStart: at(12), scheduledEnd: at(13) })).statusCode).toBe(409);
@@ -173,7 +192,7 @@ describe('the anaesthetic and theatre stock', () => {
     const id = res.json().id as string;
     const record = { technique: 'general', asaGrade: 2, airway: 'Grade 1 view, size 7.5 tube', agents: 'Propofol, sevoflurane, fentanyl', fluidsMl: 1000, bloodLossMl: 150 };
     expect((await call('PUT', `/theatre/cases/${id}/anaesthesia`, 'nurse', record)).statusCode).toBe(409);
-    await step(id, 'checklist/sign-in', signIn);
+    await assessAndSignIn(id);
     expect((await call('PUT', `/theatre/cases/${id}/anaesthesia`, 'nurse', { ...record, asaGrade: 7 })).statusCode).toBe(400);
     expect((await call('PUT', `/theatre/cases/${id}/anaesthesia`, 'nurse', record)).json().anaesthesia).toMatchObject({ technique: 'general', asaGrade: 2, recordedByName: 'nurse' });
     const reading = { heartRate: 78, systolicBp: 118, diastolicBp: 72, spo2: 99, etco2: 35 };
@@ -208,7 +227,7 @@ describe('the implant register', () => {
     const id = (await book(40, 41)).json().id as string;
     const implant = { name: 'Cemented hip stem', manufacturer: 'OrthoCo', lotNumber: `LOT-${stamp}`, serialNumber: 'SN-1', expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), site: 'Left hip' };
     expect((await call('POST', `/theatre/cases/${id}/implants`, 'nurse', implant)).statusCode).toBe(409);
-    await step(id, 'checklist/sign-in', signIn);
+    await assessAndSignIn(id);
     await step(id, 'checklist/time-out', timeOut);
     await step(id, 'start');
     expect((await call('POST', `/theatre/cases/${id}/implants`, 'nurse', { ...implant, expiresAt: new Date(Date.now() - 86_400_000).toISOString() })).statusCode).toBe(409);
@@ -235,7 +254,7 @@ describe('the recovery room', () => {
   const full = { activity: 2, respiration: 2, circulation: 2, consciousness: 2, saturation: 2 };
   const operated = async (slot: number) => {
     const id = (await book(slot, slot + 1)).json().id as string;
-    await step(id, 'checklist/sign-in', signIn);
+    await assessAndSignIn(id);
     await step(id, 'checklist/time-out', timeOut);
     await step(id, 'start');
     await step(id, 'checklist/sign-out', signOut);

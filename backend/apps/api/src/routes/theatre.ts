@@ -25,6 +25,12 @@ import { aldreteTotal, mayLeaveRecovery, ALDRETE_DISCHARGE } from '../lib/aldret
  * short. Implants are registered by manufacturer and lot, so a recall finds
  * every patient who received one.
  *
+ * Before sign in, the anaesthetist records the pre-operative assessment: ASA
+ * grade, airway (Mallampati), fasting, allergies, anticoagulants, and that
+ * consent was confirmed. Sign in is refused until it exists with consent
+ * confirmed -- checked again inside the conditional update that records sign
+ * in -- and the assessment is fixed from sign in on.
+ *
  * After the operation the recovery room receives the patient, by name, once;
  * scores them on the Modified Aldrete scale (lib/aldrete.ts); and discharges
  * them to a ward or home only on a latest score of 9 or more, or to critical
@@ -77,6 +83,7 @@ const caseInclude = {
   consumables: { orderBy: { createdAt: 'asc' } },
   implants: { orderBy: { createdAt: 'asc' } },
   recovery: { include: { scores: { orderBy: { takenAt: 'asc' } } } },
+  preOp: true,
 } as const;
 type CaseRow = Prisma.SurgeryCaseGetPayload<{ include: typeof caseInclude }>;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -101,6 +108,20 @@ const serializeCase = (c: CaseRow) => ({
   endedAt: iso(c.endedAt),
   cancelReason: c.cancelReason,
   notes: c.notes,
+  preOp: c.preOp
+    ? {
+        asaGrade: c.preOp.asaGrade,
+        mallampati: c.preOp.mallampati,
+        fastingSince: c.preOp.fastingSince.toISOString(),
+        fastingHours: Math.floor((Date.now() - c.preOp.fastingSince.getTime()) / 3_600_000),
+        allergies: c.preOp.allergies,
+        anticoagulants: c.preOp.anticoagulants,
+        consentConfirmed: c.preOp.consentConfirmed,
+        notes: c.preOp.notes,
+        assessedByName: c.preOp.assessedByName,
+        assessedAt: c.preOp.assessedAt.toISOString(),
+      }
+    : null,
   anaesthesia: c.anaesthesia
     ? {
         technique: c.anaesthesia.technique,
@@ -350,14 +371,16 @@ export async function theatreRoutes(app: FastifyInstance) {
     if (notDone.length) throw conflict(`The checklist stops here until these are put right: ${notDone.join(', ')}`);
 
     const orgId = request.user.orgId;
-    const existing = await prisma.surgeryCase.findFirst({ where: { id: params.id, organizationId: orgId }, select: { checklist: true } });
+    const existing = await prisma.surgeryCase.findFirst({ where: { id: params.id, organizationId: orgId }, select: { checklist: true, preOp: { select: { consentConfirmed: true } } } });
     if (!existing) throw notFound('Case');
+    if (phase === 'signIn' && !existing.preOp) throw conflict('Record the pre-operative assessment before sign in');
+    if (phase === 'signIn' && !existing.preOp?.consentConfirmed) throw conflict('Consent is not confirmed on the pre-operative assessment');
     const who = actor(request);
     const at = new Date();
     // The phase's own timestamp is the claim: a phase is recorded once, in order.
     const where: Prisma.SurgeryCaseWhereInput =
       phase === 'signIn'
-        ? { status: 'scheduled', signInAt: null }
+        ? { status: 'scheduled', signInAt: null, preOp: { is: { consentConfirmed: true } } }
         : phase === 'timeOut'
           ? { status: 'scheduled', signInAt: { not: null }, timeOutAt: null }
           : { status: 'in_progress', signOutAt: null };
@@ -367,6 +390,39 @@ export async function theatreRoutes(app: FastifyInstance) {
     const moved = await prisma.surgeryCase.updateMany({ where: { id: params.id, organizationId: orgId, ...where }, data: { ...stamp, checklist: checklist as Prisma.InputJsonValue } });
     if (moved.count !== 1) await refuse(orgId, params.id, `record ${params.phase.replace('-', ' ')}`);
     return serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id: params.id }, include: caseInclude }));
+  });
+
+  /**
+   * The pre-operative assessment, recorded or revised until sign in and fixed
+   * after it: what the checklist was signed against is what stays on the case.
+   */
+  app.put('/theatre/cases/:id/pre-op', { preHandler: CHECKLIST }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        asaGrade: z.number().int().min(1).max(6),
+        mallampati: z.number().int().min(1).max(4),
+        fastingSince: z.string().datetime({ offset: true }),
+        allergies: z.string().trim().min(1).max(500),
+        anticoagulants: z.boolean(),
+        consentConfirmed: z.boolean(),
+        notes: z.string().trim().max(2000).optional().nullable(),
+      })
+      .parse(request.body);
+    const fastingSince = new Date(body.fastingSince);
+    if (fastingSince.getTime() > Date.now() + 60_000) throw badRequest('Fasting cannot start in the future');
+    const orgId = request.user.orgId;
+    const who = actor(request);
+    await prisma.$transaction(async (tx) => {
+      // The case row is the lock: sign in takes it too, so the two cannot interleave.
+      await tx.$queryRaw`SELECT id FROM "SurgeryCase" WHERE id = ${id} AND "organizationId" = ${orgId} FOR UPDATE`;
+      const c = await tx.surgeryCase.findFirst({ where: { id, organizationId: orgId }, select: { status: true, signInAt: true } });
+      if (!c) throw notFound('Case');
+      if (c.status !== 'scheduled' || c.signInAt) throw conflict('The pre-operative assessment is fixed once sign in is recorded');
+      const data = { ...body, fastingSince, notes: body.notes ?? null, assessedById: who.id, assessedByName: who.name, assessedAt: new Date() };
+      await tx.preOpAssessment.upsert({ where: { caseId: id }, create: { organizationId: orgId, caseId: id, ...data }, update: data });
+    });
+    return serializeCase(await prisma.surgeryCase.findUniqueOrThrow({ where: { id }, include: caseInclude }));
   });
 
   /** The anaesthetic record: from sign in until the case is completed. */

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { ClinicalNotesPanel } from '../../components/ClinicalNotesPanel';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { PageState } from '../../components/PageState';
@@ -130,6 +131,9 @@ export default function AssistantPatientDetailPage() {
                 </Card>
               </div>
             )}
+            <div style={{ marginTop: 16 }}>
+              <ClinicalNotesPanel patientId={patient.id} />
+            </div>
           </>
         )}
       </PageState>

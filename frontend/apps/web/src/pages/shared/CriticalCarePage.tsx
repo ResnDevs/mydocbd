@@ -354,7 +354,7 @@ function ScaleSwitch({ admissionId, scale, canSet }: { admissionId: string; scal
   );
 }
 
-type Escalation = { id: string; news2: number; risk: 'medium' | 'high'; createdAt: string; notifiedCount: number; patient: { id: string; name: string }; ward: string; bed: string };
+type Escalation = { id: string; news2: number; risk: 'medium' | 'high'; createdAt: string; notifiedCount: number; reminderCount: number; patient: { id: string; name: string }; ward: string; bed: string };
 
 /** Escalations not yet answered, and the clinician's answer. */
 function Escalations({ canAnswer }: { canAnswer: boolean }) {
@@ -383,6 +383,7 @@ function Escalations({ canAnswer }: { canAnswer: boolean }) {
             <Badge variant={RISK_BADGE[e.risk]}>NEWS2 {e.news2}</Badge>
             <span>
               <strong>{e.patient.name}</strong> · {e.ward} bed {e.bed} · {when(e.createdAt)} · {e.notifiedCount ? `${e.notifiedCount} doctor(s) notified` : 'nobody on record to notify: escalate by phone'}
+              {e.reminderCount ? ` · paged again ${e.reminderCount}×` : ''}
             </span>
             {canAnswer ? (
               <>

@@ -12,7 +12,7 @@ contract: `03-api-contract.md`, flows: `04-flows.md`).
 ## Layout
 
 ```
-backend/apps/api            Fastify 5 API, 562 endpoints in 50 route files
+backend/apps/api            Fastify 5 API, 579 endpoints in 53 route files
 backend/packages/db         Prisma schema, migrations, RBAC catalogue and seed
 backend/packages/shared     zod schemas, env parsing
 backend/scripts             check-*.ts suites, inventory, migration helpers

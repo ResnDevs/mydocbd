@@ -2,6 +2,7 @@ import { Badge, Card, PageHeader } from '@connected-care/ui';
 import { useQuery } from '@tanstack/react-query';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { PageState } from '../../components/PageState';
+import { CashierShiftCard } from '../../components/CashierShiftCard';
 import { apiFetch } from '../../lib/api';
 import { useAdminDashboard } from '../../hooks/clinical';
 
@@ -37,6 +38,7 @@ export default function BillingPage() {
   return (
     <AdminPortal activePage="billing" title="Billing & Revenue">
       <PageHeader title="Billing &amp; revenue" subtitle={dash?.subtitle ?? 'Organization billing overview'} />
+      <CashierShiftCard />
       <PageState loading={loading} error={error} onRetry={refetch}>
         {dash && (
           <>

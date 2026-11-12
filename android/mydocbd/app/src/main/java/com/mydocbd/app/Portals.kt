@@ -224,6 +224,8 @@ fun doctorDestinations(c: AppContainer): List<PortalDestination> = listOf(
         "doctor_billing", "Subscription", Icons.Filled.CreditCard, "billing/subscription", c,
         intro = "Payment and plan changes are on the web — this is the read-only view.",
     ),
+    *hospitalModules(c, "doctor", setOf(HospitalModule.CRITICAL_CARE, HospitalModule.THEATRE, HospitalModule.IMAGING, HospitalModule.BLOOD)).toTypedArray(),
+    *staffSelfService(c, "doctor").toTypedArray(),
     PortalDestination("doctor_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) { HelpScreen(c.dynamic, Portals.DOCTOR) },
 )
 
@@ -279,6 +281,8 @@ fun assistantDestinations(c: AppContainer): List<PortalDestination> = listOf(
 
     obj("desk_profile", "My profile", Icons.Filled.Person, "assistants/profile", c, section = "Account"),
     obj("desk_settings", "Settings", Icons.Filled.Settings, "assistants/prefs", c),
+    *hospitalModules(c, "desk", setOf(HospitalModule.CRITICAL_CARE, HospitalModule.THEATRE, HospitalModule.IMAGING, HospitalModule.BLOOD, HospitalModule.EQUIPMENT, HospitalModule.PROCUREMENT, HospitalModule.HR, HospitalModule.CASHIER, HospitalModule.RECORDS)).toTypedArray(),
+    *staffSelfService(c, "desk").toTypedArray(),
     PortalDestination("desk_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) { HelpScreen(c.dynamic, Portals.ASSISTANT) },
 )
 
@@ -379,6 +383,14 @@ fun patientDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("patient_blood", "Need blood?", Icons.Filled.Bloodtype) {
         BloodSearchScreen(c.dynamic)
     },
+    list("patient_imaging", "Scans & X-rays", Icons.Filled.CameraAlt, ListSpec(
+        path = "me/imaging",
+        collection = "studies",
+        title = listOf("studyName"),
+        subtitle = listOf("modality"),
+        meta = listOf("signedAt", "orderedAt"),
+        emptyTitle = "No signed scan reports yet",
+    ), c),
     obj("patient_profile", "Profile", Icons.Filled.Person, "me", c),
     PortalDestination("patient_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) { HelpScreen(c.dynamic, Portals.PATIENT) },
 )
@@ -573,6 +585,7 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
     obj("admin_theme", "Theme & branding", Icons.Filled.Palette, "admin/theme", c),
     obj("admin_content", "Website content", Icons.Filled.Article, "admin/content", c),
     obj("admin_apimap", "API map", Icons.Filled.Hub, "admin/api-map", c),
+    *hospitalModules(c, "admin", HospitalModule.entries.toSet()).toTypedArray(),
     PortalDestination("admin_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) { HelpScreen(c.dynamic, Portals.ADMIN) },
 )
 

@@ -8,9 +8,13 @@ import Fastify from 'fastify';
  */
 const appointmentJob = vi.fn();
 const medicineJob = vi.fn();
+const escalationJob = vi.fn();
 vi.mock('../../apps/api/src/services/reminders.js', () => ({
   runAppointmentReminders: () => appointmentJob(),
   runMedicineReminders: () => medicineJob(),
+}));
+vi.mock('../../apps/api/src/services/escalations.js', () => ({
+  runEscalationReminders: () => escalationJob(),
 }));
 
 const { cronRoutes } = await import('../../apps/api/src/routes/cron.js');
@@ -29,6 +33,7 @@ beforeEach(() => {
   saved = process.env.CRON_SECRET;
   appointmentJob.mockReset().mockResolvedValue(undefined);
   medicineJob.mockReset().mockResolvedValue(undefined);
+  escalationJob.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -79,7 +84,8 @@ describe('with CRON_SECRET configured', () => {
     const app = await build();
     const res = await app.inject({ method: 'GET', url: URL, headers: { authorization: 'Bearer a-long-random-cron-secret' } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ ok: true, appointmentReminders: 'ok', medicineReminders: 'ok' });
+    expect(res.json()).toMatchObject({ ok: true, appointmentReminders: 'ok', medicineReminders: 'ok', escalationRepeats: 'ok' });
+    expect(escalationJob).toHaveBeenCalledTimes(1);
     expect(appointmentJob).toHaveBeenCalledOnce();
     expect(medicineJob).toHaveBeenCalledOnce();
     await app.close();

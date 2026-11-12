@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Card, PageHeader } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { PageState } from '../../components/PageState';
+import { DuplicatePatientsCard } from '../../components/DuplicatePatientsCard';
 import { TablePagination } from '../../components/TablePagination';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { usePatients } from '../../hooks/clinical';
@@ -37,6 +38,7 @@ export default function AdminPatientsPage() {
         onChange={(e) => setQ(e.target.value)}
         style={{ marginBottom: 16, width: '100%' }}
       />
+      <DuplicatePatientsCard />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()} empty={patients.length === 0} emptyTitle={t('patients.noPatientsFound', 'No patients found')}>
         <Card>
           <div className="card-h">

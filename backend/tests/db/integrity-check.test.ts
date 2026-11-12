@@ -215,6 +215,14 @@ beforeAll(async () => {
   const dReq = await prisma.purchaseRequisition.create({ data: { organizationId: d.org, status: 'approved', requestedById: 'x', requestedByName: 'x' } });
   await prisma.supplierQuotation.create({ data: { organizationId: d.org, requisitionId: dReq.id, supplierId: dPo.supplierId, status: 'accepted', totalBdt: 50, recordedById: 'x', recordedByName: 'x' } }); // accepted, and no order made
   await prisma.goodsReceipt.create({ data: { organizationId: d.org, orderId: dPo.id, valueBdt: 30, receivedById: 'x', receivedByName: 'x' } }); // and never posted
+
+  // Cashier shifts: the clean one closed at its float, the dirty one expecting more than it took.
+  await prisma.cashierShift.create({ data: { organizationId: c.org, cashierId: 'x', cashierName: 'Clean', openingFloatBdt: 500, closedAt: new Date(), expectedCashBdt: 500, countedCashBdt: 500 } });
+  await prisma.cashierShift.create({ data: { organizationId: d.org, cashierId: 'x', cashierName: 'Dirty', openingFloatBdt: 500, closedAt: new Date(), expectedCashBdt: 900, countedCashBdt: 900 } });
+  // Notes: the clean one amended by a signed note, the dirty one marked amended with nothing behind it.
+  const cNote = await prisma.clinicalNote.create({ data: { organizationId: c.org, patientId: c.patient, kind: 'progress', body: 'b', status: 'amended', signedAt: new Date(), authorId: 'x', authorName: 'x' } });
+  await prisma.clinicalNote.create({ data: { organizationId: c.org, patientId: c.patient, kind: 'progress', body: 'b2', status: 'signed', signedAt: new Date(), authorId: 'x', authorName: 'x', amendsId: cNote.id, amendReason: 'r' } });
+  await prisma.clinicalNote.create({ data: { organizationId: d.org, patientId: d.patient, kind: 'progress', body: 'b', status: 'amended', signedAt: new Date(), authorId: 'x', authorName: 'x' } });
 });
 
 afterAll(async () => {

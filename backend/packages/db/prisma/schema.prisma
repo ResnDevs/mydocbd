@@ -139,6 +139,11 @@ model Organization {
   supplierPayments    SupplierPayment[]
   purchaseReturns     PurchaseReturn[]
   stockCounts         StockCount[]
+  clinicalNotes       ClinicalNote[]
+  preOpAssessments    PreOpAssessment[]
+  reportTemplates     ReportTemplate[]
+  cashierShifts       CashierShift[]
+  patientAliases      PatientAlias[]
   taxPolicy           TaxPolicy?
   costCentres         CostCentre[]
   bankStatementLines  BankStatementLine[]
@@ -276,7 +281,10 @@ model PatientProfile {
 }
 
 model Patient {
-  id             String    @id
+  id            String         @id
+  clinicalNotes ClinicalNote[]
+  aliases       PatientAlias[]
+
   organizationId String
   name           String
   nameBn         String?
@@ -1385,8 +1393,11 @@ model InvoicePayment {
   note         String?
   receivedById String?
   receivedAt   DateTime @default(now())
+  /// The cashier shift this payment was taken in, if the receiver had one open.
+  shiftId      String?
 
-  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoice Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  shift   CashierShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
 
   @@index([invoiceId])
   @@index([receivedAt])
@@ -2337,6 +2348,7 @@ model SurgeryCase {
   consumables  SurgeryConsumable[]
   implants     SurgeryImplant[]
   recovery     RecoveryRecord?
+  preOp        PreOpAssessment?
 
   @@index([organizationId, scheduledStart])
   @@index([theatreId, scheduledStart])
@@ -2834,6 +2846,10 @@ model EscalationAlert {
   acknowledgedById   String?
   acknowledgedByName String?
   response           String?
+  /// The last repeat notification, and how many have gone out: an unanswered
+  /// escalation is repeated by the scheduled job until a clinician answers.
+  remindedAt         DateTime?
+  reminderCount      Int       @default(0)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   admission    Admission    @relation(fields: [admissionId], references: [id], onDelete: Cascade)
@@ -2859,6 +2875,110 @@ model WardOnCall {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([wardId, startsAt])
+}
+
+/// A clinical note on a patient: written as a draft, signed once by its
+/// author, and never edited after. A correction is an amendment -- a new
+/// signed note pointing at the one it corrects, which then shows as amended.
+model ClinicalNote {
+  id             String    @id @default(cuid())
+  organizationId String
+  patientId      String
+  /// progress | consult | procedure | discharge | other
+  kind           String
+  body           String
+  /// draft | signed | amended
+  status         String    @default("draft")
+  authorId       String
+  authorName     String
+  signedAt       DateTime?
+  /// The note this one corrects; at most one amendment per note.
+  amendsId       String?   @unique
+  amendReason    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  amends       ClinicalNote? @relation("NoteAmendment", fields: [amendsId], references: [id], onDelete: SetNull)
+  amendedBy    ClinicalNote? @relation("NoteAmendment")
+
+  @@index([patientId, createdAt])
+}
+
+/// The anaesthetic pre-operative assessment, recorded before the surgical
+/// safety checklist can begin.
+model PreOpAssessment {
+  id               String   @id @default(cuid())
+  organizationId   String
+  caseId           String   @unique
+  asaGrade         Int
+  /// Mallampati class, 1 to 4
+  mallampati       Int
+  fastingSince     DateTime
+  allergies        String
+  anticoagulants   Boolean
+  consentConfirmed Boolean
+  notes            String?
+  assessedById     String
+  assessedByName   String
+  assessedAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  case         SurgeryCase  @relation(fields: [caseId], references: [id], onDelete: Cascade)
+}
+
+/// A radiology report template a radiologist starts a report from.
+model ReportTemplate {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// one of the imaging modalities (routes/imaging.ts MODALITIES)
+  modality       String
+  name           String
+  findings       String
+  impression     String
+  active         Boolean  @default(true)
+  createdByName  String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, modality, name])
+}
+
+/// A cashier's shift at the counter: a float in, the cash taken during it,
+/// and the cash counted at the close. The difference is shown, not hidden.
+model CashierShift {
+  id              String    @id @default(cuid())
+  organizationId  String
+  cashierId       String
+  cashierName     String
+  openedAt        DateTime  @default(now())
+  openingFloatBdt Int
+  closedAt        DateTime?
+  expectedCashBdt Int?
+  countedCashBdt  Int?
+  closeNote       String?
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payments     InvoicePayment[]
+
+  @@index([organizationId, openedAt])
+}
+
+/// The id a merged patient once had, so a printed ID still finds the record.
+model PatientAlias {
+  oldId          String   @id
+  organizationId String
+  patientId      String
+  mergedById     String
+  mergedByName   String
+  mergedAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
 }
 
 /// A physical count of stock: what was on the shelf against what the system

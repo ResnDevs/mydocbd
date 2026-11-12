@@ -240,6 +240,8 @@ export async function observationRoutes(app: FastifyInstance) {
         risk: r.risk,
         createdAt: r.createdAt.toISOString(),
         notifiedCount: r.notifiedUserIds.length,
+        reminderCount: r.reminderCount,
+        remindedAt: r.remindedAt?.toISOString() ?? null,
         acknowledgedAt: r.acknowledgedAt?.toISOString() ?? null,
         acknowledgedByName: r.acknowledgedByName,
         response: r.response,

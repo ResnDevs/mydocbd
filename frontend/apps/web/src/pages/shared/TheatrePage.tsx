@@ -25,6 +25,18 @@ type Case = {
   signOutAt: string | null;
   signOutByName: string | null;
   cancelReason: string | null;
+  preOp: {
+    asaGrade: number;
+    mallampati: number;
+    fastingSince: string;
+    fastingHours: number;
+    allergies: string;
+    anticoagulants: boolean;
+    consentConfirmed: boolean;
+    notes: string | null;
+    assessedByName: string;
+    assessedAt: string;
+  } | null;
   anaesthesia: {
     technique: string;
     asaGrade: number;
@@ -151,6 +163,106 @@ function Checklist({ c, onDone }: { c: Case; onDone: () => void }) {
       <div>
         <button type="button" className="btn btn-primary btn-sm" disabled={phase.items.some(([k]) => !answers[k]) || record.isPending} onClick={() => record.mutate()}>
           Record {phase.title.split(' —')[0].toLowerCase()}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The local datetime-input value for an ISO time, in this browser's zone. */
+const localInput = (iso: string) => {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
+/**
+ * The anaesthetist's pre-operative assessment. Sign in is refused until it is
+ * recorded with consent confirmed, and it is fixed once sign in is recorded.
+ */
+function PreOp({ c, editable, onDone }: { c: Case; editable: boolean; onDone: () => void }) {
+  const { showToast } = useToast();
+  const p = c.preOp;
+  const [f, setF] = useState({
+    asaGrade: String(p?.asaGrade ?? 1),
+    mallampati: String(p?.mallampati ?? 1),
+    fastingSince: localInput(p?.fastingSince ?? new Date(Date.now() - 6 * 3_600_000).toISOString()),
+    allergies: p?.allergies ?? '',
+    anticoagulants: p?.anticoagulants ?? false,
+    consentConfirmed: p?.consentConfirmed ?? false,
+    notes: p?.notes ?? '',
+  });
+  const save = useMutation({
+    mutationFn: () =>
+      apiFetch(`/theatre/cases/${c.id}/pre-op`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          asaGrade: Number(f.asaGrade),
+          mallampati: Number(f.mallampati),
+          fastingSince: new Date(f.fastingSince).toISOString(),
+          allergies: f.allergies.trim(),
+          anticoagulants: f.anticoagulants,
+          consentConfirmed: f.consentConfirmed,
+          notes: f.notes.trim() || null,
+        }),
+      }),
+    onSuccess: () => {
+      showToast('Pre-operative assessment saved');
+      onDone();
+    },
+    onError: (e) => showToast(errorText(e, 'Could not save the assessment')),
+  });
+  const canEdit = editable && c.status === 'scheduled' && !c.signInAt;
+  if (!canEdit) {
+    if (!p) return <span className="muted">No pre-operative assessment recorded</span>;
+    return (
+      <div className="muted">
+        <strong style={{ fontSize: 13, color: 'var(--color-text)' }}>Pre-op</strong> · ASA {p.asaGrade} · Mallampati {p.mallampati} · fasting {p.fastingHours} h · allergies: {p.allergies}
+        {p.anticoagulants ? ' · on anticoagulants' : ''} · consent {p.consentConfirmed ? 'confirmed' : 'NOT confirmed'} · {p.assessedByName}
+      </div>
+    );
+  }
+  const pick = (k: 'asaGrade' | 'mallampati', label: string, max: number) => (
+    <div className="auth-field" style={{ width: 100 }}>
+      <label>{label}</label>
+      <select className="input" value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
+        {Array.from({ length: max }, (_, i) => i + 1).map((g) => (
+          <option key={g}>{g}</option>
+        ))}
+      </select>
+    </div>
+  );
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      <strong style={{ fontSize: 13 }}>
+        Pre-operative assessment{p ? ` · ${p.assessedByName}, fasting ${p.fastingHours} h` : ' — required before sign in'}
+      </strong>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        {pick('asaGrade', 'ASA', 6)}
+        {pick('mallampati', 'Mallampati', 4)}
+        <div className="auth-field" style={{ width: 200 }}>
+          <label>Nil by mouth since</label>
+          <input className="input" type="datetime-local" value={f.fastingSince} onChange={(e) => setF((x) => ({ ...x, fastingSince: e.target.value }))} />
+        </div>
+        <div className="auth-field" style={{ flex: '1 1 180px' }}>
+          <label>Allergies</label>
+          <input className="input" placeholder="None known" value={f.allergies} onChange={(e) => setF((x) => ({ ...x, allergies: e.target.value }))} />
+        </div>
+        <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <input type="checkbox" checked={f.anticoagulants} onChange={(e) => setF((x) => ({ ...x, anticoagulants: e.target.checked }))} />
+          On anticoagulants
+        </label>
+        <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <input type="checkbox" checked={f.consentConfirmed} onChange={(e) => setF((x) => ({ ...x, consentConfirmed: e.target.checked }))} />
+          Consent confirmed
+        </label>
+      </div>
+      <div className="auth-field">
+        <label>Notes</label>
+        <input className="input" value={f.notes} onChange={(e) => setF((x) => ({ ...x, notes: e.target.value }))} />
+      </div>
+      <div>
+        <button type="button" className="btn btn-soft btn-sm" disabled={!f.allergies.trim() || !f.fastingSince || save.isPending} onClick={() => save.mutate()}>
+          Save assessment
         </button>
       </div>
     </div>
@@ -562,6 +674,7 @@ function CaseRow({ c, can }: { c: Case; can: (key: string) => boolean }) {
       ) : null}
       {open && c.status === 'completed' ? (
         <div style={{ flexBasis: '100%', display: 'grid', gap: 10, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
+          <PreOp c={c} editable={false} onDone={refresh} />
           <Anaesthesia c={c} editable={false} onDone={refresh} />
           <Consumables c={c} editable={false} onDone={refresh} />
           <Implants c={c} editable={false} onDone={refresh} />
@@ -570,7 +683,8 @@ function CaseRow({ c, can }: { c: Case; can: (key: string) => boolean }) {
       ) : null}
       {open && live ? (
         <div style={{ flexBasis: '100%', display: 'grid', gap: 10, paddingTop: 8, borderTop: '1px dashed var(--color-border)', fontSize: 13 }}>
-          {can('theatre:checklist') ? <Checklist key={`${c.signInAt}-${c.timeOutAt}-${c.signOutAt}`} c={c} onDone={refresh} /> : null}
+          <PreOp key={`p-${c.signInAt}-${c.preOp?.assessedAt}`} c={c} editable={can('theatre:checklist')} onDone={refresh} />
+          {can('theatre:checklist') && (c.signInAt || c.preOp?.consentConfirmed) ? <Checklist key={`${c.signInAt}-${c.timeOutAt}-${c.signOutAt}`} c={c} onDone={refresh} /> : null}
           {c.signInAt ? <Anaesthesia key={`a-${c.status}`} c={c} editable={can('theatre:checklist')} onDone={refresh} /> : null}
           {c.status === 'in_progress' || c.consumables.length ? <Consumables c={c} editable={can('theatre:checklist') && c.status === 'in_progress'} onDone={refresh} /> : null}
           {c.status === 'in_progress' || c.implants.length ? <Implants c={c} editable={can('theatre:checklist') && c.status === 'in_progress'} onDone={refresh} /> : null}

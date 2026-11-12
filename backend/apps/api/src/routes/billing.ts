@@ -355,6 +355,13 @@ export async function billingRoutes(app: FastifyInstance) {
       if (inv.voidedAt) return { failed: true, status: 409, code: 'VOIDED', message: 'This invoice is void.' } as const;
       const check = acceptablePayment(inv.totalBdt, inv.paidBdt, body.amountBdt);
       if (!check.ok) return { failed: true, status: 400, code: 'BAD_PAYMENT', message: check.reason } as const;
+      // The receiver's open shift, held FOR SHARE so its close (FOR UPDATE)
+      // waits for this payment or this payment sees it closed -- never a
+      // payment counted into a drawer that was already counted.
+      const [shift] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "CashierShift"
+        WHERE "organizationId" = ${request.user.orgId} AND "cashierId" = ${request.user.sub} AND "closedAt" IS NULL
+        FOR SHARE`;
       await tx.invoicePayment.create({
         data: {
           invoiceId: id,
@@ -363,6 +370,7 @@ export async function billingRoutes(app: FastifyInstance) {
           reference: body.reference,
           note: body.note,
           receivedById: request.user.sub,
+          shiftId: shift?.id ?? null,
         },
       });
       return { inv, amount: check.amount, updated: await resyncInvoice(id, tx) };

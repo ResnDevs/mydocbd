@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { runAppointmentReminders, runMedicineReminders } from '../services/reminders.js';
+import { runEscalationReminders } from '../services/escalations.js';
 import { keysMatch } from './setup.js';
 
 /** A handful per hour is plenty for a scheduler; more is someone guessing. */
@@ -27,9 +28,10 @@ const CRON_RATE_LIMIT = { rateLimit: { max: 10, timeWindow: '1 hour' } };
  * must never mean "open". Vercel Cron sends `Authorization: Bearer
  * $CRON_SECRET` itself when the variable is set.
  *
- * Both jobs are idempotent -- appointment reminders record reminderSentAt,
- * medicine reminders check for an existing notification -- so a scheduler that
- * fires twice sends nothing twice.
+ * Every job is idempotent -- appointment reminders record reminderSentAt,
+ * medicine reminders check for an existing notification, escalation repeats
+ * claim each repeat by its count -- so a scheduler that fires twice sends
+ * nothing twice.
  */
 export async function cronRoutes(app: FastifyInstance) {
   app.get('/internal/cron/reminders', { config: CRON_RATE_LIMIT }, async (request, reply) => {
@@ -48,19 +50,21 @@ export async function cronRoutes(app: FastifyInstance) {
     const started = Date.now();
     // Run both even if one fails, and report each, so a broken SMS provider does
     // not also silence medicine reminders.
-    const [appointments, medicines] = await Promise.allSettled([
+    const [appointments, medicines, escalations] = await Promise.allSettled([
       runAppointmentReminders(),
       runMedicineReminders(),
+      runEscalationReminders(),
     ]);
     const outcome = (r: PromiseSettledResult<unknown>) =>
       r.status === 'fulfilled' ? 'ok' : `failed: ${(r.reason as Error)?.message ?? 'unknown error'}`;
-    for (const [name, r] of [['appointment reminders', appointments], ['medicine reminders', medicines]] as const) {
+    for (const [name, r] of [['appointment reminders', appointments], ['medicine reminders', medicines], ['escalation repeats', escalations]] as const) {
       if (r.status === 'rejected') request.log.error(r.reason, `${name} job failed`);
     }
     return {
-      ok: appointments.status === 'fulfilled' && medicines.status === 'fulfilled',
+      ok: appointments.status === 'fulfilled' && medicines.status === 'fulfilled' && escalations.status === 'fulfilled',
       appointmentReminders: outcome(appointments),
       medicineReminders: outcome(medicines),
+      escalationRepeats: outcome(escalations),
       durationMs: Date.now() - started,
     };
   });

@@ -48,6 +48,7 @@ const STATUS_LABEL: Record<Status, string> = {
   signed: 'Signed',
   cancelled: 'Cancelled',
 };
+type Template = { id: string; modality: string; name: string; findings: string; impression: string; active: boolean };
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function Frame({ portal, children }: { portal: 'doctor' | 'desk'; children: ReactNode }) {
@@ -75,6 +76,20 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
   const [findings, setFindings] = useState(study.findings ?? '');
   const [impression, setImpression] = useState(study.impression ?? '');
   const [price, setPrice] = useState('');
+  const reporting = (study.status === 'performed' || study.status === 'reported') && can('imaging:report');
+  const templates = useQuery({
+    queryKey: ['imaging', 'templates', study.modality],
+    queryFn: async () => (await apiFetch<{ templates: Template[] }>(`/imaging/templates?modality=${study.modality}`)).templates,
+    enabled: reporting,
+  });
+  /** Start from a template; asks first rather than overwrite what is already written. */
+  const applyTemplate = (id: string) => {
+    const t = templates.data?.find((x) => x.id === id);
+    if (!t) return;
+    if ((findings.trim() || impression.trim()) && !window.confirm('Replace what is written with this template?')) return;
+    setFindings(t.findings);
+    setImpression(t.impression);
+  };
   const detail = useQuery({ queryKey: ['imaging', 'detail', study.id], queryFn: () => apiFetch<{ images: StudyFile[] }>(`/imaging/orders/${study.id}`) });
   const upload = useMutation({
     mutationFn: (file: File) => uploadStudyFile(`/imaging/orders/${study.id}/images`, file),
@@ -142,6 +157,19 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
 
       {(study.status === 'performed' || study.status === 'reported') && can('imaging:report') ? (
         <div style={{ display: 'grid', gap: 8 }}>
+          {templates.data?.length ? (
+            <div className="auth-field" style={{ maxWidth: 320 }}>
+              <label>Start from a template</label>
+              <select className="input" value="" onChange={(e) => applyTemplate(e.target.value)}>
+                <option value="">Choose…</option>
+                {templates.data.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div className="auth-field">
             <label>Findings</label>
             <textarea className="input" rows={4} value={findings} onChange={(e) => setFindings(e.target.value)} />
@@ -426,6 +454,76 @@ export default function ImagingPage({ portal }: { portal: 'doctor' | 'desk' }) {
           )}
         </div>
       </Card>
+      {can('imaging:sign') ? <TemplatesCard /> : null}
     </Frame>
+  );
+}
+
+/** Report templates, kept by those who sign reports. Retired, never deleted. */
+function TemplatesCard() {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+  const [f, setF] = useState({ modality: 'xray', name: '', findings: '', impression: '' });
+  const list = useQuery({ queryKey: ['imaging', 'templates', 'all'], queryFn: async () => (await apiFetch<{ templates: Template[] }>('/imaging/templates?all=true')).templates });
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['imaging', 'templates'] });
+  const create = useMutation({
+    mutationFn: () => apiFetch('/imaging/templates', { method: 'POST', body: JSON.stringify({ ...f, name: f.name.trim(), findings: f.findings.trim(), impression: f.impression.trim() }) }),
+    onSuccess: () => {
+      showToast('Template saved');
+      setF((x) => ({ ...x, name: '', findings: '', impression: '' }));
+      refresh();
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not save the template'),
+  });
+  const toggle = useMutation({
+    mutationFn: (t: Template) => apiFetch(`/imaging/templates/${t.id}`, { method: 'PATCH', body: JSON.stringify({ active: !t.active }) }),
+    onSuccess: refresh,
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not update the template'),
+  });
+  return (
+    <Card style={{ marginTop: 16 }}>
+      <PageHeader title="Report templates" subtitle="The normal study a report starts from, per modality" />
+      <div style={{ display: 'grid', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div className="auth-field" style={{ width: 150 }}>
+            <label>Modality</label>
+            <select className="input" value={f.modality} onChange={(e) => setF((x) => ({ ...x, modality: e.target.value }))}>
+              {MODALITIES.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="auth-field" style={{ flex: '1 1 220px' }}>
+            <label>Name</label>
+            <input className="input" placeholder="Normal chest PA" value={f.name} onChange={(e) => setF((x) => ({ ...x, name: e.target.value }))} />
+          </div>
+        </div>
+        <div className="auth-field">
+          <label>Findings</label>
+          <textarea className="input" rows={3} value={f.findings} onChange={(e) => setF((x) => ({ ...x, findings: e.target.value }))} />
+        </div>
+        <div className="auth-field">
+          <label>Impression</label>
+          <textarea className="input" rows={2} value={f.impression} onChange={(e) => setF((x) => ({ ...x, impression: e.target.value }))} />
+        </div>
+        <div>
+          <button type="button" className="btn btn-soft btn-sm" disabled={f.name.trim().length < 2 || !f.findings.trim() || !f.impression.trim() || create.isPending} onClick={() => create.mutate()}>
+            Add template
+          </button>
+        </div>
+        {(list.data ?? []).map((t) => (
+          <div key={t.id} style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--color-border)', paddingTop: 6 }}>
+            <span>
+              <strong>{t.name}</strong> <span className="muted">· {MODALITY_LABEL[t.modality] ?? t.modality}</span> {t.active ? null : <Badge variant="muted">retired</Badge>}
+            </span>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={toggle.isPending} onClick={() => toggle.mutate(t)}>
+              {t.active ? 'Retire' : 'Restore'}
+            </button>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }

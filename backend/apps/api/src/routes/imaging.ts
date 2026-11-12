@@ -253,4 +253,61 @@ export async function imagingRoutes(app: FastifyInstance) {
       })),
     };
   });
+
+  /**
+   * Report templates: the normal study a radiologist starts from and edits,
+   * per modality. Maintained by those who sign reports; a template is retired
+   * rather than deleted so a report written from it is not left pointing at
+   * nothing.
+   */
+  const serializeTemplate = (t: { id: string; modality: string; name: string; findings: string; impression: string; active: boolean; createdByName: string }) => ({
+    id: t.id,
+    modality: t.modality,
+    name: t.name,
+    findings: t.findings,
+    impression: t.impression,
+    active: t.active,
+    createdByName: t.createdByName,
+  });
+
+  app.get('/imaging/templates', { preHandler: READ }, async (request) => {
+    const q = z.object({ modality: z.enum(MODALITIES).optional(), all: z.enum(['true', 'false']).optional() }).parse(request.query);
+    const rows = await prisma.reportTemplate.findMany({
+      where: { organizationId: request.user.orgId, ...(q.modality && { modality: q.modality }), ...(q.all !== 'true' && { active: true }) },
+      orderBy: [{ modality: 'asc' }, { name: 'asc' }],
+    });
+    return { templates: rows.map(serializeTemplate) };
+  });
+
+  app.post('/imaging/templates', { preHandler: [requirePermission('imaging:sign'), requireActiveSubscription] }, async (request, reply) => {
+    const body = z
+      .object({
+        modality: z.enum(MODALITIES),
+        name: z.string().trim().min(2).max(120),
+        findings: z.string().trim().min(1).max(10_000),
+        impression: z.string().trim().min(1).max(4000),
+      })
+      .parse(request.body);
+    try {
+      const t = await prisma.reportTemplate.create({ data: { organizationId: request.user.orgId, ...body, createdByName: actor(request).name } });
+      return reply.status(201).send(serializeTemplate(t));
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') return reply.status(409).send({ error: { message: 'A template with that name exists for this modality' } });
+      throw e;
+    }
+  });
+
+  app.patch('/imaging/templates/:id', { preHandler: [requirePermission('imaging:sign'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        findings: z.string().trim().min(1).max(10_000).optional(),
+        impression: z.string().trim().min(1).max(4000).optional(),
+        active: z.boolean().optional(),
+      })
+      .parse(request.body);
+    const moved = await prisma.reportTemplate.updateMany({ where: { id, organizationId: request.user.orgId }, data: body });
+    if (moved.count !== 1) return reply.status(404).send({ error: { message: 'Template not found' } });
+    return serializeTemplate(await prisma.reportTemplate.findUniqueOrThrow({ where: { id } }));
+  });
 }

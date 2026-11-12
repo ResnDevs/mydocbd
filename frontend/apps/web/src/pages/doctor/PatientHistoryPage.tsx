@@ -20,6 +20,7 @@ import { useAppointments, usePatient, usePatientFamily, usePatientHistory, usePa
 import { PageState } from '../../components/PageState';
 import { HistoryViewSwitcher } from '../../components/HistoryViews';
 import { ReferralsConsentsPanel } from '../../components/ReferralsConsentsPanel';
+import { ClinicalNotesPanel } from '../../components/ClinicalNotesPanel';
 import { RecordSharePanel } from '../../components/RecordSharePanel';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { usePortalT } from '../../context/PortalI18nContext';
@@ -277,6 +278,8 @@ export default function PatientHistoryPage() {
             </Stack>
           )}
         </Card>
+
+        <ClinicalNotesPanel patientId={id} />
 
         <ReferralsConsentsPanel patientId={id} />
 

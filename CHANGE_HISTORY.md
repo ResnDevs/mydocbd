@@ -35,6 +35,40 @@
 
 ## Log
 
+### 2026-11-12 15:30 (UTC+06:00) — Clinical notes, pre-op assessment, report templates, cashier shifts, patient merge, escalation repeats; Android hospital modules
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Continue and build what's left and android too" · **Where:** `main`, in the commit that adds this entry
+
+**Built**
+
+- ➕ **Added** `backend/apps/api/src/routes/clinical-notes.ts` — **clinical notes with draft → signed → amended.** `GET/POST /patients/:id/notes`, `PATCH`/`DELETE /notes/:id`, `POST /notes/:id/sign`, `POST /notes/:id/amend`. A draft is its author's alone (others get 404); only the author signs; a signed note is never edited; a correction is one signed amendment that names the note and the reason (`amendsId` is unique), and the original stays readable, marked amended. Uses the existing, until now unused, `note:*` permissions.
+- ✏️ **Modified** `routes/theatre.ts` — **the anaesthetic pre-operative assessment** `PUT /theatre/cases/:id/pre-op` (ASA, Mallampati, fasting since, allergies, anticoagulants, consent confirmed). **Sign in is refused** until it exists with consent confirmed — checked before, and again inside the conditional update that records sign in — and the assessment is fixed from sign in on.
+- ✏️ **Modified** `routes/imaging.ts` — **radiology report templates** `GET/POST /imaging/templates`, `PATCH /imaging/templates/:id` (`imaging:sign` maintains, `imaging:read` lists), unique per clinic, modality and name, retired rather than deleted.
+- ➕ **Added** `routes/cashier.ts`; ✏️ **Modified** `routes/billing.ts` — **cashier shifts.** `POST /cashier/shifts` (float), `GET /cashier/shifts/current`, `POST /cashier/shifts/:id/close` (counted cash; expected = float + cash taken, refunds included; the variance is recorded, not adjusted), `GET /cashier/shifts` (`cashiershift:reconcile`). Every payment is attached to its receiver's open shift, taken `FOR SHARE`; the close takes it `FOR UPDATE`, so a payment is either counted or outside the shift.
+- ➕ **Added** `routes/patient-merge.ts` — **duplicate patients.** `GET /patients/duplicates` (same name with the same phone, or the same sex and age within a year; newest first), `POST /patients/:id/merge` (`patient:merge`, reason required, audit-logged) and `GET /patients/resolve/:id`. The merge finds every column referencing `Patient.id` from the database's own foreign keys at run time (31 today), moves them, deletes the duplicate and keeps its id as a `PatientAlias`. Refused: two logins, two current admissions. A doctor reviewed by both keeps the surviving record's review.
+- ➕ **Added** `services/escalations.ts`; ✏️ **Modified** `routes/cron.ts`, `routes/observations.ts` — **an unanswered escalation is paged again** by `/internal/cron/reminders`: high risk every 15 min, medium every hour, to those first told and whoever is on call now, at most 8 times; each repeat claimed by its count so overlapping runs send it once. The board shows how often it was repeated.
+- ➕ **Added** migration `20261112000000_notes_preop_templates_shifts_aliases` — `ClinicalNote`, `PreOpAssessment`, `ReportTemplate`, `CashierShift`, `PatientAlias`, `InvoicePayment.shiftId`, `EscalationAlert.remindedAt/reminderCount`; hand-written: **one open shift per cashier** (partial unique index), CHECKs on note status and its signature time, ASA 1-6, Mallampati 1-4, a non-negative float, and a close that records both counts or neither.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — rules `closed-shift-balances-to-its-payments` and `amended-note-has-its-amendment` (**34** in all).
+- ➕ **Added** `frontend/apps/web/src/components/ClinicalNotesPanel.tsx` (doctor, desk and admin patient pages), `CashierShiftCard.tsx` (desk and admin billing), `DuplicatePatientsCard.tsx` (admin and desk patient lists); ✏️ **Modified** `TheatrePage.tsx` (pre-op panel; the checklist appears once consent is confirmed), `ImagingPage.tsx` (template picker in the report editor, templates card), `CriticalCarePage.tsx` (repeat count).
+- ➕ **Added** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt`; ✏️ **Modified** `Portals.kt` — **Android hospital modules**, read-only on the phone: critical-care board and escalations, theatre schedule, imaging and report templates, blood units and stock, equipment, purchase orders, requisitions, stock counts, payables, journal, trial balance, receivables, employees, leave, payroll, the cashier's shift and all shifts, and possible duplicates; staff self-service (my leave, payslips, tax certificate) for doctors and desk; the patient's scans. Admin gets every module, doctors and desk the ones their work needs; the server still decides what each may read.
+- ⚙️ **Config** — counts in `CLAUDE.md` (579 endpoints, 53 route files), `README.md`, `docs/testing.md`, `docs/COMPLETION-PLAN.md`, `docs/feature-status.md`, `docs/tenant-isolation-audit.md`; regenerated `docs/endpoint-inventory.md` and `docs/isolation-coverage.md`.
+
+**Tests**
+
+- ➕ **Added** `backend/tests/db/clinical-records.test.ts` (**15**): notes, templates, shifts (including a held-lock close/payment race), duplicates and merge, escalation repeats.
+- ✏️ **Modified** `theatre.test.ts` (pre-op gate; every sign in now goes through an assessment), `tests/integration/cron-routes.test.ts` (the escalation job mocked and reported), `integrity-check.test.ts` (two new plants), `cross-tenant.test.ts` (**362**: 9 by-id writes, 2 by-id reads, 3 lists, a crossing merge in both directions, own-clinic creates; isolation coverage **355 of 393**, every new endpoint reached).
+- 🔎 **Diagnosed** — mutations: **34 run, all killed** once two redundant guards were removed together. Survivors on first run: the payment's `FOR SHARE` (race test not deterministic → replaced by a held-lock test), the escalation query's `acknowledgedAt` filter (the claim repeats it), the consent gate (the claim's own filter holds when the pre-check is removed — removing both fails the test), the notes list's org filter and the duplicate query's org filter (each backed by a second tenancy check — removing both fails the cross-tenant suite).
+- 🔎 **Diagnosed** — the duplicate list first ordered by name and capped at 100, so a fresh duplicate could fall off the end; it now lists newest first.
+- ✅ **Verified** — API and web typecheck **0 errors**; scripts/tests typecheck clean for `scripts/` and `packages/`; `npm test` **105 passed**; `npm run test:db` **587 passed** (586 in the full run, plus one cross-tenant case added after); the five check scripts pass (guard parity: all 168 mappings preserve access); `prisma migrate diff` **no difference**; Android `compileDebugKotlin` and `testDebugUnitTest` pass; in the browser against the scratch database: duplicates card, open shift, draft note, pre-op saved and the checklist appearing.
+
+⚠️ **Notes**
+
+- The escalation repeats run only when something calls `/internal/cron/reminders` with `CRON_SECRET`, and **nothing does yet** (owner decision; Hobby plan forbids an hourly Vercel cron).
+- Existing scheduled operations now need a pre-op assessment before sign in.
+- `patient:merge` is not in the clinic-administrator preset; grant Medical Records Officer or Registration Officer to whoever merges.
+- Applied every migration to the empty local dev database `chamber_dev` (localhost:5432) while finding the browser config; it holds no data.
+- Still left: credit notes; fuzzy (phonetic, Bangla/English) duplicate matching; prescriptions on the draft/signed/amended states; clinical notes on Android (needs a per-patient screen); 38 isolation endpoints unreached; 2 unclassified endpoints; SMS call-out, blood component rules, controlled-drug register, HR gratuity/loans/rosters, equipment spare parts, supplier performance, notification outbox, HL7/FHIR, multi-branch; and everything blocked on the owner listed in the 2026-11-12 "What is left" entry.
+
 ### 2026-11-12 14:55 (UTC+06:00) — 🚀 Production deploy of `dab080a` confirmed
 
 **Who:** Claude Code (Claude Opus 5.5) · **Where:** `main` @ `dab080a` → Vercel `mydocbd-api`, `mydocbd`

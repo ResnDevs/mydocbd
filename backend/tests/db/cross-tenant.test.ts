@@ -49,6 +49,9 @@ import { bloodBankRoutes } from '../../apps/api/src/routes/blood-bank.js';
 import { theatreRoutes } from '../../apps/api/src/routes/theatre.js';
 import { observationRoutes } from '../../apps/api/src/routes/observations.js';
 import { procurementRoutes } from '../../apps/api/src/routes/procurement.js';
+import { clinicalNoteRoutes } from '../../apps/api/src/routes/clinical-notes.js';
+import { cashierRoutes } from '../../apps/api/src/routes/cashier.js';
+import { patientMergeRoutes } from '../../apps/api/src/routes/patient-merge.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -393,6 +396,9 @@ beforeAll(async () => {
       await theatreRoutes(api);
       await observationRoutes(api);
       await procurementRoutes(api);
+      await clinicalNoteRoutes(api);
+      await cashierRoutes(api);
+      await patientMergeRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -534,6 +540,13 @@ const theatreIn = async (t: Tenant) => (await prisma.theatre.create({ data: { or
 const caseIn = async (t: Tenant, extra: Record<string, unknown> = {}) =>
   (await prisma.surgeryCase.create({
     data: { organizationId: t.orgId, theatreId: await theatreIn(t), patientId: t.patientId, procedure: `${tagOf(t)} appendicectomy ${++seq}`, surgeonName: 'Dr S', scheduledStart: new Date(Date.now() + 3_600_000), scheduledEnd: new Date(Date.now() + 7_200_000), bookedById: 'x', ...extra },
+  })).id;
+/** The tenant's admin, by id: the author of notes and the cashier of shifts below. */
+const adminOf = async (t: Tenant) => (await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never }, select: { id: true } })).id;
+/** A clinical note on a tenant's patient, written by the tenant's admin. */
+const noteIn = async (t: Tenant, status: 'draft' | 'signed' = 'draft') =>
+  (await prisma.clinicalNote.create({
+    data: { organizationId: t.orgId, patientId: t.patientId, kind: 'progress', body: `${tagOf(t)} note ${++seq}`, status, signedAt: status === 'signed' ? new Date() : null, authorId: await adminOf(t), authorName: `${tagOf(t)} Admin` },
   })).id;
 /** A current admission of a tenant's patient, in critical care on a ward named for the tenant. */
 const criticalAdmissionIn = async (t: Tenant) => {
@@ -1451,7 +1464,11 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     {
       label: 'sign a patient in for surgery',
       role: 'admin', method: 'POST',
-      seed: (t) => caseIn(t),
+      seed: async (t) => {
+        const id = await caseIn(t);
+        await prisma.preOpAssessment.create({ data: { organizationId: t.orgId, caseId: id, asaGrade: 2, mallampati: 1, fastingSince: new Date(Date.now() - 8 * 3_600_000), allergies: 'None known', anticoagulants: false, consentConfirmed: true, assessedById: 'x', assessedByName: 'x' } });
+        return id;
+      },
       url: (id) => `/theatre/cases/${id}/checklist/sign-in`,
       payload: () => ({ identityConfirmed: 'yes', siteMarked: 'na', consentSigned: 'yes', anaesthesiaCheckComplete: 'yes', pulseOximeterOn: 'yes', allergiesChecked: 'yes', airwayRiskAssessed: 'yes', bloodLossRiskAssessed: 'yes' }),
       snapshot: (id) => prisma.surgeryCase.findUnique({ where: { id }, select: { signInAt: true, checklist: true } }),
@@ -1884,6 +1901,76 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       payload: (_t, id) => ({ patientId: id, amountBdt: 300 }),
       snapshot: (id) => prisma.appointment.count({ where: { patientId: id } }),
     },
+    {
+      label: 'write a clinical note',
+      role: 'admin', method: 'POST',
+      seed: patientIn,
+      url: (id) => `/patients/${id}/notes`,
+      payload: () => ({ kind: 'progress', body: 'Written by an outsider' }),
+      snapshot: (id) => prisma.clinicalNote.count({ where: { patientId: id } }),
+    },
+    {
+      label: 'edit a draft note',
+      role: 'admin', method: 'PATCH',
+      seed: (t) => noteIn(t),
+      url: (id) => `/notes/${id}`,
+      payload: () => ({ body: 'Rewritten by an outsider' }),
+      snapshot: (id) => prisma.clinicalNote.findUnique({ where: { id }, select: { body: true } }),
+    },
+    {
+      label: 'sign a note',
+      role: 'admin', method: 'POST',
+      seed: (t) => noteIn(t),
+      url: (id) => `/notes/${id}/sign`,
+      snapshot: (id) => prisma.clinicalNote.findUnique({ where: { id }, select: { status: true } }),
+    },
+    {
+      label: 'discard a draft note',
+      role: 'admin', method: 'DELETE',
+      seed: (t) => noteIn(t),
+      url: (id) => `/notes/${id}`,
+      snapshot: (id) => prisma.clinicalNote.count({ where: { id } }),
+    },
+    {
+      label: 'amend a signed note',
+      role: 'admin', method: 'POST',
+      seed: (t) => noteIn(t, 'signed'),
+      url: (id) => `/notes/${id}/amend`,
+      payload: () => ({ body: 'Amended by an outsider', reason: 'outsider' }),
+      snapshot: (id) => prisma.clinicalNote.findUnique({ where: { id }, select: { status: true, amendedBy: { select: { id: true } } } }),
+    },
+    {
+      label: 'retire a report template',
+      role: 'admin', method: 'PATCH',
+      seed: async (t) => (await prisma.reportTemplate.create({ data: { organizationId: t.orgId, modality: 'xray', name: `${tagOf(t)} tmpl ${++seq}`, findings: 'f', impression: 'i', createdByName: 'x' } })).id,
+      url: (id) => `/imaging/templates/${id}`,
+      payload: () => ({ active: false, findings: 'Rewritten by an outsider' }),
+      snapshot: (id) => prisma.reportTemplate.findUnique({ where: { id }, select: { active: true, findings: true } }),
+    },
+    {
+      label: 'close a cashier shift',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.cashierShift.create({ data: { organizationId: t.orgId, cashierId: await adminOf(t), cashierName: 'x', openingFloatBdt: 100 } })).id,
+      url: (id) => `/cashier/shifts/${id}/close`,
+      payload: () => ({ countedCashBdt: 0 }),
+      snapshot: (id) => prisma.cashierShift.findUnique({ where: { id }, select: { closedAt: true } }),
+    },
+    {
+      label: 'merge a duplicate patient',
+      role: 'admin', method: 'POST',
+      seed: patientIn,
+      url: (id) => `/patients/${id}/merge`,
+      payload: async (t) => ({ intoId: await patientIn(t), reason: 'duplicate' }),
+      snapshot: (id) => prisma.patient.count({ where: { id } }),
+    },
+    {
+      label: 'record a pre-operative assessment',
+      role: 'admin', method: 'PUT',
+      seed: (t) => caseIn(t),
+      url: (id) => `/theatre/cases/${id}/pre-op`,
+      payload: () => ({ asaGrade: 2, mallampati: 1, fastingSince: new Date(Date.now() - 8 * 3_600_000).toISOString(), allergies: 'None', anticoagulants: false, consentConfirmed: true }),
+      snapshot: (id) => prisma.preOpAssessment.count({ where: { caseId: id } }),
+    },
   ];
 
   let receptionistPreset = '';
@@ -1892,7 +1979,7 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
     // Likewise performing, reporting and signing imaging, keeping the ledger, HR, releasing blood, the surgical checklist, and purchasing.
-    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer', 'inventory_manager'] } } });
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer', 'inventory_manager', 'consultant', 'medical_records_officer', 'cashier'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
       for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
@@ -1952,6 +2039,15 @@ describe('by-id reads, each proved against its own clinic as well', () => {
   // is the leak even when the body carries no marker -- availability is times.
   type ReadCase = { label: string; role: 'admin' | 'doctor'; refuse?: true; seed: (t: Tenant) => Promise<{ url: string; text: string }> };
   const cases: ReadCase[] = [
+    { label: "a patient's clinical notes", role: 'admin', seed: async (t) => {
+      const id = await noteIn(t, 'signed');
+      return { url: `/patients/${t.patientId}/notes`, text: (await prisma.clinicalNote.findUniqueOrThrow({ where: { id } })).body };
+    } },
+    { label: "a merged patient's old id", role: 'admin', refuse: true, seed: async (t) => {
+      const oldId = `P-ALIAS-${Date.now()}-${++seq}`;
+      await prisma.patientAlias.create({ data: { oldId, organizationId: t.orgId, patientId: t.patientId, mergedById: 'x', mergedByName: 'x' } });
+      return { url: `/patients/resolve/${oldId}`, text: t.patientId };
+    } },
     { label: "a patient's referrals", role: 'doctor', seed: async (t) => ({ url: `/patients/${t.patientId}/referrals`, text: `${tagOf(t)} Cardiology` }) },
     { label: "a patient's certificates", role: 'doctor', seed: async (t) => ({ url: `/patients/${t.patientId}/certificates`, text: `${tagOf(t)} Doctor` }) },
     { label: "a patient's consents", role: 'doctor', seed: async (t) => {
@@ -2163,6 +2259,21 @@ describe('lists, each shown to contain its own clinic\'s row', () => {
       const p = await namedPatient(t, 'Appointment Patient');
       await prisma.appointment.create({ data: { patientId: p.id, doctorId: t.doctorId, chamberId: t.chamberId, slotAt: soon(), status: 'confirmed' as never } });
       return p.name;
+    } }],
+    ['report templates', { url: '/imaging/templates', role: 'admin', seed: async (t) => {
+      const name = named(t, 'Template');
+      await prisma.reportTemplate.create({ data: { organizationId: t.orgId, modality: 'ct', name, findings: 'f', impression: 'i', createdByName: 'x' } });
+      return name;
+    } }],
+    ['cashier shifts', { url: '/cashier/shifts', role: 'admin', seed: async (t) => {
+      const cashierName = named(t, 'Cashier');
+      await prisma.cashierShift.create({ data: { organizationId: t.orgId, cashierId: `x-${++seq}`, cashierName, openingFloatBdt: 0 } });
+      return cashierName;
+    } }],
+    ['duplicate patients', { url: '/patients/duplicates', role: 'admin', seed: async (t) => {
+      const twin = await namedPatient(t, 'Twin');
+      await prisma.patient.create({ data: { id: `P-TWIN-${Date.now()}-${++seq}`, organizationId: t.orgId, name: twin.name, init: 'TW', age: 33, sex: 'F', blood: 'B+', phone: phone() } });
+      return twin.name;
     } }],
     ['appointment requests', { url: '/appointments/requests', role: 'admin', seed: async (t) => {
       const p = await namedPatient(t, 'Request Patient');
@@ -3031,7 +3142,7 @@ describe('identifiers and clinic-wide actions reached by hand', () => {
   // asserts the far refusal and the near effect side by side.
   beforeAll(async () => {
     const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: near.orgId, role: 'admin' as never } });
-    for (const slug of ['accountant', 'cfo', 'hr_manager', 'radiology_technician', 'biomedical_engineer', 'procurement_manager']) {
+    for (const slug of ['accountant', 'cfo', 'hr_manager', 'radiology_technician', 'biomedical_engineer', 'procurement_manager', 'medical_records_officer', 'cashier', 'radiologist']) {
       const role = await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug } });
       if (!(await prisma.userAccessRole.findFirst({ where: { userId: admin.id, roleId: role.id } }))) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: role.id } });
     }
@@ -3041,6 +3152,39 @@ describe('identifiers and clinic-wide actions reached by hand', () => {
     const storageKey = await saveUpload(Buffer.from(text), 'scan.png');
     return { id: (await prisma.reportUpload.create({ data: { patientId: t.patientId, uploadedById: 'x', type: 'report', storageKey } })).id, text };
   };
+
+  it("opens a shift and saves a template in the caller's own clinic, and shows only its own open shift", async () => {
+    // Nothing here takes an id: the clinic comes from the caller alone.
+    const farShift = await prisma.cashierShift.create({ data: { organizationId: far.orgId, cashierId: `far-cashier-${++seq}`, cashierName: `${MARKER} cashier`, openingFloatBdt: 1 } });
+    const opened = await call('POST', '/cashier/shifts', 'admin', { openingFloatBdt: 250 });
+    expect(opened.statusCode, opened.body).toBe(201);
+    expect((await prisma.cashierShift.findUniqueOrThrow({ where: { id: opened.json().id } })).organizationId).toBe(near.orgId);
+    const current = await call('GET', '/cashier/shifts/current', 'admin');
+    expect(current.json().shift.id).toBe(opened.json().id);
+    expect(current.body).not.toContain(MARKER);
+    await prisma.cashierShift.deleteMany({ where: { id: { in: [opened.json().id, farShift.id] } } });
+
+    const t = await call('POST', '/imaging/templates', 'admin', { modality: 'mri', name: `Own template ${++seq}`, findings: 'f', impression: 'i' });
+    expect(t.statusCode, t.body).toBe(201);
+    expect((await prisma.reportTemplate.findUniqueOrThrow({ where: { id: t.json().id } })).organizationId).toBe(near.orgId);
+  });
+
+  it('merges patients only within the clinic, in either direction', async () => {
+    // The by-id case merges two far patients; this one crosses: a far patient
+    // into a near one would steal its records, a near one into a far one would
+    // give them away.
+    const mine = await patientIn(near);
+    const theirs = await patientIn(far);
+    const note = await prisma.clinicalNote.create({ data: { organizationId: far.orgId, patientId: theirs, kind: 'progress', body: `${MARKER} note`, authorId: 'x', authorName: 'x' } });
+    for (const [from, into] of [[theirs, mine], [mine, theirs]]) {
+      const res = await call('POST', `/patients/${from}/merge`, 'admin', { intoId: into, reason: 'crossing' });
+      expect(res.statusCode, res.body).toBe(404);
+      expect(res.body).not.toContain(MARKER);
+    }
+    expect(await prisma.patient.count({ where: { id: { in: [mine, theirs] } } })).toBe(2);
+    expect((await prisma.clinicalNote.findUniqueOrThrow({ where: { id: note.id } })).patientId).toBe(theirs);
+    expect((await call('POST', `/patients/${mine}/merge`, 'admin', { intoId: await patientIn(near), reason: 'own clinic' })).statusCode).toBe(200);
+  });
 
   it("serves a report's file only to its own clinic", async () => {
     const [mine, theirs] = [await reportWithFile(near), await reportWithFile(far)];

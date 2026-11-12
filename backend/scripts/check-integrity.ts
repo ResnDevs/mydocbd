@@ -324,6 +324,25 @@ export function rules(prisma: PrismaClient): Rule[] {
           AND (l."countedQty" - l."systemQty") <> COALESCE((SELECT SUM(m."delta") FROM "StockMovement" m WHERE m."refType" = 'stockCount' AND m."refId" = c."id" AND m."itemId" = l."itemId"), 0)`,
     },
     {
+      rule: 'closed-shift-balances-to-its-payments',
+      why: "a closed cashier shift expected its float plus the cash taken in it; a payment attached after the count, or a total that does not add up, hides a short or long drawer",
+      query: (org) => prisma.$queryRaw`
+        SELECT s."id", s."cashierName" || ': expected ' || s."expectedCashBdt" || ', float + cash ' ||
+               (s."openingFloatBdt" + COALESCE((SELECT SUM(p."amountBdt") FROM "InvoicePayment" p WHERE p."shiftId" = s."id" AND p."method" = 'cash'), 0)) AS detail
+        FROM "CashierShift" s
+        WHERE s."closedAt" IS NOT NULL AND (${org}::text IS NULL OR s."organizationId" = ${org})
+          AND s."expectedCashBdt" <> s."openingFloatBdt" + COALESCE((SELECT SUM(p."amountBdt") FROM "InvoicePayment" p WHERE p."shiftId" = s."id" AND p."method" = 'cash'), 0)`,
+    },
+    {
+      rule: 'amended-note-has-its-amendment',
+      why: 'a note marked amended is corrected by a signed note on the same patient that names it; one without, or an amendment on another patient, leaves the record saying something nobody signed',
+      query: (org) => prisma.$queryRaw`
+        SELECT n."id", 'note ' || n."status" || CASE WHEN a."id" IS NULL THEN ' with no amendment' ELSE ' amended on another patient' END AS detail
+        FROM "ClinicalNote" n LEFT JOIN "ClinicalNote" a ON a."amendsId" = n."id"
+        WHERE (${org}::text IS NULL OR n."organizationId" = ${org})
+          AND ((n."status" = 'amended' AND a."id" IS NULL) OR (a."id" IS NOT NULL AND (a."patientId" <> n."patientId" OR n."status" <> 'amended')))`,
+    },
+    {
       rule: 'bank-match-agrees',
       why: 'a statement line is matched to a book line on the same account, of the same clinic, for the same amount; any other match reconciles what does not agree',
       query: (org) => prisma.$queryRaw`
