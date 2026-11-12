@@ -35,6 +35,14 @@
 
 ## Log
 
+### 2026-11-12 15:45 (UTC+06:00) — 🚀 Production deploy of `e8f8169` confirmed
+
+**Who:** Claude Code (Claude Opus 5.5) · **Where:** `main` @ `e8f8169` → Vercel `mydocbd-api`, `mydocbd`
+
+- 🌿 **Git** — pushed `main` `32a4788..e8f8169` to `resndevs`.
+- 🚀 **Deployed** — Vercel built `e8f8169`; the API build ran migration `20261112000000_notes_preop_templates_shifts_aliases`.
+- ✅ **Verified** — `GET /health` reports `revision: e8f8169` and the database up; `/cashier/shifts/current`, `/patients/duplicates` and `/imaging/templates` answer **401** unauthenticated (present and guarded); the web app answers 200.
+
 ### 2026-11-12 15:30 (UTC+06:00) — Clinical notes, pre-op assessment, report templates, cashier shifts, patient merge, escalation repeats; Android hospital modules
 
 **Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Continue and build what's left and android too" · **Where:** `main`, in the commit that adds this entry
