@@ -10,19 +10,19 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**602 endpoints** across 54 route files.
+**615 endpoints** across 56 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 397 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 408 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
-| IDENTITY | 92 | subject resolved from the session (own profile, own records, or no database access) |
+| IDENTITY | 94 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
 | PUBLIC_OR_TOKEN | 35 | no session guard: public, or authorized by a token in the URL |
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | GLOBAL_REFERENCE | 2 | reads only shared reference tables (subscription plans, the permission vocabulary) that hold no clinic's data |
 
-## ORG_SCOPED (397)
+## ORG_SCOPED (408)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -169,32 +169,43 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/equipment/:id` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment | organizationId, user.orgId | [equipment.ts:138](../backend/apps/api/src/routes/equipment.ts#L138) |
 | POST | `/api/v1/equipment/:id/faults` | `requirePermission('equipment:read')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:163](../backend/apps/api/src/routes/equipment.ts#L163) |
 | POST | `/api/v1/equipment/:id/service` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:179](../backend/apps/api/src/routes/equipment.ts#L179) |
-| GET | `/api/v1/hr/attendance` | `requirePermission('attendance:read')` + requireActiveSubscription | query | employee, attendanceRecord | organizationId, user.orgId | [hr.ts:433](../backend/apps/api/src/routes/hr.ts#L433) |
-| PUT | `/api/v1/hr/attendance` | `requirePermission('attendance:update')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:448](../backend/apps/api/src/routes/hr.ts#L448) |
-| GET | `/api/v1/hr/employees` | `requirePermission('employee:read')` + requireActiveSubscription | query | employee | organizationId, user.orgId | [hr.ts:345](../backend/apps/api/src/routes/hr.ts#L345) |
-| POST | `/api/v1/hr/employees` | `requirePermission('employee:administer')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:355](../backend/apps/api/src/routes/hr.ts#L355) |
-| PATCH | `/api/v1/hr/employees/:id` | `requirePermission('employee:administer')` + requireActiveSubscription | params, body | employee | organizationId, user.orgId | [hr.ts:386](../backend/apps/api/src/routes/hr.ts#L386) |
-| GET | `/api/v1/hr/employees/:id/attendance` | `requirePermission('attendance:read')` + requireActiveSubscription | params, query | employee, attendanceRecord | organizationId, user.orgId | [hr.ts:474](../backend/apps/api/src/routes/hr.ts#L474) |
-| GET | `/api/v1/hr/employees/:id/leave-balance` | `requirePermission('leave:approve', 'employee:read')` + requireActiveSubscription | params, query | employee | organizationId, user.orgId | [hr.ts:511](../backend/apps/api/src/routes/hr.ts#L511) |
-| GET | `/api/v1/hr/employees/:id/tax-certificate` | `requirePermission('payroll:run', 'payroll:approve', 'employee:administer')` + requireActiveSubscription | params, query | employee | organizationId, user.orgId | [hr.ts:934](../backend/apps/api/src/routes/hr.ts#L934) |
-| GET | `/api/v1/hr/leave` | `requirePermission('leave:approve', 'employee:read')` + requireActiveSubscription | query | leaveRequest | organizationId, user.orgId | [hr.ts:520](../backend/apps/api/src/routes/hr.ts#L520) |
-| POST | `/api/v1/hr/leave` | `requirePermission('leave:submit')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:532](../backend/apps/api/src/routes/hr.ts#L532) |
-| GET | `/api/v1/hr/leave-policy` | `requirePermission('leave:approve', 'employee:read')` + requireActiveSubscription | — | — | user.orgId | [hr.ts:492](../backend/apps/api/src/routes/hr.ts#L492) |
-| PUT | `/api/v1/hr/leave-policy` | `requirePermission('employee:administer')` + requireActiveSubscription | body | leavePolicy | organizationId, user.orgId | [hr.ts:498](../backend/apps/api/src/routes/hr.ts#L498) |
-| POST | `/api/v1/hr/leave/:id/approve` | `requirePermission('leave:approve')` + requireActiveSubscription | params | — | user.orgId | [hr.ts:539](../backend/apps/api/src/routes/hr.ts#L539) |
-| POST | `/api/v1/hr/leave/:id/reject` | `requirePermission('leave:approve')` + requireActiveSubscription | params | — | user.orgId | [hr.ts:540](../backend/apps/api/src/routes/hr.ts#L540) |
-| GET | `/api/v1/hr/payroll/runs` | `requirePermission('payroll:run', 'payroll:approve') + requirePermission('payroll:approve') + requirePermission('payroll:run', 'payroll:approve', 'employee:administer') + requireRole(...STAFF) + requireRole(...STAFF)` + requireActiveSubscription | — | payrollRun | organizationId, user.orgId | [hr.ts:587](../backend/apps/api/src/routes/hr.ts#L587) |
-| POST | `/api/v1/hr/payroll/runs` | `requirePermission('payroll:run') + requirePermission('payroll:approve') + requirePermission('payroll:run', 'payroll:approve', 'employee:administer') + requireRole(...STAFF) + requireRole(...STAFF)` + requireActiveSubscription | body | — | organizationId, user.orgId | [hr.ts:617](../backend/apps/api/src/routes/hr.ts#L617) |
-| GET | `/api/v1/hr/payroll/runs/:id` | `requirePermission('payroll:run', 'payroll:approve') + requirePermission('payroll:approve') + requirePermission('payroll:run', 'payroll:approve', 'employee:administer') + requireRole(...STAFF) + requireRole(...STAFF)` + requireActiveSubscription | params | payrollRun | organizationId, user.orgId | [hr.ts:592](../backend/apps/api/src/routes/hr.ts#L592) |
-| POST | `/api/v1/hr/payroll/runs/:id/approve` | `requirePermission('payroll:approve')` + requireActiveSubscription | params, query | payrollRun, auditLog | organizationId, user.orgId | [hr.ts:654](../backend/apps/api/src/routes/hr.ts#L654) |
-| GET | `/api/v1/hr/payroll/runs/:id/bank-transfer` | `requirePermission('payroll:approve')` + requireActiveSubscription | params, query, body | payrollRun, auditLog, taxPolicy, employee +2 | organizationId, user.orgId | [hr.ts:710](../backend/apps/api/src/routes/hr.ts#L710) |
-| POST | `/api/v1/hr/payroll/runs/:id/recalculate` | `requirePermission('payroll:run') + requirePermission('payroll:approve') + requirePermission('payroll:run', 'payroll:approve', 'employee:administer') + requireRole(...STAFF) + requireRole(...STAFF)` + requireActiveSubscription | params | payrollRun | organizationId, user.orgId | [hr.ts:636](../backend/apps/api/src/routes/hr.ts#L636) |
-| GET | `/api/v1/hr/staff-accounts` | `requirePermission('employee:administer')` + requireActiveSubscription | — | user | organizationId, user.orgId | [hr.ts:420](../backend/apps/api/src/routes/hr.ts#L420) |
-| GET | `/api/v1/hr/tax-policy` | `requirePermission('payroll:run', 'payroll:approve', 'employee:administer')` + requireActiveSubscription | — | — | user.orgId | [hr.ts:777](../backend/apps/api/src/routes/hr.ts#L777) |
-| PUT | `/api/v1/hr/tax-policy` | `requirePermission('employee:administer')` + requireActiveSubscription | body | taxPolicy | organizationId, user.orgId | [hr.ts:780](../backend/apps/api/src/routes/hr.ts#L780) |
-| POST | `/api/v1/hr/tax/apply` | `requirePermission('employee:administer')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:856](../backend/apps/api/src/routes/hr.ts#L856) |
-| GET | `/api/v1/hr/tax/computation` | `requirePermission('payroll:run', 'payroll:approve', 'employee:administer')` + requireActiveSubscription | query | — | user.orgId | [hr.ts:853](../backend/apps/api/src/routes/hr.ts#L853) |
-| GET | `/api/v1/hr/tax/withholding` | `requirePermission('payroll:approve')` + requireActiveSubscription | params, query | payslip, employee | organizationId, user.orgId | [hr.ts:898](../backend/apps/api/src/routes/hr.ts#L898) |
+| GET | `/api/v1/hr/attendance` | `requirePermission('attendance:read')` + requireActiveSubscription | query | employee, attendanceRecord | organizationId, user.orgId | [hr.ts:504](../backend/apps/api/src/routes/hr.ts#L504) |
+| PUT | `/api/v1/hr/attendance` | `requirePermission('attendance:update')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:519](../backend/apps/api/src/routes/hr.ts#L519) |
+| GET | `/api/v1/hr/employees` | `requirePermission('employee:read')` + requireActiveSubscription | query | employee | organizationId, user.orgId | [hr.ts:416](../backend/apps/api/src/routes/hr.ts#L416) |
+| POST | `/api/v1/hr/employees` | `requirePermission('employee:administer')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:426](../backend/apps/api/src/routes/hr.ts#L426) |
+| PATCH | `/api/v1/hr/employees/:id` | `requirePermission('employee:administer')` + requireActiveSubscription | params, body | employee | organizationId, user.orgId | [hr.ts:457](../backend/apps/api/src/routes/hr.ts#L457) |
+| GET | `/api/v1/hr/employees/:id/attendance` | `requirePermission('attendance:read')` + requireActiveSubscription | params, query | employee, attendanceRecord | organizationId, user.orgId | [hr.ts:545](../backend/apps/api/src/routes/hr.ts#L545) |
+| POST | `/api/v1/hr/employees/:id/gratuity/settle` | `requirePermission('payroll:approve')` + requireActiveSubscription | params, body | employee | organizationId, user.orgId | [hr-loans.ts:217](../backend/apps/api/src/routes/hr-loans.ts#L217) |
+| GET | `/api/v1/hr/employees/:id/leave-balance` | `requirePermission('leave:approve', 'employee:read')` + requireActiveSubscription | params, query | employee | organizationId, user.orgId | [hr.ts:582](../backend/apps/api/src/routes/hr.ts#L582) |
+| GET | `/api/v1/hr/employees/:id/tax-certificate` | `requirePermission('payroll:run', 'payroll:approve', 'employee:administer')` + requireActiveSubscription | params, query | employee | organizationId, user.orgId | [hr.ts:1017](../backend/apps/api/src/routes/hr.ts#L1017) |
+| GET | `/api/v1/hr/gratuity` | `requirePermission('employee:read', 'payroll:approve')` + requireActiveSubscription | — | employee, gratuityAccrual | organizationId, user.orgId | [hr-loans.ts:175](../backend/apps/api/src/routes/hr-loans.ts#L175) |
+| GET | `/api/v1/hr/gratuity-policy` | `requirePermission('employee:read', 'payroll:approve')` + requireActiveSubscription | — | — | user.orgId | [hr-loans.ts:160](../backend/apps/api/src/routes/hr-loans.ts#L160) |
+| PUT | `/api/v1/hr/gratuity-policy` | `requirePermission('employee:administer')` + requireActiveSubscription | body | gratuityPolicy | organizationId, user.orgId | [hr-loans.ts:165](../backend/apps/api/src/routes/hr-loans.ts#L165) |
+| GET | `/api/v1/hr/leave` | `requirePermission('leave:approve', 'employee:read')` + requireActiveSubscription | query | leaveRequest | organizationId, user.orgId | [hr.ts:591](../backend/apps/api/src/routes/hr.ts#L591) |
+| POST | `/api/v1/hr/leave` | `requirePermission('leave:submit')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:603](../backend/apps/api/src/routes/hr.ts#L603) |
+| GET | `/api/v1/hr/leave-policy` | `requirePermission('leave:approve', 'employee:read')` + requireActiveSubscription | — | — | user.orgId | [hr.ts:563](../backend/apps/api/src/routes/hr.ts#L563) |
+| PUT | `/api/v1/hr/leave-policy` | `requirePermission('employee:administer')` + requireActiveSubscription | body | leavePolicy | organizationId, user.orgId | [hr.ts:569](../backend/apps/api/src/routes/hr.ts#L569) |
+| POST | `/api/v1/hr/leave/:id/approve` | `requirePermission('leave:approve')` + requireActiveSubscription | params | — | user.orgId | [hr.ts:610](../backend/apps/api/src/routes/hr.ts#L610) |
+| POST | `/api/v1/hr/leave/:id/reject` | `requirePermission('leave:approve')` + requireActiveSubscription | params | — | user.orgId | [hr.ts:611](../backend/apps/api/src/routes/hr.ts#L611) |
+| GET | `/api/v1/hr/loans` | `requirePermission('employee:read', 'payroll:approve')` + requireActiveSubscription | query | employeeLoan | organizationId, user.orgId | [hr-loans.ts:62](../backend/apps/api/src/routes/hr-loans.ts#L62) |
+| POST | `/api/v1/hr/loans` | `requirePermission('employee:administer')` + requireActiveSubscription | body | employee, employeeLoan | organizationId, user.orgId | [hr-loans.ts:73](../backend/apps/api/src/routes/hr-loans.ts#L73) |
+| POST | `/api/v1/hr/loans/:id/approve` | `requirePermission('payroll:approve')` + requireActiveSubscription | params | employeeLoan | organizationId, user.orgId | [hr-loans.ts:101](../backend/apps/api/src/routes/hr-loans.ts#L101) |
+| POST | `/api/v1/hr/loans/:id/reject` | `requirePermission('payroll:approve')` + requireActiveSubscription | params, body | employeeLoan | organizationId, user.orgId | [hr-loans.ts:137](../backend/apps/api/src/routes/hr-loans.ts#L137) |
+| GET | `/api/v1/hr/payroll/runs` | `requirePermission('payroll:run', 'payroll:approve') + requirePermission('payroll:approve') + requirePermission('payroll:run', 'payroll:approve', 'employee:administer') + requireRole(...STAFF) + requireRole(...STAFF)` + requireActiveSubscription | — | payrollRun | organizationId, user.orgId | [hr.ts:658](../backend/apps/api/src/routes/hr.ts#L658) |
+| POST | `/api/v1/hr/payroll/runs` | `requirePermission('payroll:run') + requirePermission('payroll:approve') + requirePermission('payroll:run', 'payroll:approve', 'employee:administer') + requireRole(...STAFF) + requireRole(...STAFF)` + requireActiveSubscription | body | — | organizationId, user.orgId | [hr.ts:689](../backend/apps/api/src/routes/hr.ts#L689) |
+| GET | `/api/v1/hr/payroll/runs/:id` | `requirePermission('payroll:run', 'payroll:approve') + requirePermission('payroll:approve') + requirePermission('payroll:run', 'payroll:approve', 'employee:administer') + requireRole(...STAFF) + requireRole(...STAFF)` + requireActiveSubscription | params | payrollRun | organizationId, user.orgId | [hr.ts:663](../backend/apps/api/src/routes/hr.ts#L663) |
+| POST | `/api/v1/hr/payroll/runs/:id/approve` | `requirePermission('payroll:approve')` + requireActiveSubscription | params, query | payrollRun, auditLog | organizationId, user.orgId | [hr.ts:726](../backend/apps/api/src/routes/hr.ts#L726) |
+| GET | `/api/v1/hr/payroll/runs/:id/bank-transfer` | `requirePermission('payroll:approve')` + requireActiveSubscription | params, query, body | payrollRun, auditLog, taxPolicy, employee +2 | organizationId, user.orgId | [hr.ts:793](../backend/apps/api/src/routes/hr.ts#L793) |
+| POST | `/api/v1/hr/payroll/runs/:id/recalculate` | `requirePermission('payroll:run') + requirePermission('payroll:approve') + requirePermission('payroll:run', 'payroll:approve', 'employee:administer') + requireRole(...STAFF) + requireRole(...STAFF)` + requireActiveSubscription | params | payrollRun | organizationId, user.orgId | [hr.ts:708](../backend/apps/api/src/routes/hr.ts#L708) |
+| GET | `/api/v1/hr/roster` | `requirePermission('employee:read', 'ward:read', 'ward:administer')` + requireActiveSubscription | query | shiftRoster | organizationId, user.orgId | [hr-roster.ts:49](../backend/apps/api/src/routes/hr-roster.ts#L49) |
+| POST | `/api/v1/hr/roster` | `requirePermission('ward:administer', 'employee:administer')` + requireActiveSubscription | body | ward | organizationId, user.orgId | [hr-roster.ts:64](../backend/apps/api/src/routes/hr-roster.ts#L64) |
+| DELETE | `/api/v1/hr/roster/:id` | `requirePermission('ward:administer', 'employee:administer')` + requireActiveSubscription | params | shiftRoster | organizationId, user.orgId | [hr-roster.ts:101](../backend/apps/api/src/routes/hr-roster.ts#L101) |
+| GET | `/api/v1/hr/staff-accounts` | `requirePermission('employee:administer')` + requireActiveSubscription | — | user | organizationId, user.orgId | [hr.ts:491](../backend/apps/api/src/routes/hr.ts#L491) |
+| GET | `/api/v1/hr/tax-policy` | `requirePermission('payroll:run', 'payroll:approve', 'employee:administer')` + requireActiveSubscription | — | — | user.orgId | [hr.ts:860](../backend/apps/api/src/routes/hr.ts#L860) |
+| PUT | `/api/v1/hr/tax-policy` | `requirePermission('employee:administer')` + requireActiveSubscription | body | taxPolicy | organizationId, user.orgId | [hr.ts:863](../backend/apps/api/src/routes/hr.ts#L863) |
+| POST | `/api/v1/hr/tax/apply` | `requirePermission('employee:administer')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:939](../backend/apps/api/src/routes/hr.ts#L939) |
+| GET | `/api/v1/hr/tax/computation` | `requirePermission('payroll:run', 'payroll:approve', 'employee:administer')` + requireActiveSubscription | query | — | user.orgId | [hr.ts:936](../backend/apps/api/src/routes/hr.ts#L936) |
+| GET | `/api/v1/hr/tax/withholding` | `requirePermission('payroll:approve')` + requireActiveSubscription | params, query | payslip, employee | organizationId, user.orgId | [hr.ts:981](../backend/apps/api/src/routes/hr.ts#L981) |
 | GET | `/api/v1/imaging/orders` | `requirePermission('imaging:read')` + requireActiveSubscription | query | imagingOrder | organizationId, user.orgId | [imaging.ts:113](../backend/apps/api/src/routes/imaging.ts#L113) |
 | POST | `/api/v1/imaging/orders` | `requirePermission('imaging:create')` + requireActiveSubscription | body | patient, imagingOrder | organizationId, user.orgId | [imaging.ts:82](../backend/apps/api/src/routes/imaging.ts#L82) |
 | GET | `/api/v1/imaging/orders/:id` | `requirePermission('imaging:read')` + requireActiveSubscription | params | imagingOrder | organizationId, user.orgId | [imaging.ts:135](../backend/apps/api/src/routes/imaging.ts#L135) |
@@ -435,7 +446,7 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/patients/:patientId/messages` | `requireAuth` | params | directMessage | ownership helper | [messages.ts:93](../backend/apps/api/src/routes/messages.ts#L93) |
 | POST | `/api/v1/patients/:patientId/messages` | `requireAuth` | params, body | directMessage, user, patientProfile | organizationId, ownership helper | [messages.ts:109](../backend/apps/api/src/routes/messages.ts#L109) |
 
-## IDENTITY (92)
+## IDENTITY (94)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -492,17 +503,18 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/me/lab-orders` | `requireRole('patient')` | — | patientProfile, labOrder | organizationId, user.orgId | [lab-orders.ts:192](../backend/apps/api/src/routes/lab-orders.ts#L192) |
 | POST | `/api/v1/me/lab-orders` | `requireRole('patient')` | body | patientProfile, labOrder | organizationId, user.orgId | [lab-orders.ts:219](../backend/apps/api/src/routes/lab-orders.ts#L219) |
 | GET | `/api/v1/me/lab-results` | `requireRole('patient')` | — | patientProfile, labOrder | organizationId, user.orgId | [lab.ts:611](../backend/apps/api/src/routes/lab.ts#L611) |
-| GET | `/api/v1/me/leave` | `requireRole(...STAFF)` | — | employee, leaveRequest | organizationId, user.orgId | [hr.ts:549](../backend/apps/api/src/routes/hr.ts#L549) |
-| POST | `/api/v1/me/leave` | `requireRole(...STAFF)` | body | — | user.orgId | [hr.ts:563](../backend/apps/api/src/routes/hr.ts#L563) |
-| GET | `/api/v1/me/leave-balance` | `requireRole(...STAFF)` | — | employee | organizationId, user.orgId | [hr.ts:556](../backend/apps/api/src/routes/hr.ts#L556) |
-| POST | `/api/v1/me/leave/:id/cancel` | `requireRole(...STAFF)` | params | leaveRequest | — | [hr.ts:571](../backend/apps/api/src/routes/hr.ts#L571) |
+| GET | `/api/v1/me/leave` | `requireRole(...STAFF)` | — | employee, leaveRequest | organizationId, user.orgId | [hr.ts:620](../backend/apps/api/src/routes/hr.ts#L620) |
+| POST | `/api/v1/me/leave` | `requireRole(...STAFF)` | body | — | user.orgId | [hr.ts:634](../backend/apps/api/src/routes/hr.ts#L634) |
+| GET | `/api/v1/me/leave-balance` | `requireRole(...STAFF)` | — | employee | organizationId, user.orgId | [hr.ts:627](../backend/apps/api/src/routes/hr.ts#L627) |
+| POST | `/api/v1/me/leave/:id/cancel` | `requireRole(...STAFF)` | params | leaveRequest | — | [hr.ts:642](../backend/apps/api/src/routes/hr.ts#L642) |
+| GET | `/api/v1/me/loans` | `requireRole(...STAFF)` | — | employee, employeeLoan | organizationId, user.orgId | [hr-loans.ts:151](../backend/apps/api/src/routes/hr-loans.ts#L151) |
 | GET | `/api/v1/me/medicines` | `requireRole('patient')` | — | patientProfile, medicineDose, drug | organizationId | [me.ts:283](../backend/apps/api/src/routes/me.ts#L283) |
 | POST | `/api/v1/me/medicines/:doseId/taken` | `requireRole('patient')` | params | patientProfile, medicineDose | — | [me.ts:323](../backend/apps/api/src/routes/me.ts#L323) |
 | GET | `/api/v1/me/messages` | `requireRole('patient')` | — | patientProfile, directMessage | — | [messages.ts:146](../backend/apps/api/src/routes/messages.ts#L146) |
 | POST | `/api/v1/me/messages` | `requireRole('patient')` | body | patientProfile, patient, directMessage, user | organizationId | [messages.ts:162](../backend/apps/api/src/routes/messages.ts#L162) |
 | GET | `/api/v1/me/notification-prefs` | `requireRole('patient')` | — | organization | user.orgId | [me.ts:159](../backend/apps/api/src/routes/me.ts#L159) |
 | PUT | `/api/v1/me/notification-prefs` | `requireRole('patient')` | body | — | user.orgId | [me.ts:171](../backend/apps/api/src/routes/me.ts#L171) |
-| GET | `/api/v1/me/payslips` | `requireRole(...STAFF)` | — | employee, payslip | organizationId, user.orgId | [hr.ts:951](../backend/apps/api/src/routes/hr.ts#L951) |
+| GET | `/api/v1/me/payslips` | `requireRole(...STAFF)` | — | employee, payslip | organizationId, user.orgId | [hr.ts:1034](../backend/apps/api/src/routes/hr.ts#L1034) |
 | GET | `/api/v1/me/permissions` | `requireAuth` | — | — | — | [roles.ts:426](../backend/apps/api/src/routes/roles.ts#L426) |
 | GET | `/api/v1/me/prescriptions` | `requireRole('patient')` | — | patientProfile, prescription, doctorProfile | — | [me.ts:371](../backend/apps/api/src/routes/me.ts#L371) |
 | GET | `/api/v1/me/prescriptions/:id` | `requireRole('patient')` | params | patientProfile, prescription, doctorProfile | organizationId, user.orgId | [me.ts:395](../backend/apps/api/src/routes/me.ts#L395) |
@@ -520,7 +532,8 @@ is, because only it runs two organisations against the real handlers.
 | POST | `/api/v1/me/reminders/:id/taken` | `requireRole('patient')` | params, body | medicationReminder, medicationDoseLog | — | [patient-health.ts:196](../backend/apps/api/src/routes/patient-health.ts#L196) |
 | GET | `/api/v1/me/reports` | `requireRole('patient')` | — | patientProfile, reportUpload | — | [me.ts:564](../backend/apps/api/src/routes/me.ts#L564) |
 | GET | `/api/v1/me/reviewable-doctors` | `requireRole('patient')` | — | appointment, doctorProfile, doctorReview | — | [reviews.ts:110](../backend/apps/api/src/routes/reviews.ts#L110) |
-| GET | `/api/v1/me/tax-certificate` | `requireRole(...STAFF)` | query | employee | organizationId, user.orgId | [hr.ts:943](../backend/apps/api/src/routes/hr.ts#L943) |
+| GET | `/api/v1/me/roster` | `requireRole(...STAFF)` | — | employee, shiftRoster | organizationId, user.orgId | [hr-roster.ts:109](../backend/apps/api/src/routes/hr-roster.ts#L109) |
+| GET | `/api/v1/me/tax-certificate` | `requireRole(...STAFF)` | query | employee | organizationId, user.orgId | [hr.ts:1026](../backend/apps/api/src/routes/hr.ts#L1026) |
 | GET | `/api/v1/me/vaccinations` | `requireRole('patient')` | — | patientProfile, vaccinationRecord | organizationId, user.orgId | [vaccinations.ts:33](../backend/apps/api/src/routes/vaccinations.ts#L33) |
 | POST | `/api/v1/me/vaccinations/schedule` | `requireRole('patient')` | body | patientProfile, vaccinationRecord | organizationId, user.orgId | [vaccinations.ts:58](../backend/apps/api/src/routes/vaccinations.ts#L58) |
 | GET | `/api/v1/me/vitals` | `requireRole('patient')` | — | vitalReading | — | [patient-health.ts:18](../backend/apps/api/src/routes/patient-health.ts#L18) |

@@ -1,3 +1,4 @@
+import { MyLoansAndShifts } from '../../components/HrExtras';
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
@@ -8,7 +9,7 @@ import { apiFetch } from '../../lib/api';
 import { TaxCertificate } from '../../components/TaxCertificate';
 
 type Leave = { id: string; kind: string; fromDate: string; toDate: string; days: number; reason: string; status: string; decidedByName: string | null; decisionNote: string | null };
-type Payslip = { period: string; grossBdt: number; unpaidDays: number; deductionBdt: number; pfBdt: number; taxBdt: number; netBdt: number };
+type Payslip = { period: string; grossBdt: number; unpaidDays: number; deductionBdt: number; pfBdt: number; taxBdt: number; loanBdt?: number; netBdt: number };
 
 const KINDS: Array<[string, string]> = [
   ['casual', 'Casual'],
@@ -145,6 +146,7 @@ export default function MyHrPage({ portal }: { portal: 'doctor' | 'desk' | 'admi
               ))}
             </div>
           </Card>
+          <MyLoansAndShifts />
           <div style={{ marginBottom: 16 }}>
             <TaxCertificate path="/me/tax-certificate" />
           </div>
@@ -162,6 +164,7 @@ export default function MyHrPage({ portal }: { portal: 'doctor' | 'desk' | 'admi
                     {p.deductionBdt ? ` · ${p.unpaidDays} unpaid day${p.unpaidDays === 1 ? '' : 's'}, −${taka(p.deductionBdt)}` : ''}
                     {p.pfBdt ? ` · PF −${taka(p.pfBdt)}` : ''}
                     {p.taxBdt ? ` · tax −${taka(p.taxBdt)}` : ''}
+                    {p.loanBdt ? ` · loan −${taka(p.loanBdt)}` : ''}
                   </span>
                   <strong style={{ textAlign: 'right' }}>{taka(p.netBdt)}</strong>
                 </div>

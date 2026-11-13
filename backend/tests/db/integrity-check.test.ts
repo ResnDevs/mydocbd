@@ -260,6 +260,24 @@ beforeAll(async () => {
     if (clean) await prisma.goodsReceipt.create({ data: { organizationId: t.org, orderId: po.id, valueBdt: 0, receivedById: 'x', receivedByName: 'x', lines: { create: [{ orderLineId: po.lines[0]!.id, quantity: 0, batchNo: 'R', rejectedQty: 5, rejectReason: 'damaged' }] } } });
   }
 
+  // Loans and gratuity. Clean: a loan paid out on the ledger and repaid by an
+  // approved payroll, whose gratuity accrual is posted. Dirty: a loan marked
+  // repaid with nothing taken back and no payout entry; an accrual not posted.
+  for (const [t, clean] of [[c, true], [d, false]] as const) {
+    await prisma.ledgerAccount.createMany({ data: [['1300', 'asset'], ['1000', 'asset'], ['2400', 'liability'], ['5010', 'expense']].map(([code, type]) => ({ organizationId: t.org, code: code!, name: code!, type: type! })), skipDuplicates: true });
+    const acc = Object.fromEntries((await prisma.ledgerAccount.findMany({ where: { organizationId: t.org, code: { in: ['1300', '1000', '2400', '5010'] } } })).map((a) => [a.code, a.id]));
+    const emp = await prisma.employee.create({ data: { organizationId: t.org, name: 'Borrower', designation: 'x', joinedAt: new Date(Date.UTC(2020, 0, 1)), basicBdt: 1000 } });
+    const run = await prisma.payrollRun.create({ data: { organizationId: t.org, period: '2001-01', status: 'approved', preparedById: 'x', preparedByName: 'x' } });
+    const slip = await prisma.payslip.create({ data: { runId: run.id, employeeId: emp.id, basicBdt: 1000, allowancesBdt: 0, grossBdt: 1000, daysInMonth: 31, unpaidDays: 0, deductionBdt: 0, loanBdt: clean ? 500 : 0, netBdt: clean ? 500 : 1000 } });
+    const loan = await prisma.employeeLoan.create({ data: { organizationId: t.org, employeeId: emp.id, principalBdt: 500, instalmentBdt: 500, reason: 'r', status: 'repaid', requestedById: 'x', requestedByName: 'x', decidedAt: new Date() } });
+    if (clean) {
+      await prisma.loanRepayment.create({ data: { loanId: loan.id, payslipId: slip.id, amountBdt: 500 } });
+      await prisma.journalEntry.create({ data: { organizationId: t.org, entryDate: new Date(), memo: 'loan', source: 'staffLoan', sourceRef: loan.id, postedById: 'x', postedByName: 'x', lines: { create: [{ accountId: acc['1300']!, debitBdt: 500 }, { accountId: acc['1000']!, creditBdt: 500 }] } } });
+    }
+    await prisma.gratuityAccrual.create({ data: { organizationId: t.org, employeeId: emp.id, runId: run.id, amountBdt: 80, earnedToDateBdt: 80 } });
+    if (clean) await prisma.journalEntry.create({ data: { organizationId: t.org, entryDate: new Date(), memo: 'gratuity', source: 'gratuity', sourceRef: run.id, postedById: 'x', postedByName: 'x', lines: { create: [{ accountId: acc['5010']!, debitBdt: 80 }, { accountId: acc['2400']!, creditBdt: 80 }] } } });
+  }
+
   // A pending credit has not moved the bill: clean when the invoice ignores it, dirty when it counted it.
   for (const [t, credited] of [[c, 0], [d, 50]] as const) {
     const inv = await prisma.invoice.create({ data: { organizationId: t.org, patientId: t.patient, number: `PEND-${t.org}`, status: 'issued', subtotalBdt: 500, totalBdt: 500 - credited, creditedBdt: credited } });

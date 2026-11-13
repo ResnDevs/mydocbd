@@ -434,6 +434,48 @@ export function rules(prisma: PrismaClient): Rule[] {
           AND l."rejectedQty" <> COALESCE((SELECT SUM(g."rejectedQty") FROM "GoodsReceiptLine" g WHERE g."orderLineId" = l."id"), 0)`,
     },
     {
+      rule: 'loan-repaid-within-principal',
+      why: 'approved payroll takes a loan back no further than its principal, and a loan is marked repaid exactly when it has all come back; anything else is pay taken for nothing, or a debt forgotten',
+      query: (org) => prisma.$queryRaw`
+        SELECT l."id", l."kind" || ' of ' || l."principalBdt" || ' is ' || l."status" || ' with ' || x."repaid" || ' repaid' AS detail
+        FROM "EmployeeLoan" l
+        CROSS JOIN LATERAL (
+          SELECT COALESCE(SUM(r."amountBdt"), 0) AS "repaid"
+          FROM "LoanRepayment" r JOIN "Payslip" s ON s."id" = r."payslipId" JOIN "PayrollRun" pr ON pr."id" = s."runId"
+          WHERE r."loanId" = l."id" AND pr."status" = 'approved'
+        ) x
+        WHERE (${org}::text IS NULL OR l."organizationId" = ${org})
+          AND (x."repaid" > l."principalBdt" OR ((l."status" = 'repaid') <> (x."repaid" = l."principalBdt")) OR (l."status" IN ('requested', 'rejected') AND x."repaid" > 0))`,
+    },
+    {
+      rule: 'loan-paid-out-on-the-ledger',
+      why: 'a loan paid out is money that left the clinic; an active or repaid loan with no staff-loan entry for its principal is money out the books never saw',
+      query: (org) => prisma.$queryRaw`
+        SELECT l."id", l."status" || ' loan of ' || l."principalBdt" || ' with ' || COALESCE(x."debited", 0) || ' on the loan account' AS detail
+        FROM "EmployeeLoan" l
+        LEFT JOIN LATERAL (
+          SELECT SUM(jl."debitBdt" - jl."creditBdt") AS "debited"
+          FROM "JournalEntry" e JOIN "JournalLine" jl ON jl."entryId" = e."id" JOIN "LedgerAccount" a ON a."id" = jl."accountId"
+          WHERE e."organizationId" = l."organizationId" AND e."source" = 'staffLoan' AND e."sourceRef" = l."id" AND a."code" = '1300'
+        ) x ON true
+        WHERE (${org}::text IS NULL OR l."organizationId" = ${org}) AND l."status" IN ('active', 'repaid')
+          AND COALESCE(x."debited", 0) <> l."principalBdt"`,
+    },
+    {
+      rule: 'gratuity-provision-in-the-ledger',
+      why: "each payroll's gratuity accruals are posted as one entry to Gratuity payable; accruals that disagree with it leave the provision the books show different from what the clinic owes",
+      query: (org) => prisma.$queryRaw`
+        SELECT r."id", 'accruals ' || x."accrued" || ' vs ledger ' || COALESCE(y."posted", 0) AS detail
+        FROM "PayrollRun" r
+        CROSS JOIN LATERAL (SELECT COALESCE(SUM(g."amountBdt"), 0) AS "accrued" FROM "GratuityAccrual" g WHERE g."runId" = r."id") x
+        LEFT JOIN LATERAL (
+          SELECT SUM(jl."creditBdt" - jl."debitBdt") AS "posted"
+          FROM "JournalEntry" e JOIN "JournalLine" jl ON jl."entryId" = e."id" JOIN "LedgerAccount" a ON a."id" = jl."accountId"
+          WHERE e."organizationId" = r."organizationId" AND e."source" = 'gratuity' AND e."sourceRef" = r."id" AND a."code" = '2400'
+        ) y ON true
+        WHERE (${org}::text IS NULL OR r."organizationId" = ${org}) AND x."accrued" <> COALESCE(y."posted", 0)`,
+    },
+    {
       rule: 'bank-match-agrees',
       why: 'a statement line is matched to a book line on the same account, of the same clinic, for the same amount; any other match reconciles what does not agree',
       query: (org) => prisma.$queryRaw`

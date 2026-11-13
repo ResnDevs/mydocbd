@@ -185,6 +185,11 @@ model Organization {
   pharmacyDispenseLines PharmacyDispenseLine[]
   pharmacyReturns       PharmacyReturn[]
   stockTransfers        StockTransfer[]
+  employeeLoans         EmployeeLoan[]
+  gratuityPolicy        GratuityPolicy?
+  gratuityAccruals      GratuityAccrual[]
+  gratuitySettlements   GratuitySettlement[]
+  shiftRosters          ShiftRoster[]
 }
 
 model User {
@@ -1584,6 +1589,7 @@ model Ward {
   admissions   Admission[]
   accessGrants UserAccessRole[]
   onCall       WardOnCall[]
+  shiftRosters ShiftRoster[]
 
   @@unique([organizationId, name])
   @@index([organizationId, active])
@@ -2124,11 +2130,15 @@ model Employee {
   active             Boolean  @default(true)
   createdAt          DateTime @default(now())
 
-  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
-  attendance   AttendanceRecord[]
-  leave        LeaveRequest[]
-  payslips     Payslip[]
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user               User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  attendance         AttendanceRecord[]
+  leave              LeaveRequest[]
+  payslips           Payslip[]
+  loans              EmployeeLoan[]
+  gratuityAccruals   GratuityAccrual[]
+  gratuitySettlement GratuitySettlement?
+  shifts             ShiftRoster[]
 
   @@index([organizationId, active])
 }
@@ -2213,6 +2223,7 @@ model PayrollRun {
   deductionsBdt  Int       @default(0)
   pfBdt          Int       @default(0)
   taxBdt         Int       @default(0)
+  loanBdt        Int       @default(0)
   netBdt         Int       @default(0)
   preparedById   String
   preparedByName String
@@ -2221,8 +2232,9 @@ model PayrollRun {
   approvedAt     DateTime?
   createdAt      DateTime  @default(now())
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  payslips     Payslip[]
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payslips         Payslip[]
+  gratuityAccruals GratuityAccrual[]
 
   @@unique([organizationId, period])
 }
@@ -2240,10 +2252,13 @@ model Payslip {
   deductionBdt  Int
   pfBdt         Int    @default(0)
   taxBdt        Int    @default(0)
+  /// Loan and advance instalments taken from this month's pay.
+  loanBdt       Int    @default(0)
   netBdt        Int
 
-  run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
-  employee Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  run            PayrollRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee       Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  loanRepayments LoanRepayment[]
 
   @@unique([runId, employeeId])
   @@index([employeeId])
@@ -3311,4 +3326,123 @@ model StockTransfer {
   toItem       InventoryItem @relation("TransferTo", fields: [toItemId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, createdAt])
+}
+
+/// Money lent to an employee and recovered from their pay. An advance is a
+/// loan repaid in one instalment.
+model EmployeeLoan {
+  id              String    @id @default(cuid())
+  organizationId  String
+  employeeId      String
+  /// loan | advance
+  kind            String    @default("loan")
+  principalBdt    Int
+  instalmentBdt   Int
+  reason          String
+  /// requested | active | repaid | rejected
+  status          String    @default("requested")
+  /// cash | bank | bkash | nagad: how it was paid out.
+  payoutMethod    String    @default("cash")
+  requestedById   String
+  requestedByName String
+  decidedById     String?
+  decidedByName   String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  repaidAt        DateTime?
+  createdAt       DateTime  @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  repayments   LoanRepayment[]
+
+  @@index([organizationId, status])
+  @@index([employeeId, status])
+}
+
+/// One instalment, taken on one payslip. Goes with the payslip when a draft
+/// payroll is worked out again; counts only once that payroll is approved.
+model LoanRepayment {
+  id        String @id @default(cuid())
+  loanId    String
+  payslipId String
+  amountBdt Int
+
+  loan    EmployeeLoan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  payslip Payslip      @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@unique([loanId, payslipId])
+  @@index([payslipId])
+}
+
+/// How a clinic works gratuity out. Without a row, the Labour Act defaults.
+model GratuityPolicy {
+  organizationId         String   @id
+  daysPerYear            Int      @default(30)
+  longServiceYears       Int      @default(10)
+  longServiceDaysPerYear Int      @default(45)
+  minYears               Int      @default(1)
+  updatedById            String
+  updatedAt              DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+/// What one approved payroll added to (or released from) an employee's
+/// gratuity provision. The provision is the sum.
+model GratuityAccrual {
+  id              String   @id @default(cuid())
+  organizationId  String
+  employeeId      String
+  runId           String
+  amountBdt       Int
+  /// What the employee had earned by the month's end, which this brings the provision to.
+  earnedToDateBdt Int
+  createdAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  run          PayrollRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, runId])
+  @@index([organizationId])
+}
+
+/// Gratuity paid on leaving. Once per employee.
+model GratuitySettlement {
+  id             String   @id @default(cuid())
+  organizationId String
+  employeeId     String   @unique
+  leftOn         DateTime @db.Date
+  completedYears Int
+  owedBdt        Int
+  providedBdt    Int
+  payoutMethod   String
+  settledById    String
+  settledByName  String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+/// Who works which shift on which day, optionally on a ward.
+model ShiftRoster {
+  id             String   @id @default(cuid())
+  organizationId String
+  employeeId     String
+  wardId         String?
+  date           DateTime @db.Date
+  /// morning | evening | night
+  shift          String
+  note           String?
+  createdById    String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  ward         Ward?        @relation(fields: [wardId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, date, shift])
+  @@index([organizationId, date])
 }

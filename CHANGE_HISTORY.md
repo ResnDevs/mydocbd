@@ -35,6 +35,40 @@
 
 ## Log
 
+### 2026-11-13 21:45 (UTC+06:00) — Phase 5: staff loans and advances, gratuity, shift rosters
+
+**Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Phase 5, no push" · **Where:** `main`, in the commit that adds this entry
+
+**Built**
+
+- ➕ **Added** `backend/apps/api/src/routes/hr-loans.ts` — **staff loans and advances**: `GET/POST /hr/loans`, `POST /hr/loans/:id/approve` and `/reject`, `GET /me/loans`. Recorded by HR (`employee:administer`); approved by someone else holding `payroll:approve`, never the recorder and never the borrower, once; approval **pays it out on the ledger** (Dr 1300 Staff loans and advances / Cr cash, bank or mobile money) in the same transaction, refused whole into closed books. An advance is a loan of one instalment. **Gratuity**: `GET/PUT /hr/gratuity-policy`, `GET /hr/gratuity` (provision, earned, owed if they left today), `POST /hr/employees/:id/gratuity/settle` — once per employee, never by the one leaving: provision released (Dr 2400), the owed paid (Cr cash), the difference to Gratuity (5010); the employee made inactive.
+- ✏️ **Modified** `backend/apps/api/src/routes/hr.ts` — **payroll recovers loans**: each active loan's instalment, oldest first, never more than is outstanding (approved instalments only) or than the pay left; kept as `LoanRepayment` rows on the payslip, so a recalculated draft carries one set. Approval credits the instalments to 1300 on the salary entry, marks loans repaid, and **accrues gratuity** for each paid employee to what they had earned by the month's end, in one entry (Dr 5010 / Cr 2400, or reversed when a basic cut releases part of it), holding each employee's row so a settlement in progress is seen. Shared helpers exported for the new route files.
+- ➕ **Added** `backend/apps/api/src/lib/gratuity.ts` — the arithmetic, with the Labour Act 2006 §2(10) as read here: 30 days' basic per completed year, 45 days for every year once service exceeds 10, nothing before one completed year, a day's basic = basic ÷ 30; the provision accrued month by month. ⚠️ **The reading needs an accountant's confirmation.**
+- ➕ **Added** `backend/apps/api/src/routes/hr-roster.ts` — **shift rosters**: `GET/POST /hr/roster`, `DELETE /hr/roster/:id`, `GET /me/roster`. Morning, evening, night; refused for someone inactive, on a day of approved leave, the same shift twice, or a **third shift in a row** (counting a night into the next morning), under the employee's row lock; leave approved afterwards is flagged on the shift.
+- ✏️ **Modified** `lib/ledger.ts` — default chart gains 1300 Staff loans and advances, 2400 Gratuity payable, 5010 Gratuity (existing clinics get them on next use).
+- ➕ **Added** migration `20261117000000_loans_gratuity_rosters` — `EmployeeLoan`, `LoanRepayment`, `GratuityPolicy`, `GratuityAccrual`, `GratuitySettlement`, `ShiftRoster`, `Payslip.loanBdt`, `PayrollRun.loanBdt`; hand-written CHECKs.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — rules `loan-repaid-within-principal`, `loan-paid-out-on-the-ledger`, `gratuity-provision-in-the-ledger` (**46** in all).
+- ➕ **Added** `frontend/apps/web/src/components/HrExtras.tsx` (Loans, Gratuity and Roster tabs; the staff member's own shifts and loans); ✏️ `pages/shared/HrPage.tsx` (three tabs), `MyHrPage.tsx` (own shifts and loans, loan deduction on payslips).
+- ➕ **Added** `docs/superpowers/plans/2026-11-13-phase-05-hr.md`.
+- ⚙️ **Config** — counts in `CLAUDE.md` (615 endpoints, 56 route files), `docs/testing.md`, `docs/feature-status.md` (row 13), `docs/COMPLETION-PLAN.md`, `docs/tenant-isolation-audit.md`; regenerated `docs/endpoint-inventory.md` and `docs/isolation-coverage.md` (**424 of 424**).
+
+**Tests**
+
+- ➕ **Added** `tests/unit/gratuity.test.ts` (**9**, written before the code), `tests/db/hr-loans-gratuity.test.ts` (**17**); ✏️ `cross-tenant.test.ts` (**406**: six by-id writes, three lists, the gratuity policy), `integrity-check.test.ts` (three plants).
+- 🔎 **Diagnosed** — the settlement read the clinic's date through the global Prisma client **inside its transaction**: the one-connection pool trap `CLAUDE.md` describes; it timed out at five seconds. Caught by the tests; the date is read first now.
+- 🔎 **Diagnosed** — mutations: **42 guards removed in turn, 38 killed.** Three survivors were **missing tests**, now written: a recalculated draft counting its own earlier instalments (which would drop the instalment), a loan not yet approved being deducted, and a paid-out loan being rejectable after the fact. The fourth, the approval's clinic filter, is backed by its claim's filter and is killed when both are removed.
+- 🔎 **Diagnosed** — the first schema script failed midway and left a migration of constraints only, which failed on the scratch database; the record was removed and the migration regenerated from a correct schema. Nothing outside the scratch database was touched.
+- ✅ **Verified** — API and web typecheck **0 errors**; scripts, packages and tests typecheck clean; `npm test` **126 passed**; `npm run test:db` **736 passed** (the isolation case for the policy, added after, passed in the coverage run); the five check scripts pass; `prisma migrate diff` **no difference**. In the browser on the scratch database: the Loans tab with a requested loan and its Approve and Reject buttons; the Gratuity tab with each employee's years and what they would be owed; the Roster tab taking a morning and an evening and refusing the third shift in a row (409, with its reason shown).
+
+⚠️ **Notes**
+
+- ⚠️ **Not deployed, not pushed.** Production runs `72539c1`; five migrations wait.
+- ⚠️ **Gratuity rests on a reading of the Labour Act** (every year at 45 days once service exceeds ten) that an accountant must confirm before it is relied on; the clinic can change all four numbers.
+- Payroll approval now posts a second entry each month (the gratuity provision), so a clinic's monthly expense rises by the accrual.
+- The `admin` identity does not hold `employee:administer` or `payroll:approve`; the HR Manager preset does. The Gratuity tab offers "Settle on leaving" on every row, including one's own; the server refuses that.
+- No loan request by the employee themselves: HR records it.
+- On the scratch database only: granted HR Manager to the demo clinic administrator, added two employees, a loan and two shifts for the browser check.
+
 ### 2026-11-13 21:10 (UTC+06:00) — Phase 4: approval for large credit notes and discounts
 
 **Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Yes, defaults" to the three decisions in the Phase 4 plan · **Where:** `main`, in the commit that adds this entry and the uncommitted Phase 4 plan entry below it

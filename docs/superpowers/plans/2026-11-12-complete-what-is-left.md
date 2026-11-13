@@ -119,7 +119,9 @@ Order is by blast radius and dependency: defects and isolation first (no schema)
 - **Void after import** posts the reversing journal automatically instead of asking for a manual one.
 - **Files:** `routes/billing.ts`, `routes/cashier.ts`, `lib/invoice-math.ts`, `routes/ledger.ts`, `lib/org-settings.ts` (add `billing` to the editable keys); web `components/InvoicesCard.tsx`, admin `SettingsPage.tsx`; tests `credit-controlled-reports.test.ts`, `ledger.test.ts`, `concurrency.test.ts`.
 
-### Phase 5 — Human resources
+### Phase 5 — Human resources — ✅ done 2026-11-13
+
+**Outcome:** built as planned in `2026-11-13-phase-05-hr.md`. `npm test` 126, `npm run test:db` 737, 46 integrity rules, isolation 424 of 424, 42 guards plus 4 rechecks all killed. ⚠️ The Labour Act reading behind gratuity awaits an accountant.
 
 - **Gratuity.** Accrual per approved payroll (policy: months of basic per year of service, in `LeavePolicy`-style `GratuityPolicy`), posted Dr 5010 Gratuity expense / Cr 2400 Gratuity payable (two accounts added to `DEFAULT_CHART`; `ensureChart` adds them to existing clinics); settlement on leaving.
 - **Loans and advances.** `EmployeeLoan` (principal, monthly instalment, balance, approved by someone other than the requester); `payslipsFor` deducts the instalment, never below zero net; `Payslip.loanBdt`; approval posts Dr 2100 / Cr 1300 Staff loans. Integrity rule: balance = principal − deductions on approved payslips.

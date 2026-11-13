@@ -6,6 +6,7 @@ import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { apiFetch, getApiToken } from '../../lib/api';
 import { TaxCertificate } from '../../components/TaxCertificate';
 import { useMyPermissions } from '../../hooks/roles';
+import { GratuityTab, LoansTab, RosterTab } from '../../components/HrExtras';
 
 type Employee = {
   id: string;
@@ -921,6 +922,9 @@ export default function HrPage({ portal }: { portal: 'admin' | 'desk' }) {
       ['leave', 'Leave', can('leave:approve') || can('employee:read')],
       ['payroll', 'Payroll', can('payroll:run') || can('payroll:approve')],
       ['tax', 'Income tax', can('payroll:run') || can('payroll:approve') || can('employee:administer')],
+      ['loans', 'Loans', can('employee:read') || can('payroll:approve')],
+      ['gratuity', 'Gratuity', can('employee:read') || can('payroll:approve')],
+      ['roster', 'Roster', can('employee:read') || can('ward:read') || can('ward:administer')],
     ] as const
   ).filter(([, , allowed]) => allowed);
   const [chosen, setTab] = useState<string | null>(null);
@@ -956,6 +960,12 @@ export default function HrPage({ portal }: { portal: 'admin' | 'desk' }) {
           <LeavePolicy canEdit={can('employee:administer')} />
           <LeaveTab canDecide={can('leave:approve')} />
         </>
+      ) : tab === 'loans' ? (
+        <LoansTab canRecord={can('employee:administer')} canApprove={can('payroll:approve')} />
+      ) : tab === 'gratuity' ? (
+        <GratuityTab canAdminister={can('employee:administer')} canSettle={can('payroll:approve')} />
+      ) : tab === 'roster' ? (
+        <RosterTab canWrite={can('ward:administer') || can('employee:administer')} />
       ) : tab === 'tax' ? (
         <TaxTab canAdminister={can('employee:administer')} canApprove={can('payroll:approve')} />
       ) : (

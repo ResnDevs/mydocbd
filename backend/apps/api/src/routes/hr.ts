@@ -5,6 +5,7 @@ import { requireActiveSubscription, requireRole } from '../plugins/auth-guard.js
 import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
 import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
 import { annualTax, DEFAULT_TAX_RULES, TAX_CATEGORIES, taxYearMonths, type TaxRules } from '../lib/tax.js';
+import { gratuityEarned, gratuityRules } from '../lib/gratuity.js';
 
 /**
  * Human resources: employees, attendance, leave and monthly payroll.
@@ -32,23 +33,23 @@ const STATUSES = ['present', 'absent', 'half_day', 'leave', 'holiday'] as const;
 const LEAVE_KINDS = ['casual', 'sick', 'earned', 'maternity', 'unpaid'] as const;
 /** Days a year under the Bangladesh Labour Act 2006 (earned leave approximated at 20), until a clinic sets its own. */
 const DEFAULT_LEAVE: Record<Exclude<(typeof LEAVE_KINDS)[number], 'unpaid'>, number> = { casual: 10, sick: 14, earned: 20, maternity: 112 };
-const STAFF = ['doctor', 'assistant', 'admin', 'lab_tech', 'org_owner'] as const;
-const DAY = 86_400_000;
+export const STAFF = ['doctor', 'assistant', 'admin', 'lab_tech', 'org_owner'] as const;
+export const DAY = 86_400_000;
 
-const conflict = (message: string) => Object.assign(new Error(message), { statusCode: 409 });
-const badRequest = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
-const forbidden = (message: string) => Object.assign(new Error(message), { statusCode: 403 });
-const notFound = (what: string) => Object.assign(new Error(`${what} not found`), { statusCode: 404 });
+export const conflict = (message: string) => Object.assign(new Error(message), { statusCode: 409 });
+export const badRequest = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
+export const forbidden = (message: string) => Object.assign(new Error(message), { statusCode: 403 });
+export const notFound = (what: string) => Object.assign(new Error(`${what} not found`), { statusCode: 404 });
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
-const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
+export const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
+export const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const monthOf = (d: Date) => ymd(d).slice(0, 7);
-const actor = (request: FastifyRequest) => ({ id: request.user.sub, name: request.user.name ?? 'Staff' });
+export const actor = (request: FastifyRequest) => ({ id: request.user.sub, name: request.user.name ?? 'Staff' });
 const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
-function monthBounds(period: string) {
+export function monthBounds(period: string) {
   const [y, m] = period.split('-').map(Number) as [number, number];
   const start = new Date(Date.UTC(y, m - 1, 1));
   const end = new Date(Date.UTC(y, m, 0));
@@ -61,7 +62,7 @@ function monthsCovered(from: Date, to: Date) {
   return [...out].sort();
 }
 
-async function todayIn(orgId: string) {
+export async function todayIn(orgId: string) {
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true } });
   return toDate(new Intl.DateTimeFormat('en-CA', { timeZone: org?.timezone || 'Asia/Dhaka' }).format(new Date()));
 }
@@ -70,7 +71,7 @@ async function todayIn(orgId: string) {
  * Takes each month's lock, in order so two writers never wait on each other.
  * Payroll approval takes the same lock before it freezes the month.
  */
-async function lockMonths(tx: Prisma.TransactionClient, orgId: string, months: string[]) {
+export async function lockMonths(tx: Prisma.TransactionClient, orgId: string, months: string[]) {
   for (const m of [...months].sort()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payroll:${orgId}:${m}`}))`;
 }
 
@@ -292,6 +293,13 @@ async function payslipsFor(tx: Prisma.TransactionClient, orgId: string, period: 
     where: { organizationId: orgId, status: 'approved', kind: 'unpaid', fromDate: { lte: end }, toDate: { gte: start } },
     select: { employeeId: true, fromDate: true, toDate: true },
   });
+  // Loans being repaid, oldest first, with what approved payrolls have already
+  // taken. A draft's own instalments are not counted: they go with its payslips.
+  const loans = await tx.employeeLoan.findMany({
+    where: { organizationId: orgId, status: 'active' },
+    include: { repayments: { where: { payslip: { run: { status: 'approved' } } }, select: { amountBdt: true } } },
+    orderBy: { decidedAt: 'asc' },
+  });
   return employees.map((e) => {
     const absent = absences.filter((a) => a.employeeId === e.id).reduce((s, a) => s + (a.status === 'half_day' ? 0.5 : 1), 0);
     const unpaid = unpaidLeave
@@ -304,14 +312,29 @@ async function payslipsFor(tx: Prisma.TransactionClient, orgId: string, period: 
     // Provident fund on the basic actually earned; tax as HR set it, never more than is left to pay.
     const pfBdt = Math.round((e.basicBdt * (days - unpaidDays) * e.pfPercent) / (days * 100));
     const taxBdt = Math.min(e.monthlyTaxBdt, grossBdt - deductionBdt - pfBdt);
-    return { employeeId: e.id, basicBdt: e.basicBdt, allowancesBdt: e.allowancesBdt, grossBdt, daysInMonth: days, unpaidDays, deductionBdt, pfBdt, taxBdt, netBdt: grossBdt - deductionBdt - pfBdt - taxBdt };
+    // Each loan's instalment, never more than is outstanding on it, and never
+    // more in all than the pay left after everything else: net is never below nothing.
+    let left = grossBdt - deductionBdt - pfBdt - taxBdt;
+    const repayments: Array<{ loanId: string; amountBdt: number }> = [];
+    for (const loan of loans.filter((l) => l.employeeId === e.id)) {
+      const outstanding = loan.principalBdt - loan.repayments.reduce((t, r) => t + r.amountBdt, 0);
+      const amount = Math.min(loan.instalmentBdt, outstanding, left);
+      if (amount <= 0) continue;
+      repayments.push({ loanId: loan.id, amountBdt: amount });
+      left -= amount;
+    }
+    const loanBdt = repayments.reduce((t, r) => t + r.amountBdt, 0);
+    return { employeeId: e.id, basicBdt: e.basicBdt, allowancesBdt: e.allowancesBdt, grossBdt, daysInMonth: days, unpaidDays, deductionBdt, pfBdt, taxBdt, loanBdt, netBdt: grossBdt - deductionBdt - pfBdt - taxBdt - loanBdt, repayments };
   });
 }
 
 async function writePayslips(tx: Prisma.TransactionClient, orgId: string, runId: string, period: string) {
   const slips = await payslipsFor(tx, orgId, period);
+  // The old payslips take their loan instalments with them (a cascade).
   await tx.payslip.deleteMany({ where: { runId } });
-  await tx.payslip.createMany({ data: slips.map((s) => ({ runId, ...s })) });
+  for (const { repayments, ...s } of slips) {
+    await tx.payslip.create({ data: { runId, ...s, loanRepayments: { create: repayments } } });
+  }
   return tx.payrollRun.update({
     where: { id: runId },
     data: {
@@ -319,9 +342,56 @@ async function writePayslips(tx: Prisma.TransactionClient, orgId: string, runId:
       deductionsBdt: slips.reduce((s, p) => s + p.deductionBdt, 0),
       pfBdt: slips.reduce((s, p) => s + p.pfBdt, 0),
       taxBdt: slips.reduce((s, p) => s + p.taxBdt, 0),
+      loanBdt: slips.reduce((s, p) => s + p.loanBdt, 0),
       netBdt: slips.reduce((s, p) => s + p.netBdt, 0),
     },
   });
+}
+
+/**
+ * Brings each paid employee's gratuity provision to what they have earned by
+ * the end of the month, and posts the change in one entry: Dr 5010 Gratuity /
+ * Cr 2400 Gratuity payable, or the reverse if it fell (a basic cut). Each
+ * employee's row is held FOR SHARE, so a settlement (FOR UPDATE) either comes
+ * first and this skips them, or waits and sees this accrual.
+ */
+async function accrueGratuity(tx: Prisma.TransactionClient, orgId: string, run: { id: string; period: string }, who: { id: string; name: string }) {
+  const rules = await gratuityRules(tx, orgId);
+  const asOf = new Date(monthBounds(run.period).end.getTime() + DAY);
+  const slips = await tx.payslip.findMany({ where: { runId: run.id }, select: { employeeId: true } });
+  let net = 0;
+  for (const { employeeId } of slips) {
+    await tx.$executeRaw`SELECT 1 FROM "Employee" WHERE "id" = ${employeeId} FOR SHARE`;
+    const e = await tx.employee.findUniqueOrThrow({ where: { id: employeeId }, include: { gratuitySettlement: { select: { id: true } } } });
+    if (e.gratuitySettlement) continue;
+    const earned = gratuityEarned(e.basicBdt, e.joinedAt, asOf, rules);
+    const provided = (await tx.gratuityAccrual.aggregate({ where: { employeeId }, _sum: { amountBdt: true } }))._sum.amountBdt ?? 0;
+    const change = earned - provided;
+    if (change === 0) continue;
+    await tx.gratuityAccrual.create({ data: { organizationId: orgId, employeeId, runId: run.id, amountBdt: change, earnedToDateBdt: earned } });
+    net += change;
+  }
+  if (net === 0) return;
+  // A clinic set up before these accounts existed gets them here; a month in
+  // which nobody earned any salary would otherwise find none.
+  await ensureChart(orgId, tx);
+  const account = await accountsByCode(tx, orgId, ['5010', '2400']);
+  const [debit, credit] = net > 0 ? [account['5010']!, account['2400']!] : [account['2400']!, account['5010']!];
+  await postEntry(
+    tx,
+    orgId,
+    {
+      entryDate: monthBounds(run.period).end,
+      memo: `Gratuity provision for ${run.period}`,
+      source: 'gratuity',
+      sourceRef: run.id,
+      lines: [
+        { accountId: debit, debitBdt: Math.abs(net), creditBdt: 0 },
+        { accountId: credit, debitBdt: 0, creditBdt: Math.abs(net) },
+      ],
+    },
+    who,
+  );
 }
 
 const serializeRun = (r: Prisma.PayrollRunGetPayload<object>) => ({
@@ -332,6 +402,7 @@ const serializeRun = (r: Prisma.PayrollRunGetPayload<object>) => ({
   deductionsBdt: r.deductionsBdt,
   pfBdt: r.pfBdt,
   taxBdt: r.taxBdt,
+  loanBdt: r.loanBdt,
   netBdt: r.netBdt,
   preparedByName: r.preparedByName,
   approvedByName: r.approvedByName,
@@ -608,6 +679,7 @@ export async function hrRoutes(app: FastifyInstance) {
         deductionBdt: p.deductionBdt,
         pfBdt: p.pfBdt,
         taxBdt: p.taxBdt,
+        loanBdt: p.loanBdt,
         netBdt: p.netBdt,
       })),
     };
@@ -672,7 +744,7 @@ export async function hrRoutes(app: FastifyInstance) {
       const cost = approved.grossBdt - approved.deductionsBdt;
       if (cost > 0) {
         await ensureChart(orgId, tx);
-        const account = await accountsByCode(tx, orgId, ['5000', '2100', '2200', '2300']);
+        const account = await accountsByCode(tx, orgId, ['5000', '2100', '2200', '2300', '1300']);
         await postEntry(
           tx,
           orgId,
@@ -688,6 +760,8 @@ export async function hrRoutes(app: FastifyInstance) {
                   ['2100', approved.netBdt],
                   ['2200', approved.pfBdt],
                   ['2300', approved.taxBdt],
+                  // Loan instalments: the money comes back to the loan, not to the employee.
+                  ['1300', approved.loanBdt],
                 ] as const
               )
                 .filter(([, amount]) => amount > 0)
@@ -697,6 +771,15 @@ export async function hrRoutes(app: FastifyInstance) {
           who,
         );
       }
+      // A loan whose approved instalments now reach its principal is repaid.
+      const touched = await tx.loanRepayment.findMany({ where: { payslip: { runId: id } }, select: { loanId: true } });
+      for (const loanId of new Set(touched.map((t) => t.loanId))) {
+        const loan = await tx.employeeLoan.findUniqueOrThrow({ where: { id: loanId }, include: { repayments: { where: { payslip: { run: { status: 'approved' } } }, select: { amountBdt: true } } } });
+        if (loan.repayments.reduce((t, r) => t + r.amountBdt, 0) >= loan.principalBdt) {
+          await tx.employeeLoan.updateMany({ where: { id: loanId, status: 'active' }, data: { status: 'repaid', repaidAt: new Date() } });
+        }
+      }
+      await accrueGratuity(tx, orgId, approved, who);
       return approved;
     });
     return serializeRun(run);
@@ -968,6 +1051,7 @@ export async function hrRoutes(app: FastifyInstance) {
         deductionBdt: p.deductionBdt,
         pfBdt: p.pfBdt,
         taxBdt: p.taxBdt,
+        loanBdt: p.loanBdt,
         netBdt: p.netBdt,
       })),
     };

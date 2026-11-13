@@ -54,6 +54,8 @@ import { cashierRoutes } from '../../apps/api/src/routes/cashier.js';
 import { patientMergeRoutes } from '../../apps/api/src/routes/patient-merge.js';
 import { authRoutes } from '../../apps/api/src/routes/auth.js';
 import { labQcRoutes } from '../../apps/api/src/routes/lab-qc.js';
+import { hrLoanRoutes } from '../../apps/api/src/routes/hr-loans.js';
+import { hrRosterRoutes } from '../../apps/api/src/routes/hr-roster.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -403,6 +405,8 @@ beforeAll(async () => {
       await patientMergeRoutes(api);
       await authRoutes(api);
       await labQcRoutes(api);
+      await hrLoanRoutes(api);
+      await hrRosterRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -1034,6 +1038,52 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       },
       url: (id) => `/lab/orders/${id}/verify`,
       snapshot: (id) => prisma.labOrder.findUnique({ where: { id }, select: { verifiedAt: true } }),
+    },
+    {
+      label: "record a loan for an employee",
+      role: 'admin', method: 'POST',
+      seed: (t) => employeeIn(t, 'Borrower'),
+      url: () => '/hr/loans',
+      payload: (_t, id) => ({ employeeId: id, principalBdt: 1000, instalmentBdt: 500, reason: 'School fees' }),
+      snapshot: (id) => prisma.employeeLoan.count({ where: { employeeId: id } }),
+    },
+    {
+      label: 'approve a loan',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.employeeLoan.create({ data: { organizationId: t.orgId, employeeId: await employeeIn(t, 'Borrower'), principalBdt: 1000, instalmentBdt: 500, reason: `${tagOf(t)} loan`, requestedById: 'someone-else', requestedByName: 'x' } })).id,
+      url: (id) => `/hr/loans/${id}/approve`,
+      snapshot: (id) => prisma.employeeLoan.findUnique({ where: { id }, select: { status: true } }),
+    },
+    {
+      label: 'reject a loan',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.employeeLoan.create({ data: { organizationId: t.orgId, employeeId: await employeeIn(t, 'Borrower'), principalBdt: 1000, instalmentBdt: 500, reason: `${tagOf(t)} loan`, requestedById: 'someone-else', requestedByName: 'x' } })).id,
+      url: (id) => `/hr/loans/${id}/reject`,
+      payload: () => ({ note: 'Not this month' }),
+      snapshot: (id) => prisma.employeeLoan.findUnique({ where: { id }, select: { status: true } }),
+    },
+    {
+      label: "settle an employee's gratuity",
+      role: 'admin', method: 'POST',
+      seed: (t) => employeeIn(t, 'Leaver'),
+      url: (id) => `/hr/employees/${id}/gratuity/settle`,
+      payload: () => ({ leftOn: '2024-01-01', payoutMethod: 'cash' }),
+      snapshot: async (id) => ({ settled: await prisma.gratuitySettlement.count({ where: { employeeId: id } }), active: (await prisma.employee.findUnique({ where: { id }, select: { active: true } }))?.active }),
+    },
+    {
+      label: 'put an employee on the roster',
+      role: 'admin', method: 'POST',
+      seed: (t) => employeeIn(t, 'Rostered'),
+      url: () => '/hr/roster',
+      payload: (_t, id) => ({ employeeId: id, date: '2031-01-0' + (1 + (++seq % 9)), shift: 'morning' }),
+      snapshot: (id) => prisma.shiftRoster.count({ where: { employeeId: id } }),
+    },
+    {
+      label: 'take a shift off the roster',
+      role: 'admin', method: 'DELETE',
+      seed: async (t) => (await prisma.shiftRoster.create({ data: { organizationId: t.orgId, employeeId: await employeeIn(t, 'Rostered'), date: new Date(Date.UTC(2031, 1, 1)), shift: 'night', createdById: 'x' } })).id,
+      url: (id) => `/hr/roster/${id}`,
+      snapshot: (id) => prisma.shiftRoster.count({ where: { id } }),
     },
     {
       label: 'approve a credit note waiting on an invoice',
@@ -2381,6 +2431,20 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       await prisma.ventilatorSetting.create({ data: { organizationId: t.orgId, admissionId: id, mode: 'CPAP', fio2: 30, note, recordedByName: 'x' } });
       return { url: `/admissions/${id}/ventilation`, text: note };
     } },
+    { label: 'the staff loans', role: 'admin', seed: async (t) => {
+      const reason = `${tagOf(t)} loan ${++seq}`;
+      await prisma.employeeLoan.create({ data: { organizationId: t.orgId, employeeId: await employeeIn(t, 'Borrower'), principalBdt: 1000, instalmentBdt: 500, reason, requestedById: 'x', requestedByName: 'x' } });
+      return { url: '/hr/loans', text: reason };
+    } },
+    { label: 'the gratuity provisions', role: 'admin', seed: async (t) => {
+      const id = await employeeIn(t, 'Gratuity');
+      return { url: '/hr/gratuity', text: (await prisma.employee.findUniqueOrThrow({ where: { id } })).name };
+    } },
+    { label: 'the shift roster', role: 'admin', seed: async (t) => {
+      const note = `${tagOf(t)} cover ${++seq}`;
+      await prisma.shiftRoster.create({ data: { organizationId: t.orgId, employeeId: await employeeIn(t, 'Rostered'), date: new Date(Date.UTC(2031, 2, 15)), shift: 'evening', note, createdById: 'x' } });
+      return { url: '/hr/roster?from=2031-03-01&to=2031-03-31', text: note };
+    } },
     { label: 'the stock transfers', role: 'admin', seed: async (t) => {
       const [from, to] = [await stockItemIn(t), await stockItemIn(t)];
       const note = `${tagOf(t)} transfer ${++seq}`;
@@ -3318,6 +3382,17 @@ describe("a clinic's own settings and codes stay its own", () => {
     expect(put.statusCode, put.body).toBe(200);
     expect((await prisma.taxPolicy.findUniqueOrThrow({ where: { organizationId: far.orgId } })).minimumTaxBdt).toBe(98_765);
     expect((await prisma.taxPolicy.findUniqueOrThrow({ where: { organizationId: near.orgId } })).minimumTaxBdt).toBe(11);
+  });
+
+  it("reads and sets only the caller's gratuity rules", async () => {
+    await prisma.gratuityPolicy.upsert({ where: { organizationId: far.orgId }, create: { organizationId: far.orgId, daysPerYear: 77, longServiceYears: 10, longServiceDaysPerYear: 45, minYears: 1, updatedById: 'x' }, update: { daysPerYear: 77 } });
+    const read = await call('GET', '/hr/gratuity-policy', 'admin');
+    expect(read.statusCode, read.body).toBe(200);
+    expect(read.json().policy.daysPerYear).not.toBe(77);
+    const put = await call('PUT', '/hr/gratuity-policy', 'admin', { daysPerYear: 21, longServiceYears: 10, longServiceDaysPerYear: 45, minYears: 1 });
+    expect(put.statusCode, put.body).toBe(200);
+    expect((await prisma.gratuityPolicy.findUniqueOrThrow({ where: { organizationId: far.orgId } })).daysPerYear).toBe(77);
+    expect((await prisma.gratuityPolicy.findUniqueOrThrow({ where: { organizationId: near.orgId } })).daysPerYear).toBe(21);
   });
 
   it("creates a cost centre under the caller's clinic, whatever codes the other uses", async () => {
