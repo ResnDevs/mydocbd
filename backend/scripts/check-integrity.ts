@@ -328,7 +328,8 @@ export function rules(prisma: PrismaClient): Rule[] {
       why: "creditedBdt is what credit notes took off the bill, and the total is already net of it; a figure that disagrees with the notes changed the bill without one",
       query: (org) => prisma.$queryRaw`
         SELECT i."id", 'creditedBdt ' || i."creditedBdt" || ' vs credit notes ' || COALESCE(SUM(c."amountBdt"), 0) AS detail
-        FROM "Invoice" i LEFT JOIN "CreditNote" c ON c."invoiceId" = i."id"
+        -- Approved notes only: a pending or rejected credit has not touched the bill.
+        FROM "Invoice" i LEFT JOIN "CreditNote" c ON c."invoiceId" = i."id" AND c."status" = 'approved'
         WHERE ${org}::text IS NULL OR i."organizationId" = ${org}
         GROUP BY i."id" HAVING i."creditedBdt" <> COALESCE(SUM(c."amountBdt"), 0)`,
     },

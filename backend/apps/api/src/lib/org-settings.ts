@@ -1,4 +1,5 @@
 import { prisma, type Prisma } from '@connected-care/db';
+import { z } from 'zod';
 
 /**
  * Organization.settings is one JSON blob holding two kinds of thing: what an
@@ -17,7 +18,32 @@ import { prisma, type Prisma } from '@connected-care/db';
  * Only these keys cross the API. Everything else is written by the route that
  * owns it.
  */
-export const EDITABLE_SETTINGS = ['org', 'queue', 'compliance'] as const;
+export const EDITABLE_SETTINGS = ['org', 'queue', 'compliance', 'billing'] as const;
+
+/**
+ * The clinic's billing policy. Both limits are off until a clinic sets them,
+ * so a clinic that never opens the settings page bills as it always has.
+ *   creditApprovalAboveBdt  a credit note for more than this waits for someone
+ *                           other than whoever asked for it
+ *   discountLimitPercent    a discount above this share of the bill needs
+ *                           discount:approve from whoever gives it
+ */
+export const billingPolicySchema = z
+  .object({
+    creditApprovalAboveBdt: z.number().int().min(0).max(100_000_000).nullable().optional(),
+    discountLimitPercent: z.number().int().min(0).max(100).nullable().optional(),
+  })
+  .strict();
+export type BillingPolicy = { creditApprovalAboveBdt: number | null; discountLimitPercent: number | null };
+
+/** The policy as stored, read defensively: anything malformed counts as unset. */
+export function billingPolicy(settings: unknown): BillingPolicy {
+  const parsed = billingPolicySchema.safeParse(((settings ?? {}) as Record<string, unknown>).billing ?? {});
+  return {
+    creditApprovalAboveBdt: parsed.success ? (parsed.data.creditApprovalAboveBdt ?? null) : null,
+    discountLimitPercent: parsed.success ? (parsed.data.discountLimitPercent ?? null) : null,
+  };
+}
 
 const editable = new Set<string>(EDITABLE_SETTINGS);
 
@@ -31,6 +57,12 @@ export function mergeEditableSettings(current: unknown, incoming: Record<string,
   const refused = Object.keys(incoming).filter((key) => !editable.has(key));
   if (refused.length) {
     throw Object.assign(new Error(`Not editable here: ${refused.join(', ')}`), { statusCode: 400 });
+  }
+  // The other keys are free-form page settings; this one is enforced by the
+  // billing routes, so it is checked on the way in rather than trusted later.
+  if (incoming.billing !== undefined) {
+    const checked = billingPolicySchema.safeParse(incoming.billing);
+    if (!checked.success) throw Object.assign(new Error('Billing policy: whole taka for the credit threshold, 0 to 100 for the discount limit'), { statusCode: 400 });
   }
   return { ...((current ?? {}) as Record<string, unknown>), ...incoming };
 }

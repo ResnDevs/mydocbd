@@ -220,10 +220,10 @@ beforeAll(async () => {
   const cInv = await prisma.invoice.create({ data: { organizationId: c.org, patientId: c.patient, number: `CN-C-${Date.now()}`, status: 'paid', subtotalBdt: 500, totalBdt: 400, creditedBdt: 100, paidBdt: 400, issuedAt: new Date() } });
   await prisma.invoicePayment.create({ data: { invoiceId: cInv.id, amountBdt: 500 } });
   const cRefund = await prisma.invoicePayment.create({ data: { invoiceId: cInv.id, amountBdt: -100 } });
-  await prisma.creditNote.create({ data: { organizationId: c.org, invoiceId: cInv.id, number: `CN-C-${Date.now()}-1`, amountBdt: 100, reason: 'r', refundPaymentId: cRefund.id, issuedById: 'x', issuedByName: 'x' } });
+  await prisma.creditNote.create({ data: { organizationId: c.org, invoiceId: cInv.id, number: `CN-C-${Date.now()}-1`, amountBdt: 100, reason: 'r', refundPaymentId: cRefund.id, issuedById: 'x', issuedByName: 'x', decidedAt: new Date() } });
   const dInv = await prisma.invoice.create({ data: { organizationId: d.org, patientId: d.patient, number: `CN-D-${Date.now()}`, status: 'paid', subtotalBdt: 500, totalBdt: 400, creditedBdt: 100, paidBdt: 400, issuedAt: new Date() } });
   const dPay = await prisma.invoicePayment.create({ data: { invoiceId: dInv.id, amountBdt: 400 } });
-  await prisma.creditNote.create({ data: { organizationId: d.org, invoiceId: dInv.id, number: `CN-D-${Date.now()}-1`, amountBdt: 50, reason: 'r', refundPaymentId: dPay.id, issuedById: 'x', issuedByName: 'x' } });
+  await prisma.creditNote.create({ data: { organizationId: d.org, invoiceId: dInv.id, number: `CN-D-${Date.now()}-1`, amountBdt: 50, reason: 'r', refundPaymentId: dPay.id, issuedById: 'x', issuedByName: 'x', decidedAt: new Date() } });
   // Controlled drugs: the clean one moved by an approved count, the dirty one adjusted by hand after it was marked.
   for (const [org, refType] of [[c.org, 'stockCount'], [d.org, null]] as const) {
     const item = await prisma.inventoryItem.create({ data: { organizationId: org, name: `Morphine ${org}`, quantity: 9, controlled: true, controlledSince: daysAgo(2) } });
@@ -258,6 +258,12 @@ beforeAll(async () => {
     const supplier = await prisma.supplier.create({ data: { organizationId: t.org, name: `Inspected ${t.org}` } });
     const po = await prisma.purchaseOrder.create({ data: { organizationId: t.org, supplierId: supplier.id, status: 'issued', createdById: 'x', createdByName: 'x', lines: { create: [{ itemId: a.id, quantity: 10, unitCostBdt: 1, rejectedQty: 5 }] } }, include: { lines: true } });
     if (clean) await prisma.goodsReceipt.create({ data: { organizationId: t.org, orderId: po.id, valueBdt: 0, receivedById: 'x', receivedByName: 'x', lines: { create: [{ orderLineId: po.lines[0]!.id, quantity: 0, batchNo: 'R', rejectedQty: 5, rejectReason: 'damaged' }] } } });
+  }
+
+  // A pending credit has not moved the bill: clean when the invoice ignores it, dirty when it counted it.
+  for (const [t, credited] of [[c, 0], [d, 50]] as const) {
+    const inv = await prisma.invoice.create({ data: { organizationId: t.org, patientId: t.patient, number: `PEND-${t.org}`, status: 'issued', subtotalBdt: 500, totalBdt: 500 - credited, creditedBdt: credited } });
+    await prisma.creditNote.create({ data: { organizationId: t.org, invoiceId: inv.id, number: `CN-PEND-${t.org}`, amountBdt: 50, reason: 'waiting', status: 'pending', issuedById: 'x', issuedByName: 'x' } });
   }
 
   // Prescriptions: the clean one amended by a correction that names it, the dirty one marked amended with none.

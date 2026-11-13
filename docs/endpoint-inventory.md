@@ -10,11 +10,11 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**600 endpoints** across 54 route files.
+**602 endpoints** across 54 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 395 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 397 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 92 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
@@ -22,7 +22,7 @@ is, because only it runs two organisations against the real handlers.
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | GLOBAL_REFERENCE | 2 | reads only shared reference tables (subscription plans, the permission vocabulary) that hold no clinic's data |
 
-## ORG_SCOPED (395)
+## ORG_SCOPED (397)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -110,15 +110,15 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/audit/export.csv` | `requirePermission('audit:read', 'audit:export')` | query | auditLog | organizationId, user.orgId | [assistants.ts:326](../backend/apps/api/src/routes/assistants.ts#L326) |
 | GET | `/api/v1/avatars/:key` | `requireAuth` | params | organization | user.orgId, isPlatformAdminUser | [patients.ts:513](../backend/apps/api/src/routes/patients.ts#L513) |
 | POST | `/api/v1/billing/confirm` | `requireRole('doctor', 'admin')` | body | — | user.orgId | [payments.ts:287](../backend/apps/api/src/routes/payments.ts#L287) |
-| GET | `/api/v1/billing/day-end` | `requirePermission('report:read')` | query | invoicePayment, invoice | organizationId, user.orgId | [billing.ts:532](../backend/apps/api/src/routes/billing.ts#L532) |
+| GET | `/api/v1/billing/day-end` | `requirePermission('report:read')` | query | invoicePayment, invoice | organizationId, user.orgId | [billing.ts:663](../backend/apps/api/src/routes/billing.ts#L663) |
 | POST | `/api/v1/billing/demo-complete` | `requireRole('doctor', 'admin')` | body | — | user.orgId | [payments.ts:311](../backend/apps/api/src/routes/payments.ts#L311) |
-| GET | `/api/v1/billing/dues` | `requirePermission('invoice:read')` | — | invoice | organizationId, user.orgId | [billing.ts:567](../backend/apps/api/src/routes/billing.ts#L567) |
+| GET | `/api/v1/billing/dues` | `requirePermission('invoice:read')` | — | invoice | organizationId, user.orgId | [billing.ts:698](../backend/apps/api/src/routes/billing.ts#L698) |
 | GET | `/api/v1/billing/gateway` | `requirePermission('org:read')` | — | organization | user.orgId | [payments.ts:125](../backend/apps/api/src/routes/payments.ts#L125) |
 | POST | `/api/v1/billing/pay` | `requireRole('doctor', 'admin')` | body | subscriptionPlan, user, payment | organizationId, user.orgId | [payments.ts:152](../backend/apps/api/src/routes/payments.ts#L152) |
 | GET | `/api/v1/billing/payments` | `requireRole('doctor', 'admin')` | — | payment | organizationId, user.orgId | [payments.ts:106](../backend/apps/api/src/routes/payments.ts#L106) |
 | GET | `/api/v1/billing/payments/:id/receipt` | `requireRole('doctor', 'admin')` | params | payment, subscriptionPlan | organizationId, user.orgId | [payments.ts:81](../backend/apps/api/src/routes/payments.ts#L81) |
-| GET | `/api/v1/billing/services` | `requirePermission('pricelist:read')` | — | serviceItem | organizationId, user.orgId | [billing.ts:105](../backend/apps/api/src/routes/billing.ts#L105) |
-| POST | `/api/v1/billing/services` | `requirePermission('pricelist:administer')` | body | serviceItem | organizationId, user.orgId | [billing.ts:113](../backend/apps/api/src/routes/billing.ts#L113) |
+| GET | `/api/v1/billing/services` | `requirePermission('pricelist:read')` | — | serviceItem | organizationId, user.orgId | [billing.ts:112](../backend/apps/api/src/routes/billing.ts#L112) |
+| POST | `/api/v1/billing/services` | `requirePermission('pricelist:administer')` | body | serviceItem | organizationId, user.orgId | [billing.ts:120](../backend/apps/api/src/routes/billing.ts#L120) |
 | GET | `/api/v1/billing/subscription` | `requireRole('doctor', 'admin')` | — | organizationSubscription | organizationId, user.orgId | [payments.ts:38](../backend/apps/api/src/routes/payments.ts#L38) |
 | GET | `/api/v1/blood/stock` | `requirePermission('blood:read')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:121](../backend/apps/api/src/routes/blood-bank.ts#L121) |
 | GET | `/api/v1/blood/units` | `requirePermission('blood:read')` + requireActiveSubscription | query | bloodUnit | organizationId, user.orgId | [blood-bank.ts:107](../backend/apps/api/src/routes/blood-bank.ts#L107) |
@@ -225,14 +225,16 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/inventory/expiring` | `requirePermission('inventory:read')` + requireActiveSubscription | query | stockBatch | organizationId, user.orgId | [inventory.ts:395](../backend/apps/api/src/routes/inventory.ts#L395) |
 | GET | `/api/v1/inventory/transfers` | `requirePermission('inventory:transfer', 'inventory:read')` + requireActiveSubscription | — | stockTransfer | organizationId, user.orgId | [inventory.ts:142](../backend/apps/api/src/routes/inventory.ts#L142) |
 | POST | `/api/v1/inventory/transfers` | `requirePermission('inventory:transfer')` + requireActiveSubscription | body | inventoryItem | organizationId, user.orgId | [inventory.ts:147](../backend/apps/api/src/routes/inventory.ts#L147) |
-| GET | `/api/v1/invoices` | `requirePermission('invoice:read')` | query | invoice | organizationId, user.orgId | [billing.ts:321](../backend/apps/api/src/routes/billing.ts#L321) |
-| POST | `/api/v1/invoices` | `requirePermission('invoice:create')` | body | patient, invoice | organizationId, user.orgId | [billing.ts:150](../backend/apps/api/src/routes/billing.ts#L150) |
-| GET | `/api/v1/invoices/:id` | `requirePermission('invoice:read')` | params | invoice | organizationId, user.orgId | [billing.ts:341](../backend/apps/api/src/routes/billing.ts#L341) |
-| POST | `/api/v1/invoices/:id/credit-notes` | `requirePermission('invoice:void')` | params, body | auditLog, invoice | organizationId, user.orgId | [billing.ts:465](../backend/apps/api/src/routes/billing.ts#L465) |
-| POST | `/api/v1/invoices/:id/payments` | `requirePermission('payment:record')` | params, query, body | auditLog, invoice, invoicePayment | organizationId, user.orgId | [billing.ts:358](../backend/apps/api/src/routes/billing.ts#L358) |
-| POST | `/api/v1/invoices/:id/void` | `requirePermission('invoice:void')` | params, body | auditLog | organizationId, user.orgId | [billing.ts:421](../backend/apps/api/src/routes/billing.ts#L421) |
-| POST | `/api/v1/invoices/from-imaging-order/:id` | `requirePermission('invoice:create')` | params, body | imagingOrder, serviceItem, invoice | organizationId, user.orgId | [billing.ts:268](../backend/apps/api/src/routes/billing.ts#L268) |
-| POST | `/api/v1/invoices/from-lab-order/:id` | `requirePermission('invoice:create')` | params | labOrder, invoice | organizationId, user.orgId | [billing.ts:212](../backend/apps/api/src/routes/billing.ts#L212) |
+| GET | `/api/v1/invoices` | `requirePermission('invoice:read')` | query | invoice | organizationId, user.orgId | [billing.ts:355](../backend/apps/api/src/routes/billing.ts#L355) |
+| POST | `/api/v1/invoices` | `requirePermission('invoice:create')` | params, query, body | patient, organization, invoice, auditLog +5 | organizationId, user.orgId | [billing.ts:157](../backend/apps/api/src/routes/billing.ts#L157) |
+| GET | `/api/v1/invoices/:id` | `requirePermission('invoice:read')` | params | invoice | organizationId, user.orgId | [billing.ts:375](../backend/apps/api/src/routes/billing.ts#L375) |
+| POST | `/api/v1/invoices/:id/credit-notes` | `requirePermission('invoice:void')` | params, body | organization | organizationId, user.orgId | [billing.ts:548](../backend/apps/api/src/routes/billing.ts#L548) |
+| POST | `/api/v1/invoices/:id/credit-notes/:noteId/approve` | `requirePermission('invoice:void')` | params, body | — | organizationId, user.orgId | [billing.ts:614](../backend/apps/api/src/routes/billing.ts#L614) |
+| POST | `/api/v1/invoices/:id/credit-notes/:noteId/reject` | `requirePermission('invoice:void')` | params, body | creditNote | organizationId, user.orgId | [billing.ts:644](../backend/apps/api/src/routes/billing.ts#L644) |
+| POST | `/api/v1/invoices/:id/payments` | `requirePermission('payment:record')` | params, query, body | auditLog, invoice, organization, creditNote +1 | organizationId, user.orgId | [billing.ts:392](../backend/apps/api/src/routes/billing.ts#L392) |
+| POST | `/api/v1/invoices/:id/void` | `requirePermission('invoice:void')` | params, body | auditLog | organizationId, user.orgId | [billing.ts:455](../backend/apps/api/src/routes/billing.ts#L455) |
+| POST | `/api/v1/invoices/from-imaging-order/:id` | `requirePermission('invoice:create')` | params, body | imagingOrder, serviceItem, invoice | organizationId, user.orgId | [billing.ts:302](../backend/apps/api/src/routes/billing.ts#L302) |
+| POST | `/api/v1/invoices/from-lab-order/:id` | `requirePermission('invoice:create')` | params | labOrder, invoice | organizationId, user.orgId | [billing.ts:246](../backend/apps/api/src/routes/billing.ts#L246) |
 | GET | `/api/v1/lab-orders` | `requirePermission('laborder:read')` + requireActiveSubscription | query | labOrder | organizationId, user.orgId | [lab-orders.ts:27](../backend/apps/api/src/routes/lab-orders.ts#L27) |
 | POST | `/api/v1/lab-orders` | `requirePermission('laborder:create')` + requireActiveSubscription | params, body | patient, labTest, labOrder, patientProfile | organizationId, user.orgId | [lab-orders.ts:71](../backend/apps/api/src/routes/lab-orders.ts#L71) |
 | PATCH | `/api/v1/lab-orders/:id` | `requirePermission('laborder:update')` + requireActiveSubscription | params, body | labOrder | organizationId, user.orgId | [lab-orders.ts:143](../backend/apps/api/src/routes/lab-orders.ts#L143) |

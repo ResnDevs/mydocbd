@@ -38,6 +38,33 @@ export default function SettingsPage() {
     }
   }, [org]);
 
+  // The billing policy: both limits off until set. Blank means no limit.
+  const [credit, setCredit] = useState('');
+  const [discount, setDiscount] = useState('');
+  const policy = useQuery({
+    queryKey: ['admin-settings'],
+    queryFn: () => apiFetch<{ settings: { billing?: { creditApprovalAboveBdt?: number | null; discountLimitPercent?: number | null } } }>('/admin/settings'),
+  });
+  useEffect(() => {
+    const b = policy.data?.settings.billing;
+    setCredit(b?.creditApprovalAboveBdt != null ? String(b.creditApprovalAboveBdt) : '');
+    setDiscount(b?.discountLimitPercent != null ? String(b.discountLimitPercent) : '');
+  }, [policy.data]);
+  const whole = (v: string) => (v.trim() === '' ? null : Number(v.trim()));
+  const policyValid = [credit, discount].every((v) => v.trim() === '' || /^\d+$/.test(v.trim())) && (whole(discount) ?? 0) <= 100;
+  const savePolicy = useMutation({
+    mutationFn: () =>
+      apiFetch('/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ settings: { billing: { creditApprovalAboveBdt: whole(credit), discountLimitPercent: whole(discount) } } }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-settings'] });
+      showToast('Billing policy saved');
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Save failed'),
+  });
+
   const save = useMutation({
     mutationFn: () =>
       apiFetch('/admin/organization', {
@@ -93,6 +120,26 @@ export default function SettingsPage() {
               <div style={{ padding: 20, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 <a href="/api/v1/admin/export/patients.csv" className="btn btn-ghost btn-sm">{t('common.exportPatientsCsv', 'Export patients (CSV)')}</a>
                 <a href="/api/v1/admin/export/prescriptions.csv" className="btn btn-ghost btn-sm">{t('common.exportPrescriptionsCsv', 'Export prescriptions (CSV)')}</a>
+              </div>
+            </Card>
+            <Card>
+              <div className="card-h"><h3>Billing policy</h3></div>
+              <div style={{ padding: 20 }}>
+                <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+                  Leave a box blank for no limit. A credit note above the amount waits until someone other than whoever asked for it
+                  approves it. A discount above the share of the bill is given only by someone who may approve discounts.
+                </p>
+                <div className="auth-field">
+                  <label htmlFor="credit-approval">Credit notes need approval above (৳)</label>
+                  <input id="credit-approval" className="input" inputMode="numeric" placeholder="no limit" value={credit} onChange={(e) => setCredit(e.target.value)} />
+                </div>
+                <div className="auth-field">
+                  <label htmlFor="discount-limit">Discounts need approval above (% of the bill)</label>
+                  <input id="discount-limit" className="input" inputMode="numeric" placeholder="no limit" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+                </div>
+                <button type="button" className="btn btn-primary" disabled={savePolicy.isPending || !policyValid} onClick={() => savePolicy.mutate()}>
+                  {savePolicy.isPending ? t('common.saving', 'Saving…') : 'Save billing policy'}
+                </button>
               </div>
             </Card>
             <TwoFactorCard />

@@ -35,6 +35,45 @@
 
 ## Log
 
+### 2026-11-13 21:10 (UTC+06:00) — Phase 4: approval for large credit notes and discounts
+
+**Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Yes, defaults" to the three decisions in the Phase 4 plan · **Where:** `main`, in the commit that adds this entry and the uncommitted Phase 4 plan entry below it
+
+**Built**
+
+- ✏️ **Modified** `backend/apps/api/src/lib/org-settings.ts` — a **billing policy** in the clinic's settings (`billing`, now an editable key): `creditApprovalAboveBdt` and `discountLimitPercent`, both off until set, **validated on the way in** (the other editable keys are free-form; this one is enforced by billing).
+- ✏️ **Modified** `backend/apps/api/src/routes/billing.ts` — **credit notes above the threshold** are recorded as `pending` and change nothing on the bill. **`POST /invoices/:id/credit-notes/:noteId/approve`** and **`/reject`** (`invoice:void`): never by whoever asked, once, under the invoice lock and a claim on `pending`; approval works out the refund against the invoice **as it stands then** and needs `payment:refund` if it returns money; rejection keeps its reason. One pending credit per invoice. The take-off-the-bill step is now one function shared by direct and approved credits. **Discounts above the limit** on `POST /invoices` need `discount:approve` (used by no route until now) from whoever gives them, and are logged.
+- ➕ **Added** migration `20261116000000_credit_note_approval` — `CreditNote.status/refundMethod/decidedById/decidedByName/decidedAt/decisionNote`; CHECKs: the status set, a refund only on an approved note, a decision recorded exactly when a note is no longer pending. Existing notes are back-filled as decided by their issuer **before** the CHECK is added.
+- 🔎 **Diagnosed** — my first draft of that migration added the CHECK before the back-fill. It applied on the scratch database (which held no credit notes) and **would have failed on production**, which does. Reordered, and proved on a fresh database replayed to the previous migration with a credit note planted in it.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — `invoice-credited-matches-credit-notes` counts approved notes only.
+- ✏️ **Modified** `frontend/apps/web/src/components/InvoicesCard.tsx` (pending credits with Approve and Reject, hidden on one's own request; the refund an approval would make), `pages/admin/SettingsPage.tsx` (Billing policy card).
+- 🔎 **Diagnosed** — the Phase 4 item "voiding an invoice after its payment was imported needs a manual reversal" (feature-status row 12) **was already impossible**: void has refused any invoice holding money since `4ccc090`. Removed from the document.
+- ⚙️ **Config** — counts in `CLAUDE.md` (602 endpoints), `docs/testing.md`, `docs/feature-status.md` (rows 11 and 12), `docs/COMPLETION-PLAN.md`, `docs/tenant-isolation-audit.md`; regenerated `docs/endpoint-inventory.md` and `docs/isolation-coverage.md` (**413 of 413**).
+
+**Tests**
+
+- ➕ **Added** `tests/db/billing-approvals.test.ts` (**13**); ✏️ `cross-tenant.test.ts` (**396**: approve and reject of the other clinic's note, and its note named under the caller's own invoice), `integrity-check.test.ts` (a pending credit plant; approved-note fixtures given a decision time, which the new CHECK requires).
+- 🔎 **Diagnosed** — mutations: **19 guards removed in turn, 15 killed.** Four survived. Two pairs back each other (the pending check and the claim; the invoice's and the note's clinic filters) and are **killed when removed together**. One was a **real gap in the tests**: nothing named a note of *another invoice in the same clinic* under this invoice's path, which, without the invoice filter, would apply that credit to the wrong bill. A test now does, and kills it for approve and reject.
+- 🔎 **Diagnosed**, ✏️ **Modified** `tests/db/lab-report.test.ts` (Phase 2) — a check that a patient never sees another's value `7.7` searched the whole response, and failed whenever a release time ended in `.727Z`. It compares result values now; removing the patient filter in `GET /me/lab-results` still fails it.
+- ✅ **Verified** — API and web typecheck **0 errors**; scripts, packages and tests typecheck clean; `npm test` **117 passed**; `npm run test:db` **710 passed** on `cc_check`; the five check scripts pass; `prisma migrate diff` **no difference**. In the browser against the scratch database: the Billing policy card saved `{creditApprovalAboveBdt: 500, discountLimitPercent: 10}`; a pending credit showed with its badge and Approve button; approved through the API the button calls (the pane cannot answer `confirm`), the card then showed it applied (৳3,000 → ৳2,100); no console errors.
+
+⚠️ **Notes**
+
+- ⚠️ **Not deployed, not pushed.** Production runs `72539c1`; four migrations wait.
+- No standalone refund, by decision: overpayment is refused, so a refund leaving the bill standing would make the patient owe it again.
+- No web page creates an invoice with a discount; the limit is enforced at the API.
+- The `admin` identity does not hold `payment:refund`: a clinic administrator cannot approve a credit that returns money. Grant the Refund Approver or CFO preset to whoever should.
+- On the scratch database only: set the demo clinic's billing policy and added one invoice with a credit note for the browser check.
+
+### 2026-11-13 15:10 (UTC+06:00) — Phase 4 step plan (billing); no code
+
+**Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Phase 4, no push" · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `docs/superpowers/plans/2026-11-13-phase-04-billing.md` — what reading the billing code settled and three decisions for the owner. **No code changed**: the session's usage limit was reached first.
+- 🔎 **Diagnosed** — `docs/feature-status.md` row 12 says voiding an invoice after its payment was imported needs a manual reversal. **Stale**: voiding has refused any invoice holding money since the first billing commit (`4ccc090`); money comes back only through a credit note, whose negative payment the import posts. To be corrected in Phase 4.
+- 🔎 **Diagnosed** — the `admin` identity does not hold `payment:refund`, so a clinic administrator cannot issue a credit note that returns money; only the CFO, Refund Approver and System Owner presets can. Discounts on `POST /invoices` have no limit, and `discount:approve` is used by no route.
+- ⚠️ **Notes** — Phase 4 waits on the owner's answers to Q1–Q3 in the plan.
+
 ### 2026-11-13 14:50 (UTC+06:00) — Phase 3: dispensing by quantity, patient returns, stock transfers, goods-in inspection
 
 **Who:** Claude Code (Claude Fable 5.2), on the owner's (ResnDevs) word: "Phase 3, no push" · **Where:** `main`, in the commit that adds this entry

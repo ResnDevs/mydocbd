@@ -29,7 +29,7 @@ what the `revision` field makes visible.
 |---|---|---|---|---|---|---|
 | 0 | Repository discovery | reported, unverified | git state, frameworks, routes, prefixes, deployment verified first-hand | n/a | COMPLETE AND VERIFIED | — |
 | 1 | Endpoint inventory | ad-hoc shell sweeps, not reproducible | a script anyone can re-run | inventory re-runs clean | COMPLETE AND VERIFIED | — |
-| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 393 tests, 411 of 411 in-scope endpoints exercised (`docs/isolation-coverage.md`) | IMPLEMENTED, TESTS INCOMPLETE | every in-scope endpoint is reached; reached is not attacked, and a route reached only by its positive control is not proved. The last 36 were reached on 2026-11-12 and one of them was a defect (an invite carrying another clinic's chamber) |
+| 1b | Tenant isolation | 33 endpoints covered, 1 known fix | every in-scope endpoint proved | `cross-tenant.test.ts` 396 tests, 413 of 413 in-scope endpoints exercised (`docs/isolation-coverage.md`) | IMPLEMENTED, TESTS INCOMPLETE | every in-scope endpoint is reached; reached is not attacked, and a route reached only by its positive control is not proved. The last 36 were reached on 2026-11-12 and one of them was a defect (an invite carrying another clinic's chamber) |
 | 1c | Same-org record ownership | unexamined | a patient reaches only their own records | 21 tests, 9 proved against the defects | COMPLETE AND VERIFIED for these 4 routes and for report files and uploaded images | other patient-facing routes unexamined |
 | 2 | Self-scoped ownership guards | 4 routes identified | a reusable owner helper applied | `record-ownership.test.ts` 18 tests | COMPLETE AND VERIFIED | — |
 | 3 | Platform privilege check | `admin` treated as platform staff | permission-based | 3 mirror tests + production check | COMPLETE AND VERIFIED | — |
@@ -137,10 +137,11 @@ reuse the token.
 ## Next task, precisely
 
 The live plan is `docs/superpowers/plans/2026-11-12-complete-what-is-left.md`;
-its Phases 1 to 3 (five defects and the last unreached endpoints; prescription
+its Phases 1 to 4 (five defects and the last unreached endpoints; prescription
 amendments, lab release and report versions, quality control; dispensing by
-quantity, patient returns, stock transfers, goods-in inspection) are done and
-Phase 4 (refunds, approval for large credits and discounts) is next.
+quantity, patient returns, stock transfers, goods-in inspection; approval for
+large credits and discounts) are done and Phase 5 (HR: gratuity, loans,
+rosters) is next.
 What follows is the earlier note on Phase 1b, kept for its ordering advice.
 
 Phase 1b: extend `cross-tenant.test.ts` toward the in-scope endpoints it
@@ -460,7 +461,7 @@ checked against their documentation, and neither integration is enabled.
 ## Open risks
 
 1. **Every in-scope endpoint is now reached by the cross-tenant harness, which is not the same as proved**
-   (`docs/isolation-coverage.md`, 411 of 411). A ninth defect, an invite carrying another clinic's chamber, was found reaching the last 36 on 2026-11-12. Five defects were found in or around the
+   (`docs/isolation-coverage.md`, 413 of 413). A ninth defect, an invite carrying another clinic's chamber, was found reaching the last 36 on 2026-11-12. Five defects were found in or around the
    first 81 examined, a sixth — lab results and admissions storing other clinics' references — in the positive-control cases added on 2026-10-29, and two more on 2026-11-05 while reaching 30 of the remaining 68: report files and uploaded images readable across patients and clinics, and a deleted clinic's drugs joining the global catalogue.
    **Production may already hold such drugs** if a clinic was ever deleted there: they cannot be told from real catalogue entries by code alone, so the owner should read `SELECT name, manufacturer FROM "Drug" WHERE "organizationId" IS NULL AND "medexBrandId" IS NULL` and remove what was a clinic's own.
 2. **`User.passwordPlain` may still hold plaintext credentials in production.**

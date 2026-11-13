@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, useToast } from '@connected-care/ui';
 import { apiFetch } from '../lib/api';
 import { useMyPermissions } from '../hooks/roles';
+import { getSession } from '../lib/session';
 
 type Invoice = {
   id: string;
@@ -14,7 +15,7 @@ type Invoice = {
   dueBdt: number;
   createdAt: string;
   patient: { name: string; phone: string } | null;
-  creditNotes: Array<{ id: string; number: string; amountBdt: number; reason: string; refunded: boolean; issuedByName: string }>;
+  creditNotes: Array<{ id: string; number: string; amountBdt: number; reason: string; refunded: boolean; status: 'approved' | 'pending' | 'rejected'; refundMethod: string | null; issuedById: string; issuedByName: string; decidedByName: string | null; decisionNote: string | null }>;
 };
 const METHODS = ['cash', 'bkash', 'nagad', 'rocket', 'card', 'other'];
 const bdt = (n: number) => `৳${n.toLocaleString('en-BD')}`;
@@ -24,9 +25,14 @@ const STATUS: Record<string, 'success' | 'yellow' | 'muted' | 'blue'> = { paid: 
  * Patient invoices: take a payment, or credit part of a bill. A credit that
  * leaves the patient paid beyond the new total refunds the difference in the
  * same step, and the server asks for the refund method and permission then.
+ *
+ * Above the clinic's approval threshold a credit waits: it is shown here as
+ * pending, and someone other than whoever asked approves or rejects it.
  */
 export function InvoicesCard() {
   const { can } = useMyPermissions();
+  // Only to hide the decision buttons on one's own request; the server refuses it regardless.
+  const myUserId = getSession()?.user.id;
   const { showToast } = useToast();
   const qc = useQueryClient();
   const [filter, setFilter] = useState<'due' | 'all'>('due');
@@ -53,16 +59,34 @@ export function InvoicesCard() {
   });
   const credit = useMutation({
     mutationFn: ({ inv, refund }: { inv: Invoice; refund: number }) =>
-      apiFetch<{ creditNote: { number: string }; refundedBdt: number }>(`/invoices/${inv.id}/credit-notes`, {
+      apiFetch<{ creditNote: { number: string }; refundedBdt: number; pending: boolean }>(`/invoices/${inv.id}/credit-notes`, {
         method: 'POST',
         body: JSON.stringify({ amountBdt: Number(cn.amount), reason: cn.reason.trim(), ...(refund > 0 && { refundMethod: cn.refundMethod }) }),
       }),
     onSuccess: (r) => {
-      showToast(r.refundedBdt ? `${r.creditNote.number} issued · ${bdt(r.refundedBdt)} refunded` : `${r.creditNote.number} issued`);
+      showToast(
+        r.pending
+          ? `${r.creditNote.number} is above the clinic's approval limit: it waits for someone else to approve it`
+          : r.refundedBdt
+            ? `${r.creditNote.number} issued · ${bdt(r.refundedBdt)} refunded`
+            : `${r.creditNote.number} issued`,
+      );
       setCn({ amount: '', reason: '', refundMethod: 'cash' });
       refresh();
     },
     onError: (e) => showToast(e instanceof Error ? e.message : 'Could not issue the credit note'),
+  });
+  const decide = useMutation({
+    mutationFn: ({ inv, noteId, step, note, refundMethod }: { inv: Invoice; noteId: string; step: 'approve' | 'reject'; note?: string; refundMethod?: string }) =>
+      apiFetch<{ refundedBdt?: number }>(`/invoices/${inv.id}/credit-notes/${noteId}/${step}`, {
+        method: 'POST',
+        body: JSON.stringify(step === 'reject' ? { note } : refundMethod ? { refundMethod } : {}),
+      }),
+    onSuccess: (r, v) => {
+      showToast(v.step === 'reject' ? 'Credit rejected; the bill is unchanged' : r.refundedBdt ? `Credit approved · ${bdt(r.refundedBdt)} refunded` : 'Credit approved');
+      refresh();
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Could not decide the credit'),
   });
   if (!can('invoice:read')) return null;
   return (
@@ -95,12 +119,52 @@ export function InvoicesCard() {
                   </button>
                 ) : null}
               </div>
-              {inv.creditNotes.map((c) => (
-                <div key={c.id} className="muted" style={{ fontSize: 12 }}>
-                  {c.number} · {bdt(c.amountBdt)} off · {c.reason} · {c.issuedByName}
-                  {c.refunded ? ' · refunded' : ''}
-                </div>
-              ))}
+              {inv.creditNotes.map((c) => {
+                // What approving would refund, on the invoice as it is now.
+                const wouldRefund = Math.max(0, inv.paidBdt - (inv.totalBdt - c.amountBdt));
+                const mine = myUserId !== undefined && c.issuedById === myUserId;
+                return (
+                  <div key={c.id} style={{ fontSize: 12, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span className="muted">
+                      {c.number} · {bdt(c.amountBdt)} off · {c.reason} · asked by {c.issuedByName}
+                      {c.refunded ? ' · refunded' : ''}
+                      {c.status === 'rejected' ? ` · rejected by ${c.decidedByName ?? 'someone'}${c.decisionNote ? `: ${c.decisionNote}` : ''}` : ''}
+                    </span>
+                    {c.status === 'pending' ? <Badge variant="yellow">waiting for approval</Badge> : c.status === 'rejected' ? <Badge variant="muted">rejected</Badge> : null}
+                    {c.status === 'pending' && can('invoice:void') && !mine ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-sm"
+                          disabled={decide.isPending || (wouldRefund > 0 && !can('payment:refund'))}
+                          title={wouldRefund > 0 && !can('payment:refund') ? 'This credit returns money: it needs someone who may refund' : undefined}
+                          onClick={() => {
+                            const method = wouldRefund > 0 ? (c.refundMethod ?? window.prompt(`Approving refunds ${bdt(wouldRefund)}. How? (${METHODS.join(', ')})`, 'cash') ?? '') : '';
+                            if (wouldRefund > 0 && !METHODS.includes(method)) return;
+                            if (window.confirm(`Approve ${c.number}: ${bdt(c.amountBdt)} off ${inv.number}${wouldRefund ? `, refunding ${bdt(wouldRefund)} by ${method}` : ''}?`)) {
+                              decide.mutate({ inv, noteId: c.id, step: 'approve', refundMethod: method || undefined });
+                            }
+                          }}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={decide.isPending}
+                          onClick={() => {
+                            const why = window.prompt(`Why is ${c.number} rejected?`);
+                            if (why && why.trim().length >= 3) decide.mutate({ inv, noteId: c.id, step: 'reject', note: why.trim() });
+                          }}
+                        >
+                          Reject
+                        </button>
+                      </>
+                    ) : null}
+                    {c.status === 'pending' && mine ? <span className="muted">· someone else decides it</span> : null}
+                  </div>
+                );
+              })}
               {open === inv.id ? (
                 <div style={{ display: 'grid', gap: 8 }}>
                   {can('payment:record') && inv.dueBdt > 0 ? (

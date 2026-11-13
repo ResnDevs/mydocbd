@@ -109,7 +109,9 @@ Order is by blast radius and dependency: defects and isolation first (no schema)
 - **Split `PATCH /inventory/:id`** into catalogue fields and a movement (`POST /inventory/:id/movements`); the old body keeps working, deprecated in the docs.
 - **Files:** `lib/stock.ts`, `routes/pharmacy.ts`, `routes/inventory.ts`, `routes/procurement.ts`, `scripts/check-integrity.ts`; web `pages/assistant/PharmacyOrdersPage.tsx`, `pages/shared/ProcurementPage.tsx`, `pages/doctor/InventoryPage.tsx`; tests `stock.test.ts`, `procurement.test.ts`, `credit-controlled-reports.test.ts`.
 
-### Phase 4 — Billing
+### Phase 4 — Billing — ✅ done 2026-11-13
+
+**Outcome:** the owner chose the defaults in `2026-11-13-phase-04-billing.md`: no standalone refund; pending credit notes above a clinic threshold; a discount limit needing `discount:approve`. The "void after import" item was already impossible and is a document correction. `npm test` 117, `npm run test:db` 710, isolation 413 of 413, 19 guards plus 4 paired mutations all killed.
 
 - **Refund without a credit note** `POST /invoices/:id/refunds` (`payment:refund`): only money actually overpaid or on a void invoice; negative `InvoicePayment` in the refunder's shift; under the invoice lock.
 - **Approval for large credits and refunds.** Clinic threshold in settings (`billing.creditApprovalAboveBdt`, written by `changeOrgSettings`); above it the credit is `pending` until someone other than the requester approves (`invoice:void` + `payment:refund`). `CreditNote.status`, `approvedById`.

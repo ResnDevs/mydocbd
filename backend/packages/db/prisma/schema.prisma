@@ -2929,17 +2929,27 @@ model WardOnCall {
 /// its reason. When the bill falls below what was paid, the difference is
 /// refunded in the same step, as a negative payment it names.
 model CreditNote {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   organizationId  String
   invoiceId       String
   number          String
   amountBdt       Int
   reason          String
   /// The negative InvoicePayment that returned the overpayment, if any.
-  refundPaymentId String?  @unique
+  refundPaymentId String?   @unique
+  /// Who asked for the credit. When it was above the clinic's approval
+  /// threshold, someone else decides it, and it changes nothing until then.
   issuedById      String
   issuedByName    String
-  createdAt       DateTime @default(now())
+  /// approved | pending | rejected. Only an approved note has moved the bill.
+  status          String    @default("approved")
+  /// How money goes back if the credit, once approved, leaves the bill overpaid.
+  refundMethod    String?
+  decidedById     String?
+  decidedByName   String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  createdAt       DateTime  @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   invoice      Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)

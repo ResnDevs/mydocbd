@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { Prisma, prisma } from '@connected-care/db';
 import { hasPermission, requirePermission } from '../plugins/permissions.js';
 import { acceptablePayment, computeInvoice, dueOf, formatInvoiceNumber, statusFor } from '../lib/invoice-math.js';
+import { billingPolicy } from '../lib/org-settings.js';
 
 /**
  * Patient billing.
@@ -58,7 +59,7 @@ function serialize(inv: {
   payments?: Array<{ id: string; amountBdt: number; method: string; reference: string | null; receivedAt: Date }>;
   patient?: { name: string; phone: string } | null;
   creditedBdt?: number;
-  creditNotes?: Array<{ id: string; number: string; amountBdt: number; reason: string; refundPaymentId: string | null; issuedByName: string; createdAt: Date }>;
+  creditNotes?: Array<{ id: string; number: string; amountBdt: number; reason: string; refundPaymentId: string | null; issuedById: string; issuedByName: string; status: string; refundMethod: string | null; decidedByName: string | null; decidedAt: Date | null; decisionNote: string | null; createdAt: Date }>;
 }) {
   return {
     id: inv.id,
@@ -93,7 +94,13 @@ function serialize(inv: {
         amountBdt: c.amountBdt,
         reason: c.reason,
         refunded: Boolean(c.refundPaymentId),
+        status: c.status,
+        refundMethod: c.refundMethod,
+        issuedById: c.issuedById,
         issuedByName: c.issuedByName,
+        decidedByName: c.decidedByName,
+        decidedAt: c.decidedAt?.toISOString() ?? null,
+        decisionNote: c.decisionNote,
         createdAt: c.createdAt.toISOString(),
       })) ?? [],
   };
@@ -155,6 +162,20 @@ export async function billingRoutes(app: FastifyInstance) {
     if (!patient) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Patient not found' } });
 
     const totals = computeInvoice(body.lines, body.discountBdt);
+    // A discount above the clinic's limit is given only by someone who may
+    // approve one; the desk asks them rather than leaving a bill half-made.
+    // Measured on the subtotal, after computeInvoice has clamped the discount.
+    let overLimit = false;
+    if (totals.discountBdt > 0) {
+      const org = await prisma.organization.findUnique({ where: { id: request.user.orgId }, select: { settings: true } });
+      const { discountLimitPercent: limit } = billingPolicy(org?.settings);
+      overLimit = limit !== null && totals.discountBdt * 100 > totals.subtotalBdt * limit;
+      if (overLimit && !(await hasPermission(request, 'discount:approve'))) {
+        return reply.status(403).send({
+          error: { code: 'DISCOUNT_OVER_LIMIT', message: `A discount above ${limit}% of the bill needs someone who may approve discounts.`, required: ['discount:approve'] },
+        });
+      }
+    }
 
     // Sequence per clinic per day, so the printed number reads sensibly.
     const dayStart = new Date();
@@ -201,6 +222,19 @@ export async function billingRoutes(app: FastifyInstance) {
     }
     if (!invoice) {
       return reply.status(500).send({ error: { code: 'NUMBER_CLASH', message: 'Could not allocate an invoice number.' } });
+    }
+    if (overLimit) {
+      await prisma.auditLog.create({
+        data: {
+          organizationId: request.user.orgId,
+          actorId: request.user.sub,
+          actorName: request.user.name ?? 'Staff',
+          actorRole: request.user.role,
+          action: 'billing.discount_over_limit',
+          target: invoice.id,
+          detail: `${invoice.number}: ৳${totals.discountBdt} off ৳${totals.subtotalBdt}`,
+        },
+      });
     }
     return serialize(invoice);
   });
@@ -454,13 +488,62 @@ export async function billingRoutes(app: FastifyInstance) {
   });
 
   /**
-   * A credit note takes part or all of an issued invoice off the bill. The
-   * total falls by the amount (creditedBdt keeps the running sum), and if the
-   * patient has now paid more than the bill, the difference goes back to them
-   * in the same transaction -- a negative payment, attached to the refunder's
-   * open cashier shift like any other -- so an invoice is never left
-   * overpaid. Returning money needs payment:refund as well as the credit's
+   * Takes an approved credit off the bill, under the invoice lock the caller
+   * already holds. The total falls by the amount (creditedBdt keeps the running
+   * sum), and if the patient has now paid more than the bill, the difference
+   * goes back to them in the same transaction -- a negative payment, attached
+   * to the refunder's open cashier shift like any other -- so an invoice is
+   * never left overpaid. Judged against the invoice as it stands now: a
+   * credit approved a day after it was asked for sees the payments since.
+   */
+  async function applyCredit(
+    tx: Prisma.TransactionClient,
+    inv: { id: string; totalBdt: number; paidBdt: number },
+    amountBdt: number,
+    refundMethod: string | null | undefined,
+    mayRefund: boolean,
+    orgId: string,
+    refunderId: string,
+    reason: string,
+  ) {
+    if (amountBdt > inv.totalBdt) return { failed: true, status: 409, message: `Only ৳${inv.totalBdt} is left on the bill to credit.` } as const;
+    const newTotal = inv.totalBdt - amountBdt;
+    const refund = Math.max(0, inv.paidBdt - newTotal);
+    if (refund > 0 && !mayRefund) return { failed: true, status: 403, message: `This credit returns ৳${refund} already paid, which needs the refund permission.` } as const;
+    if (refund > 0 && !refundMethod) return { failed: true, status: 400, message: `This credit returns ৳${refund} already paid: say how it is refunded.` } as const;
+    let refundPaymentId: string | null = null;
+    if (refund > 0) {
+      const [shift] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "CashierShift"
+        WHERE "organizationId" = ${orgId} AND "cashierId" = ${refunderId} AND "closedAt" IS NULL
+        FOR SHARE`;
+      refundPaymentId = (
+        await tx.invoicePayment.create({
+          data: { invoiceId: inv.id, amountBdt: -refund, method: refundMethod!, note: `Refund: ${reason}`.slice(0, 200), receivedById: refunderId, shiftId: shift?.id ?? null },
+        })
+      ).id;
+    }
+    await tx.invoice.update({ where: { id: inv.id }, data: { totalBdt: newTotal, creditedBdt: { increment: amountBdt } } });
+    await resyncInvoice(inv.id, tx);
+    return { failed: false, refund, refundPaymentId } as const;
+  }
+
+  const fullInvoice = (id: string) =>
+    prisma.invoice.findUniqueOrThrow({
+      where: { id },
+      include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: { orderBy: { receivedAt: 'asc' } }, creditNotes: { orderBy: { createdAt: 'asc' } }, patient: { select: { name: true, phone: true } } },
+    });
+  const audit = (request: { user: { orgId: string; sub: string; name?: string; role: string } }, action: string, target: string, detail: string) =>
+    prisma.auditLog.create({ data: { organizationId: request.user.orgId, actorId: request.user.sub, actorName: request.user.name ?? 'Staff', actorRole: request.user.role, action, target, detail } });
+
+  /**
+   * A credit note takes part or all of an issued invoice off the bill, with
+   * its reason. Returning money needs payment:refund as well as the credit's
    * invoice:void, and says how it went back.
+   *
+   * Above the clinic's approval threshold (settings, billing.creditApproval-
+   * AboveBdt) the note is recorded as pending and changes nothing: someone
+   * other than whoever asked approves it, or rejects it, below.
    */
   app.post('/invoices/:id/credit-notes', { preHandler: requirePermission('invoice:void') }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
@@ -474,6 +557,9 @@ export async function billingRoutes(app: FastifyInstance) {
     const orgId = request.user.orgId;
     const mayRefund = await hasPermission(request, 'payment:refund');
     const who = request.user.name ?? 'Staff';
+    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { settings: true } });
+    const threshold = billingPolicy(org?.settings).creditApprovalAboveBdt;
+    const needsApproval = threshold !== null && body.amountBdt > threshold;
 
     const outcome = await prisma.$transaction(async (tx) => {
       await lockInvoice(tx, id);
@@ -482,48 +568,93 @@ export async function billingRoutes(app: FastifyInstance) {
       if (inv.voidedAt) return { failed: true, status: 409, message: 'This invoice is void.' } as const;
       if (inv.status === 'draft') return { failed: true, status: 409, message: 'A draft is corrected, not credited.' } as const;
       if (body.amountBdt > inv.totalBdt) return { failed: true, status: 400, message: `Only ৳${inv.totalBdt} is left on the bill to credit.` } as const;
-      const newTotal = inv.totalBdt - body.amountBdt;
-      const refund = Math.max(0, inv.paidBdt - newTotal);
-      if (refund > 0 && !mayRefund) return { failed: true, status: 403, message: `This credit returns ৳${refund} already paid, which needs the refund permission.` } as const;
-      if (refund > 0 && !body.refundMethod) return { failed: true, status: 400, message: `This credit returns ৳${refund} already paid: say how it is refunded.` } as const;
-
-      const count = await tx.creditNote.count({ where: { invoiceId: id } });
-      let refundPaymentId: string | null = null;
-      if (refund > 0) {
-        const [shift] = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM "CashierShift"
-          WHERE "organizationId" = ${orgId} AND "cashierId" = ${request.user.sub} AND "closedAt" IS NULL
-          FOR SHARE`;
-        refundPaymentId = (
-          await tx.invoicePayment.create({
-            data: { invoiceId: id, amountBdt: -refund, method: body.refundMethod!, note: `Refund: ${body.reason}`.slice(0, 200), receivedById: request.user.sub, shiftId: shift?.id ?? null },
-          })
-        ).id;
+      // One pending credit at a time: two waiting together could each fit the
+      // bill alone and over-credit it between them.
+      if (needsApproval && (await tx.creditNote.count({ where: { invoiceId: id, status: 'pending' } })) > 0) {
+        return { failed: true, status: 409, message: 'A credit on this invoice is already waiting for approval.' } as const;
       }
+      const count = await tx.creditNote.count({ where: { invoiceId: id } });
+      const number = `CN-${inv.number}-${count + 1}`;
+      if (needsApproval) {
+        const note = await tx.creditNote.create({
+          data: { organizationId: orgId, invoiceId: id, number, amountBdt: body.amountBdt, reason: body.reason, status: 'pending', refundMethod: body.refundMethod ?? null, issuedById: request.user.sub, issuedByName: who },
+        });
+        return { failed: false, note, refund: 0, number: inv.number, pending: true } as const;
+      }
+      const applied = await applyCredit(tx, inv, body.amountBdt, body.refundMethod, mayRefund, orgId, request.user.sub, body.reason);
+      if (applied.failed) return applied;
       const note = await tx.creditNote.create({
-        data: { organizationId: orgId, invoiceId: id, number: `CN-${inv.number}-${count + 1}`, amountBdt: body.amountBdt, reason: body.reason, refundPaymentId, issuedById: request.user.sub, issuedByName: who },
+        data: {
+          organizationId: orgId, invoiceId: id, number, amountBdt: body.amountBdt, reason: body.reason, refundPaymentId: applied.refundPaymentId, refundMethod: applied.refund > 0 ? body.refundMethod! : null,
+          issuedById: request.user.sub, issuedByName: who, decidedById: request.user.sub, decidedByName: who, decidedAt: new Date(),
+        },
       });
-      await tx.invoice.update({ where: { id }, data: { totalBdt: newTotal, creditedBdt: { increment: body.amountBdt } } });
-      await resyncInvoice(id, tx);
-      return { failed: false, note, refund, number: inv.number } as const;
+      return { failed: false, note, refund: applied.refund, number: inv.number, pending: false } as const;
     });
     if (outcome.failed) return reply.status(outcome.status).send({ error: { message: outcome.message } });
-    await prisma.auditLog.create({
-      data: {
-        organizationId: orgId,
-        actorId: request.user.sub,
-        actorName: who,
-        actorRole: request.user.role,
-        action: 'billing.credit_note',
-        target: id,
-        detail: `${outcome.note.number}: ৳${outcome.note.amountBdt} off ${outcome.number}${outcome.refund ? `, ৳${outcome.refund} refunded by ${body.refundMethod}` : ''}: ${body.reason}`,
-      },
+    await audit(
+      request,
+      outcome.pending ? 'billing.credit_note_requested' : 'billing.credit_note',
+      id,
+      `${outcome.note.number}: ৳${outcome.note.amountBdt} off ${outcome.number}${outcome.pending ? `, waiting for approval (above ৳${threshold})` : ''}${outcome.refund ? `, ৳${outcome.refund} refunded by ${body.refundMethod}` : ''}: ${body.reason}`,
+    );
+    return reply.status(201).send({
+      creditNote: { id: outcome.note.id, number: outcome.note.number, amountBdt: outcome.note.amountBdt, status: outcome.note.status },
+      pending: outcome.pending,
+      refundedBdt: outcome.refund,
+      invoice: serialize(await fullInvoice(id)),
     });
-    const inv = await prisma.invoice.findUniqueOrThrow({
-      where: { id },
-      include: { lines: { orderBy: { sortOrder: 'asc' } }, payments: { orderBy: { receivedAt: 'asc' } }, creditNotes: { orderBy: { createdAt: 'asc' } }, patient: { select: { name: true, phone: true } } },
+  });
+
+  /**
+   * Decide a credit waiting for approval. Never by whoever asked for it; once.
+   * Approving applies it to the invoice as it stands now, refunding what that
+   * leaves overpaid; rejecting changes nothing on the bill and says why.
+   */
+  app.post('/invoices/:id/credit-notes/:noteId/approve', { preHandler: requirePermission('invoice:void') }, async (request, reply) => {
+    const { id, noteId } = z.object({ id: z.string(), noteId: z.string() }).parse(request.params);
+    const body = z.object({ refundMethod: z.enum(['cash', 'bkash', 'nagad', 'rocket', 'card', 'other']).optional() }).parse(request.body ?? {});
+    const orgId = request.user.orgId;
+    const mayRefund = await hasPermission(request, 'payment:refund');
+    const who = request.user.name ?? 'Staff';
+    const outcome = await prisma.$transaction(async (tx) => {
+      await lockInvoice(tx, id);
+      const inv = await tx.invoice.findFirst({ where: { id, organizationId: orgId } });
+      const note = inv ? await tx.creditNote.findFirst({ where: { id: noteId, invoiceId: id, organizationId: orgId } }) : null;
+      if (!inv || !note) return { failed: true, status: 404, message: 'Credit note not found' } as const;
+      if (note.status !== 'pending') return { failed: true, status: 409, message: `This credit was already ${note.status}.` } as const;
+      if (note.issuedById === request.user.sub) return { failed: true, status: 403, message: 'You asked for this credit; someone else must approve it.' } as const;
+      if (inv.voidedAt) return { failed: true, status: 409, message: 'This invoice is void.' } as const;
+      const refundMethod = body.refundMethod ?? note.refundMethod;
+      const applied = await applyCredit(tx, inv, note.amountBdt, refundMethod, mayRefund, orgId, request.user.sub, note.reason);
+      if (applied.failed) return applied;
+      // The claim: only out of pending, so two approvers cannot both apply it.
+      const claimed = await tx.creditNote.updateMany({
+        where: { id: noteId, status: 'pending' },
+        data: { status: 'approved', refundPaymentId: applied.refundPaymentId, refundMethod: applied.refund > 0 ? refundMethod : null, decidedById: request.user.sub, decidedByName: who, decidedAt: new Date() },
+      });
+      if (claimed.count !== 1) throw Object.assign(new Error('This credit was decided in the meantime.'), { statusCode: 409 });
+      return { failed: false, note, refund: applied.refund, refundMethod } as const;
     });
-    return reply.status(201).send({ creditNote: { id: outcome.note.id, number: outcome.note.number, amountBdt: outcome.note.amountBdt }, refundedBdt: outcome.refund, invoice: serialize(inv) });
+    if (outcome.failed) return reply.status(outcome.status).send({ error: { message: outcome.message } });
+    await audit(request, 'billing.credit_note_approved', id, `${outcome.note.number}: ৳${outcome.note.amountBdt} approved${outcome.refund ? `, ৳${outcome.refund} refunded by ${outcome.refundMethod}` : ''}`);
+    return { refundedBdt: outcome.refund, invoice: serialize(await fullInvoice(id)) };
+  });
+
+  app.post('/invoices/:id/credit-notes/:noteId/reject', { preHandler: requirePermission('invoice:void') }, async (request, reply) => {
+    const { id, noteId } = z.object({ id: z.string(), noteId: z.string() }).parse(request.params);
+    const { note: why } = z.object({ note: z.string().trim().min(3).max(300) }).parse(request.body);
+    const orgId = request.user.orgId;
+    const found = await prisma.creditNote.findFirst({ where: { id: noteId, invoiceId: id, organizationId: orgId }, select: { issuedById: true, number: true } });
+    if (!found) return reply.status(404).send({ error: { message: 'Credit note not found' } });
+    if (found.issuedById === request.user.sub) return reply.status(403).send({ error: { message: 'You asked for this credit; someone else must decide it.' } });
+    const moved = await prisma.creditNote.updateMany({
+      where: { id: noteId, invoiceId: id, organizationId: orgId, status: 'pending' },
+      data: { status: 'rejected', decidedById: request.user.sub, decidedByName: request.user.name ?? 'Staff', decidedAt: new Date(), decisionNote: why },
+    });
+    if (moved.count !== 1) return reply.status(409).send({ error: { message: 'This credit was already decided.' } });
+    await audit(request, 'billing.credit_note_rejected', id, `${found.number}: ${why}`);
+    return { invoice: serialize(await fullInvoice(id)) };
   });
 
   /* ── Reconciliation and dues ───────────────────────────────────────────── */

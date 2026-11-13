@@ -1036,6 +1036,29 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.labOrder.findUnique({ where: { id }, select: { verifiedAt: true } }),
     },
     {
+      label: 'approve a credit note waiting on an invoice',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const inv = await prisma.invoice.create({ data: { organizationId: t.orgId, patientId: t.patientId, number: `XT-CNA-${tagOf(t)}-${++seq}`, status: 'issued', subtotalBdt: 900, totalBdt: 900 } });
+        await prisma.creditNote.create({ data: { id: `cn-${inv.id}`, organizationId: t.orgId, invoiceId: inv.id, number: `CN-XT-${seq}`, amountBdt: 100, reason: `${tagOf(t)} credit`, status: 'pending', issuedById: 'someone-else', issuedByName: 'x' } });
+        return inv.id;
+      },
+      url: (id) => `/invoices/${id}/credit-notes/cn-${id}/approve`,
+      snapshot: async (id) => ({ inv: await prisma.invoice.findUnique({ where: { id }, select: { totalBdt: true } }), note: await prisma.creditNote.findUnique({ where: { id: `cn-${id}` }, select: { status: true } }) }),
+    },
+    {
+      label: 'reject a credit note waiting on an invoice',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const inv = await prisma.invoice.create({ data: { organizationId: t.orgId, patientId: t.patientId, number: `XT-CNR-${tagOf(t)}-${++seq}`, status: 'issued', subtotalBdt: 900, totalBdt: 900 } });
+        await prisma.creditNote.create({ data: { id: `cn-${inv.id}`, organizationId: t.orgId, invoiceId: inv.id, number: `CN-XT-${seq}`, amountBdt: 100, reason: `${tagOf(t)} credit`, status: 'pending', issuedById: 'someone-else', issuedByName: 'x' } });
+        return inv.id;
+      },
+      url: (id) => `/invoices/${id}/credit-notes/cn-${id}/reject`,
+      payload: () => ({ note: 'Not agreed' }),
+      snapshot: (id) => prisma.creditNote.findUnique({ where: { id: `cn-${id}` }, select: { status: true } }),
+    },
+    {
       label: 'dispense a pharmacy order by quantity',
       role: 'admin', method: 'POST',
       seed: async (t) => (await prisma.pharmacyOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, prescriptionId: await issuedRxIn(t) } })).id,
@@ -3788,3 +3811,19 @@ async function changeFarSettings(patch: Record<string, unknown>) {
   const now = ((await prisma.organization.findUniqueOrThrow({ where: { id: far.orgId } })).settings ?? {}) as Record<string, unknown>;
   await prisma.organization.update({ where: { id: far.orgId }, data: { settings: { ...now, ...patch } as never } });
 }
+
+describe('a credit note is decided only on its own invoice', () => {
+  it("refuses the other clinic's pending note named under the caller's own invoice", async () => {
+    const mine = await prisma.invoice.create({ data: { organizationId: near.orgId, patientId: near.patientId, number: `XT-OWN-${++seq}`, status: 'issued', subtotalBdt: 900, totalBdt: 900 } });
+    const theirs = await prisma.invoice.create({ data: { organizationId: far.orgId, patientId: far.patientId, number: `XT-FAR-${++seq}`, status: 'issued', subtotalBdt: 900, totalBdt: 900 } });
+    const note = await prisma.creditNote.create({ data: { organizationId: far.orgId, invoiceId: theirs.id, number: `CN-FAR-${seq}`, amountBdt: 100, reason: `${MARKER} credit`, status: 'pending', issuedById: 'someone-else', issuedByName: 'x' } });
+    for (const step of ['approve', 'reject']) {
+      const res = await call('POST', `/invoices/${mine.id}/credit-notes/${note.id}/${step}`, 'admin', step === 'reject' ? { note: 'crossing' } : {});
+      expect(res.statusCode, step).toBe(404);
+      expect(res.body).not.toContain(MARKER);
+    }
+    expect((await prisma.creditNote.findUniqueOrThrow({ where: { id: note.id } })).status).toBe('pending');
+    expect((await prisma.invoice.findUniqueOrThrow({ where: { id: mine.id } })).totalBdt).toBe(900);
+  });
+});
+

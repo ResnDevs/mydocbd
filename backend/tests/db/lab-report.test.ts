@@ -143,7 +143,9 @@ describe('verifying a report and releasing it', () => {
     expect((await call('POST', `/lab/orders/${theirs}/verify`, 'director')).statusCode).toBe(200);
     expect((await mine('otherPatient')).map((r) => r.orderId)).toContain(theirs);
     expect((await mine('patient')).map((r) => r.orderId)).not.toContain(theirs);
-    expect(JSON.stringify(await mine('patient'))).not.toContain('7.7');
+    // The other patient's value, compared as a value: a substring check on the
+    // whole body matched a release time ending in .727Z and failed at random.
+    expect((await mine('patient')).flatMap((r) => r.results.map((x) => x.value))).not.toContain('7.7');
     expect((await call('GET', '/me/lab-results', 'director')).statusCode).toBe(403);
   });
 
