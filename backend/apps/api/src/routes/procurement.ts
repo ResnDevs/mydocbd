@@ -88,8 +88,8 @@ const serializeOrder = (o: OrderRow) => ({
   outstandingBdt: o.receivedBdt - o.returnedBdt - o.paidBdt,
   createdByName: o.createdByName,
   issuedAt: o.issuedAt?.toISOString() ?? null,
-  lines: o.lines.map((l) => ({ id: l.id, item: l.item, quantity: l.quantity, unitCostBdt: l.unitCostBdt, receivedQty: l.receivedQty, returnedQty: l.returnedQty, remaining: l.quantity - l.receivedQty })),
-  receipts: o.receipts.map((r) => ({ id: r.id, valueBdt: r.valueBdt, receivedByName: r.receivedByName, receivedAt: r.receivedAt.toISOString(), lines: r.lines.map((l) => ({ orderLineId: l.orderLineId, quantity: l.quantity, batchNo: l.batchNo })) })),
+  lines: o.lines.map((l) => ({ id: l.id, item: l.item, quantity: l.quantity, unitCostBdt: l.unitCostBdt, receivedQty: l.receivedQty, returnedQty: l.returnedQty, rejectedQty: l.rejectedQty, remaining: l.quantity - l.receivedQty })),
+  receipts: o.receipts.map((r) => ({ id: r.id, valueBdt: r.valueBdt, receivedByName: r.receivedByName, receivedAt: r.receivedAt.toISOString(), lines: r.lines.map((l) => ({ orderLineId: l.orderLineId, quantity: l.quantity, batchNo: l.batchNo, rejectedQty: l.rejectedQty, rejectReason: l.rejectReason })) })),
   payments: o.payments.map((p) => ({ id: p.id, amountBdt: p.amountBdt, method: p.method, reference: p.reference, paidAt: p.paidAt.toISOString(), recordedByName: p.recordedByName })),
   returns: o.returns.map((r) => ({ id: r.id, valueBdt: r.valueBdt, reason: r.reason, returnedByName: r.returnedByName, returnedAt: r.returnedAt.toISOString(), lines: r.lines.map((l) => ({ orderLineId: l.orderLineId, quantity: l.quantity, batchNo: l.batchNo })) })),
 });
@@ -188,10 +188,12 @@ export async function procurementRoutes(app: FastifyInstance) {
     const from = q.from ? new Date(`${q.from}T00:00:00+06:00`) : new Date(to.getTime() - 365 * 86_400_000);
     const orgId = request.user.orgId;
     const rows = await prisma.$queryRaw<
-      Array<{ supplierId: string; name: string; orders: bigint; orderedBdt: bigint; receivedBdt: bigint; returnedBdt: bigint; withDue: bigint; onTime: bigint; delivered: bigint; leadDays: number | null }>
+      Array<{ supplierId: string; name: string; orders: bigint; orderedBdt: bigint; receivedBdt: bigint; returnedBdt: bigint; withDue: bigint; onTime: bigint; delivered: bigint; leadDays: number | null; receivedUnits: bigint; rejectedUnits: bigint }>
     >`
       WITH o AS (
-        SELECT po.*, (SELECT MIN(r."receivedAt") FROM "GoodsReceipt" r WHERE r."orderId" = po.id) AS "firstReceipt"
+        SELECT po.*, (SELECT MIN(r."receivedAt") FROM "GoodsReceipt" r WHERE r."orderId" = po.id) AS "firstReceipt",
+               (SELECT COALESCE(SUM(l."receivedQty"), 0) FROM "PurchaseOrderLine" l WHERE l."orderId" = po.id) AS "receivedUnits",
+               (SELECT COALESCE(SUM(l."rejectedQty"), 0) FROM "PurchaseOrderLine" l WHERE l."orderId" = po.id) AS "rejectedUnits"
         FROM "PurchaseOrder" po
         WHERE po."organizationId" = ${orgId} AND po."issuedAt" IS NOT NULL AND po."issuedAt" BETWEEN ${from} AND ${to} AND po.status <> 'cancelled'
       )
@@ -203,6 +205,8 @@ export async function procurementRoutes(app: FastifyInstance) {
              COUNT(o.id) FILTER (WHERE o."expectedAt" IS NOT NULL AND o."firstReceipt" IS NOT NULL) AS "withDue",
              COUNT(o.id) FILTER (WHERE o."expectedAt" IS NOT NULL AND o."firstReceipt" IS NOT NULL AND o."firstReceipt" <= o."expectedAt" + interval '1 day') AS "onTime",
              COUNT(o.id) FILTER (WHERE o."firstReceipt" IS NOT NULL) AS delivered,
+             COALESCE(SUM(o."receivedUnits"), 0) AS "receivedUnits",
+             COALESCE(SUM(o."rejectedUnits"), 0) AS "rejectedUnits",
              AVG(EXTRACT(EPOCH FROM (o."firstReceipt" - o."issuedAt")) / 86400.0) FILTER (WHERE o."firstReceipt" IS NOT NULL)::float AS "leadDays"
       FROM "Supplier" s JOIN o ON o."supplierId" = s.id
       WHERE s."organizationId" = ${orgId}
@@ -224,6 +228,9 @@ export async function procurementRoutes(app: FastifyInstance) {
           returnedBdt: Number(r.returnedBdt),
           fillRatePct: pct(received, ordered),
           returnRatePct: pct(Number(r.returnedBdt), received),
+          // Of every unit this supplier put at the door, how many were refused there.
+          rejectedUnits: Number(r.rejectedUnits),
+          rejectionRatePct: pct(Number(r.rejectedUnits), Number(r.receivedUnits) + Number(r.rejectedUnits)),
           onTimePct: pct(Number(r.onTime), Number(r.withDue)),
           ordersWithDueDate: Number(r.withDue),
           delivered: Number(r.delivered),
@@ -416,7 +423,21 @@ export async function procurementRoutes(app: FastifyInstance) {
       .object({
         note: z.string().trim().max(500).optional().nullable(),
         lines: z
-          .array(z.object({ orderLineId: z.string().min(1), quantity: z.number().int().min(1).max(1_000_000), batchNo: z.string().trim().min(1).max(60), expiresAt: z.string().datetime().optional().nullable() }))
+          .array(
+            z
+              .object({
+                orderLineId: z.string().min(1),
+                /** Accepted: what goes on the shelf and is owed for. */
+                quantity: z.number().int().min(0).max(1_000_000),
+                batchNo: z.string().trim().min(1).max(60),
+                expiresAt: z.string().datetime().optional().nullable(),
+                /** Delivered and refused at the door, with why. */
+                rejectedQty: z.number().int().min(0).max(1_000_000).default(0),
+                rejectReason: z.string().trim().max(200).optional().nullable(),
+              })
+              .refine((l) => l.quantity + l.rejectedQty > 0, 'A receipt line accepts or rejects at least one unit')
+              .refine((l) => l.rejectedQty === 0 || (l.rejectReason ?? '').trim().length >= 3, 'Say why the goods were rejected'),
+          )
           .min(1)
           .max(100),
       })
@@ -442,8 +463,15 @@ export async function procurementRoutes(app: FastifyInstance) {
           const line = byId.get(lineId)!;
           if (qty > line.quantity - line.receivedQty) throw conflict(`Only ${line.quantity - line.receivedQty} remain to be received on a line`);
         }
+        // Goods-in inspection. Only what was accepted reaches the shelf, the
+        // order's received count and what is owed. What was refused at the
+        // door is recorded on the order line -- it is the supplier's record,
+        // and shows in their performance -- and is still to be delivered.
+        const rejected = new Map<string, number>();
+        for (const l of body.lines) if (l.rejectedQty > 0) rejected.set(l.orderLineId, (rejected.get(l.orderLineId) ?? 0) + l.rejectedQty);
         let value = 0;
         for (const l of body.lines) {
+          if (l.quantity === 0) continue;
           const line = byId.get(l.orderLineId)!;
           await receiveStockIn(
             tx,
@@ -455,10 +483,12 @@ export async function procurementRoutes(app: FastifyInstance) {
           value += l.quantity * line.unitCostBdt;
         }
         for (const [lineId, qty] of wanted) await tx.purchaseOrderLine.update({ where: { id: lineId }, data: { receivedQty: { increment: qty } } });
+        for (const [lineId, qty] of rejected) await tx.purchaseOrderLine.update({ where: { id: lineId }, data: { rejectedQty: { increment: qty } } });
         const lines = await tx.purchaseOrderLine.findMany({ where: { orderId: id }, select: { quantity: true, receivedQty: true } });
         await tx.purchaseOrder.update({
           where: { id },
-          data: { receivedBdt: { increment: value }, status: lines.every((l) => l.receivedQty >= l.quantity) ? 'received' : 'partially_received' },
+          // A delivery refused whole received nothing: the order is where it was.
+          data: { receivedBdt: { increment: value }, status: lines.every((l) => l.receivedQty >= l.quantity) ? 'received' : lines.some((l) => l.receivedQty > 0) ? 'partially_received' : order.status },
         });
         const created = await tx.goodsReceipt.create({
           data: {
@@ -468,7 +498,7 @@ export async function procurementRoutes(app: FastifyInstance) {
             note: body.note ?? null,
             receivedById: who.id,
             receivedByName: who.name,
-            lines: { create: body.lines.map((l) => ({ orderLineId: l.orderLineId, quantity: l.quantity, batchNo: l.batchNo, expiresAt: l.expiresAt ? new Date(l.expiresAt) : null })) },
+            lines: { create: body.lines.map((l) => ({ orderLineId: l.orderLineId, quantity: l.quantity, batchNo: l.batchNo, expiresAt: l.expiresAt ? new Date(l.expiresAt) : null, rejectedQty: l.rejectedQty, rejectReason: l.rejectedQty > 0 ? (l.rejectReason ?? '').trim() : null })) },
           },
         });
         if (value > 0) {

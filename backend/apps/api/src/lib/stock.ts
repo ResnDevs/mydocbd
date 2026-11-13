@@ -101,7 +101,11 @@ export async function receiveStockIn(tx: Tx, orgId: string, itemId: string, deli
  * cannot say which batch it hit, so it draws unbatched stock first and then
  * batches by expiry, expired ones included.
  */
-async function take(tx: Tx, item: { id: string; organizationId: string; quantity: number }, quantity: number, reason: 'dispense' | 'adjust', ref: StockRef) {
+/** What a take drew from: a batch, or stock with none. */
+export type TakenPart = { batchId: string | null; batchNo: string | null; expiresAt: Date | null; unitCostBdt: number | null; quantity: number };
+
+async function take(tx: Tx, item: { id: string; organizationId: string; quantity: number }, quantity: number, reason: 'dispense' | 'adjust' | 'transfer_out', ref: StockRef) {
+  const parts: TakenPart[] = [];
   const now = new Date();
   const batches = await tx.stockBatch.findMany({
     where: { itemId: item.id, quantity: { gt: 0 } },
@@ -115,6 +119,7 @@ async function take(tx: Tx, item: { id: string; organizationId: string; quantity
     const n = Math.min(left, unbatched);
     if (n > 0) {
       await record(tx, item, -n, reason, ref);
+      parts.push({ batchId: null, batchNo: null, expiresAt: null, unitCostBdt: null, quantity: n });
       unbatched -= n;
       left -= n;
     }
@@ -127,18 +132,21 @@ async function take(tx: Tx, item: { id: string; organizationId: string; quantity
       if (n <= 0) break;
       await tx.stockBatch.update({ where: { id: b.id }, data: { quantity: { decrement: n } } });
       await record(tx, item, -n, reason, ref, b.id);
+      parts.push({ batchId: b.id, batchNo: b.batchNo, expiresAt: b.expiresAt, unitCostBdt: b.unitCostBdt, quantity: n });
       left -= n;
     }
   };
 
-  if (reason === 'dispense') {
+  // What is handed to a patient or sent to another shelf must be usable:
+  // soonest expiry first, never an expired batch.
+  if (reason !== 'adjust') {
     await fromBatches(batches.filter((b) => !isExpired(b, now)));
     await fromUnbatched();
   } else {
     await fromUnbatched();
     await fromBatches(batches);
   }
-  return { taken: quantity - left, shortfall: left, quantity: item.quantity };
+  return { taken: quantity - left, shortfall: left, quantity: item.quantity, parts };
 }
 
 export async function takeStock(orgId: string, itemId: string, quantity: number, reason: 'dispense' | 'adjust', ref: StockRef) {
@@ -163,6 +171,59 @@ export async function returnStockIn(tx: Tx, orgId: string, itemId: string, batch
   if (quantity > n) throw Object.assign(new Error(`Only ${n} of batch ${batchNo} are on the shelf`), { statusCode: 409 });
   await tx.stockBatch.update({ where: { id: batch.id }, data: { quantity: { decrement: quantity } } });
   return record(tx, item, -quantity, 'return', ref, batch.id);
+}
+
+/**
+ * Medicine a patient brings back goes into the batch it left from, so its
+ * expiry stays with it; units that had no batch go back with none. A batch
+ * that has since expired takes nothing back: that is waste, to be written off,
+ * not stock to hand to the next patient.
+ */
+export async function returnFromPatientIn(tx: Tx, orgId: string, itemId: string, batchId: string | null, quantity: number, ref: StockRef) {
+  const item = await lockItem(tx, orgId, itemId);
+  if (batchId) {
+    const batch = await tx.stockBatch.findFirst({ where: { id: batchId, itemId } });
+    if (!batch) throw Object.assign(new Error('The batch this was dispensed from is no longer on record'), { statusCode: 409 });
+    if (isExpired(batch, new Date())) throw Object.assign(new Error(`Batch ${batch.batchNo} has expired; returned units of it are written off, not put back`), { statusCode: 409 });
+    await tx.stockBatch.update({ where: { id: batch.id }, data: { quantity: { increment: quantity } } });
+  }
+  return record(tx, item, quantity, 'patient_return', ref, batchId ?? undefined);
+}
+
+/**
+ * Moves stock from one item of a clinic to another -- the store to a chamber's
+ * cupboard -- in the caller's transaction. Batches keep their number, expiry
+ * and cost on the other side. Refuses whole when the source cannot give the
+ * quantity in usable stock. The two items are locked in id order, so two
+ * transfers crossing between the same pair queue rather than deadlock.
+ */
+export async function transferStockIn(tx: Tx, orgId: string, fromItemId: string, toItemId: string, quantity: number, ref: StockRef) {
+  const [first, second] = [fromItemId, toItemId].sort();
+  await lockItem(tx, orgId, first!);
+  await lockItem(tx, orgId, second!);
+  const from = await lockItem(tx, orgId, fromItemId);
+  const taken = await take(tx, from, quantity, 'transfer_out', ref);
+  if (taken.shortfall > 0) {
+    throw Object.assign(new Error(`${from.name} has only ${taken.taken} usable to transfer, not ${quantity}`), { statusCode: 409 });
+  }
+  const to = await lockItem(tx, orgId, toItemId);
+  for (const part of taken.parts) {
+    if (part.batchNo === null) {
+      await record(tx, to, part.quantity, 'transfer_in', ref);
+      continue;
+    }
+    const existing = await tx.stockBatch.findUnique({ where: { itemId_batchNo: { itemId: toItemId, batchNo: part.batchNo } } });
+    if (existing && (existing.expiresAt?.getTime() ?? null) !== (part.expiresAt?.getTime() ?? null)) {
+      throw Object.assign(new Error(`Batch ${part.batchNo} is already at the destination with a different expiry`), { statusCode: 409 });
+    }
+    const batch = existing
+      ? await tx.stockBatch.update({ where: { id: existing.id }, data: { quantity: { increment: part.quantity }, receivedQty: { increment: part.quantity } } })
+      : await tx.stockBatch.create({
+          data: { organizationId: orgId, itemId: toItemId, batchNo: part.batchNo, expiresAt: part.expiresAt, quantity: part.quantity, receivedQty: part.quantity, unitCostBdt: part.unitCostBdt, supplier: `Transfer from ${from.name}`.slice(0, 120) },
+        });
+    await record(tx, to, part.quantity, 'transfer_in', ref, batch.id);
+  }
+  return { from: from.quantity, to: to.quantity, parts: taken.parts };
 }
 
 /**

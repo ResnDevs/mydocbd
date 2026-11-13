@@ -1036,6 +1036,53 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       snapshot: (id) => prisma.labOrder.findUnique({ where: { id }, select: { verifiedAt: true } }),
     },
     {
+      label: 'dispense a pharmacy order by quantity',
+      role: 'admin', method: 'POST',
+      seed: async (t) => (await prisma.pharmacyOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, prescriptionId: await issuedRxIn(t) } })).id,
+      url: (id) => `/pharmacy/orders/${id}/dispense`,
+      // The caller's own stock item both times: against the other clinic's
+      // order, only the order is foreign, so only the order's own check refuses.
+      payload: () => ({ lines: [{ itemId: near.inventoryItemId, quantity: 1 }] }),
+      snapshot: async (id) => ({ order: await prisma.pharmacyOrder.findUnique({ where: { id }, select: { status: true } }), lines: await prisma.pharmacyDispenseLine.count({ where: { orderId: id } }) }),
+    },
+    {
+      label: 'take medicine back on a pharmacy order',
+      role: 'admin', method: 'POST',
+      seed: async (t) => {
+        const order = await prisma.pharmacyOrder.create({ data: { organizationId: t.orgId, patientId: t.patientId, prescriptionId: await issuedRxIn(t), status: 'dispensed' } });
+        await prisma.pharmacyDispenseLine.create({ data: { id: `dl-${order.id}`, organizationId: t.orgId, orderId: order.id, itemId: t.inventoryItemId, quantity: 2 } });
+        return order.id;
+      },
+      url: (id) => `/pharmacy/orders/${id}/returns`,
+      payload: (_t, id) => ({ reason: 'Brought back', lines: [{ dispenseLineId: `dl-${id}`, quantity: 1 }] }),
+      snapshot: async (id, t) => ({ line: await prisma.pharmacyDispenseLine.findUnique({ where: { id: `dl-${id}` }, select: { returnedQty: true } }), stock: (await prisma.inventoryItem.findUniqueOrThrow({ where: { id: t.inventoryItemId } })).quantity }),
+    },
+    {
+      label: 'record a stock movement',
+      role: 'admin', method: 'POST',
+      seed: stockedItemIn,
+      url: (id) => `/inventory/${id}/movements`,
+      payload: () => ({ delta: -1, reason: 'One broken' }),
+      snapshot: (id) => prisma.inventoryItem.findUnique({ where: { id }, select: { quantity: true } }),
+    },
+    {
+      label: 'transfer stock out of an item',
+      role: 'admin', method: 'POST',
+      seed: stockedItemIn,
+      url: () => '/inventory/transfers',
+      // Into the caller's own item: only the source is the other clinic's.
+      payload: async (_t, id) => ({ fromItemId: id, toItemId: await stockItemIn(near), quantity: 1 }),
+      snapshot: (id) => prisma.inventoryItem.findUnique({ where: { id }, select: { quantity: true } }),
+    },
+    {
+      label: 'transfer stock into an item',
+      role: 'admin', method: 'POST',
+      seed: stockItemIn,
+      url: () => '/inventory/transfers',
+      payload: async (_t, id) => ({ fromItemId: await stockedItemIn(near), toItemId: id, quantity: 1 }),
+      snapshot: (id) => prisma.inventoryItem.findUnique({ where: { id }, select: { quantity: true } }),
+    },
+    {
       label: 'correct an issued prescription',
       role: 'doctor', method: 'POST',
       seed: issuedRxIn,
@@ -2310,6 +2357,12 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const note = `${tagOf(t)} vent note ${++seq}`;
       await prisma.ventilatorSetting.create({ data: { organizationId: t.orgId, admissionId: id, mode: 'CPAP', fio2: 30, note, recordedByName: 'x' } });
       return { url: `/admissions/${id}/ventilation`, text: note };
+    } },
+    { label: 'the stock transfers', role: 'admin', seed: async (t) => {
+      const [from, to] = [await stockItemIn(t), await stockItemIn(t)];
+      const note = `${tagOf(t)} transfer ${++seq}`;
+      await prisma.stockTransfer.create({ data: { organizationId: t.orgId, fromItemId: from, toItemId: to, quantity: 1, note, movedById: 'x', movedByName: 'x' } });
+      return { url: '/inventory/transfers', text: note };
     } },
     { label: "a control lot's runs", role: 'admin', refuse: true, seed: async (t) => {
       const id = await qcLotIn(t);

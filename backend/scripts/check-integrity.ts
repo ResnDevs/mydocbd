@@ -402,6 +402,37 @@ export function rules(prisma: PrismaClient): Rule[] {
                OR EXISTS (SELECT 1 FROM "LabResult" r WHERE r."orderId" = o."id" AND ((r."supersededAt" IS NULL) <> (r."version" = o."reportVersion"))))`,
     },
     {
+      rule: 'dispense-returns-add-up',
+      why: 'what a patient brought back is counted on the dispense line it was handed over on, and went back onto the shelf once; a line that says more returned than its returns record put stock back that no return accounts for',
+      query: (org) => prisma.$queryRaw`
+        SELECT d."id", 'dispense line says ' || d."returnedQty" || ' returned, its returns add up to ' || COALESCE((SELECT SUM(r."quantity") FROM "PharmacyReturnLine" r WHERE r."dispenseLineId" = d."id"), 0) AS detail
+        FROM "PharmacyDispenseLine" d
+        WHERE (${org}::text IS NULL OR d."organizationId" = ${org})
+          AND d."returnedQty" <> COALESCE((SELECT SUM(r."quantity") FROM "PharmacyReturnLine" r WHERE r."dispenseLineId" = d."id"), 0)`,
+    },
+    {
+      rule: 'transfer-in-equals-out',
+      why: 'a transfer takes its quantity from one item and gives the same to the other; a ledger that shows less out than in, or the reverse, has made or lost stock in the move',
+      query: (org) => prisma.$queryRaw`
+        SELECT t."id", 'transfer of ' || t."quantity" || ': ' || x."out" || ' left, ' || x."in" || ' arrived' AS detail
+        FROM "StockTransfer" t
+        CROSS JOIN LATERAL (
+          SELECT COALESCE(-SUM(m."delta") FILTER (WHERE m."itemId" = t."fromItemId"), 0) AS "out",
+                 COALESCE(SUM(m."delta") FILTER (WHERE m."itemId" = t."toItemId"), 0) AS "in"
+          FROM "StockMovement" m WHERE m."refType" = 'stockTransfer' AND m."refId" = t."id"
+        ) x
+        WHERE (${org}::text IS NULL OR t."organizationId" = ${org}) AND (x."out" <> t."quantity" OR x."in" <> t."quantity")`,
+    },
+    {
+      rule: 'order-line-rejections-add-up',
+      why: "the units refused at the door on an order line are the supplier's record; they must be the sum of what its receipts say was rejected",
+      query: (org) => prisma.$queryRaw`
+        SELECT l."id", 'order line says ' || l."rejectedQty" || ' rejected, its receipts add up to ' || COALESCE((SELECT SUM(g."rejectedQty") FROM "GoodsReceiptLine" g WHERE g."orderLineId" = l."id"), 0) AS detail
+        FROM "PurchaseOrderLine" l JOIN "PurchaseOrder" o ON o."id" = l."orderId"
+        WHERE (${org}::text IS NULL OR o."organizationId" = ${org})
+          AND l."rejectedQty" <> COALESCE((SELECT SUM(g."rejectedQty") FROM "GoodsReceiptLine" g WHERE g."orderLineId" = l."id"), 0)`,
+    },
+    {
       rule: 'bank-match-agrees',
       why: 'a statement line is matched to a book line on the same account, of the same clinic, for the same amount; any other match reconciles what does not agree',
       query: (org) => prisma.$queryRaw`

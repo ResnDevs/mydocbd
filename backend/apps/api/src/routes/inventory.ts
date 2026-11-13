@@ -2,9 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
-import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
+import { hasPermission, requireAnyPermission, requirePermission } from '../plugins/permissions.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
-import { adjustStockIn, changeStock, countStock, openStock, receiveStock, writeOffExpired } from '../lib/stock.js';
+import { adjustStockIn, changeStock, countStock, openStock, receiveStock, transferStockIn, writeOffExpired } from '../lib/stock.js';
 
 export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/inventory', { preHandler: [requirePermission('inventory:read'), requireActiveSubscription] }, async (request) => {
@@ -92,11 +92,93 @@ export async function inventoryRoutes(app: FastifyInstance) {
     };
   });
 
-  // One body carries both a stock movement (quantity, delta) and catalogue
-  // fields (name, sku, unit, reorderAt). It is gated on the movement, the
-  // reason the route exists; splitting the body by permission is pending
-  // work, not something this guard pretends to do.
-  app.patch('/inventory/:id', { preHandler: [requirePermission('inventory:adjust'), requireActiveSubscription] }, async (request, reply) => {
+  /**
+   * A count or an adjustment of one item, with the reason: what a one-person
+   * stock movement is. Kept apart from the catalogue (PATCH below) because the
+   * two are different authorities -- inventory:adjust says how many there are,
+   * inventory:administer says what the item is.
+   */
+  app.post('/inventory/:id/movements', { preHandler: [requirePermission('inventory:adjust'), requireActiveSubscription] }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        /** What a count found on the shelf. */
+        quantity: z.number().int().min(0).max(1_000_000).optional(),
+        /** Or a signed change: breakage, a donation, a find. */
+        delta: z.number().int().min(-100_000).max(100_000).optional(),
+        reason: z.string().trim().min(3).max(200),
+      })
+      .refine((b) => (b.quantity === undefined) !== (b.delta === undefined), 'Give a counted quantity or a change, not both')
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const existing = await prisma.inventoryItem.findFirst({ where: { id, organizationId: orgId }, select: { id: true, controlled: true } });
+    if (!existing) return reply.code(404).send({ error: { message: 'Item not found' } });
+    if (existing.controlled) {
+      return reply.code(409).send({ error: { message: 'A controlled drug is adjusted only through a stock count approved by someone else' } });
+    }
+    const ref = { actorId: request.user.sub, note: body.reason };
+    const quantity = body.quantity !== undefined ? await countStock(orgId, id, body.quantity, ref) : await changeStock(orgId, id, body.delta!, ref);
+    return reply.status(201).send({ id, quantity });
+  });
+
+  // ---- Transfers between a clinic's own locations ------------------------------
+  //
+  // The same medicine in the store and in a chamber's cupboard is two items.
+  // A transfer takes from one and gives to the other in one transaction, so
+  // the stock is never in neither place nor in both.
+
+  const transferInclude = { fromItem: { select: { id: true, name: true, unit: true } }, toItem: { select: { id: true, name: true } } } as const;
+  const serializeTransfer = (t: { id: string; seq: number; quantity: number; note: string | null; movedByName: string; createdAt: Date; fromItem: { id: string; name: string; unit: string }; toItem: { id: string; name: string } }) => ({
+    id: t.id,
+    number: t.seq,
+    from: t.fromItem,
+    to: t.toItem,
+    quantity: t.quantity,
+    note: t.note,
+    movedByName: t.movedByName,
+    at: t.createdAt.toISOString(),
+  });
+
+  app.get('/inventory/transfers', { preHandler: [requireAnyPermission('inventory:transfer', 'inventory:read'), requireActiveSubscription] }, async (request) => {
+    const rows = await prisma.stockTransfer.findMany({ where: { organizationId: request.user.orgId }, include: transferInclude, orderBy: { seq: 'desc' }, take: 100 });
+    return { transfers: rows.map(serializeTransfer) };
+  });
+
+  app.post('/inventory/transfers', { preHandler: [requirePermission('inventory:transfer'), requireActiveSubscription] }, async (request, reply) => {
+    const body = z
+      .object({ fromItemId: z.string().min(1), toItemId: z.string().min(1), quantity: z.number().int().min(1).max(1_000_000), note: z.string().trim().max(300).optional().nullable() })
+      .parse(request.body);
+    if (body.fromItemId === body.toItemId) return reply.code(400).send({ error: { message: 'A transfer is between two items' } });
+    const orgId = request.user.orgId;
+    const items = await prisma.inventoryItem.findMany({ where: { id: { in: [body.fromItemId, body.toItemId] }, organizationId: orgId }, select: { id: true, name: true, controlled: true } });
+    if (items.length !== 2) return reply.code(404).send({ error: { message: 'Item not found' } });
+    const from = items.find((i) => i.id === body.fromItemId)!;
+    const to = items.find((i) => i.id === body.toItemId)!;
+    // A controlled drug stays on a register: it does not move to an item
+    // nobody is keeping one for, and an uncontrolled one does not arrive on a
+    // register it was never counted onto.
+    if (from.controlled !== to.controlled) {
+      return reply.code(409).send({ error: { message: `${from.controlled ? from.name : to.name} is a controlled drug; it transfers only to and from another controlled item` } });
+    }
+    const transfer = await prisma.$transaction(
+      async (tx) => {
+        const created = await tx.stockTransfer.create({
+          data: { organizationId: orgId, fromItemId: from.id, toItemId: to.id, quantity: body.quantity, note: body.note ?? null, movedById: request.user.sub, movedByName: request.user.name ?? 'Staff' },
+        });
+        await transferStockIn(tx, orgId, from.id, to.id, body.quantity, { refType: 'stockTransfer', refId: created.id, actorId: request.user.sub, note: `Transfer ${created.seq}: ${from.name} to ${to.name}` });
+        return tx.stockTransfer.findUniqueOrThrow({ where: { id: created.id }, include: transferInclude });
+      },
+      { timeout: 30_000 },
+    );
+    return reply.status(201).send(serializeTransfer(transfer));
+  });
+
+  // Older clients still send a count or a change here; POST …/movements above
+  // is the route for that now, and it asks for a reason. What this route is
+  // for is the catalogue: what the item is called, its unit, its code and when
+  // to reorder -- inventory:administer. Each half of the body is checked
+  // against its own permission, so holding one does not confer the other.
+  app.patch('/inventory/:id', { preHandler: [requireAnyPermission('inventory:adjust', 'inventory:administer'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = z
       .object({
@@ -115,6 +197,13 @@ export async function inventoryRoutes(app: FastifyInstance) {
       select: { id: true, controlled: true },
     });
     if (!existing) return reply.code(404).send({ error: { message: 'Item not found' } });
+    const moves = body.quantity !== undefined || body.delta !== undefined;
+    const renames = body.name !== undefined || body.generic !== undefined || body.unit !== undefined || body.reorderAt !== undefined || body.sku !== undefined;
+    for (const [wanted, key] of [[moves, 'inventory:adjust'], [renames, 'inventory:administer']] as const) {
+      if (wanted && !(await hasPermission(request, key))) {
+        return reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have permission to do that.', required: [key] } });
+      }
+    }
     // A controlled drug's count is never changed by one person: the difference
     // goes through a stock count, which someone else approves.
     if (existing.controlled && (body.quantity !== undefined || body.delta !== undefined)) {

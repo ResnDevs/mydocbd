@@ -101,87 +101,90 @@ model Organization {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  users               User[]
-  chambers            Chamber[]
-  patients            Patient[]
-  contentEntries      ContentEntry[]
-  drugs               Drug[]
-  auditLogs           AuditLog[]
-  subscription        OrganizationSubscription?
-  payments            Payment[]
-  directMessages      DirectMessage[]
-  referralLetters     ReferralLetter[]
-  consentLogs         ConsentLog[]
-  backupRuns          BackupRun[]
-  recordShares        PatientRecordShare[]
-  bloodDonors         BloodDonor[]
-  bloodRequests       BloodRequest[]
-  bloodContacts       BloodContactSubmission[]
-  bloodEmailLogs      BloodEmailLog[]
-  labOrders           LabOrder[]
-  imagingOrders       ImagingOrder[]
-  imagingImages       ImagingImage[]
-  bloodUnits          BloodUnit[]
-  bloodCrossmatches   BloodCrossmatch[]
-  bloodIssues         BloodIssue[]
-  bloodTransfusions   BloodTransfusion[]
-  theatres            Theatre[]
-  surgeryCases        SurgeryCase[]
-  anaesthesiaRecords  AnaesthesiaRecord[]
-  surgeryConsumables  SurgeryConsumable[]
-  observations        Observation[]
-  fluidEntries        FluidEntry[]
-  ventilatorSettings  VentilatorSetting[]
-  surgeryImplants     SurgeryImplant[]
-  infusions           Infusion[]
-  suppliers           Supplier[]
-  requisitions        PurchaseRequisition[]
-  purchaseOrders      PurchaseOrder[]
-  goodsReceipts       GoodsReceipt[]
-  supplierPayments    SupplierPayment[]
-  purchaseReturns     PurchaseReturn[]
-  stockCounts         StockCount[]
-  clinicalNotes       ClinicalNote[]
-  creditNotes         CreditNote[]
-  preOpAssessments    PreOpAssessment[]
-  reportTemplates     ReportTemplate[]
-  cashierShifts       CashierShift[]
-  patientAliases      PatientAlias[]
-  taxPolicy           TaxPolicy?
-  costCentres         CostCentre[]
-  bankStatementLines  BankStatementLine[]
-  budgets             Budget[]
-  recoveryRecords     RecoveryRecord[]
-  escalationAlerts    EscalationAlert[]
-  wardOnCall          WardOnCall[]
-  supplierContracts   SupplierContract[]
-  supplierQuotations  SupplierQuotation[]
-  inventoryItems      InventoryItem[]
-  stockBatches        StockBatch[]
-  equipment           Equipment[]
-  equipmentRecords    EquipmentServiceRecord[]
-  ledgerAccounts      LedgerAccount[]
-  journalEntries      JournalEntry[]
-  ledgerPeriod        LedgerPeriod?
-  employees           Employee[]
-  attendance          AttendanceRecord[]
-  leaveRequests       LeaveRequest[]
-  payrollRuns         PayrollRun[]
-  leavePolicies       LeavePolicy[]
-  stockMovements      StockMovement[]
-  medicalCertificates MedicalCertificate[]
-  pharmacyOrders      PharmacyOrder[]
-  vaccinationRecords  VaccinationRecord[]
-  labTests            LabTest[]
-  serviceItems        ServiceItem[]
-  invoices            Invoice[]
-  departments         Department[]
-  wards               Ward[]
-  beds                Bed[]
-  admissions          Admission[]
-  accessRoleDefs      AccessRole[]
-  labQcLots           LabQcLot[]
-  labQcRuns           LabQcRun[]
+  users                 User[]
+  chambers              Chamber[]
+  patients              Patient[]
+  contentEntries        ContentEntry[]
+  drugs                 Drug[]
+  auditLogs             AuditLog[]
+  subscription          OrganizationSubscription?
+  payments              Payment[]
+  directMessages        DirectMessage[]
+  referralLetters       ReferralLetter[]
+  consentLogs           ConsentLog[]
+  backupRuns            BackupRun[]
+  recordShares          PatientRecordShare[]
+  bloodDonors           BloodDonor[]
+  bloodRequests         BloodRequest[]
+  bloodContacts         BloodContactSubmission[]
+  bloodEmailLogs        BloodEmailLog[]
+  labOrders             LabOrder[]
+  imagingOrders         ImagingOrder[]
+  imagingImages         ImagingImage[]
+  bloodUnits            BloodUnit[]
+  bloodCrossmatches     BloodCrossmatch[]
+  bloodIssues           BloodIssue[]
+  bloodTransfusions     BloodTransfusion[]
+  theatres              Theatre[]
+  surgeryCases          SurgeryCase[]
+  anaesthesiaRecords    AnaesthesiaRecord[]
+  surgeryConsumables    SurgeryConsumable[]
+  observations          Observation[]
+  fluidEntries          FluidEntry[]
+  ventilatorSettings    VentilatorSetting[]
+  surgeryImplants       SurgeryImplant[]
+  infusions             Infusion[]
+  suppliers             Supplier[]
+  requisitions          PurchaseRequisition[]
+  purchaseOrders        PurchaseOrder[]
+  goodsReceipts         GoodsReceipt[]
+  supplierPayments      SupplierPayment[]
+  purchaseReturns       PurchaseReturn[]
+  stockCounts           StockCount[]
+  clinicalNotes         ClinicalNote[]
+  creditNotes           CreditNote[]
+  preOpAssessments      PreOpAssessment[]
+  reportTemplates       ReportTemplate[]
+  cashierShifts         CashierShift[]
+  patientAliases        PatientAlias[]
+  taxPolicy             TaxPolicy?
+  costCentres           CostCentre[]
+  bankStatementLines    BankStatementLine[]
+  budgets               Budget[]
+  recoveryRecords       RecoveryRecord[]
+  escalationAlerts      EscalationAlert[]
+  wardOnCall            WardOnCall[]
+  supplierContracts     SupplierContract[]
+  supplierQuotations    SupplierQuotation[]
+  inventoryItems        InventoryItem[]
+  stockBatches          StockBatch[]
+  equipment             Equipment[]
+  equipmentRecords      EquipmentServiceRecord[]
+  ledgerAccounts        LedgerAccount[]
+  journalEntries        JournalEntry[]
+  ledgerPeriod          LedgerPeriod?
+  employees             Employee[]
+  attendance            AttendanceRecord[]
+  leaveRequests         LeaveRequest[]
+  payrollRuns           PayrollRun[]
+  leavePolicies         LeavePolicy[]
+  stockMovements        StockMovement[]
+  medicalCertificates   MedicalCertificate[]
+  pharmacyOrders        PharmacyOrder[]
+  vaccinationRecords    VaccinationRecord[]
+  labTests              LabTest[]
+  serviceItems          ServiceItem[]
+  invoices              Invoice[]
+  departments           Department[]
+  wards                 Ward[]
+  beds                  Bed[]
+  admissions            Admission[]
+  accessRoleDefs        AccessRole[]
+  labQcLots             LabQcLot[]
+  labQcRuns             LabQcRun[]
+  pharmacyDispenseLines PharmacyDispenseLine[]
+  pharmacyReturns       PharmacyReturn[]
+  stockTransfers        StockTransfer[]
 }
 
 model User {
@@ -1459,6 +1462,9 @@ model InventoryItem {
   countLines         StockCountLine[]
   surgeryConsumables SurgeryConsumable[]
   movements          StockMovement[]
+  dispenseLines      PharmacyDispenseLine[]
+  transfersOut       StockTransfer[]         @relation("TransferFrom")
+  transfersIn        StockTransfer[]         @relation("TransferTo")
 
   @@index([organizationId, name])
   @@index([organizationId, chamberId])
@@ -1499,8 +1505,10 @@ model PharmacyOrder {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient       Patient                @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  dispenseLines PharmacyDispenseLine[]
+  returns       PharmacyReturn[]
 
   @@index([organizationId, status])
   @@index([patientId, createdAt])
@@ -1788,9 +1796,10 @@ model StockBatch {
   supplier       String?
   unitCostBdt    Int?
 
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  item         InventoryItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  movements    StockMovement[]
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  item          InventoryItem          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  movements     StockMovement[]
+  dispenseLines PharmacyDispenseLine[]
 
   @@unique([itemId, batchNo])
   @@index([organizationId, expiresAt])
@@ -1811,7 +1820,8 @@ model StockMovement {
   /// The change actually made, after any floor at zero.
   delta          Int
   balanceAfter   Int
-  /// opening | receive | dispense | adjust | expire | return (to the supplier)
+  /// opening | receive | dispense | adjust | expire | return (to the supplier) |
+  /// patient_return | transfer_out | transfer_in
   reason         String
   refType        String?
   refId          String?
@@ -2529,6 +2539,8 @@ model PurchaseOrderLine {
   unitCostBdt Int
   receivedQty Int    @default(0)
   returnedQty Int    @default(0)
+  /// Units this supplier delivered on this line and the clinic refused.
+  rejectedQty Int    @default(0)
 
   order        PurchaseOrder        @relation(fields: [orderId], references: [id], onDelete: Cascade)
   item         InventoryItem        @relation(fields: [itemId], references: [id], onDelete: Cascade)
@@ -2556,12 +2568,15 @@ model GoodsReceipt {
 }
 
 model GoodsReceiptLine {
-  id          String    @id @default(cuid())
-  receiptId   String
-  orderLineId String
-  quantity    Int
-  batchNo     String
-  expiresAt   DateTime?
+  id           String    @id @default(cuid())
+  receiptId    String
+  orderLineId  String
+  quantity     Int
+  batchNo      String
+  expiresAt    DateTime?
+  /// Delivered and refused at the door: never on the shelf, never owed for.
+  rejectedQty  Int       @default(0)
+  rejectReason String?
 
   receipt   GoodsReceipt      @relation(fields: [receiptId], references: [id], onDelete: Cascade)
   orderLine PurchaseOrderLine @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
@@ -3213,5 +3228,77 @@ model LabQcRun {
   lot          LabQcLot     @relation(fields: [lotId], references: [id], onDelete: Cascade)
 
   @@index([lotId, seq])
+  @@index([organizationId, createdAt])
+}
+
+/// What was actually handed over on a pharmacy order: one row per item and
+/// batch the dispense drew from. A return is made against these.
+model PharmacyDispenseLine {
+  id             String   @id @default(cuid())
+  organizationId String
+  orderId        String
+  itemId         String
+  /// Null when the units came from stock with no batch.
+  batchId        String?
+  quantity       Int
+  returnedQty    Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        PharmacyOrder        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item         InventoryItem        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  batch        StockBatch?          @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  returnLines  PharmacyReturnLine[]
+
+  @@index([orderId])
+}
+
+model PharmacyReturn {
+  id             String   @id @default(cuid())
+  organizationId String
+  orderId        String
+  reason         String
+  returnedById   String
+  returnedByName String
+  createdAt      DateTime @default(now())
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        PharmacyOrder        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines        PharmacyReturnLine[]
+
+  @@index([orderId])
+}
+
+model PharmacyReturnLine {
+  id             String @id @default(cuid())
+  returnId       String
+  dispenseLineId String
+  quantity       Int
+
+  return       PharmacyReturn       @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  dispenseLine PharmacyDispenseLine @relation(fields: [dispenseLineId], references: [id], onDelete: Cascade)
+
+  @@index([returnId])
+  @@index([dispenseLineId])
+}
+
+/// Stock moved between two items of one clinic: a central store and a chamber's
+/// cupboard, say. Out of one and into the other in one transaction.
+model StockTransfer {
+  id             String   @id @default(cuid())
+  seq            Int      @default(autoincrement())
+  organizationId String
+  fromItemId     String
+  toItemId       String
+  quantity       Int
+  note           String?
+  movedById      String
+  movedByName    String
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fromItem     InventoryItem @relation("TransferFrom", fields: [fromItemId], references: [id], onDelete: Cascade)
+  toItem       InventoryItem @relation("TransferTo", fields: [toItemId], references: [id], onDelete: Cascade)
+
   @@index([organizationId, createdAt])
 }

@@ -4,7 +4,7 @@ import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { apiFetch } from '../../lib/api';
-import { ControlledDrugsTab, SupplierPerformanceTab } from '../../components/StoresReports';
+import { ControlledDrugsTab, StockTransfersTab, SupplierPerformanceTab } from '../../components/StoresReports';
 import { useMyPermissions } from '../../hooks/roles';
 
 type Supplier = { id: string; name: string; contactPerson: string | null; phone: string | null; active: boolean };
@@ -21,7 +21,7 @@ type Order = {
   paidBdt: number;
   outstandingBdt: number;
   createdByName: string;
-  lines: Array<{ id: string; item: Item; quantity: number; unitCostBdt: number; receivedQty: number; returnedQty: number; remaining: number }>;
+  lines: Array<{ id: string; item: Item; quantity: number; unitCostBdt: number; receivedQty: number; returnedQty: number; rejectedQty: number; remaining: number }>;
   receipts: Array<{ id: string; valueBdt: number; receivedByName: string; receivedAt: string; lines: Array<{ orderLineId: string; quantity: number; batchNo: string }> }>;
   payments: Array<{ id: string; amountBdt: number; method: string; paidAt: string; recordedByName: string }>;
   returns: Array<{ id: string; valueBdt: number; reason: string; returnedByName: string; returnedAt: string }>;
@@ -353,44 +353,58 @@ function Receive({ order }: { order: Order }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const open = order.lines.filter((l) => l.remaining > 0);
-  const [rows, setRows] = useState<Record<string, { quantity: string; batchNo: string; expiresAt: string }>>({});
+  // Accepted and refused are entered side by side: what is refused at the door
+  // never reaches the shelf or the bill, and is kept against the supplier.
+  const [rows, setRows] = useState<Record<string, { quantity: string; batchNo: string; expiresAt: string; rejected: string; reason: string }>>({});
   const receive = useMutation({
     mutationFn: () =>
       apiFetch(`/procurement/orders/${order.id}/receipts`, {
         method: 'POST',
         body: JSON.stringify({
           lines: Object.entries(rows)
-            .filter(([, r]) => Number(r.quantity) > 0)
-            .map(([orderLineId, r]) => ({ orderLineId, quantity: Number(r.quantity), batchNo: r.batchNo.trim(), expiresAt: r.expiresAt ? new Date(`${r.expiresAt}T00:00:00Z`).toISOString() : null })),
+            .filter(([, r]) => Number(r.quantity) > 0 || Number(r.rejected) > 0)
+            .map(([orderLineId, r]) => ({
+              orderLineId,
+              quantity: Number(r.quantity) || 0,
+              batchNo: r.batchNo.trim(),
+              expiresAt: r.expiresAt ? new Date(`${r.expiresAt}T00:00:00Z`).toISOString() : null,
+              rejectedQty: Number(r.rejected) || 0,
+              rejectReason: Number(r.rejected) > 0 ? r.reason.trim() : undefined,
+            })),
         }),
       }),
     onSuccess: () => {
-      showToast('Goods received into stock and posted to the ledger');
+      showToast('Receipt recorded: accepted goods are in stock and on the ledger');
       setRows({});
       void qc.invalidateQueries({ queryKey: ['procurement'] });
     },
     onError: (e) => showToast(errorText(e, 'Could not receive the goods')),
   });
-  const filled = Object.values(rows).filter((r) => Number(r.quantity) > 0);
+  const filled = Object.values(rows).filter((r) => Number(r.quantity) > 0 || Number(r.rejected) > 0);
+  const incomplete = filled.some((r) => !r.batchNo.trim() || (Number(r.rejected) > 0 && r.reason.trim().length < 3));
   return (
     <div style={{ display: 'grid', gap: 6 }}>
       {open.map((l) => {
-        const r = rows[l.id] ?? { quantity: '', batchNo: '', expiresAt: '' };
+        const r = rows[l.id] ?? { quantity: '', batchNo: '', expiresAt: '', rejected: '', reason: '' };
         const set = (patch: Partial<typeof r>) => setRows((x) => ({ ...x, [l.id]: { ...r, ...patch } }));
         return (
           <div key={l.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ flex: '1 1 180px' }}>
               {l.item.name} <span className="muted">· {l.remaining} to come</span>
             </span>
-            <input className="input" style={{ width: 90 }} type="number" min={1} max={l.remaining} placeholder="Qty" value={r.quantity} onChange={(e) => set({ quantity: e.target.value })} />
-            <input className="input" style={{ width: 120 }} placeholder="Batch no." value={r.batchNo} onChange={(e) => set({ batchNo: e.target.value })} />
-            <input className="input" style={{ width: 160 }} type="date" title="Expiry" value={r.expiresAt} onChange={(e) => set({ expiresAt: e.target.value })} />
+            <input className="input" style={{ width: 100 }} type="number" min={0} max={l.remaining} placeholder="Accepted" aria-label={`${l.item.name}: quantity accepted`} value={r.quantity} onChange={(e) => set({ quantity: e.target.value })} />
+            <input className="input" style={{ width: 120 }} placeholder="Batch no." aria-label={`${l.item.name}: batch number`} value={r.batchNo} onChange={(e) => set({ batchNo: e.target.value })} />
+            <input className="input" style={{ width: 160 }} type="date" title="Expiry" aria-label={`${l.item.name}: expiry`} value={r.expiresAt} onChange={(e) => set({ expiresAt: e.target.value })} />
+            <input className="input" style={{ width: 100 }} type="number" min={0} placeholder="Refused" aria-label={`${l.item.name}: quantity refused`} value={r.rejected} onChange={(e) => set({ rejected: e.target.value })} />
+            {Number(r.rejected) > 0 ? (
+              <input className="input" style={{ flex: '1 1 180px' }} placeholder="Why refused? (damaged, short-dated, wrong item…)" aria-label={`${l.item.name}: why refused`} maxLength={200} value={r.reason} onChange={(e) => set({ reason: e.target.value })} />
+            ) : null}
           </div>
         );
       })}
       <div>
-        <button type="button" className="btn btn-primary btn-sm" disabled={filled.length === 0 || filled.some((r) => !r.batchNo.trim()) || receive.isPending} onClick={() => receive.mutate()}>
-          Receive goods
+        <button type="button" className="btn btn-primary btn-sm" disabled={filled.length === 0 || incomplete || receive.isPending} onClick={() => receive.mutate()}>
+          Record receipt
         </button>
       </div>
     </div>
@@ -569,7 +583,7 @@ function OrdersTab({ can }: { can: (k: string) => boolean }) {
                   <div style={{ display: 'grid', gap: 2 }}>
                     {o.lines.map((l) => (
                       <div key={l.id}>
-                        {l.item.name} · {l.receivedQty}/{l.quantity} received{l.returnedQty ? ` · ${l.returnedQty} returned` : ''} · {taka(l.unitCostBdt)} each
+                        {l.item.name} · {l.receivedQty}/{l.quantity} received{l.rejectedQty ? ` · ${l.rejectedQty} refused at the door` : ''}{l.returnedQty ? ` · ${l.returnedQty} returned` : ''} · {taka(l.unitCostBdt)} each
                       </div>
                     ))}
                   </div>
@@ -857,6 +871,7 @@ export default function ProcurementPage({ portal }: { portal: 'admin' | 'desk' }
       ['requisitions', 'Requisitions', can('requisition:create') || can('requisition:approve')],
       ['suppliers', 'Suppliers', can('inventory:read')],
       ['counts', 'Stock counts', can('stockcount:submit') || can('stockcount:approve')],
+      ['transfers', 'Transfers', can('inventory:transfer') || can('inventory:read')],
       ['contracts', 'Contracts', can('supplier:administer') || can('purchaseorder:create') || can('ledger:read')],
       ['payables', 'Payables', can('ledger:read') || can('purchaseorder:create')],
       ['performance', 'Supplier performance', can('inventory:read')],
@@ -896,6 +911,8 @@ export default function ProcurementPage({ portal }: { portal: 'admin' | 'desk' }
         <CountsTab canSubmit={can('stockcount:submit')} canApprove={can('stockcount:approve')} />
       ) : tab === 'contracts' ? (
         <ContractsTab canAdminister={can('supplier:administer')} />
+      ) : tab === 'transfers' ? (
+        <StockTransfersTab canTransfer={can('inventory:transfer')} />
       ) : tab === 'performance' ? (
         <SupplierPerformanceTab />
       ) : tab === 'controlled' ? (

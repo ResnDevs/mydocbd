@@ -35,6 +35,41 @@
 
 ## Log
 
+### 2026-11-13 14:50 (UTC+06:00) — Phase 3: dispensing by quantity, patient returns, stock transfers, goods-in inspection
+
+**Who:** Claude Code (Claude Fable 5.2), on the owner's (ResnDevs) word: "Phase 3, no push" · **Where:** `main`, in the commit that adds this entry
+
+**Built**
+
+- ✏️ **Modified** `backend/apps/api/src/routes/pharmacy.ts` — **`POST /pharmacy/orders/:id/dispense`**: the body says which stock items were handed over and how many, and they come off the shelf — first expiry first, never an expired batch — **in the transaction that marks the order dispensed**. A shelf short of any item **refuses the whole dispense** and the order stays open. Each item and batch drawn is kept as a `PharmacyDispenseLine`. Until now a dispense deducted **one unit per prescription line whatever was given**, matched by name, in separate transactions after the order was already dispensed, and a shortfall was silent. With no lines, or from someone without `inventory:adjust`, the order is dispensed and no stock moves. **`POST /pharmacy/orders/:id/returns`**: medicine brought back, against dispense lines, never more than was handed over less what already came back, into the batch it left from, with a reason; `pharmacy:dispense` and `inventory:adjust`. `GET /pharmacy/orders` now carries what was dispensed and, for open orders, the stock item suggested for each medicine.
+- ✏️ **Modified** `backend/apps/api/src/lib/stock.ts` — `take()` returns the batches it drew from; ➕ `returnFromPatientIn` (a batch since expired takes nothing back) and `transferStockIn` (both items locked in id order; batches keep number, expiry and cost). New ledger reasons `patient_return`, `transfer_out`, `transfer_in`.
+- ✏️ **Modified** `routes/inventory.ts` — **`POST /inventory/transfers`** and `GET /inventory/transfers` (`inventory:transfer`, unused until now): out of one item and into another of the same clinic in one transaction, refused whole when the source is short of usable stock; a controlled drug transfers only to a controlled item. **`POST /inventory/:id/movements`** (`inventory:adjust`): a count or a change **with its reason**. `PATCH /inventory/:id` still takes both halves for older clients and now asks each for its own permission — `inventory:administer` for name, unit, SKU and reorder level. Every preset that holds one holds the other, so nobody loses access.
+- ✏️ **Modified** `routes/procurement.ts` — **goods-in inspection.** A receipt line carries `rejectedQty` and a reason beside the quantity accepted. Only accepted units reach the shelf, the payables and the order's received count; a line, or a whole delivery, may be refused and the order stays where it was. `GET /procurement/suppliers/performance` adds `rejectedUnits` and `rejectionRatePct`.
+- ➕ **Added** migration `20261115000000_dispense_lines_returns_transfers_inspection` — `PharmacyDispenseLine`, `PharmacyReturn`, `PharmacyReturnLine`, `StockTransfer`, `GoodsReceiptLine.rejectedQty/rejectReason`, `PurchaseOrderLine.rejectedQty`; hand-written CHECKs. ⚠️ It **replaces** the CHECK `GoodsReceiptLine.quantity > 0` with `quantity >= 0 AND quantity + rejectedQty > 0`, so a line refused whole can be recorded.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — rules `dispense-returns-add-up`, `transfer-in-equals-out`, `order-line-rejections-add-up` (**43** in all).
+- ✏️ **Modified** `frontend/apps/web/src/pages/assistant/PharmacyOrdersPage.tsx` (dispense with quantities, or without changing stock; take medicine back), `pages/doctor/InventoryPage.tsx` (the ±1 buttons replaced by an adjustment with a reason; transfer, for those who may), `pages/shared/ProcurementPage.tsx` (accepted and refused side by side on a receipt; a Transfers tab), `components/StoresReports.tsx` (➕ `StockTransfersTab`; refused-at-the-door column).
+- ➕ **Added** `docs/superpowers/plans/2026-11-13-phase-03-pharmacy-and-inventory.md`.
+- ⚙️ **Config** — counts in `CLAUDE.md` (600 endpoints), `docs/testing.md`, `docs/feature-status.md` (rows 9 and 10), `docs/COMPLETION-PLAN.md`, `docs/tenant-isolation-audit.md`; regenerated `docs/endpoint-inventory.md` and `docs/isolation-coverage.md` (**411 of 411**).
+
+**Tests**
+
+- ➕ **Added** `tests/db/pharmacy.test.ts` (**14**), `tests/db/stock-transfer.test.ts` (**11**); ✏️ `procurement.test.ts` (**23**, four inspection cases), `cross-tenant.test.ts` (**393**: five by-id writes and one list), `integrity-check.test.ts` (three plants).
+- 🔎 **Diagnosed** — mutations: **32 guards removed in turn.** 28 killed outright. Four survived, all clinic filters with a second check behind them: the dispense's order filter (the test sent the other clinic's stock item, which the stock library refused first — the case now sends the caller's own item and kills it), and the return's order lock, the transfer's item filter and the movement's item filter, each **killed once the check behind it was removed as well**. Every test here was written after its code; the mutation pass is the proof.
+- 🔎 **Diagnosed** — in the browser, the transfer control was only on the doctor's inventory page, and the doctor identity does not hold `inventory:transfer`, so nobody could reach it. Added the Transfers tab under Purchasing, where stores staff work.
+- 🔎 **Diagnosed** — dispense lines written by one dispense share a timestamp, so their order in a list changed between reads; ordered by id as well.
+- ✅ **Verified** — API and web typecheck **0 errors**; scripts, packages and tests typecheck clean; `npm test` **117 passed**; `npm run test:db` **694 passed** on `cc_check`; the five check scripts pass; `prisma migrate diff` **no difference**. In the browser against the scratch database: a dispense of 10 drawn as 6 from the soonest batch and 4 from the next, 2 returned into their batch, an adjustment with a reason (201), and a transfer of 5 between two items (18→13, 0→5); no console errors; no sideways scroll at 375 px on the pharmacy page.
+
+⚠️ **Notes**
+
+- ⚠️ **Not deployed, not pushed.** Production runs `72539c1`; three migrations are waiting.
+- ⚠️ **The Pharmacist and Dispenser presets hold `pharmacy:dispense` without `inventory:adjust`**: they hand medicine over and the shelves do not change. That is the 2026-10-27 decision, kept; a clinic that wants its pharmacists to move stock grants them `inventory:adjust`.
+- A **controlled drug is not returned to stock** by the return route; it is destroyed or re-entered through an approved stock count.
+- A return does not credit the patient's bill: a pharmacy order has no invoice behind it.
+- The pharmacy page offers a quantity only for medicines it matched to a stock item by name or generic; there is no picker for one it missed.
+- The receipt form on the purchasing page was typechecked and its API tested; **it was not driven in the browser**.
+- The doctor's inventory page lost its −1/+1/+10 buttons: every change now needs a reason.
+- On the scratch database only: added two stock items, a prescription and a pharmacy order for the browser check, and moved stock on them.
+
 ### 2026-11-12 21:45 (UTC+06:00) — Phase 2: prescriptions corrected, never edited; lab reports released, versioned and quality-controlled
 
 **Who:** Claude Code (Claude Fable 5.2), on the owner's (ResnDevs) word: "Phase 2, no push" · **Where:** `main`, in the commit that adds this entry

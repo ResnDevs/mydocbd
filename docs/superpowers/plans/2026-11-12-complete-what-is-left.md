@@ -99,7 +99,9 @@ Order is by blast radius and dependency: defects and isolation first (no schema)
 - **Specimen collection** `POST /lab/orders/:id/collect` (`specimen:collect`), distinct from bench receipt.
 - **Files:** `routes/prescriptions.ts`, `routes/lab.ts`, new `lib/lab-qc.ts`, `routes/pharmacy.ts`; web `pages/doctor/PrescriptionPage.tsx`, `components/PreviousRxCard.tsx`, `pages/lab/OrderPage.tsx`, new `pages/lab/QcPage.tsx`, `App.tsx`; tests new `tests/db/prescription-amend.test.ts`, `tests/unit/lab-qc.test.ts`, extend `lab-flow.test.ts`, `cross-tenant.test.ts`, `integrity-check.test.ts`.
 
-### Phase 3 — Pharmacy and inventory
+### Phase 3 — Pharmacy and inventory — ✅ done 2026-11-13
+
+**Outcome:** built as planned in `2026-11-13-phase-03-pharmacy-and-inventory.md`. `npm test` 117, `npm run test:db` 694, 43 integrity rules, isolation 411 of 411, 32 mutations all accounted for (4 only once a second check behind them was removed too). Decisions made in the open: a controlled drug is not returned to stock by the return route; no separate goods-in inspector.
 
 - **Patient returns.** `returnFromPatientIn(tx, …)` in `lib/stock.ts` (reason `patient_return`, back into its batch, never an expired one, never more than that order dispensed); `POST /pharmacy/orders/:id/returns` (`pharmacy:dispense` + `inventory:adjust`). Controlled items: a second person confirms. Needs `PharmacyDispenseLine` (order, item, batch, quantity) so a return knows what was handed over — which is also D2's fix made exact (dispense the prescribed quantity, entered by the pharmacist).
 - **Transfers between locations** (`inventory:transfer`): `StockTransfer` between two items of the same clinic in different chambers/stores, out and in as one transaction, two ledger rows.

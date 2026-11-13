@@ -234,6 +234,32 @@ beforeAll(async () => {
   // Cashier shifts: the clean one closed at its float, the dirty one expecting more than it took.
   await prisma.cashierShift.create({ data: { organizationId: c.org, cashierId: 'x', cashierName: 'Clean', openingFloatBdt: 500, closedAt: new Date(), expectedCashBdt: 500, countedCashBdt: 500 } });
   await prisma.cashierShift.create({ data: { organizationId: d.org, cashierId: 'x', cashierName: 'Dirty', openingFloatBdt: 500, closedAt: new Date(), expectedCashBdt: 900, countedCashBdt: 900 } });
+  // Pharmacy returns, transfers and goods refused at the door: each count kept in two places must agree.
+  for (const [t, clean] of [[c, true], [d, false]] as const) {
+    const a = await prisma.inventoryItem.create({ data: { organizationId: t.org, name: `Move A ${t.org}`, quantity: 0 } });
+    const b = await prisma.inventoryItem.create({ data: { organizationId: t.org, name: `Move B ${t.org}`, quantity: 0 } });
+    const rx = await prisma.prescription.create({ data: { patientId: t.patient, doctorId: 'x', status: 'issued' as never } });
+    const order = await prisma.pharmacyOrder.create({ data: { organizationId: t.org, patientId: t.patient, prescriptionId: rx.id, status: 'dispensed' } });
+    // Two units dispensed and two brought back; the dirty one has no return behind the figure.
+    const line = await prisma.pharmacyDispenseLine.create({ data: { organizationId: t.org, orderId: order.id, itemId: a.id, quantity: 2, returnedQty: 2 } });
+    await prisma.stockMovement.create({ data: { organizationId: t.org, itemId: a.id, delta: -2, balanceAfter: -2, reason: 'dispense' } });
+    await prisma.stockMovement.create({ data: { organizationId: t.org, itemId: a.id, delta: 2, balanceAfter: 0, reason: 'patient_return' } });
+    if (clean) await prisma.pharmacyReturn.create({ data: { organizationId: t.org, orderId: order.id, reason: 'r', returnedById: 'x', returnedByName: 'x', lines: { create: [{ dispenseLineId: line.id, quantity: 2 }] } } });
+    // A transfer of three: the dirty one arrives as two.
+    const transfer = await prisma.stockTransfer.create({ data: { organizationId: t.org, fromItemId: a.id, toItemId: b.id, quantity: 3, movedById: 'x', movedByName: 'x' } });
+    await prisma.inventoryItem.update({ where: { id: a.id }, data: { quantity: 3 } });
+    await prisma.stockMovement.create({ data: { organizationId: t.org, itemId: a.id, delta: 3, balanceAfter: 3, reason: 'adjust', refType: 'stockCount' } });
+    await prisma.stockMovement.create({ data: { organizationId: t.org, itemId: a.id, delta: -3, balanceAfter: 0, reason: 'transfer_out', refType: 'stockTransfer', refId: transfer.id } });
+    await prisma.inventoryItem.update({ where: { id: a.id }, data: { quantity: 0 } });
+    const arrived = clean ? 3 : 2;
+    await prisma.stockMovement.create({ data: { organizationId: t.org, itemId: b.id, delta: arrived, balanceAfter: arrived, reason: 'transfer_in', refType: 'stockTransfer', refId: transfer.id } });
+    await prisma.inventoryItem.update({ where: { id: b.id }, data: { quantity: arrived } });
+    // An order line with five refused; the dirty one has no receipt saying so.
+    const supplier = await prisma.supplier.create({ data: { organizationId: t.org, name: `Inspected ${t.org}` } });
+    const po = await prisma.purchaseOrder.create({ data: { organizationId: t.org, supplierId: supplier.id, status: 'issued', createdById: 'x', createdByName: 'x', lines: { create: [{ itemId: a.id, quantity: 10, unitCostBdt: 1, rejectedQty: 5 }] } }, include: { lines: true } });
+    if (clean) await prisma.goodsReceipt.create({ data: { organizationId: t.org, orderId: po.id, valueBdt: 0, receivedById: 'x', receivedByName: 'x', lines: { create: [{ orderLineId: po.lines[0]!.id, quantity: 0, batchNo: 'R', rejectedQty: 5, rejectReason: 'damaged' }] } } });
+  }
+
   // Prescriptions: the clean one amended by a correction that names it, the dirty one marked amended with none.
   const rxOf = (t: { patient: string }, extra: Record<string, unknown>) =>
     prisma.prescription.create({ data: { patientId: t.patient, doctorId: 'x', issuedAt: new Date(), ...extra } as never });

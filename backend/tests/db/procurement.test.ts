@@ -451,3 +451,76 @@ describe('tenders', () => {
     expect((await call('POST', `/procurement/requisitions/${r}/tender`, 'purchase', { quotesDueAt: new Date(Date.now() + 3_600_000).toISOString() })).statusCode).toBe(409);
   });
 });
+
+describe('goods-in inspection', () => {
+  // Its own supplier and item, so no contract or tender from the cases above applies.
+  let supplierId: string;
+  let itemId: string;
+  const stock = async () => (await prisma.inventoryItem.findUniqueOrThrow({ where: { id: itemId } })).quantity;
+  beforeAll(async () => {
+    supplierId = (await prisma.supplier.create({ data: { organizationId: orgId, name: `Inspection supplier ${stamp}` } })).id;
+    itemId = (await prisma.inventoryItem.create({ data: { organizationId: orgId, name: `Inspected gloves ${stamp}`, quantity: 0 } })).id;
+  });
+  // A fresh order of 100 at ৳7, issued and ready to receive.
+  const issued = async () => {
+    const made = await call('POST', '/procurement/orders', 'purchase', { supplierId, lines: [{ itemId, quantity: 100, unitCostBdt: 7 }] });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = made.json().id as string;
+    expect((await call('POST', `/procurement/orders/${id}/issue`, 'purchase')).statusCode).toBe(200);
+    return { id, lineId: made.json().lines[0].id as string };
+  };
+  const receiveLines = (orderId: string, lines: unknown[]) => call('POST', `/procurement/orders/${orderId}/receipts`, 'purchase', { lines });
+
+  it('puts on the shelf and the books only what was accepted, and records what was refused against the line', async () => {
+    const { id, lineId: line } = await issued();
+    const before = await stock();
+    const res = await receiveLines(id, [{ orderLineId: line, quantity: 60, batchNo: `INSP-${++seq}`, rejectedQty: 15, rejectReason: 'Cartons crushed' }]);
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json().valueBdt).toBe(420);
+    expect(await stock()).toBe(before + 60);
+    const order = res.json().order;
+    expect(order).toMatchObject({ status: 'partially_received', receivedBdt: 420, outstandingBdt: 420 });
+    // Refused goods are still to be delivered: 40 remain, not 25.
+    expect(order.lines[0]).toMatchObject({ receivedQty: 60, rejectedQty: 15, remaining: 40 });
+    expect(order.receipts[0].lines[0]).toMatchObject({ quantity: 60, rejectedQty: 15, rejectReason: 'Cartons crushed' });
+    const entry = await prisma.journalEntry.findFirstOrThrow({ where: { source: 'goodsReceipt', sourceRef: res.json().receiptId }, include: { lines: true } });
+    expect(entry.lines.reduce((s, l) => s + l.debitBdt, 0)).toBe(420);
+  });
+
+  it('records a delivery refused whole: nothing on the shelf, nothing owed, the order where it was', async () => {
+    const { id, lineId: line } = await issued();
+    const before = await stock();
+    const res = await receiveLines(id, [{ orderLineId: line, quantity: 0, batchNo: `INSP-${++seq}`, rejectedQty: 100, rejectReason: 'Wrong strength delivered' }]);
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json().valueBdt).toBe(0);
+    expect(await stock()).toBe(before);
+    expect(res.json().order).toMatchObject({ status: 'issued', receivedBdt: 0 });
+    expect(res.json().order.lines[0]).toMatchObject({ receivedQty: 0, rejectedQty: 100, remaining: 100 });
+    expect(await prisma.journalEntry.count({ where: { source: 'goodsReceipt', sourceRef: res.json().receiptId } })).toBe(0);
+    expect(await prisma.stockBatch.count({ where: { itemId, batchNo: `INSP-${seq}` } })).toBe(0);
+    // An order nothing was received on can still be cancelled.
+    expect((await call('POST', `/procurement/orders/${id}/cancel`, 'purchase')).statusCode).toBe(200);
+  });
+
+  it('needs a reason for a rejection and at least one unit on a line', async () => {
+    const { id, lineId: line } = await issued();
+    const batchNo = `INSP-${++seq}`;
+    expect((await receiveLines(id, [{ orderLineId: line, quantity: 5, batchNo, rejectedQty: 2 }])).statusCode).toBe(400);
+    expect((await receiveLines(id, [{ orderLineId: line, quantity: 5, batchNo, rejectedQty: 2, rejectReason: ' ' }])).statusCode).toBe(400);
+    expect((await receiveLines(id, [{ orderLineId: line, quantity: 0, batchNo }])).statusCode).toBe(400);
+    expect((await receiveLines(id, [{ orderLineId: line, quantity: 5, batchNo, rejectedQty: -1, rejectReason: 'Negative' }])).statusCode).toBe(400);
+    // More accepted than is outstanding is still refused, whatever was rejected.
+    expect((await receiveLines(id, [{ orderLineId: line, quantity: 101, batchNo, rejectedQty: 1, rejectReason: 'Over-delivered' }])).statusCode).toBe(409);
+    expect((await prisma.purchaseOrderLine.findUniqueOrThrow({ where: { id: line } }))).toMatchObject({ receivedQty: 0, rejectedQty: 0 });
+  });
+
+  it("shows in the supplier's performance as the share of delivered units refused", async () => {
+    const fresh = (await prisma.supplier.create({ data: { organizationId: orgId, name: `Graded supplier ${stamp}` } })).id;
+    const made = await call('POST', '/procurement/orders', 'purchase', { supplierId: fresh, lines: [{ itemId, quantity: 100, unitCostBdt: 1 }] });
+    const id = made.json().id as string;
+    await call('POST', `/procurement/orders/${id}/issue`, 'purchase');
+    await receiveLines(id, [{ orderLineId: made.json().lines[0].id, quantity: 75, batchNo: `INSP-${++seq}`, rejectedQty: 25, rejectReason: 'Short dated' }]);
+    const row = (await call('GET', '/procurement/suppliers/performance', 'purchase')).json().suppliers.find((x: { supplierId: string }) => x.supplierId === fresh);
+    expect(row).toMatchObject({ rejectedUnits: 25, rejectionRatePct: 25, fillRatePct: 75 });
+  });
+});

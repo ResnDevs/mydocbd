@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
+import { useMyPermissions } from '../../hooks/roles';
 import { apiFetch } from '../../lib/api';
 
 type InventoryRow = {
@@ -156,6 +157,7 @@ function StockDetail({ itemId, unit }: { itemId: string; unit: string }) {
 
 export default function InventoryPage() {
   const { showToast } = useToast();
+  const { can } = useMyPermissions();
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [generic, setGeneric] = useState('');
@@ -208,10 +210,27 @@ export default function InventoryPage() {
     onError: (e) => showToast(e instanceof Error ? e.message : 'Failed'),
   });
 
-  const adjust = useMutation({
-    mutationFn: ({ id, delta }: { id: string; delta: number }) =>
-      apiFetch(`/inventory/${id}`, { method: 'PATCH', body: JSON.stringify({ delta }) }),
+  // A change to a count goes with its reason: who moved what, and why, is what
+  // the stock ledger is for.
+  const [adjusting, setAdjusting] = useState<{ id: string; delta: string; reason: string } | null>(null);
+  const [moving, setMoving] = useState<{ fromItemId: string; toItemId: string; quantity: string } | null>(null);
+  const transfer = useMutation({
+    mutationFn: (t: { fromItemId: string; toItemId: string; quantity: string }) =>
+      apiFetch('/inventory/transfers', { method: 'POST', body: JSON.stringify({ fromItemId: t.fromItemId, toItemId: t.toItemId, quantity: Number(t.quantity) }) }),
     onSuccess: () => {
+      showToast('Transferred');
+      setMoving(null);
+      void qc.invalidateQueries({ queryKey: ['inventory'] });
+      void qc.invalidateQueries({ queryKey: ['inventory-batches'] });
+      void qc.invalidateQueries({ queryKey: ['inventory-ledger'] });
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : 'Transfer failed'),
+  });
+  const adjust = useMutation({
+    mutationFn: ({ id, delta, reason }: { id: string; delta: number; reason: string }) =>
+      apiFetch(`/inventory/${id}/movements`, { method: 'POST', body: JSON.stringify({ delta, reason }) }),
+    onSuccess: () => {
+      setAdjusting(null);
       void qc.invalidateQueries({ queryKey: ['inventory'] });
       void qc.invalidateQueries({ queryKey: ['inventory-batches'] });
       void qc.invalidateQueries({ queryKey: ['inventory-ledger'] });
@@ -347,15 +366,14 @@ export default function InventoryPage() {
                     <button type="button" className="btn btn-soft btn-sm" onClick={() => setOpen((v) => (v === item.id ? null : item.id))}>
                       {open === item.id ? 'Hide batches' : 'Batches'}
                     </button>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => adjust.mutate({ id: item.id, delta: -1 })}>
-                      −1
+                    <button type="button" className="btn btn-soft btn-sm" onClick={() => setAdjusting(adjusting?.id === item.id ? null : { id: item.id, delta: '', reason: '' })}>
+                      Adjust
                     </button>
-                    <button type="button" className="btn btn-soft btn-sm" onClick={() => adjust.mutate({ id: item.id, delta: 1 })}>
-                      +1
-                    </button>
-                    <button type="button" className="btn btn-soft btn-sm" onClick={() => adjust.mutate({ id: item.id, delta: 10 })}>
-                      +10
-                    </button>
+                    {items.length > 1 && can('inventory:transfer') ? (
+                      <button type="button" className="btn btn-soft btn-sm" onClick={() => setMoving(moving?.fromItemId === item.id ? null : { fromItemId: item.id, toItemId: '', quantity: '' })}>
+                        Transfer
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
@@ -366,6 +384,40 @@ export default function InventoryPage() {
                       Remove
                     </button>
                   </div>
+                  {adjusting?.id === item.id ? (
+                    <div style={{ flexBasis: '100%', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input className="input" style={{ width: 110 }} inputMode="numeric" placeholder="+10 or −2" aria-label={`Change to ${item.name}`} value={adjusting.delta} onChange={(e) => setAdjusting({ ...adjusting, delta: e.target.value })} />
+                      <input className="input" style={{ flex: '1 1 200px' }} placeholder="Why? (broken, found, donated…)" aria-label="Reason for the change" maxLength={200} value={adjusting.reason} onChange={(e) => setAdjusting({ ...adjusting, reason: e.target.value })} />
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={adjust.isPending || !/^[+-]?\d+$/.test(adjusting.delta.trim().replace('−', '-')) || Number(adjusting.delta.trim().replace('−', '-')) === 0 || adjusting.reason.trim().length < 3}
+                        onClick={() => adjust.mutate({ id: item.id, delta: Number(adjusting.delta.trim().replace('−', '-')), reason: adjusting.reason.trim() })}
+                      >
+                        Record
+                      </button>
+                    </div>
+                  ) : null}
+                  {moving?.fromItemId === item.id ? (
+                    <div style={{ flexBasis: '100%', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{ fontSize: 13 }}>Move</span>
+                      <input className="input" style={{ width: 90 }} inputMode="numeric" placeholder="How many" aria-label={`Quantity of ${item.name} to transfer`} value={moving.quantity} onChange={(e) => setMoving({ ...moving, quantity: e.target.value })} />
+                      <span style={{ fontSize: 13 }}>to</span>
+                      <select className="input" style={{ flex: '1 1 200px' }} aria-label="Item to transfer into" value={moving.toItemId} onChange={(e) => setMoving({ ...moving, toItemId: e.target.value })}>
+                        <option value="">Choose the item to move it into…</option>
+                        {items
+                          .filter((x) => x.id !== item.id)
+                          .map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {x.name} ({x.quantity} {x.unit})
+                            </option>
+                          ))}
+                      </select>
+                      <button type="button" className="btn btn-primary btn-sm" disabled={transfer.isPending || !moving.toItemId || !(Number(moving.quantity) > 0)} onClick={() => transfer.mutate(moving)}>
+                        Transfer
+                      </button>
+                    </div>
+                  ) : null}
                   {open === item.id ? <StockDetail itemId={item.id} unit={item.unit} /> : null}
                 </div>
               ))}
