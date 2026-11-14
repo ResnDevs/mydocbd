@@ -190,6 +190,10 @@ model Organization {
   gratuityAccruals      GratuityAccrual[]
   gratuitySettlements   GratuitySettlement[]
   shiftRosters          ShiftRoster[]
+  equipmentPartUses     EquipmentPartUse[]
+  equipmentContracts    EquipmentContract[]
+  workOrders            WorkOrder[]
+  incidents             Incident[]
 }
 
 model User {
@@ -347,6 +351,7 @@ model Patient {
   vaccinationRecords  VaccinationRecord[]
   invoices            Invoice[]
   admissions          Admission[]
+  incidents           Incident[]
 
   @@index([organizationId])
   @@index([organizationId, phone])
@@ -1470,6 +1475,7 @@ model InventoryItem {
   dispenseLines      PharmacyDispenseLine[]
   transfersOut       StockTransfer[]         @relation("TransferFrom")
   transfersIn        StockTransfer[]         @relation("TransferTo")
+  equipmentPartUses  EquipmentPartUse[]
 
   @@index([organizationId, name])
   @@index([organizationId, chamberId])
@@ -1868,6 +1874,9 @@ model Equipment {
 
   organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   records      EquipmentServiceRecord[]
+  contracts    EquipmentContract[]
+  workOrders   WorkOrder[]
+  incidents    Incident[]
 
   @@index([organizationId, status])
   @@index([organizationId, nextServiceDue])
@@ -1889,8 +1898,9 @@ model EquipmentServiceRecord {
   recordedById   String?
   createdAt      DateTime @default(now())
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  equipment    Equipment    @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  equipment    Equipment          @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  parts        EquipmentPartUse[]
 
   @@index([equipmentId, performedAt])
 }
@@ -2849,6 +2859,7 @@ model BloodTransfusion {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   issue        BloodIssue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  incident     Incident?
 }
 
 /// An implant placed in an operation, kept so a recall can find the patient
@@ -3445,4 +3456,116 @@ model ShiftRoster {
 
   @@unique([employeeId, date, shift])
   @@index([organizationId, date])
+}
+
+/// A spare part taken from stock for a service or repair.
+model EquipmentPartUse {
+  id              String @id @default(cuid())
+  organizationId  String
+  serviceRecordId String
+  itemId          String
+  quantity        Int
+  /// What the units drawn cost, from their batches; 0 where a batch had no cost.
+  costBdt         Int    @default(0)
+
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  serviceRecord EquipmentServiceRecord @relation(fields: [serviceRecordId], references: [id], onDelete: Cascade)
+  item          InventoryItem          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([serviceRecordId])
+}
+
+/// A maintenance contract on one item: annual (AMC), comprehensive (CMC),
+/// extended warranty, or calibration.
+model EquipmentContract {
+  id             String    @id @default(cuid())
+  organizationId String
+  equipmentId    String
+  /// amc | cmc | warranty | calibration
+  kind           String
+  vendor         String
+  reference      String?
+  startsOn       DateTime  @db.Date
+  endsOn         DateTime  @db.Date
+  costBdt        Int       @default(0)
+  coversParts    Boolean   @default(false)
+  /// Set when ended before its date, with why.
+  endedOn        DateTime? @db.Date
+  endReason      String?
+  createdById    String
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  equipment    Equipment    @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, endsOn])
+  @@index([equipmentId])
+}
+
+/// A facility job: something broken that needs fixing, on a registered item or not.
+model WorkOrder {
+  id             String    @id @default(cuid())
+  seq            Int       @default(autoincrement())
+  organizationId String
+  title          String
+  location       String
+  description    String
+  /// low | normal | urgent
+  priority       String    @default("normal")
+  equipmentId    String?
+  /// reported | assigned | in_progress | done | closed | cancelled
+  status         String    @default("reported")
+  reportedById   String
+  reportedByName String
+  assignedToName String?
+  doneById       String?
+  doneByName     String?
+  doneAt         DateTime?
+  doneNote       String?
+  closedById     String?
+  closedByName   String?
+  closedAt       DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  equipment    Equipment?   @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status])
+}
+
+/// Something that went wrong, or nearly did. Reported by anyone who may,
+/// reviewed once by someone else.
+model Incident {
+  id             String    @id @default(cuid())
+  seq            Int       @default(autoincrement())
+  organizationId String
+  /// clinical | medication | fall | transfusion | equipment | infection | security | other
+  kind           String
+  occurredAt     DateTime
+  location       String
+  narrative      String
+  patientId      String?
+  equipmentId    String?
+  /// The transfusion whose reaction raised it.
+  transfusionId  String?   @unique
+  reportedById   String
+  reportedByName String
+  /// open | reviewed
+  status         String    @default("open")
+  /// none | minor | moderate | severe | death -- found at review.
+  harm           String?
+  findings       String?
+  actions        String?
+  reviewedById   String?
+  reviewedByName String?
+  reviewedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient      Patient?          @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  equipment    Equipment?        @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+  transfusion  BloodTransfusion? @relation(fields: [transfusionId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status])
+  @@index([organizationId, occurredAt])
 }

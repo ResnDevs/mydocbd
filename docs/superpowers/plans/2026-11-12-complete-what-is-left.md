@@ -128,7 +128,9 @@ Order is by blast radius and dependency: defects and isolation first (no schema)
 - **Shift rosters.** `ShiftRoster` per ward and day (`morning | evening | night`), no employee in two overlapping shifts (advisory lock + exclusion check), a roster against approved leave refused.
 - **Files:** `routes/hr.ts` (975 lines — the three go in new `routes/hr-loans.ts`, `routes/hr-roster.ts`, `lib/gratuity.ts`), `lib/ledger.ts`; web `pages/shared/HrPage.tsx`, `MyHrPage.tsx`; tests `hr.test.ts`, new `tests/unit/gratuity.test.ts`.
 
-### Phase 6 — Equipment, facility and incidents
+### Phase 6 — Equipment, facility and incidents — ✅ done 2026-11-14
+
+**Outcome:** built as planned in `2026-11-13-phase-06-equipment-incidents.md`, tests in `facilities.test.ts` (not the two files named below). `npm test` 126, `npm run test:db` 768, 49 integrity rules, isolation 439 of 439, 33 guards removed in turn all fail a test (four after tests were added, one only with `lockItem`'s own scope removed too). Engineers lacked `inventory:read`, so `GET /equipment/parts` lists what they may fit.
 
 - **Spare parts** drawn through `takeStockIn` against a service record (`EquipmentPartUse`); refused whole if the shelf is short.
 - **Vendor (maintenance) contracts** `EquipmentContract` (vendor, covers, from/to, cost), expiry flags.

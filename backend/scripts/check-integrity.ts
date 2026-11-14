@@ -507,6 +507,33 @@ export function rules(prisma: PrismaClient): Rule[] {
                OR o."organizationId" <> q."organizationId")`,
     },
     {
+      rule: 'part-use-in-the-stock-ledger',
+      why: "a spare part fitted in a repair is drawn from stock with the service record; a part with no matching draw is stock the count still shows, or a draw nobody can explain",
+      query: (org) => prisma.$queryRaw`
+        SELECT p."id", 'part of ' || p."quantity" || ', ' || COALESCE(-SUM(m."delta"), 0) || ' drawn for its service record' AS detail
+        FROM "EquipmentPartUse" p
+        LEFT JOIN "StockMovement" m ON m."refType" = 'equipmentService' AND m."refId" = p."serviceRecordId" AND m."itemId" = p."itemId"
+        WHERE (${org}::text IS NULL OR p."organizationId" = ${org})
+        GROUP BY p."id" HAVING COALESCE(-SUM(m."delta"), 0) <> p."quantity"`,
+    },
+    {
+      rule: 'transfusion-reaction-has-an-incident',
+      why: 'every transfusion reaction raises an incident in the same transaction; a reaction without one is missing from the haemovigilance record and nobody reviews it',
+      query: (org) => prisma.$queryRaw`
+        SELECT t."id", t."reaction" || ' reaction with no incident' AS detail
+        FROM "BloodTransfusion" t LEFT JOIN "Incident" i ON i."transfusionId" = t."id" AND i."organizationId" = t."organizationId"
+        WHERE (${org}::text IS NULL OR t."organizationId" = ${org}) AND t."reaction" <> 'none' AND i."id" IS NULL`,
+    },
+    {
+      rule: 'contracts-do-not-overlap',
+      why: 'one item has one maintenance contract at a time (checked under its row lock); two covering the same day leave nobody sure which vendor to call or which to pay',
+      query: (org) => prisma.$queryRaw`
+        SELECT a."id", 'overlaps contract ' || b."id" || ' with ' || b."vendor" AS detail
+        FROM "EquipmentContract" a JOIN "EquipmentContract" b ON b."equipmentId" = a."equipmentId" AND b."id" > a."id"
+        WHERE (${org}::text IS NULL OR a."organizationId" = ${org})
+          AND a."startsOn" <= COALESCE(b."endedOn", b."endsOn") AND b."startsOn" <= COALESCE(a."endedOn", a."endsOn")`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

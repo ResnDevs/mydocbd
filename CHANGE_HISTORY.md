@@ -35,6 +35,39 @@
 
 ## Log
 
+### 2026-11-14 18:35 (UTC+06:00) — Phase 6: spare parts, maintenance contracts, facility work orders, incidents
+
+**Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Phase 6, no push" · **Where:** `main`, in the commit that adds this entry
+
+**Built**
+
+- ✏️ **Modified** `backend/apps/api/src/routes/equipment.ts` — **spare parts**: `POST /equipment/:id/service` takes `parts: [{ itemId, quantity }]`, drawn first expiry first through `takeStockIn` in the transaction that records the service (`refType` `equipmentService`), refused whole when any part is short (409, nothing recorded), never a controlled drug (409), only this clinic's stock (404); each part kept with its batch cost (`EquipmentPartUse`) and the job's cost includes them. `GET /equipment/parts` lists what an engineer may fit — this clinic's non-controlled stock on the shelf — because the engineer preset holds `equipment:administer` and not `inventory:read`. **Maintenance contracts** (AMC, CMC, extended warranty, calibration): `GET /equipment/contracts`, `POST /equipment/:id/contracts`, `POST /equipment/contracts/:contractId/end`; never two overlapping on one item (checked under the item's row lock, counting the days a contract actually ran), refused for retired equipment and backwards dates, shown running, expiring within 30 days, not started or ended; ended early once, within its term, with a reason. `GET /equipment/:id` carries parts and contracts.
+- ➕ **Added** `backend/apps/api/src/routes/work-orders.ts` — **facility work orders**: `GET/POST /work-orders`, `/assign`, `/start`, `/done`, `/close`, `/reopen`, `/cancel`. Reported by anyone holding `equipment:read`, on a registered item of this clinic or none; assigned, started and marked done by `equipment:administer` (done only from assigned or in progress); closed by someone other than whoever marked it done, or reopened (clearing who did it, the reason appended); cancelled only before work starts. Every move is a conditional claim on the expected status. Urgent first, then oldest.
+- ➕ **Added** `backend/apps/api/src/routes/incidents.ts` — **incidents**: `GET/POST /incidents`, `POST /incidents/:id/review`. Reported under `incident:create` (never in the future, patient and equipment only this clinic's); reviewed once under `incident:review`, **never by the reporter even when they hold the review permission**, recording harm, findings and actions; reporters see their own, reviewers all. `raiseTransfusionIncident` — every transfusion reaction other than `none` raises one incident, once per transfusion, in the caller's transaction.
+- ✏️ **Modified** `backend/apps/api/src/routes/blood-bank.ts` — recording a transfusion with a reaction, or adding one later by `PATCH`, raises its incident in the same transaction.
+- ✏️ **Modified** `backend/apps/api/src/index.ts` — registers the two new route files.
+- ➕ **Added** migration `20261118000000_parts_contracts_work_orders_incidents` — `EquipmentPartUse`, `EquipmentContract`, `WorkOrder`, `Incident` (unique per transfusion); hand-written CHECKs on kinds, statuses, dates, quantities, a done or closed order naming who, a review carrying its harm and date.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — rules `part-use-in-the-stock-ledger`, `transfusion-reaction-has-an-incident`, `contracts-do-not-overlap` (**49** in all).
+- ✏️ **Modified** `frontend/apps/web/src/pages/shared/EquipmentPage.tsx` — Equipment, Contracts and Work orders tabs; spare parts picked from the shelf on the service form and listed in the history; an item's contracts with an add form. ➕ **Added** `pages/shared/EquipmentExtras.tsx` (contracts, work orders), `pages/shared/IncidentsPage.tsx` (report, list, review) at `/admin/incidents` and `/desk/incidents`; ✏️ `App.tsx`, `packages/ui/src/nav-config.ts` (Incidents in both navs).
+- ➕ **Added** `docs/superpowers/plans/2026-11-13-phase-06-equipment-incidents.md`.
+- ⚙️ **Config** — counts in `CLAUDE.md` (630 endpoints, 58 route files), `docs/testing.md`, `docs/feature-status.md` (rows 14, 17, 19), `docs/COMPLETION-PLAN.md` (Phase 7 next), `docs/tenant-isolation-audit.md`, the master plan (Phase 6 done); regenerated `docs/endpoint-inventory.md` and `docs/isolation-coverage.md` (**439 of 439**).
+
+**Tests**
+
+- ➕ **Added** `tests/db/facilities.test.ts` (**14**); ✏️ `cross-tenant.test.ts` (**423**: thirteen by-id writes for contracts, parts from the named clinic's stock, every work-order move, incidents naming a patient or equipment, the review; four lists), `integrity-check.test.ts` (three plants, clean and dirty).
+- 🔎 **Diagnosed** — mutations: **33 guards removed in turn, 28 killed at once.** Four survivors were **missing tests**, now written: starting a done order, marking done an order nobody started, reopening leaving who did it on the row, and the reporter reviewing their own incident — that test had been passing on a 403 from the *permission* guard (the reporter lacked `incident:review`), not from the reporter rule; it now uses someone holding both. The fifth, the part's clinic filter, is backed by `lockItem`'s own clinic filter and is killed when both are removed.
+- 🔎 **Diagnosed** — `cross-tenant.test.ts` built phone numbers from a counter padded to three digits; once the counter passed 999 the number had twelve digits and two older tests failed on validation. Both helpers now take the counter modulo 1000.
+- ✅ **Verified** — API and web typecheck **0 errors**; scripts, packages and tests typecheck clean (the API lines it prints are the documented ambient-type noise); `npm test` **126 passed**; `npm run test:db` **768 passed**; the five check scripts pass; `prisma migrate diff` **no difference**; `check-integrity.ts` on the scratch database: the three new rules clean. In the browser on the scratch database: a repair recorded with one part (history shows it, the shelf count fell 13 → 12); a contract added and shown expiring within 30 days on the Contracts tab; a work order reported urgent, started, marked done, refused closing by the same person (403 with its reason), reopened with the reason on it; an incident reported and its reporter refused the review.
+
+⚠️ **Notes**
+
+- ⚠️ **Not deployed, not pushed.** Production runs `72539c1`; six migrations wait.
+- The `admin` identity holds neither incident permission; the Infection Control Officer preset holds both, Quality Manager and Medical Director review, Maintenance and Patient Relations report. A clinic must grant one before the Incidents page shows anything.
+- Ending a contract early from the page ends it today (or on its start date if it has not begun); another date needs the API.
+- No preventive-maintenance schedule generated from a contract, no vendor call-out record, no downtime report, no root-cause workflow or regulator notification for incidents; the haemovigilance report is Phase 7.
+- The scratch database's `check-integrity.ts` run lists six `invoice-status-follows-money` rows left by older test runs; not from this phase.
+- On the scratch database only: granted the demo clinic administrator Biomedical Engineer and Infection Control Officer for the browser check and removed them after; the part, contract, work order and incident it recorded remain.
+
 ### 2026-11-13 21:45 (UTC+06:00) — Phase 5: staff loans and advances, gratuity, shift rosters
 
 **Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Phase 5, no push" · **Where:** `main`, in the commit that adds this entry

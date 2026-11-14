@@ -5,6 +5,7 @@ import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
+import { ContractsTab, ItemContracts, WorkOrdersTab, type Contract } from './EquipmentExtras';
 
 type Equipment = {
   id: string;
@@ -21,7 +22,12 @@ type Equipment = {
   underWarranty: boolean;
 };
 
-type Detail = Equipment & { records: Array<{ id: string; kind: string; performedAt: string; performedBy: string | null; costBdt: number | null; notes: string | null }> };
+type Part = { item: string; unit: string | null; quantity: number; costBdt: number };
+type Detail = Equipment & {
+  records: Array<{ id: string; kind: string; performedAt: string; performedBy: string | null; costBdt: number | null; notes: string | null; parts: Part[] }>;
+  contracts: Contract[];
+};
+type Shelf = { id: string; name: string; unit: string | null; quantity: number };
 
 const STATUS_LABEL: Record<Equipment['status'], string> = {
   in_service: 'In service',
@@ -52,8 +58,14 @@ function EquipmentDetail({ id, canService }: { id: string; canService: boolean }
   const [cost, setCost] = useState('');
   const [notes, setNotes] = useState('');
   const [fixed, setFixed] = useState(true);
+  const [parts, setParts] = useState<Array<{ itemId: string; quantity: number }>>([]);
+  const [partId, setPartId] = useState('');
+  const [partQty, setPartQty] = useState('1');
 
   const detail = useQuery({ queryKey: ['equipment', id], queryFn: () => apiFetch<Detail>(`/equipment/${id}`) });
+  // Engineers fit parts from the shelf; the list is theirs to read (equipment:administer).
+  const shelf = useQuery({ queryKey: ['equipment', 'parts'], queryFn: async () => (await apiFetch<{ items: Shelf[] }>('/equipment/parts')).items, enabled: canService });
+  const shelfName = (itemId: string) => shelf.data?.find((i) => i.id === itemId)?.name ?? itemId;
   const service = useMutation({
     mutationFn: () =>
       apiFetch(`/equipment/${id}/service`, {
@@ -64,6 +76,7 @@ function EquipmentDetail({ id, canService }: { id: string; canService: boolean }
           costBdt: cost ? Number(cost) : null,
           notes: notes.trim() || null,
           returnToService: fixed,
+          parts,
         }),
       }),
     onSuccess: () => {
@@ -71,6 +84,7 @@ function EquipmentDetail({ id, canService }: { id: string; canService: boolean }
       setPerformedBy('');
       setCost('');
       setNotes('');
+      setParts([]);
       void qc.invalidateQueries({ queryKey: ['equipment'] });
     },
     onError: (e) => showToast(e instanceof Error ? e.message : 'Could not record service'),
@@ -110,8 +124,47 @@ function EquipmentDetail({ id, canService }: { id: string; canService: boolean }
           <button type="button" className="btn btn-primary btn-sm" disabled={service.isPending} onClick={() => service.mutate()}>
             Record service
           </button>
+          <div style={{ flexBasis: '100%', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+            <div className="auth-field" style={{ flex: '1 1 200px' }}>
+              <label>Spare part from stock</label>
+              <select className="input" value={partId} onChange={(e) => setPartId(e.target.value)}>
+                <option value="">Choose a part</option>
+                {(shelf.data ?? []).map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.name} ({i.quantity}
+                    {i.unit ? ` ${i.unit}` : ''} on the shelf)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="auth-field" style={{ width: 80 }}>
+              <label>Qty</label>
+              <input className="input" type="number" min={1} value={partQty} onChange={(e) => setPartQty(e.target.value)} />
+            </div>
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              disabled={!partId || !(Number(partQty) >= 1)}
+              onClick={() => {
+                setParts((p) => [...p, { itemId: partId, quantity: Number(partQty) }]);
+                setPartId('');
+                setPartQty('1');
+              }}
+            >
+              Add part
+            </button>
+            {parts.map((p, i) => (
+              <span key={`${p.itemId}-${i}`} style={{ fontSize: 13, display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                {shelfName(p.itemId)} × {p.quantity}
+                <button type="button" className="btn btn-ghost btn-sm" aria-label="Remove part" onClick={() => setParts((all) => all.filter((_, j) => j !== i))}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
         </div>
       ) : null}
+      {detail.data ? <ItemContracts equipmentId={id} contracts={detail.data.contracts ?? []} canAdminister={canService} retired={detail.data.status === 'retired'} /> : null}
       <div>
         <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>History</div>
         <div style={{ display: 'grid', gap: 6, fontSize: 12 }}>
@@ -124,6 +177,11 @@ function EquipmentDetail({ id, canService }: { id: string; canService: boolean }
                 {r.costBdt ? <span className="muted">৳{r.costBdt.toLocaleString('en-BD')}</span> : null}
               </div>
               {r.notes ? <div className="muted" style={{ paddingLeft: 12 }}>{r.notes}</div> : null}
+              {r.parts?.length ? (
+                <div className="muted" style={{ paddingLeft: 12 }}>
+                  Parts: {r.parts.map((p) => `${p.item} × ${p.quantity}${p.costBdt ? ` (৳${p.costBdt.toLocaleString('en-BD')})` : ''}`).join(', ')}
+                </div>
+              ) : null}
             </div>
           ))}
           {detail.data && detail.data.records.length === 0 ? <span className="muted">Nothing recorded yet</span> : null}
@@ -138,6 +196,7 @@ export default function EquipmentPage({ portal }: { portal: 'admin' | 'desk' }) 
   const qc = useQueryClient();
   const { can } = useMyPermissions();
   const canAdminister = can('equipment:administer');
+  const [tab, setTab] = useState<'items' | 'contracts' | 'work'>('items');
   const [filter, setFilter] = useState<'all' | 'due'>('all');
   const [open, setOpen] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -195,13 +254,32 @@ export default function EquipmentPage({ portal }: { portal: 'admin' | 'desk' }) 
             : 'Service schedule, faults and repairs'
         }
         actions={
-          <button type="button" className={`btn btn-sm ${filter === 'due' ? 'btn-primary' : 'btn-soft'}`} onClick={() => setFilter((f) => (f === 'due' ? 'all' : 'due'))}>
-            {filter === 'due' ? 'Showing service due in 30 days' : 'Service due'}
-          </button>
+          tab === 'items' ? (
+            <button type="button" className={`btn btn-sm ${filter === 'due' ? 'btn-primary' : 'btn-soft'}`} onClick={() => setFilter((f) => (f === 'due' ? 'all' : 'due'))}>
+              {filter === 'due' ? 'Showing service due in 30 days' : 'Service due'}
+            </button>
+          ) : null
         }
       />
 
-      {canAdminister ? (
+      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+        {(
+          [
+            ['items', 'Equipment'],
+            ['contracts', 'Contracts'],
+            ['work', 'Work orders'],
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} type="button" className={`btn btn-sm ${tab === k ? 'btn-primary' : 'btn-soft'}`} onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'contracts' ? <ContractsTab canAdminister={canAdminister} /> : null}
+      {tab === 'work' ? <WorkOrdersTab canAdminister={canAdminister} equipment={items.filter((e) => e.status !== 'retired').map((e) => ({ id: e.id, name: e.name }))} /> : null}
+
+      {tab === 'items' && canAdminister ? (
         <Card style={{ marginBottom: 16 }}>
           <div className="card-h">
             <h3>Add equipment</h3>
@@ -230,8 +308,9 @@ export default function EquipmentPage({ portal }: { portal: 'admin' | 'desk' }) 
         </Card>
       ) : null}
 
-      <Card>
-        <div style={{ padding: 12 }}>
+      {tab === 'items' ? (
+        <Card>
+          <div style={{ padding: 12 }}>
           {list.isLoading ? (
             <p className="muted">Loading…</p>
           ) : items.length === 0 ? (
@@ -295,8 +374,9 @@ export default function EquipmentPage({ portal }: { portal: 'admin' | 'desk' }) 
               ))}
             </div>
           )}
-        </div>
-      </Card>
+          </div>
+        </Card>
+      ) : null}
     </Frame>
   );
 }

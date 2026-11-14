@@ -10,11 +10,11 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**615 endpoints** across 56 route files.
+**630 endpoints** across 58 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 408 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 423 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 94 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
@@ -22,7 +22,7 @@ is, because only it runs two organisations against the real handlers.
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | GLOBAL_REFERENCE | 2 | reads only shared reference tables (subscription plans, the permission vocabulary) that hold no clinic's data |
 
-## ORG_SCOPED (408)
+## ORG_SCOPED (423)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -120,18 +120,18 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/billing/services` | `requirePermission('pricelist:read')` | — | serviceItem | organizationId, user.orgId | [billing.ts:112](../backend/apps/api/src/routes/billing.ts#L112) |
 | POST | `/api/v1/billing/services` | `requirePermission('pricelist:administer')` | body | serviceItem | organizationId, user.orgId | [billing.ts:120](../backend/apps/api/src/routes/billing.ts#L120) |
 | GET | `/api/v1/billing/subscription` | `requireRole('doctor', 'admin')` | — | organizationSubscription | organizationId, user.orgId | [payments.ts:38](../backend/apps/api/src/routes/payments.ts#L38) |
-| GET | `/api/v1/blood/stock` | `requirePermission('blood:read')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:121](../backend/apps/api/src/routes/blood-bank.ts#L121) |
-| GET | `/api/v1/blood/units` | `requirePermission('blood:read')` + requireActiveSubscription | query | bloodUnit | organizationId, user.orgId | [blood-bank.ts:107](../backend/apps/api/src/routes/blood-bank.ts#L107) |
-| POST | `/api/v1/blood/units` | `requirePermission('blood:administer')` + requireActiveSubscription | body | bloodDonor | organizationId, user.orgId | [blood-bank.ts:170](../backend/apps/api/src/routes/blood-bank.ts#L170) |
-| GET | `/api/v1/blood/units/:id` | `requirePermission('blood:read')` + requireActiveSubscription | params | bloodUnit | organizationId, user.orgId | [blood-bank.ts:134](../backend/apps/api/src/routes/blood-bank.ts#L134) |
-| POST | `/api/v1/blood/units/:id/crossmatch` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit, patient | organizationId, user.orgId | [blood-bank.ts:238](../backend/apps/api/src/routes/blood-bank.ts#L238) |
-| POST | `/api/v1/blood/units/:id/discard` | `requirePermission('blood:administer')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:365](../backend/apps/api/src/routes/blood-bank.ts#L365) |
-| POST | `/api/v1/blood/units/:id/release` | `requirePermission('blood:release')` + requireActiveSubscription | params, body | bloodUnit, bloodCrossmatch | organizationId, user.orgId | [blood-bank.ts:276](../backend/apps/api/src/routes/blood-bank.ts#L276) |
-| POST | `/api/v1/blood/units/:id/screen` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:218](../backend/apps/api/src/routes/blood-bank.ts#L218) |
-| PATCH | `/api/v1/blood/units/:id/transfusion` | `requirePermission('blood:release', 'vitals:create')` + requireActiveSubscription | params, body | bloodTransfusion | organizationId, user.orgId | [blood-bank.ts:337](../backend/apps/api/src/routes/blood-bank.ts#L337) |
-| POST | `/api/v1/blood/units/:id/transfusion` | `requirePermission('blood:release', 'vitals:create')` + requireActiveSubscription | params, body | bloodIssue, bloodUnit, bloodTransfusion | organizationId, user.orgId | [blood-bank.ts:302](../backend/apps/api/src/routes/blood-bank.ts#L302) |
-| POST | `/api/v1/blood/units/:id/unreserve` | `requirePermission('blood:administer')` + requireActiveSubscription | params | bloodUnit | user.orgId | [blood-bank.ts:359](../backend/apps/api/src/routes/blood-bank.ts#L359) |
-| POST | `/api/v1/blood/units/expire` | `requirePermission('blood:administer')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:373](../backend/apps/api/src/routes/blood-bank.ts#L373) |
+| GET | `/api/v1/blood/stock` | `requirePermission('blood:read')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:122](../backend/apps/api/src/routes/blood-bank.ts#L122) |
+| GET | `/api/v1/blood/units` | `requirePermission('blood:read')` + requireActiveSubscription | query | bloodUnit | organizationId, user.orgId | [blood-bank.ts:108](../backend/apps/api/src/routes/blood-bank.ts#L108) |
+| POST | `/api/v1/blood/units` | `requirePermission('blood:administer')` + requireActiveSubscription | body | bloodDonor | organizationId, user.orgId | [blood-bank.ts:171](../backend/apps/api/src/routes/blood-bank.ts#L171) |
+| GET | `/api/v1/blood/units/:id` | `requirePermission('blood:read')` + requireActiveSubscription | params | bloodUnit | organizationId, user.orgId | [blood-bank.ts:135](../backend/apps/api/src/routes/blood-bank.ts#L135) |
+| POST | `/api/v1/blood/units/:id/crossmatch` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit, patient | organizationId, user.orgId | [blood-bank.ts:239](../backend/apps/api/src/routes/blood-bank.ts#L239) |
+| POST | `/api/v1/blood/units/:id/discard` | `requirePermission('blood:administer')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:375](../backend/apps/api/src/routes/blood-bank.ts#L375) |
+| POST | `/api/v1/blood/units/:id/release` | `requirePermission('blood:release')` + requireActiveSubscription | params, body | bloodUnit, bloodCrossmatch | organizationId, user.orgId | [blood-bank.ts:277](../backend/apps/api/src/routes/blood-bank.ts#L277) |
+| POST | `/api/v1/blood/units/:id/screen` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:219](../backend/apps/api/src/routes/blood-bank.ts#L219) |
+| PATCH | `/api/v1/blood/units/:id/transfusion` | `requirePermission('blood:release', 'vitals:create')` + requireActiveSubscription | params, body | bloodTransfusion | organizationId, user.orgId | [blood-bank.ts:342](../backend/apps/api/src/routes/blood-bank.ts#L342) |
+| POST | `/api/v1/blood/units/:id/transfusion` | `requirePermission('blood:release', 'vitals:create')` + requireActiveSubscription | params, body | bloodIssue, bloodUnit | organizationId, user.orgId | [blood-bank.ts:303](../backend/apps/api/src/routes/blood-bank.ts#L303) |
+| POST | `/api/v1/blood/units/:id/unreserve` | `requirePermission('blood:administer')` + requireActiveSubscription | params | bloodUnit | user.orgId | [blood-bank.ts:369](../backend/apps/api/src/routes/blood-bank.ts#L369) |
+| POST | `/api/v1/blood/units/expire` | `requirePermission('blood:administer')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:383](../backend/apps/api/src/routes/blood-bank.ts#L383) |
 | GET | `/api/v1/cashier/shifts` | `requirePermission('cashiershift:reconcile')` + requireActiveSubscription | query | cashierShift | organizationId, user.orgId | [cashier.ts:100](../backend/apps/api/src/routes/cashier.ts#L100) |
 | POST | `/api/v1/cashier/shifts` | `requirePermission('cashiershift:operate')` + requireActiveSubscription | body | cashierShift | organizationId, user.orgId | [cashier.ts:56](../backend/apps/api/src/routes/cashier.ts#L56) |
 | POST | `/api/v1/cashier/shifts/:id/close` | `requirePermission('cashiershift:operate')` + requireActiveSubscription | params, body | cashierShift | organizationId, user.orgId | [cashier.ts:74](../backend/apps/api/src/routes/cashier.ts#L74) |
@@ -163,12 +163,16 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/drugs/lookup` | `requireAuth` | query | drug | user.orgId | [drugs.ts:140](../backend/apps/api/src/routes/drugs.ts#L140) |
 | GET | `/api/v1/drugs/prices` | `requireAuth` | — | drug | user.orgId | [drugs.ts:196](../backend/apps/api/src/routes/drugs.ts#L196) |
 | GET | `/api/v1/drugs/stats` | `requireAuth` | — | drug | organizationId, user.orgId | [drugs.ts:124](../backend/apps/api/src/routes/drugs.ts#L124) |
-| GET | `/api/v1/equipment` | `requirePermission('equipment:read')` + requireActiveSubscription | query | equipment | organizationId, user.orgId | [equipment.ts:68](../backend/apps/api/src/routes/equipment.ts#L68) |
-| POST | `/api/v1/equipment` | `requirePermission('equipment:administer')` + requireActiveSubscription | body | equipment | organizationId, user.orgId | [equipment.ts:94](../backend/apps/api/src/routes/equipment.ts#L94) |
-| GET | `/api/v1/equipment/:id` | `requirePermission('equipment:read')` + requireActiveSubscription | params | equipment | organizationId, user.orgId | [equipment.ts:117](../backend/apps/api/src/routes/equipment.ts#L117) |
-| PATCH | `/api/v1/equipment/:id` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment | organizationId, user.orgId | [equipment.ts:138](../backend/apps/api/src/routes/equipment.ts#L138) |
-| POST | `/api/v1/equipment/:id/faults` | `requirePermission('equipment:read')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:163](../backend/apps/api/src/routes/equipment.ts#L163) |
-| POST | `/api/v1/equipment/:id/service` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:179](../backend/apps/api/src/routes/equipment.ts#L179) |
+| GET | `/api/v1/equipment` | `requirePermission('equipment:read')` + requireActiveSubscription | query | equipment | organizationId, user.orgId | [equipment.ts:179](../backend/apps/api/src/routes/equipment.ts#L179) |
+| POST | `/api/v1/equipment` | `requirePermission('equipment:administer')` + requireActiveSubscription | body | equipment | organizationId, user.orgId | [equipment.ts:205](../backend/apps/api/src/routes/equipment.ts#L205) |
+| GET | `/api/v1/equipment/:id` | `requirePermission('equipment:read')` + requireActiveSubscription | params | equipment | organizationId, user.orgId | [equipment.ts:228](../backend/apps/api/src/routes/equipment.ts#L228) |
+| PATCH | `/api/v1/equipment/:id` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment | organizationId, user.orgId | [equipment.ts:254](../backend/apps/api/src/routes/equipment.ts#L254) |
+| POST | `/api/v1/equipment/:id/contracts` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | — | organizationId, user.orgId | [equipment.ts:131](../backend/apps/api/src/routes/equipment.ts#L131) |
+| POST | `/api/v1/equipment/:id/faults` | `requirePermission('equipment:read')` + requireActiveSubscription | params, body | equipment, equipmentServiceRecord | organizationId, user.orgId | [equipment.ts:279](../backend/apps/api/src/routes/equipment.ts#L279) |
+| POST | `/api/v1/equipment/:id/service` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipment | organizationId, user.orgId | [equipment.ts:295](../backend/apps/api/src/routes/equipment.ts#L295) |
+| GET | `/api/v1/equipment/contracts` | `requirePermission('equipment:read')` + requireActiveSubscription | — | equipmentContract | organizationId, user.orgId | [equipment.ts:120](../backend/apps/api/src/routes/equipment.ts#L120) |
+| POST | `/api/v1/equipment/contracts/:contractId/end` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | equipmentContract | organizationId, user.orgId | [equipment.ts:167](../backend/apps/api/src/routes/equipment.ts#L167) |
+| GET | `/api/v1/equipment/parts` | `requirePermission('equipment:administer')` + requireActiveSubscription | — | inventoryItem | organizationId, user.orgId | [equipment.ts:107](../backend/apps/api/src/routes/equipment.ts#L107) |
 | GET | `/api/v1/hr/attendance` | `requirePermission('attendance:read')` + requireActiveSubscription | query | employee, attendanceRecord | organizationId, user.orgId | [hr.ts:504](../backend/apps/api/src/routes/hr.ts#L504) |
 | PUT | `/api/v1/hr/attendance` | `requirePermission('attendance:update')` + requireActiveSubscription | body | employee | organizationId, user.orgId | [hr.ts:519](../backend/apps/api/src/routes/hr.ts#L519) |
 | GET | `/api/v1/hr/employees` | `requirePermission('employee:read')` + requireActiveSubscription | query | employee | organizationId, user.orgId | [hr.ts:416](../backend/apps/api/src/routes/hr.ts#L416) |
@@ -218,6 +222,9 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/imaging/templates` | `requirePermission('imaging:read')` + requireActiveSubscription | query | reportTemplate | organizationId, user.orgId | [imaging.ts:273](../backend/apps/api/src/routes/imaging.ts#L273) |
 | POST | `/api/v1/imaging/templates` | `requirePermission('imaging:sign')` + requireActiveSubscription | body | reportTemplate | organizationId, user.orgId | [imaging.ts:282](../backend/apps/api/src/routes/imaging.ts#L282) |
 | PATCH | `/api/v1/imaging/templates/:id` | `requirePermission('imaging:sign')` + requireActiveSubscription | params, body | reportTemplate | organizationId, user.orgId | [imaging.ts:300](../backend/apps/api/src/routes/imaging.ts#L300) |
+| GET | `/api/v1/incidents` | `requirePermission('incident:review', 'incident:create')` + requireActiveSubscription | query | incident | organizationId, user.orgId | [incidents.ts:74](../backend/apps/api/src/routes/incidents.ts#L74) |
+| POST | `/api/v1/incidents` | `requirePermission('incident:create')` + requireActiveSubscription | params, body | patient, equipment, incident | organizationId, user.orgId | [incidents.ts:87](../backend/apps/api/src/routes/incidents.ts#L87) |
+| POST | `/api/v1/incidents/:id/review` | `requirePermission('incident:review')` + requireActiveSubscription | params, body | incident | organizationId, user.orgId | [incidents.ts:113](../backend/apps/api/src/routes/incidents.ts#L113) |
 | GET | `/api/v1/inventory` | `requirePermission('inventory:read')` + requireActiveSubscription | query | inventoryItem | organizationId, user.orgId | [inventory.ts:10](../backend/apps/api/src/routes/inventory.ts#L10) |
 | POST | `/api/v1/inventory` | `requirePermission('inventory:administer')` + requireActiveSubscription | body | — | organizationId, user.orgId | [inventory.ts:52](../backend/apps/api/src/routes/inventory.ts#L52) |
 | DELETE | `/api/v1/inventory/:id` | `requirePermission('inventory:administer')` + requireActiveSubscription | params | inventoryItem | organizationId, user.orgId | [inventory.ts:514](../backend/apps/api/src/routes/inventory.ts#L514) |
@@ -434,6 +441,14 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/wards/:id/on-call` | `requirePermission('ward:read')` + requireActiveSubscription | params | wardOnCall | user.orgId | [observations.ts:283](../backend/apps/api/src/routes/observations.ts#L283) |
 | POST | `/api/v1/wards/:id/on-call` | `requirePermission('ward:administer')` + requireActiveSubscription | params, body | user, wardOnCall | organizationId, user.orgId | [observations.ts:291](../backend/apps/api/src/routes/observations.ts#L291) |
 | DELETE | `/api/v1/wards/:id/on-call/:entryId` | `requirePermission('ward:administer')` + requireActiveSubscription | params | wardOnCall | organizationId, user.orgId | [observations.ts:306](../backend/apps/api/src/routes/observations.ts#L306) |
+| GET | `/api/v1/work-orders` | `requirePermission('equipment:read')` + requireActiveSubscription | query | workOrder | organizationId, user.orgId | [work-orders.ts:62](../backend/apps/api/src/routes/work-orders.ts#L62) |
+| POST | `/api/v1/work-orders` | `requirePermission('equipment:read')` + requireActiveSubscription | body | equipment, workOrder | organizationId, user.orgId | [work-orders.ts:75](../backend/apps/api/src/routes/work-orders.ts#L75) |
+| POST | `/api/v1/work-orders/:id/assign` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | — | user.orgId | [work-orders.ts:98](../backend/apps/api/src/routes/work-orders.ts#L98) |
+| POST | `/api/v1/work-orders/:id/cancel` | `requirePermission('equipment:administer')` + requireActiveSubscription | params | — | user.orgId | [work-orders.ts:136](../backend/apps/api/src/routes/work-orders.ts#L136) |
+| POST | `/api/v1/work-orders/:id/close` | `requirePermission('equipment:read')` + requireActiveSubscription | params | workOrder | organizationId, user.orgId | [work-orders.ts:117](../backend/apps/api/src/routes/work-orders.ts#L117) |
+| POST | `/api/v1/work-orders/:id/done` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | — | user.orgId | [work-orders.ts:109](../backend/apps/api/src/routes/work-orders.ts#L109) |
+| POST | `/api/v1/work-orders/:id/reopen` | `requirePermission('equipment:read')` + requireActiveSubscription | params, body | workOrder | organizationId, user.orgId | [work-orders.ts:127](../backend/apps/api/src/routes/work-orders.ts#L127) |
+| POST | `/api/v1/work-orders/:id/start` | `requirePermission('equipment:administer')` + requireActiveSubscription | params | — | user.orgId | [work-orders.ts:104](../backend/apps/api/src/routes/work-orders.ts#L104) |
 
 ## ORG_SCOPED_OWNER (6)
 

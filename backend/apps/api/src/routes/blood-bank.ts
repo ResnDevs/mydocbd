@@ -3,6 +3,7 @@ import { Prisma, prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
+import { raiseTransfusionIncident } from './incidents.js';
 
 /**
  * The blood bank: units from collection to transfusion.
@@ -317,14 +318,18 @@ export async function bloodBankRoutes(app: FastifyInstance) {
     const startedAt = new Date(body.startedAt);
     const completedAt = body.completedAt ? new Date(body.completedAt) : null;
     if (completedAt && completedAt < startedAt) throw badRequest('A transfusion ends after it starts');
-    const issue = await prisma.bloodIssue.findFirst({ where: { unitId: id, organizationId: orgId }, select: { id: true } });
+    const issue = await prisma.bloodIssue.findFirst({ where: { unitId: id, organizationId: orgId }, select: { id: true, patientId: true, unit: { select: { unitNo: true } } } });
     if (!issue) {
       if (!(await prisma.bloodUnit.findFirst({ where: { id, organizationId: orgId }, select: { id: true } }))) throw notFound('Blood unit');
       throw conflict('Only an issued unit is transfused');
     }
     try {
-      await prisma.bloodTransfusion.create({
-        data: { organizationId: orgId, issueId: issue.id, checkedByName: who.name, secondCheckerName: body.secondCheckerName, startedAt, completedAt, reaction: body.reaction, reactionNotes: body.reactionNotes ?? null, recordedByName: who.name },
+      // A reaction is an incident too, recorded with the transfusion or not at all.
+      await prisma.$transaction(async (tx) => {
+        const t = await tx.bloodTransfusion.create({
+          data: { organizationId: orgId, issueId: issue.id, checkedByName: who.name, secondCheckerName: body.secondCheckerName, startedAt, completedAt, reaction: body.reaction, reactionNotes: body.reactionNotes ?? null, recordedByName: who.name },
+        });
+        await raiseTransfusionIncident(tx, { id: t.id, organizationId: orgId, reaction: t.reaction, reactionNotes: t.reactionNotes, startedAt, patientId: issue.patientId, unitNo: issue.unit.unitNo, recordedById: who.id, recordedByName: who.name });
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw conflict('This transfusion is already recorded');
@@ -339,18 +344,23 @@ export async function bloodBankRoutes(app: FastifyInstance) {
     const body = z
       .object({ completedAt: z.string().datetime().optional(), reaction: z.enum(REACTIONS).optional(), reactionNotes: z.string().trim().max(1000).optional().nullable() })
       .parse(request.body);
-    const t = await prisma.bloodTransfusion.findFirst({ where: { organizationId: request.user.orgId, issue: { unitId: id } } });
+    const t = await prisma.bloodTransfusion.findFirst({ where: { organizationId: request.user.orgId, issue: { unitId: id } }, include: { issue: { select: { patientId: true, unit: { select: { unitNo: true } } } } } });
     if (!t) throw notFound('Transfusion');
     if (body.completedAt && t.completedAt) throw conflict('The end of this transfusion is already recorded');
     if (body.completedAt && new Date(body.completedAt) < t.startedAt) throw badRequest('A transfusion ends after it starts');
     if (body.reaction && body.reaction !== 'none' && !(body.reactionNotes ?? t.reactionNotes)) throw badRequest('Describe the reaction');
-    await prisma.bloodTransfusion.update({
-      where: { id: t.id },
-      data: {
-        ...(body.completedAt && { completedAt: new Date(body.completedAt) }),
-        ...(body.reaction && { reaction: body.reaction }),
-        ...(body.reactionNotes !== undefined && { reactionNotes: body.reactionNotes }),
-      },
+    const who = actor(request);
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.bloodTransfusion.update({
+        where: { id: t.id },
+        data: {
+          ...(body.completedAt && { completedAt: new Date(body.completedAt) }),
+          ...(body.reaction && { reaction: body.reaction }),
+          ...(body.reactionNotes !== undefined && { reactionNotes: body.reactionNotes }),
+        },
+      });
+      // A reaction found after the transfusion was recorded raises its incident now.
+      await raiseTransfusionIncident(tx, { id: t.id, organizationId: t.organizationId, reaction: updated.reaction, reactionNotes: updated.reactionNotes, startedAt: t.startedAt, patientId: t.issue.patientId, unitNo: t.issue.unit.unitNo, recordedById: who.id, recordedByName: who.name });
     });
     return { ok: true };
   });

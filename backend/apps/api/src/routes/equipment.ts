@@ -3,9 +3,15 @@ import { prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
+import { takeStockIn } from '../lib/stock.js';
 
 /**
  * Equipment and maintenance.
+ *
+ * A repair that uses spare parts takes them from stock in the transaction
+ * that records it, first expiry first, through the stock ledger -- refused
+ * whole if any part is short, and never a controlled drug. The parts and what
+ * they cost are kept against the service record.
  *
  * Anyone who can see the equipment can report a fault -- the nurse who finds the
  * suction pump dead is not the engineer who fixes it -- and a fault takes the
@@ -64,7 +70,112 @@ function serialize(e: {
   };
 }
 
+const CONTRACT_KINDS = ['amc', 'cmc', 'warranty', 'calibration'] as const;
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+const asDay = (v: string) => new Date(`${v}T00:00:00.000Z`);
+/** Running, ending within 30 days, not yet begun, or over (by date or ended early). */
+function contractState(c: { startsOn: Date; endsOn: Date; endedOn: Date | null }, now = new Date()) {
+  const today = asDay(now.toISOString().slice(0, 10));
+  const end = c.endedOn ?? c.endsOn;
+  if (end < today) return 'ended';
+  if (c.startsOn > today) return 'upcoming';
+  return end.getTime() - today.getTime() <= 30 * 86_400_000 ? 'expiring' : 'running';
+}
+type ContractRow = { id: string; equipmentId: string; kind: string; vendor: string; reference: string | null; startsOn: Date; endsOn: Date; costBdt: number; coversParts: boolean; endedOn: Date | null; endReason: string | null };
+const serializeContract = (c: ContractRow) => ({
+  id: c.id,
+  equipmentId: c.equipmentId,
+  kind: c.kind,
+  vendor: c.vendor,
+  reference: c.reference,
+  startsOn: ymd(c.startsOn),
+  endsOn: ymd(c.endsOn),
+  costBdt: c.costBdt,
+  coversParts: c.coversParts,
+  endedOn: c.endedOn ? ymd(c.endedOn) : null,
+  endReason: c.endReason,
+  state: contractState(c),
+});
+
 export async function equipmentRoutes(app: FastifyInstance) {
+  /**
+   * What an engineer can fit: this clinic's stock on the shelf, never a
+   * controlled drug. Engineers hold equipment:administer and not
+   * inventory:read, so without this they could draw parts they cannot name.
+   */
+  app.get('/equipment/parts', { preHandler: ADMINISTER }, async (request) => {
+    const items = await prisma.inventoryItem.findMany({
+      where: { organizationId: request.user.orgId, controlled: false, quantity: { gt: 0 } },
+      select: { id: true, name: true, unit: true, quantity: true },
+      orderBy: { name: 'asc' },
+      take: 1000,
+    });
+    return { items };
+  });
+
+  /* ── Maintenance contracts ─────────────────────────────────────────────── */
+
+  /** Every contract, soonest-ending first: what the engineer renews this month. */
+  app.get('/equipment/contracts', { preHandler: READ }, async (request) => {
+    const rows = await prisma.equipmentContract.findMany({
+      where: { organizationId: request.user.orgId },
+      include: { equipment: { select: { id: true, name: true } } },
+      orderBy: { endsOn: 'asc' },
+      take: 500,
+    });
+    return { contracts: rows.map((c) => ({ ...serializeContract(c), equipment: c.equipment })) };
+  });
+
+  /** A contract on one item. Never two over the same days: checked under the item's row lock. */
+  app.post('/equipment/:id/contracts', { preHandler: ADMINISTER }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const body = z
+      .object({
+        kind: z.enum(CONTRACT_KINDS),
+        vendor: z.string().trim().min(2).max(120),
+        reference: z.string().trim().max(80).optional().nullable(),
+        startsOn: day,
+        endsOn: day,
+        costBdt: z.number().int().min(0).max(100_000_000).default(0),
+        coversParts: z.boolean().default(false),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const startsOn = asDay(body.startsOn);
+    const endsOn = asDay(body.endsOn);
+    if (endsOn < startsOn) return reply.code(400).send({ error: { message: 'A contract ends after it starts' } });
+    const created = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "Equipment" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`;
+      const item = await tx.equipment.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true } });
+      if (!item) throw Object.assign(new Error('Equipment not found'), { statusCode: 404 });
+      if (item.status === 'retired') throw Object.assign(new Error('This equipment is retired'), { statusCode: 409 });
+      // Overlap counts the days a contract actually ran, so one ended early frees the rest of its term.
+      const clash = await tx.$queryRaw<Array<{ vendor: string }>>`
+        SELECT "vendor" FROM "EquipmentContract"
+        WHERE "equipmentId" = ${id} AND "startsOn" <= ${endsOn} AND COALESCE("endedOn", "endsOn") >= ${startsOn}
+        LIMIT 1`;
+      if (clash[0]) throw Object.assign(new Error(`Overlaps the contract with ${clash[0].vendor}`), { statusCode: 409 });
+      return tx.equipmentContract.create({
+        data: { organizationId: orgId, equipmentId: id, kind: body.kind, vendor: body.vendor, reference: body.reference ?? null, startsOn, endsOn, costBdt: body.costBdt, coversParts: body.coversParts, createdById: request.user.sub },
+      });
+    });
+    return reply.status(201).send(serializeContract(created));
+  });
+
+  /** End a contract early, once, with why. */
+  app.post('/equipment/contracts/:contractId/end', { preHandler: ADMINISTER }, async (request, reply) => {
+    const { contractId } = z.object({ contractId: z.string() }).parse(request.params);
+    const body = z.object({ endedOn: day, reason: z.string().trim().min(3).max(300) }).parse(request.body);
+    const c = await prisma.equipmentContract.findFirst({ where: { id: contractId, organizationId: request.user.orgId } });
+    if (!c) return reply.code(404).send({ error: { message: 'Contract not found' } });
+    const endedOn = asDay(body.endedOn);
+    if (endedOn < c.startsOn || endedOn > c.endsOn) return reply.code(400).send({ error: { message: 'It ends within its own term' } });
+    const moved = await prisma.equipmentContract.updateMany({ where: { id: contractId, organizationId: request.user.orgId, endedOn: null }, data: { endedOn, endReason: body.reason } });
+    if (moved.count !== 1) return reply.code(409).send({ error: { message: 'This contract was already ended' } });
+    return serializeContract(await prisma.equipmentContract.findUniqueOrThrow({ where: { id: contractId } }));
+  });
+
   app.get('/equipment', { preHandler: READ }, async (request) => {
     const q = z
       .object({
@@ -118,10 +229,13 @@ export async function equipmentRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const item = await prisma.equipment.findFirst({
       where: { id, organizationId: request.user.orgId },
-      include: { records: { orderBy: { performedAt: 'desc' }, take: 100 } },
+      include: {
+        records: { orderBy: { performedAt: 'desc' }, take: 100, include: { parts: { include: { item: { select: { name: true, unit: true } } } } } },
+        contracts: { orderBy: { endsOn: 'desc' } },
+      },
     });
     if (!item) return reply.code(404).send({ error: { message: 'Equipment not found' } });
-    const { records, ...rest } = item;
+    const { records, contracts, ...rest } = item;
     return {
       ...serialize(rest),
       records: records.map((r) => ({
@@ -131,7 +245,9 @@ export async function equipmentRoutes(app: FastifyInstance) {
         performedBy: r.performedBy,
         costBdt: r.costBdt,
         notes: r.notes,
+        parts: r.parts.map((p) => ({ item: p.item.name, unit: p.item.unit, quantity: p.quantity, costBdt: p.costBdt })),
       })),
+      contracts: contracts.map(serializeContract),
     };
   });
 
@@ -189,6 +305,8 @@ export async function equipmentRoutes(app: FastifyInstance) {
         nextDueAt: z.string().datetime().optional().nullable(),
         /** False when the work did not fix it; the item stays out of service. */
         returnToService: z.boolean().optional(),
+        /** Spare parts taken from stock for the job. */
+        parts: z.array(z.object({ itemId: z.string().min(1), quantity: z.number().int().min(1).max(10_000) })).max(30).default([]),
       })
       .parse(request.body);
     const existing = await prisma.equipment.findFirst({ where: { id, organizationId: request.user.orgId } });
@@ -205,21 +323,34 @@ export async function equipmentRoutes(app: FastifyInstance) {
     const back = body.returnToService ?? true;
     const status = existing.status === 'in_service' ? 'in_service' : back ? 'in_service' : existing.status;
 
-    const [record, updated] = await prisma.$transaction([
-      prisma.equipmentServiceRecord.create({
-        data: {
-          organizationId: request.user.orgId,
-          equipmentId: id,
-          kind: body.kind,
-          performedAt,
-          performedBy: body.performedBy ?? null,
-          costBdt: body.costBdt ?? null,
-          notes: body.notes ?? null,
-          recordedById: request.user.sub,
-        },
-      }),
-      prisma.equipment.update({ where: { id }, data: { lastServiceAt: performedAt, nextServiceDue, status } }),
-    ]);
-    return reply.status(201).send({ id: record.id, equipment: serialize(updated) });
+    const orgId = request.user.orgId;
+    // The same item named twice is one quantity of it.
+    const wanted = new Map<string, number>();
+    for (const p of body.parts) wanted.set(p.itemId, (wanted.get(p.itemId) ?? 0) + p.quantity);
+
+    const { record, updated, partsCostBdt } = await prisma.$transaction(
+      async (tx) => {
+        const created = await tx.equipmentServiceRecord.create({
+          data: { organizationId: orgId, equipmentId: id, kind: body.kind, performedAt, performedBy: body.performedBy ?? null, costBdt: body.costBdt ?? null, notes: body.notes ?? null, recordedById: request.user.sub },
+        });
+        let partsCost = 0;
+        for (const [itemId, quantity] of wanted) {
+          const item = await tx.inventoryItem.findFirst({ where: { id: itemId, organizationId: orgId }, select: { name: true, controlled: true } });
+          if (!item) throw Object.assign(new Error('Part not found in stock'), { statusCode: 404 });
+          if (item.controlled) throw Object.assign(new Error(`${item.name} is a controlled drug, not a spare part`), { statusCode: 409 });
+          const taken = await takeStockIn(tx, orgId, itemId, quantity, 'dispense', { refType: 'equipmentService', refId: created.id, actorId: request.user.sub, note: `Part for ${existing.name}` });
+          if (taken.shortfall > 0) throw Object.assign(new Error(`${item.name}: only ${taken.taken} usable on the shelf, ${quantity} needed. Nothing was recorded.`), { statusCode: 409 });
+          const cost = taken.parts.reduce((t, p) => t + p.quantity * (p.unitCostBdt ?? 0), 0);
+          partsCost += cost;
+          await tx.equipmentPartUse.create({ data: { organizationId: orgId, serviceRecordId: created.id, itemId, quantity, costBdt: cost } });
+        }
+        // The job's cost includes the parts, so the item's maintenance cost reads whole.
+        const withParts = partsCost > 0 ? await tx.equipmentServiceRecord.update({ where: { id: created.id }, data: { costBdt: (body.costBdt ?? 0) + partsCost } }) : created;
+        const item = await tx.equipment.update({ where: { id }, data: { lastServiceAt: performedAt, nextServiceDue, status } });
+        return { record: withParts, updated: item, partsCostBdt: partsCost };
+      },
+      { timeout: 30_000 },
+    );
+    return reply.status(201).send({ id: record.id, costBdt: record.costBdt, partsCostBdt, equipment: serialize(updated) });
   });
 }

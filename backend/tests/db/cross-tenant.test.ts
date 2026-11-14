@@ -56,6 +56,8 @@ import { authRoutes } from '../../apps/api/src/routes/auth.js';
 import { labQcRoutes } from '../../apps/api/src/routes/lab-qc.js';
 import { hrLoanRoutes } from '../../apps/api/src/routes/hr-loans.js';
 import { hrRosterRoutes } from '../../apps/api/src/routes/hr-roster.js';
+import { workOrderRoutes } from '../../apps/api/src/routes/work-orders.js';
+import { incidentRoutes } from '../../apps/api/src/routes/incidents.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -407,6 +409,8 @@ beforeAll(async () => {
       await labQcRoutes(api);
       await hrLoanRoutes(api);
       await hrRosterRoutes(api);
+      await workOrderRoutes(api);
+      await incidentRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -531,7 +535,8 @@ describe("writing to the other organisation's records by id", () => {
 
 // Fresh records for the cases below; `far`'s carry the marker.
 let seq = 0;
-const phone = () => `017${String(Date.now() % 100000).padStart(5, '0')}${String(++seq).padStart(3, '0')}`;
+// Eleven digits whatever seq has reached: past 999 a fourth digit made the number invalid.
+const phone = () => `017${String(Date.now() % 100000).padStart(5, '0')}${String(++seq % 1000).padStart(3, '0')}`;
 const tagOf = (t: Tenant) => (t === far ? MARKER : 'OWN');
 
 
@@ -713,6 +718,24 @@ const qcLotIn = async (t: Tenant) =>
 const testIn = async (t: Tenant) =>
   (await prisma.labTest.create({ data: { organizationId: t.orgId, code: `XT${Date.now()}${++seq}`, name: `${tagOf(t)} Haemoglobin`, unit: 'g/dL' } })).id;
 const wardIn = async (t: Tenant) => (await prisma.ward.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Ward ${++seq}` } })).id;
+const equipmentIn = async (t: Tenant) => (await prisma.equipment.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Monitor ${++seq}` } })).id;
+/** A stock item of a tenant holding three units in one batch, so a part can be drawn from it. */
+const shelvedItemIn = async (t: Tenant) => {
+  const id = (await prisma.inventoryItem.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Fuse ${++seq}`, quantity: 3 } })).id;
+  await prisma.stockBatch.create({ data: { organizationId: t.orgId, itemId: id, batchNo: `F${seq}`, quantity: 3, receivedQty: 3 } });
+  return id;
+};
+const workOrderIn = async (t: Tenant, status = 'reported') =>
+  (await prisma.workOrder.create({
+    data: {
+      organizationId: t.orgId, title: `${tagOf(t)} Leaking tap ${++seq}`, location: 'Ward 2', description: 'Drips', status, reportedById: 'x', reportedByName: 'x',
+      ...(status === 'done' && { doneById: 'someone-else', doneByName: 'x', doneAt: new Date(), doneNote: 'Washer replaced' }),
+    },
+  })).id;
+const incidentIn = async (t: Tenant) =>
+  (await prisma.incident.create({ data: { organizationId: t.orgId, kind: 'fall', occurredAt: new Date(), location: 'Ward 2', narrative: `${tagOf(t)} slipped near the bed ${++seq}`, reportedById: 'someone-else', reportedByName: 'x' } })).id;
+const maintenanceContractIn = async (t: Tenant) =>
+  (await prisma.equipmentContract.create({ data: { organizationId: t.orgId, equipmentId: await equipmentIn(t), kind: 'amc', vendor: `${tagOf(t)} Vendor ${++seq}`, startsOn: new Date('2030-01-01'), endsOn: new Date('2030-12-31'), createdById: 'x' } })).id;
 const bedIn = async (t: Tenant) => {
   const wardId = await wardIn(t);
   return (await prisma.bed.create({ data: { organizationId: t.orgId, wardId, label: `${tagOf(t)} Bed ${++seq}` } })).id;
@@ -1084,6 +1107,79 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       seed: async (t) => (await prisma.shiftRoster.create({ data: { organizationId: t.orgId, employeeId: await employeeIn(t, 'Rostered'), date: new Date(Date.UTC(2031, 1, 1)), shift: 'night', createdById: 'x' } })).id,
       url: (id) => `/hr/roster/${id}`,
       snapshot: (id) => prisma.shiftRoster.count({ where: { id } }),
+    },
+    {
+      label: 'put a maintenance contract on a piece of equipment',
+      role: 'admin', method: 'POST',
+      seed: equipmentIn,
+      url: (id) => `/equipment/${id}/contracts`,
+      payload: () => ({ kind: 'amc', vendor: 'Medi Services', startsOn: '2031-01-01', endsOn: '2031-12-31', costBdt: 5000 }),
+      snapshot: (id) => prisma.equipmentContract.count({ where: { equipmentId: id } }),
+    },
+    {
+      label: 'end a maintenance contract early',
+      role: 'admin', method: 'POST',
+      seed: maintenanceContractIn,
+      url: (id) => `/equipment/contracts/${id}/end`,
+      payload: () => ({ endedOn: '2030-06-30', reason: 'Vendor closed' }),
+      snapshot: (id) => prisma.equipmentContract.findUnique({ where: { id }, select: { endedOn: true } }),
+    },
+    {
+      label: "fit a spare part from the named clinic's stock",
+      role: 'admin', method: 'POST',
+      // The equipment is always the caller's; the part's stock item belongs to
+      // the tenant under test. Encoded as "equipment|item".
+      seed: async (t) => `${await equipmentIn(near)}|${await shelvedItemIn(t)}`,
+      url: (id) => `/equipment/${id.split('|')[0]}/service`,
+      payload: (_t, id) => ({ kind: 'repair', parts: [{ itemId: id.split('|')[1], quantity: 1 }] }),
+      snapshot: async (id) => ({ stock: await prisma.inventoryItem.findUnique({ where: { id: id.split('|')[1] }, select: { quantity: true } }), parts: await prisma.equipmentPartUse.count({ where: { itemId: id.split('|')[1] } }) }),
+    },
+    {
+      label: 'report a facility fault on a piece of equipment',
+      role: 'admin', method: 'POST',
+      seed: equipmentIn,
+      url: () => '/work-orders',
+      payload: (_t, id) => ({ title: 'Screen flickers', location: 'ICU', description: 'Flickers on start', equipmentId: id }),
+      snapshot: (id) => prisma.workOrder.count({ where: { equipmentId: id } }),
+    },
+    ...([
+      ['assign', 'reported', () => ({ to: 'Rahim (plumber)' })],
+      ['start', 'reported', () => undefined],
+      ['done', 'in_progress', () => ({ note: 'Washer replaced' })],
+      ['close', 'done', () => undefined],
+      ['reopen', 'done', () => ({ note: 'Still dripping' })],
+      ['cancel', 'reported', () => undefined],
+    ] as const).map(([action, from, payload]): Case => ({
+      label: `${action} a work order`,
+      role: 'admin', method: 'POST',
+      seed: (t) => workOrderIn(t, from),
+      url: (id) => `/work-orders/${id}/${action}`,
+      payload,
+      snapshot: (id) => prisma.workOrder.findUnique({ where: { id }, select: { status: true, assignedToName: true, description: true } }),
+    })),
+    {
+      label: 'report an incident involving a patient',
+      role: 'admin', method: 'POST',
+      seed: patientIn,
+      url: () => '/incidents',
+      payload: (_t, id) => ({ kind: 'fall', occurredAt: new Date(Date.now() - 3_600_000).toISOString(), location: 'Ward 2', narrative: 'Slipped getting out of bed', patientId: id }),
+      snapshot: (id) => prisma.incident.count({ where: { patientId: id } }),
+    },
+    {
+      label: 'report an incident involving equipment',
+      role: 'admin', method: 'POST',
+      seed: equipmentIn,
+      url: () => '/incidents',
+      payload: (_t, id) => ({ kind: 'equipment', occurredAt: new Date(Date.now() - 3_600_000).toISOString(), location: 'ICU', narrative: 'Alarm failed to sound', equipmentId: id }),
+      snapshot: (id) => prisma.incident.count({ where: { equipmentId: id } }),
+    },
+    {
+      label: 'review an incident',
+      role: 'admin', method: 'POST',
+      seed: incidentIn,
+      url: (id) => `/incidents/${id}/review`,
+      payload: () => ({ harm: 'minor', findings: 'Floor was wet after mopping', actions: 'Signs placed' }),
+      snapshot: (id) => prisma.incident.findUnique({ where: { id }, select: { status: true, harm: true } }),
     },
     {
       label: 'approve a credit note waiting on an invoice',
@@ -2192,8 +2288,8 @@ describe('by-id writes, each proved against its own clinic as well', () => {
     receptionistPreset = (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'receptionist' } })).id;
     // Servicing equipment is an engineer's permission; both clinics' admins get
     // it, so the near control can succeed and the far refusal is tenancy.
-    // Likewise performing, reporting and signing imaging, keeping the ledger, HR, releasing blood, the surgical checklist, and purchasing.
-    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['laboratory_director', 'phlebotomist', 'biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer', 'inventory_manager', 'consultant', 'medical_records_officer', 'cashier', 'billing_officer'] } } });
+    // Likewise performing, reporting and signing imaging, keeping the ledger, HR, releasing blood, the surgical checklist, purchasing, and reporting and reviewing incidents.
+    const grants = await prisma.accessRole.findMany({ where: { preset: true, slug: { in: ['laboratory_director', 'phlebotomist', 'biomedical_engineer', 'radiology_technician', 'radiologist', 'accountant', 'hr_manager', 'hr_officer', 'transfusion_officer', 'ot_nurse', 'procurement_manager', 'purchase_officer', 'inventory_manager', 'consultant', 'medical_records_officer', 'cashier', 'billing_officer', 'infection_control_officer'] } } });
     for (const t of [near, far]) {
       const admin = await prisma.user.findFirstOrThrow({ where: { organizationId: t.orgId, role: 'admin' as never } });
       for (const g of grants) await prisma.userAccessRole.create({ data: { userId: admin.id, roleId: g.id } });
@@ -2444,6 +2540,22 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const note = `${tagOf(t)} cover ${++seq}`;
       await prisma.shiftRoster.create({ data: { organizationId: t.orgId, employeeId: await employeeIn(t, 'Rostered'), date: new Date(Date.UTC(2031, 2, 15)), shift: 'evening', note, createdById: 'x' } });
       return { url: '/hr/roster?from=2031-03-01&to=2031-03-31', text: note };
+    } },
+    { label: 'the spare parts an engineer can fit', role: 'admin', seed: async (t) => {
+      const id = await shelvedItemIn(t);
+      return { url: '/equipment/parts', text: (await prisma.inventoryItem.findUniqueOrThrow({ where: { id } })).name };
+    } },
+    { label: 'the maintenance contracts', role: 'admin', seed: async (t) => {
+      const id = await maintenanceContractIn(t);
+      return { url: '/equipment/contracts', text: (await prisma.equipmentContract.findUniqueOrThrow({ where: { id } })).vendor };
+    } },
+    { label: 'the open work orders', role: 'admin', seed: async (t) => {
+      const id = await workOrderIn(t);
+      return { url: '/work-orders?status=open', text: (await prisma.workOrder.findUniqueOrThrow({ where: { id } })).title };
+    } },
+    { label: 'the incidents', role: 'admin', seed: async (t) => {
+      const id = await incidentIn(t);
+      return { url: '/incidents', text: (await prisma.incident.findUniqueOrThrow({ where: { id } })).narrative };
     } },
     { label: 'the stock transfers', role: 'admin', seed: async (t) => {
       const [from, to] = [await stockItemIn(t), await stockItemIn(t)];
@@ -3609,7 +3721,7 @@ describe("the caller's own clinic and own account, where nothing in the request 
   // an identifier inside the body, a list that forgets its filter, or a write
   // keyed by something the other clinic also has -- so the far clinic holds a
   // row of each kind first, and is re-read afterwards.
-  const phone = () => `013${String(Date.now()).slice(-5)}${String(++seq).padStart(3, '0')}`;
+  const phone = () => `013${String(Date.now()).slice(-5)}${String(++seq % 1000).padStart(3, '0')}`;
   // From the token, not by looking for "the clinic's admin": the first case
   // below creates a second one, and a query for either would pick at random.
   const userOf = (t: Tenant, role: 'admin' | 'doctor') => (app.jwt.decode(t.tokens[role]) as { sub: string }).sub;

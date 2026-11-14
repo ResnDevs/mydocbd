@@ -307,6 +307,26 @@ beforeAll(async () => {
   const cNote = await prisma.clinicalNote.create({ data: { organizationId: c.org, patientId: c.patient, kind: 'progress', body: 'b', status: 'amended', signedAt: new Date(), authorId: 'x', authorName: 'x' } });
   await prisma.clinicalNote.create({ data: { organizationId: c.org, patientId: c.patient, kind: 'progress', body: 'b2', status: 'signed', signedAt: new Date(), authorId: 'x', authorName: 'x', amendsId: cNote.id, amendReason: 'r' } });
   await prisma.clinicalNote.create({ data: { organizationId: d.org, patientId: d.patient, kind: 'progress', body: 'b', status: 'amended', signedAt: new Date(), authorId: 'x', authorName: 'x' } });
+
+  // Equipment. Clean: a repair whose two parts were drawn for it; a contract
+  // ended early and the next starting the day after; a reaction with its
+  // incident. Dirty: a part never drawn, two contracts sharing a day, and a
+  // reaction nobody reported.
+  for (const [t, clean] of [[c, true], [d, false]] as const) {
+    const eq = await prisma.equipment.create({ data: { organizationId: t.org, name: `Pump ${t.org}` } });
+    const rec = await prisma.equipmentServiceRecord.create({ data: { organizationId: t.org, equipmentId: eq.id, kind: 'repair' } });
+    const part = await prisma.inventoryItem.create({ data: { organizationId: t.org, name: `Fuse ${t.org}`, quantity: 0 } });
+    await prisma.equipmentPartUse.create({ data: { organizationId: t.org, serviceRecordId: rec.id, itemId: part.id, quantity: 2 } });
+    await prisma.stockMovement.create({ data: { organizationId: t.org, itemId: part.id, delta: 2, balanceAfter: 2, reason: 'opening' } });
+    if (clean) await prisma.stockMovement.create({ data: { organizationId: t.org, itemId: part.id, delta: -2, balanceAfter: 0, reason: 'dispense', refType: 'equipmentService', refId: rec.id } });
+    else await prisma.inventoryItem.update({ where: { id: part.id }, data: { quantity: 2 } });
+    const on = (s: string) => new Date(`${s}T00:00:00Z`);
+    await prisma.equipmentContract.create({ data: { organizationId: t.org, equipmentId: eq.id, kind: 'amc', vendor: 'First', startsOn: on('2025-01-01'), endsOn: on('2025-12-31'), endedOn: on('2025-06-30'), endReason: 'vendor closed', createdById: 'x' } });
+    await prisma.equipmentContract.create({ data: { organizationId: t.org, equipmentId: eq.id, kind: 'amc', vendor: 'Second', startsOn: on(clean ? '2025-07-01' : '2025-06-30'), endsOn: on('2026-06-30'), createdById: 'x' } });
+    const issue = await prisma.bloodIssue.findFirstOrThrow({ where: { organizationId: t.org } });
+    const tf = await prisma.bloodTransfusion.create({ data: { organizationId: t.org, issueId: issue.id, checkedByName: 'x', secondCheckerName: 'y', startedAt: daysAgo(1), recordedByName: 'x', reaction: 'febrile' } });
+    if (clean) await prisma.incident.create({ data: { organizationId: t.org, kind: 'transfusion', occurredAt: daysAgo(1), location: 'Ward', narrative: 'febrile', transfusionId: tf.id, reportedById: 'x', reportedByName: 'x' } });
+  }
 });
 
 afterAll(async () => {
