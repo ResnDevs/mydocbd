@@ -61,6 +61,7 @@ import { pharmacyRoutes } from './routes/pharmacy.js';
 import { vaccinationRoutes } from './routes/vaccinations.js';
 import { setupRoutes } from './routes/setup.js';
 import { cronRoutes } from './routes/cron.js';
+import { outboxRoutes } from './routes/outbox.js';
 import { queueSocketRoutes } from './routes/queue-socket.js';
 import { checkinRoutes } from './routes/checkin.js';
 import { reportExtractionRoutes } from './routes/report-extraction.js';
@@ -327,6 +328,7 @@ await app.register(
     await hrRosterRoutes(api);
     await bloodBankRoutes(api);
     await bloodColdChainRoutes(api);
+    await outboxRoutes(api);
     await theatreRoutes(api);
     await observationRoutes(api);
     await clinicalNoteRoutes(api);

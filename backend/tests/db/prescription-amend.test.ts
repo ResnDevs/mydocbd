@@ -6,6 +6,7 @@ import { seedRbac } from '@connected-care/db';
 import { prescriptionRoutes } from '../../apps/api/src/routes/prescriptions.js';
 import { pharmacyRoutes } from '../../apps/api/src/routes/pharmacy.js';
 import { deleteOrganization } from '../../apps/api/src/lib/organization.js';
+import { senders } from '../../apps/api/src/services/outbox.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -81,6 +82,26 @@ async function issued(names: string[]) {
 }
 const amend = (id: string, body: Record<string, unknown>, token = doctorToken) => call('POST', `/prescriptions/${id}/amend`, body, token);
 const row = (id: string) => prisma.prescription.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+
+describe('the prescription SMS', () => {
+  it('is queued when the gateway fails, and the prescription says it was not sent', async () => {
+    const real = senders.sms;
+    senders.sms = async () => {
+      throw new Error('gateway down');
+    };
+    try {
+      const draft = await call('POST', '/prescriptions', { patientId, dx: 'Cough', lines: [line('Honey')] });
+      const res = await call('POST', `/prescriptions/${draft.json().id}/issue`, {});
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json().sms.sent).toBe(false);
+      const id = draft.json().id as string;
+      expect((await prisma.prescription.findUniqueOrThrow({ where: { id } })).smsSentAt).toBeNull();
+      expect(await prisma.notificationOutbox.findUniqueOrThrow({ where: { eventKey: `rx-sms:${id}` } })).toMatchObject({ status: 'pending', lastError: 'gateway down', channel: 'sms' });
+    } finally {
+      senders.sms = real;
+    }
+  });
+});
 
 describe('correcting an issued prescription', () => {
   it('issues a correction that names the original, and marks the original amended without changing it', async () => {

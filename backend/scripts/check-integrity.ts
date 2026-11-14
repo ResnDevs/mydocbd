@@ -582,6 +582,23 @@ export function rules(prisma: PrismaClient): Rule[] {
           AND r."inRange" <> CASE f."kind" WHEN 'red_cells' THEN r."celsius" BETWEEN 2 AND 6 WHEN 'platelets' THEN r."celsius" BETWEEN 20 AND 24 ELSE r."celsius" <= -25 END`,
     },
     {
+      rule: 'outbox-recipient-in-its-clinic',
+      why: "a clinic's push goes to its own staff and patients; one queued under a clinic for another clinic's user puts this clinic's message on someone else's phone, and its delivery log in the wrong clinic",
+      query: (org) => prisma.$queryRaw`
+        SELECT o."id", o."eventKey" || ' queued for a user ' || CASE WHEN u."id" IS NULL THEN 'who does not exist' ELSE 'of another clinic' END AS detail
+        FROM "NotificationOutbox" o LEFT JOIN "User" u ON u."id" = o."recipient"
+        WHERE o."channel" = 'push' AND o."organizationId" IS NOT NULL AND (${org}::text IS NULL OR o."organizationId" = ${org})
+          AND (u."id" IS NULL OR u."organizationId" <> o."organizationId")`,
+    },
+    {
+      rule: 'outbox-not-stalled',
+      why: 'a message still waiting a day after it was due means nothing is draining the outbox (the scheduled job is not being called) and a failed reminder or call-out was never retried',
+      query: (org) => prisma.$queryRaw`
+        SELECT "id", "channel" || ' ' || split_part("eventKey", ':', 1) || ' due since ' || to_char("nextAttemptAt", 'YYYY-MM-DD HH24:MI') || ', ' || "attempts" || ' attempt(s)' AS detail
+        FROM "NotificationOutbox"
+        WHERE "status" = 'pending' AND "nextAttemptAt" < now() - interval '1 day' AND (${org}::text IS NULL OR "organizationId" = ${org})`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

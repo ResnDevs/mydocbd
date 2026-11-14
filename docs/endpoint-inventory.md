@@ -10,11 +10,11 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**640 endpoints** across 59 route files.
+**642 endpoints** across 60 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 433 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 435 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 94 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
@@ -22,7 +22,7 @@ is, because only it runs two organisations against the real handlers.
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | GLOBAL_REFERENCE | 2 | reads only shared reference tables (subscription plans, the permission vocabulary) that hold no clinic's data |
 
-## ORG_SCOPED (433)
+## ORG_SCOPED (435)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -67,7 +67,7 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/admin/roles/:id` | `requirePermission('role:administer')` | params, body | accessRole, accessRolePermission | organizationId, user.orgId | [roles.ts:216](../backend/apps/api/src/routes/roles.ts#L216) |
 | GET | `/api/v1/admin/settings` | `requirePermission('org:read')` | — | organization | user.orgId | [cms.ts:106](../backend/apps/api/src/routes/cms.ts#L106) |
 | PUT | `/api/v1/admin/settings` | `requirePermission('org:administer')` | body | — | user.orgId | [cms.ts:111](../backend/apps/api/src/routes/cms.ts#L111) |
-| GET | `/api/v1/admin/staff` | `requirePermission('user:read')` | — | user, chamber | organizationId, user.orgId | [dashboard.ts:751](../backend/apps/api/src/routes/dashboard.ts#L751) |
+| GET | `/api/v1/admin/staff` | `requirePermission('user:read')` | — | user, chamber | organizationId, user.orgId | [dashboard.ts:753](../backend/apps/api/src/routes/dashboard.ts#L753) |
 | POST | `/api/v1/admin/staff` | `requirePermission('user:administer')` | body | user, auditLog | organizationId, user.orgId | [admin-mgmt.ts:149](../backend/apps/api/src/routes/admin-mgmt.ts#L149) |
 | POST | `/api/v1/admin/staff/invites` | `requirePermission('user:administer')` | body | doctorProfile | organizationId, user.orgId | [admin-mgmt.ts:185](../backend/apps/api/src/routes/admin-mgmt.ts#L185) |
 | GET | `/api/v1/admin/theme` | `requirePermission('org:read')` | — | — | user.orgId | [cms.ts:119](../backend/apps/api/src/routes/cms.ts#L119) |
@@ -77,17 +77,17 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/admin/users/:userId/roles` | `requirePermission('role:administer')` | params | user, userAccessRole | organizationId, user.orgId | [roles.ts:280](../backend/apps/api/src/routes/roles.ts#L280) |
 | POST | `/api/v1/admin/users/:userId/roles` | `requirePermission('role:administer')` | params, body | user, accessRole, department, ward +1 | organizationId, user.orgId | [roles.ts:314](../backend/apps/api/src/routes/roles.ts#L314) |
 | DELETE | `/api/v1/admin/users/:userId/roles/:grantId` | `requirePermission('role:administer')` | params | userAccessRole | organizationId, user.orgId | [roles.ts:387](../backend/apps/api/src/routes/roles.ts#L387) |
-| GET | `/api/v1/admissions/:id/fluids` | `requirePermission('vitals:read')` + requireActiveSubscription | params, query | admission, fluidEntry | organizationId, user.orgId | [observations.ts:333](../backend/apps/api/src/routes/observations.ts#L333) |
-| POST | `/api/v1/admissions/:id/fluids` | `requirePermission('vitals:create')` + requireActiveSubscription | params, body | fluidEntry | organizationId, user.orgId | [observations.ts:321](../backend/apps/api/src/routes/observations.ts#L321) |
-| GET | `/api/v1/admissions/:id/infusions` | `requirePermission('vitals:read')` + requireActiveSubscription | params | admission, infusion | organizationId, user.orgId | [observations.ts:465](../backend/apps/api/src/routes/observations.ts#L465) |
-| POST | `/api/v1/admissions/:id/infusions` | `requirePermission('medication:administer_dose', 'vitals:create')` + requireActiveSubscription | params, body | infusion | organizationId, user.orgId | [observations.ts:421](../backend/apps/api/src/routes/observations.ts#L421) |
-| POST | `/api/v1/admissions/:id/infusions/:infusionId/rate` | `requirePermission('medication:administer_dose', 'vitals:create')` + requireActiveSubscription | params, body | infusionRate, infusion | user.orgId | [observations.ts:448](../backend/apps/api/src/routes/observations.ts#L448) |
-| POST | `/api/v1/admissions/:id/infusions/:infusionId/stop` | `requirePermission('medication:administer_dose', 'vitals:create')` + requireActiveSubscription | params | infusion | user.orgId | [observations.ts:456](../backend/apps/api/src/routes/observations.ts#L456) |
-| GET | `/api/v1/admissions/:id/observations` | `requirePermission('vitals:read')` + requireActiveSubscription | params | admission, observation | organizationId, user.orgId | [observations.ts:161](../backend/apps/api/src/routes/observations.ts#L161) |
-| POST | `/api/v1/admissions/:id/observations` | `requirePermission('vitals:create')` + requireActiveSubscription | params, body | admission, observation, wardOnCall, escalationAlert | organizationId, user.orgId | [observations.ts:95](../backend/apps/api/src/routes/observations.ts#L95) |
-| PUT | `/api/v1/admissions/:id/spo2-scale` | `requirePermission('encounter:create')` + requireActiveSubscription | params, body | admission, auditLog | organizationId, user.orgId | [observations.ts:213](../backend/apps/api/src/routes/observations.ts#L213) |
-| GET | `/api/v1/admissions/:id/ventilation` | `requirePermission('vitals:read')` + requireActiveSubscription | params | admission, ventilatorSetting | organizationId, user.orgId | [observations.ts:383](../backend/apps/api/src/routes/observations.ts#L383) |
-| POST | `/api/v1/admissions/:id/ventilation` | `requirePermission('vitals:create')` + requireActiveSubscription | params, body | ventilatorSetting | organizationId, user.orgId | [observations.ts:349](../backend/apps/api/src/routes/observations.ts#L349) |
+| GET | `/api/v1/admissions/:id/fluids` | `requirePermission('vitals:read')` + requireActiveSubscription | params, query | admission, fluidEntry | organizationId, user.orgId | [observations.ts:335](../backend/apps/api/src/routes/observations.ts#L335) |
+| POST | `/api/v1/admissions/:id/fluids` | `requirePermission('vitals:create')` + requireActiveSubscription | params, body | fluidEntry | organizationId, user.orgId | [observations.ts:323](../backend/apps/api/src/routes/observations.ts#L323) |
+| GET | `/api/v1/admissions/:id/infusions` | `requirePermission('vitals:read')` + requireActiveSubscription | params | admission, infusion | organizationId, user.orgId | [observations.ts:467](../backend/apps/api/src/routes/observations.ts#L467) |
+| POST | `/api/v1/admissions/:id/infusions` | `requirePermission('medication:administer_dose', 'vitals:create')` + requireActiveSubscription | params, body | infusion | organizationId, user.orgId | [observations.ts:423](../backend/apps/api/src/routes/observations.ts#L423) |
+| POST | `/api/v1/admissions/:id/infusions/:infusionId/rate` | `requirePermission('medication:administer_dose', 'vitals:create')` + requireActiveSubscription | params, body | infusionRate, infusion | user.orgId | [observations.ts:450](../backend/apps/api/src/routes/observations.ts#L450) |
+| POST | `/api/v1/admissions/:id/infusions/:infusionId/stop` | `requirePermission('medication:administer_dose', 'vitals:create')` + requireActiveSubscription | params | infusion | user.orgId | [observations.ts:458](../backend/apps/api/src/routes/observations.ts#L458) |
+| GET | `/api/v1/admissions/:id/observations` | `requirePermission('vitals:read')` + requireActiveSubscription | params | admission, observation | organizationId, user.orgId | [observations.ts:163](../backend/apps/api/src/routes/observations.ts#L163) |
+| POST | `/api/v1/admissions/:id/observations` | `requirePermission('vitals:create')` + requireActiveSubscription | params, body | admission, observation, wardOnCall, escalationAlert | organizationId, user.orgId | [observations.ts:96](../backend/apps/api/src/routes/observations.ts#L96) |
+| PUT | `/api/v1/admissions/:id/spo2-scale` | `requirePermission('encounter:create')` + requireActiveSubscription | params, body | admission, auditLog | organizationId, user.orgId | [observations.ts:215](../backend/apps/api/src/routes/observations.ts#L215) |
+| GET | `/api/v1/admissions/:id/ventilation` | `requirePermission('vitals:read')` + requireActiveSubscription | params | admission, ventilatorSetting | organizationId, user.orgId | [observations.ts:385](../backend/apps/api/src/routes/observations.ts#L385) |
+| POST | `/api/v1/admissions/:id/ventilation` | `requirePermission('vitals:create')` + requireActiveSubscription | params, body | ventilatorSetting | organizationId, user.orgId | [observations.ts:351](../backend/apps/api/src/routes/observations.ts#L351) |
 | POST | `/api/v1/ai/scribe` | `requireRole('doctor')` + requireActiveSubscription | body | patient, prescription | organizationId, user.orgId | [ai.ts:103](../backend/apps/api/src/routes/ai.ts#L103) |
 | GET | `/api/v1/appointment-slots` | `requireAuth` | query | appointmentSlot | organizationId, user.orgId | [appointments.ts:434](../backend/apps/api/src/routes/appointments.ts#L434) |
 | POST | `/api/v1/appointment-slots` | `requirePermission('slot:administer')` + requireActiveSubscription | body | doctorProfile, chamber, appointmentSlot | organizationId, user.orgId | [appointments.ts:465](../backend/apps/api/src/routes/appointments.ts#L465) |
@@ -149,10 +149,10 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/chambers` | `requireAuth` | params, query, body | doctorProfile, chamber, assistantProfile, doctorAssistantLink +3 | organizationId, user.orgId | [assistants.ts:13](../backend/apps/api/src/routes/assistants.ts#L13) |
 | GET | `/api/v1/chambers/:id/checkin-code` | `requirePermission('checkin:administer')` | params | chamber | organizationId, user.orgId | [checkin.ts:167](../backend/apps/api/src/routes/checkin.ts#L167) |
 | POST | `/api/v1/chambers/:id/checkin-code` | `requirePermission('checkin:administer')` | params, body | chamber, auditLog | organizationId, user.orgId | [checkin.ts:181](../backend/apps/api/src/routes/checkin.ts#L181) |
-| GET | `/api/v1/dashboard/admin` | `requireRole('admin')` | — | patient, doctorProfile, prescription, chamber +1 | organizationId, user.orgId, isPlatformAdminUser | [dashboard.ts:613](../backend/apps/api/src/routes/dashboard.ts#L613) |
-| GET | `/api/v1/dashboard/admin/analytics` | `requireRole('admin')` | — | prescription | organizationId, user.orgId | [dashboard.ts:722](../backend/apps/api/src/routes/dashboard.ts#L722) |
-| GET | `/api/v1/dashboard/assistant` | `requireRole('assistant')` | — | assistantProfile, queueEntry, appointmentRequest, appointment | organizationId, user.orgId | [dashboard.ts:554](../backend/apps/api/src/routes/dashboard.ts#L554) |
-| GET | `/api/v1/dashboard/doctor` | `requireRole('doctor')` | — | doctorProfile, chamber, patient, appointmentRequest +5 | organizationId, user.orgId | [dashboard.ts:390](../backend/apps/api/src/routes/dashboard.ts#L390) |
+| GET | `/api/v1/dashboard/admin` | `requireRole('admin')` | — | patient, doctorProfile, prescription, chamber +1 | organizationId, user.orgId, isPlatformAdminUser | [dashboard.ts:615](../backend/apps/api/src/routes/dashboard.ts#L615) |
+| GET | `/api/v1/dashboard/admin/analytics` | `requireRole('admin')` | — | prescription | organizationId, user.orgId | [dashboard.ts:724](../backend/apps/api/src/routes/dashboard.ts#L724) |
+| GET | `/api/v1/dashboard/assistant` | `requireRole('assistant')` | — | assistantProfile, queueEntry, appointmentRequest, appointment | organizationId, user.orgId | [dashboard.ts:556](../backend/apps/api/src/routes/dashboard.ts#L556) |
+| GET | `/api/v1/dashboard/doctor` | `requireRole('doctor')` | — | doctorProfile, chamber, patient, appointmentRequest +5 | organizationId, user.orgId | [dashboard.ts:392](../backend/apps/api/src/routes/dashboard.ts#L392) |
 | GET | `/api/v1/desk/billing` | `requirePermission('invoice:read')` | — | appointment | organizationId, user.orgId | [desk.ts:30](../backend/apps/api/src/routes/desk.ts#L30) |
 | POST | `/api/v1/desk/billing` | `requirePermission('invoice:create')` | body | patient, assistantProfile, appointment, auditLog | organizationId, user.orgId | [desk.ts:84](../backend/apps/api/src/routes/desk.ts#L84) |
 | PATCH | `/api/v1/desk/billing/:appointmentId` | `requirePermission('payment:record')` | params | appointment | organizationId, user.orgId | [desk.ts:149](../backend/apps/api/src/routes/desk.ts#L149) |
@@ -314,9 +314,11 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/notes/:id` | `requirePermission('note:create')` + requireActiveSubscription | params, body | clinicalNote | organizationId, user.orgId | [clinical-notes.ts:78](../backend/apps/api/src/routes/clinical-notes.ts#L78) |
 | POST | `/api/v1/notes/:id/amend` | `requirePermission('note:amend')` + requireActiveSubscription | params, body | — | organizationId, user.orgId | [clinical-notes.ts:111](../backend/apps/api/src/routes/clinical-notes.ts#L111) |
 | POST | `/api/v1/notes/:id/sign` | `requirePermission('note:sign')` + requireActiveSubscription | params | clinicalNote | organizationId, user.orgId | [clinical-notes.ts:96](../backend/apps/api/src/routes/clinical-notes.ts#L96) |
-| GET | `/api/v1/observations/board` | `requirePermission('admission:read') + requirePermission('vitals:read')` + requireActiveSubscription | query | admission | organizationId, user.orgId | [observations.ts:173](../backend/apps/api/src/routes/observations.ts#L173) |
-| GET | `/api/v1/observations/escalations` | `requirePermission('vitals:read')` + requireActiveSubscription | query | escalationAlert | organizationId, user.orgId | [observations.ts:228](../backend/apps/api/src/routes/observations.ts#L228) |
-| POST | `/api/v1/observations/escalations/:id/acknowledge` | `requirePermission('encounter:create')` + requireActiveSubscription | params, body | escalationAlert | organizationId, user.orgId | [observations.ts:261](../backend/apps/api/src/routes/observations.ts#L261) |
+| GET | `/api/v1/notifications/outbox` | `requirePermission('integration:administer')` + requireActiveSubscription | query | notificationOutbox | organizationId, user.orgId | [outbox.ts:25](../backend/apps/api/src/routes/outbox.ts#L25) |
+| POST | `/api/v1/notifications/outbox/:id/retry` | `requirePermission('integration:administer')` + requireActiveSubscription | params | notificationOutbox | organizationId, user.orgId | [outbox.ts:53](../backend/apps/api/src/routes/outbox.ts#L53) |
+| GET | `/api/v1/observations/board` | `requirePermission('admission:read') + requirePermission('vitals:read')` + requireActiveSubscription | query | admission | organizationId, user.orgId | [observations.ts:175](../backend/apps/api/src/routes/observations.ts#L175) |
+| GET | `/api/v1/observations/escalations` | `requirePermission('vitals:read')` + requireActiveSubscription | query | escalationAlert | organizationId, user.orgId | [observations.ts:230](../backend/apps/api/src/routes/observations.ts#L230) |
+| POST | `/api/v1/observations/escalations/:id/acknowledge` | `requirePermission('encounter:create')` + requireActiveSubscription | params, body | escalationAlert | organizationId, user.orgId | [observations.ts:263](../backend/apps/api/src/routes/observations.ts#L263) |
 | GET | `/api/v1/org/activity` | `requirePermission('report:read')` | — | appointment, appointmentRequest, prescription, chamber | organizationId, user.orgId | [org.ts:71](../backend/apps/api/src/routes/org.ts#L71) |
 | POST | `/api/v1/org/announcements` | `requirePermission('org:administer')` | body | user, notification | organizationId, user.orgId | [org.ts:174](../backend/apps/api/src/routes/org.ts#L174) |
 | GET | `/api/v1/org/billing` | `requirePermission('ledger:read')` | — | — | user.orgId | [org.ts:217](../backend/apps/api/src/routes/org.ts#L217) |
@@ -366,7 +368,7 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/patients/:id/vitals/history` | `requireAuth` | params | patient, vitalReading | organizationId, user.orgId | [patients.ts:224](../backend/apps/api/src/routes/patients.ts#L224) |
 | GET | `/api/v1/patients/:patientId/intake` | `requirePermission('intake:read')` | params | patient, intakeForm | organizationId, user.orgId | [intake.ts:77](../backend/apps/api/src/routes/intake.ts#L77) |
 | PATCH | `/api/v1/patients/:patientId/intake/:id/reviewed` | `requirePermission('intake:review')` | params | intakeForm | organizationId, user.orgId | [intake.ts:90](../backend/apps/api/src/routes/intake.ts#L90) |
-| GET | `/api/v1/patients/:patientId/prescriptions/draft` | `requirePermission('prescription:read')` | params | patient, doctorProfile, prescription, refillRequest +1 | organizationId, user.orgId | [prescriptions.ts:664](../backend/apps/api/src/routes/prescriptions.ts#L664) |
+| GET | `/api/v1/patients/:patientId/prescriptions/draft` | `requirePermission('prescription:read')` | params | patient, doctorProfile, prescription, refillRequest +1 | organizationId, user.orgId | [prescriptions.ts:671](../backend/apps/api/src/routes/prescriptions.ts#L671) |
 | GET | `/api/v1/patients/duplicates` | `requirePermission('patient:merge')` + requireActiveSubscription | — | patient | organizationId, user.orgId | [patient-merge.ts:38](../backend/apps/api/src/routes/patient-merge.ts#L38) |
 | GET | `/api/v1/patients/resolve/:id` | `requirePermission('patient:read')` + requireActiveSubscription | params | patient, patientAlias | organizationId, user.orgId | [patient-merge.ts:115](../backend/apps/api/src/routes/patient-merge.ts#L115) |
 | GET | `/api/v1/patients/search` | `requireAuth` | query | patient | organizationId, user.orgId | [patients.ts:75](../backend/apps/api/src/routes/patients.ts#L75) |
@@ -374,13 +376,13 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/pharmacy/orders/:id` | `requirePermission('pharmacy:dispense')` + requireActiveSubscription | params, body | pharmacyOrder, prescription, inventoryItem | organizationId, user.orgId | [pharmacy.ts:251](../backend/apps/api/src/routes/pharmacy.ts#L251) |
 | POST | `/api/v1/pharmacy/orders/:id/dispense` | `requirePermission('pharmacy:dispense')` + requireActiveSubscription | params, body | — | organizationId, user.orgId | [pharmacy.ts:152](../backend/apps/api/src/routes/pharmacy.ts#L152) |
 | POST | `/api/v1/pharmacy/orders/:id/returns` | `requirePermission('pharmacy:dispense')` + requireActiveSubscription | params, body | — | organizationId, user.orgId | [pharmacy.ts:207](../backend/apps/api/src/routes/pharmacy.ts#L207) |
-| POST | `/api/v1/prescriptions` | `requirePermission('prescription:create')` | body | patient, doctorProfile, prescription | organizationId, user.orgId | [prescriptions.ts:171](../backend/apps/api/src/routes/prescriptions.ts#L171) |
-| GET | `/api/v1/prescriptions/:id` | `requireAuth` | params | prescription | organizationId, user.orgId | [prescriptions.ts:704](../backend/apps/api/src/routes/prescriptions.ts#L704) |
-| PUT | `/api/v1/prescriptions/:id` | `requirePermission('prescription:update')` | params, body | doctorProfile, prescription | organizationId, user.orgId | [prescriptions.ts:211](../backend/apps/api/src/routes/prescriptions.ts#L211) |
-| POST | `/api/v1/prescriptions/:id/amend` | `requirePermission('prescription:issue')` + requireActiveSubscription | params, body | doctorProfile, prescription | organizationId, user.orgId | [prescriptions.ts:507](../backend/apps/api/src/routes/prescriptions.ts#L507) |
-| POST | `/api/v1/prescriptions/:id/issue` | `requirePermission('prescription:issue')` + requireActiveSubscription | params, body | doctorProfile, prescription, historyEvent, patientProfile +3 | organizationId, user.orgId | [prescriptions.ts:262](../backend/apps/api/src/routes/prescriptions.ts#L262) |
-| POST | `/api/v1/prescriptions/:id/resend-sms` | `requirePermission('prescription:resend')` | params | prescription | organizationId, user.orgId, isPlatformAdminUser | [prescriptions.ts:644](../backend/apps/api/src/routes/prescriptions.ts#L644) |
-| POST | `/api/v1/prescriptions/:id/void` | `requirePermission('prescription:void')` | params | doctorProfile, prescription, auditLog | organizationId, user.orgId, isPlatformAdminUser | [prescriptions.ts:449](../backend/apps/api/src/routes/prescriptions.ts#L449) |
+| POST | `/api/v1/prescriptions` | `requirePermission('prescription:create')` | body | patient, doctorProfile, prescription | organizationId, user.orgId | [prescriptions.ts:172](../backend/apps/api/src/routes/prescriptions.ts#L172) |
+| GET | `/api/v1/prescriptions/:id` | `requireAuth` | params | prescription | organizationId, user.orgId | [prescriptions.ts:711](../backend/apps/api/src/routes/prescriptions.ts#L711) |
+| PUT | `/api/v1/prescriptions/:id` | `requirePermission('prescription:update')` | params, body | doctorProfile, prescription | organizationId, user.orgId | [prescriptions.ts:212](../backend/apps/api/src/routes/prescriptions.ts#L212) |
+| POST | `/api/v1/prescriptions/:id/amend` | `requirePermission('prescription:issue')` + requireActiveSubscription | params, body | doctorProfile, prescription | organizationId, user.orgId | [prescriptions.ts:511](../backend/apps/api/src/routes/prescriptions.ts#L511) |
+| POST | `/api/v1/prescriptions/:id/issue` | `requirePermission('prescription:issue')` + requireActiveSubscription | params, body | doctorProfile, prescription, historyEvent, patientProfile +3 | organizationId, user.orgId | [prescriptions.ts:263](../backend/apps/api/src/routes/prescriptions.ts#L263) |
+| POST | `/api/v1/prescriptions/:id/resend-sms` | `requirePermission('prescription:resend')` | params | prescription | organizationId, user.orgId, isPlatformAdminUser | [prescriptions.ts:649](../backend/apps/api/src/routes/prescriptions.ts#L649) |
+| POST | `/api/v1/prescriptions/:id/void` | `requirePermission('prescription:void')` | params | doctorProfile, prescription, auditLog | organizationId, user.orgId, isPlatformAdminUser | [prescriptions.ts:453](../backend/apps/api/src/routes/prescriptions.ts#L453) |
 | GET | `/api/v1/procurement/contracts` | `requirePermission('supplier:administer', 'purchaseorder:create', 'ledger:read')` + requireActiveSubscription | query | supplierContract | organizationId, user.orgId | [procurement.ts:662](../backend/apps/api/src/routes/procurement.ts#L662) |
 | POST | `/api/v1/procurement/contracts` | `requirePermission('supplier:administer')` + requireActiveSubscription | body | supplier | organizationId, user.orgId | [procurement.ts:674](../backend/apps/api/src/routes/procurement.ts#L674) |
 | POST | `/api/v1/procurement/contracts/:id/end` | `requirePermission('supplier:administer')` + requireActiveSubscription | params | supplierContract | organizationId, user.orgId | [procurement.ts:700](../backend/apps/api/src/routes/procurement.ts#L700) |
@@ -416,9 +418,9 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/queue/stats` | `requireAuth` | query | — | user.orgId | [queue.ts:36](../backend/apps/api/src/routes/queue.ts#L36) |
 | POST | `/api/v1/record-shares/import` | `requirePermission('recordshare:import')` | body | user | user.orgId | [record-share.ts:137](../backend/apps/api/src/routes/record-share.ts#L137) |
 | GET | `/api/v1/record-shares/lookup` | `requirePermission('recordshare:lookup')` | query | user | user.orgId | [record-share.ts:69](../backend/apps/api/src/routes/record-share.ts#L69) |
-| GET | `/api/v1/refills` | `requirePermission('refill:read')` | — | refillRequest | organizationId, user.orgId | [prescriptions.ts:723](../backend/apps/api/src/routes/prescriptions.ts#L723) |
-| POST | `/api/v1/refills/:id/approve` | `requirePermission('refill:approve')` | params | refillRequest, prescription, patientProfile, patient | organizationId, user.orgId | [prescriptions.ts:744](../backend/apps/api/src/routes/prescriptions.ts#L744) |
-| POST | `/api/v1/refills/:id/decline` | `requirePermission('refill:approve')` | params | refillRequest, patientProfile | organizationId, user.orgId | [prescriptions.ts:801](../backend/apps/api/src/routes/prescriptions.ts#L801) |
+| GET | `/api/v1/refills` | `requirePermission('refill:read')` | — | refillRequest | organizationId, user.orgId | [prescriptions.ts:730](../backend/apps/api/src/routes/prescriptions.ts#L730) |
+| POST | `/api/v1/refills/:id/approve` | `requirePermission('refill:approve')` | params | refillRequest, prescription, patientProfile, patient | organizationId, user.orgId | [prescriptions.ts:751](../backend/apps/api/src/routes/prescriptions.ts#L751) |
+| POST | `/api/v1/refills/:id/decline` | `requirePermission('refill:approve')` | params | refillRequest, patientProfile | organizationId, user.orgId | [prescriptions.ts:807](../backend/apps/api/src/routes/prescriptions.ts#L807) |
 | GET | `/api/v1/reports/:id/extraction` | `requirePermission('extraction:read')` | params | — | user.orgId | [report-extraction.ts:18](../backend/apps/api/src/routes/report-extraction.ts#L18) |
 | PATCH | `/api/v1/reports/:id/extraction` | `requirePermission('extraction:correct')` | params, body | reportValue, reportExtraction, auditLog | organizationId, user.orgId | [report-extraction.ts:107](../backend/apps/api/src/routes/report-extraction.ts#L107) |
 | POST | `/api/v1/reports/:id/extraction` | `requirePermission('extraction:run')` | params | — | user.orgId | [report-extraction.ts:48](../backend/apps/api/src/routes/report-extraction.ts#L48) |
@@ -448,9 +450,9 @@ is, because only it runs two organisations against the real handlers.
 | PATCH | `/api/v1/theatres/:id` | `requirePermission('theatre:administer')` + requireActiveSubscription | params, body | theatre | organizationId, user.orgId | [theatre.ts:239](../backend/apps/api/src/routes/theatre.ts#L239) |
 | GET | `/api/v1/vaccinations` | `requirePermission('vaccination:read')` + requireActiveSubscription | query | vaccinationRecord | organizationId, user.orgId | [vaccinations.ts:100](../backend/apps/api/src/routes/vaccinations.ts#L100) |
 | GET | `/api/v1/vitals/alerts` | `requirePermission('vitals:read')` | — | vitalReading | organizationId, user.orgId | [patients.ts:187](../backend/apps/api/src/routes/patients.ts#L187) |
-| GET | `/api/v1/wards/:id/on-call` | `requirePermission('ward:read')` + requireActiveSubscription | params | wardOnCall | user.orgId | [observations.ts:283](../backend/apps/api/src/routes/observations.ts#L283) |
-| POST | `/api/v1/wards/:id/on-call` | `requirePermission('ward:administer')` + requireActiveSubscription | params, body | user, wardOnCall | organizationId, user.orgId | [observations.ts:291](../backend/apps/api/src/routes/observations.ts#L291) |
-| DELETE | `/api/v1/wards/:id/on-call/:entryId` | `requirePermission('ward:administer')` + requireActiveSubscription | params | wardOnCall | organizationId, user.orgId | [observations.ts:306](../backend/apps/api/src/routes/observations.ts#L306) |
+| GET | `/api/v1/wards/:id/on-call` | `requirePermission('ward:read')` + requireActiveSubscription | params | wardOnCall | user.orgId | [observations.ts:285](../backend/apps/api/src/routes/observations.ts#L285) |
+| POST | `/api/v1/wards/:id/on-call` | `requirePermission('ward:administer')` + requireActiveSubscription | params, body | user, wardOnCall | organizationId, user.orgId | [observations.ts:293](../backend/apps/api/src/routes/observations.ts#L293) |
+| DELETE | `/api/v1/wards/:id/on-call/:entryId` | `requirePermission('ward:administer')` + requireActiveSubscription | params | wardOnCall | organizationId, user.orgId | [observations.ts:308](../backend/apps/api/src/routes/observations.ts#L308) |
 | GET | `/api/v1/work-orders` | `requirePermission('equipment:read')` + requireActiveSubscription | query | workOrder | organizationId, user.orgId | [work-orders.ts:62](../backend/apps/api/src/routes/work-orders.ts#L62) |
 | POST | `/api/v1/work-orders` | `requirePermission('equipment:read')` + requireActiveSubscription | body | equipment, workOrder | organizationId, user.orgId | [work-orders.ts:75](../backend/apps/api/src/routes/work-orders.ts#L75) |
 | POST | `/api/v1/work-orders/:id/assign` | `requirePermission('equipment:administer')` + requireActiveSubscription | params, body | — | user.orgId | [work-orders.ts:98](../backend/apps/api/src/routes/work-orders.ts#L98) |
@@ -486,7 +488,7 @@ is, because only it runs two organisations against the real handlers.
 | POST | `/api/v1/auth/change-password` | `requireAuth` | body | — | — | [auth.ts:341](../backend/apps/api/src/routes/auth.ts#L341) |
 | PATCH | `/api/v1/auth/me/contact` | `requireAuth` | body | — | — | [auth.ts:346](../backend/apps/api/src/routes/auth.ts#L346) |
 | GET | `/api/v1/billing/methods` | `requireRole('doctor', 'admin')` | — | — | — | [payments.ts:137](../backend/apps/api/src/routes/payments.ts#L137) |
-| GET | `/api/v1/doctor/analytics` | `requireRole('doctor')` | — | doctorProfile, chamber, prescription, appointment | — | [dashboard.ts:273](../backend/apps/api/src/routes/dashboard.ts#L273) |
+| GET | `/api/v1/doctor/analytics` | `requireRole('doctor')` | — | doctorProfile, chamber, prescription, appointment | — | [dashboard.ts:275](../backend/apps/api/src/routes/dashboard.ts#L275) |
 | POST | `/api/v1/doctor/blood-donation` | `requireRole('doctor')` | — | doctorProfile | — | [dashboard.ts:146](../backend/apps/api/src/routes/dashboard.ts#L146) |
 | GET | `/api/v1/doctor/follow-ups` | `requireRole('doctor')` | — | doctorProfile, prescription | — | [dashboard.ts:206](../backend/apps/api/src/routes/dashboard.ts#L206) |
 | PATCH | `/api/v1/doctor/profile` | `requireRole('doctor')` | body | doctorProfile, user | — | [dashboard.ts:104](../backend/apps/api/src/routes/dashboard.ts#L104) |
@@ -663,12 +665,12 @@ is, because only it runs two organisations against the real handlers.
 | POST | `/api/v1/blood/requests` | `none` | body | bloodRequest | organizationId | [blood-support.ts:76](../backend/apps/api/src/routes/blood-support.ts#L76) |
 | GET | `/api/v1/blood/stats` | `none` | query | bloodDonor | organizationId | [blood-support.ts:42](../backend/apps/api/src/routes/blood-support.ts#L42) |
 | GET | `/api/v1/content` | `none` | query | — | — | [cms.ts:9](../backend/apps/api/src/routes/cms.ts#L9) |
-| GET | `/api/v1/internal/cron/reminders` | `none` | — | — | — | [cron.ts:37](../backend/apps/api/src/routes/cron.ts#L37) |
+| GET | `/api/v1/internal/cron/reminders` | `none` | — | — | — | [cron.ts:41](../backend/apps/api/src/routes/cron.ts#L41) |
 | GET | `/api/v1/public/checkin/:token` | `none` | params | chamber | — | [checkin.ts:55](../backend/apps/api/src/routes/checkin.ts#L55) |
 | POST | `/api/v1/public/checkin/:token` | `none` | params, body | chamber, patient, queueEntry, auditLog | organizationId | [checkin.ts:78](../backend/apps/api/src/routes/checkin.ts#L78) |
 | GET | `/api/v1/push/config` | `none` | — | organization | — | [push.ts:7](../backend/apps/api/src/routes/push.ts#L7) |
-| GET | `/api/v1/rx/:token` | `none` | params, body | prescription, doctorProfile, organization, patient +6 | organizationId, user.orgId, isPlatformAdminUser | [prescriptions.ts:86](../backend/apps/api/src/routes/prescriptions.ts#L86) |
-| GET | `/api/v1/rx/:token/signature` | `none` | params | prescription, doctorProfile, organization | organizationId | [prescriptions.ts:148](../backend/apps/api/src/routes/prescriptions.ts#L148) |
+| GET | `/api/v1/rx/:token` | `none` | params, body | prescription, doctorProfile, organization, patient +6 | organizationId, user.orgId, isPlatformAdminUser | [prescriptions.ts:87](../backend/apps/api/src/routes/prescriptions.ts#L87) |
+| GET | `/api/v1/rx/:token/signature` | `none` | params | prescription, doctorProfile, organization | organizationId | [prescriptions.ts:149](../backend/apps/api/src/routes/prescriptions.ts#L149) |
 | GET | `/api/v1/theme` | `none` | query | organization | — | [cms.ts:16](../backend/apps/api/src/routes/cms.ts#L16) |
 | GET | `/api/v1/ws/queue` | `none` | query | — | — | [queue-socket.ts:22](../backend/apps/api/src/routes/queue-socket.ts#L22) |
 | POST | `/setup/ensure-drugs` | `none` | — | — | — | [setup.ts:97](../backend/apps/api/src/routes/setup.ts#L97) |

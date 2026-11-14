@@ -346,6 +346,14 @@ beforeAll(async () => {
     const held = await bu('HELD', { status: clean ? 'available' : 'issued' });
     await prisma.bloodColdChainHold.create({ data: { organizationId: t.org, unitId: held.id, readingId: reading.id, ...(clean && { decision: 'keep', note: 'ok', decidedById: 'x', decidedByName: 'x', decidedAt: new Date() }) } });
   }
+
+  // The outbox. Clean: a push to the clinic's own doctor, sent, and one
+  // waiting for its next try. Dirty: a push queued for the other clinic's
+  // doctor, and a message two days past due.
+  for (const [t, clean] of [[c, true], [d, false]] as const) {
+    await prisma.notificationOutbox.create({ data: { organizationId: t.org, eventKey: `integ-push-${t.org}`, channel: 'push', recipient: clean ? t.doctorUser : c.doctorUser, body: 'b', status: 'sent', attempts: 1, sentAt: new Date() } });
+    await prisma.notificationOutbox.create({ data: { organizationId: t.org, eventKey: `integ-sms-${t.org}`, channel: 'sms', recipient: '01700000000', body: 'b', attempts: 2, nextAttemptAt: clean ? daysAgo(-1) : daysAgo(2) } });
+  }
 });
 
 afterAll(async () => {

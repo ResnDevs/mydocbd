@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { runAppointmentReminders, runMedicineReminders } from '../services/reminders.js';
 import { runEscalationReminders } from '../services/escalations.js';
+import { drainOutbox } from '../services/outbox.js';
 import { keysMatch } from './setup.js';
 
 /** A handful per hour is plenty for a scheduler; more is someone guessing. */
@@ -28,6 +29,9 @@ const CRON_RATE_LIMIT = { rateLimit: { max: 10, timeWindow: '1 hour' } };
  * must never mean "open". Vercel Cron sends `Authorization: Bearer
  * $CRON_SECRET` itself when the variable is set.
  *
+ * The notification outbox is drained last, after the jobs that queue into
+ * it: anything that failed when first tried, and was due, is tried again.
+ *
  * Every job is idempotent -- appointment reminders record reminderSentAt,
  * medicine reminders check for an existing notification, escalation repeats
  * claim each repeat by its count -- so a scheduler that fires twice sends
@@ -50,21 +54,30 @@ export async function cronRoutes(app: FastifyInstance) {
     const started = Date.now();
     // Run both even if one fails, and report each, so a broken SMS provider does
     // not also silence medicine reminders.
-    const [appointments, medicines, escalations] = await Promise.allSettled([
-      runAppointmentReminders(),
-      runMedicineReminders(),
-      runEscalationReminders(),
-    ]);
+    // In turn, not together: the pool holds one connection, and each job
+    // queues into the outbox that is drained last.
+    const settle = async <T>(job: () => Promise<T>): Promise<PromiseSettledResult<T>> => {
+      try {
+        return { status: 'fulfilled', value: await job() };
+      } catch (reason) {
+        return { status: 'rejected', reason };
+      }
+    };
+    const appointments = await settle(runAppointmentReminders);
+    const medicines = await settle(runMedicineReminders);
+    const escalations = await settle(runEscalationReminders);
+    const outbox = await settle(() => drainOutbox(200));
     const outcome = (r: PromiseSettledResult<unknown>) =>
       r.status === 'fulfilled' ? 'ok' : `failed: ${(r.reason as Error)?.message ?? 'unknown error'}`;
-    for (const [name, r] of [['appointment reminders', appointments], ['medicine reminders', medicines], ['escalation repeats', escalations]] as const) {
+    for (const [name, r] of [['appointment reminders', appointments], ['medicine reminders', medicines], ['escalation repeats', escalations], ['outbox', outbox]] as const) {
       if (r.status === 'rejected') request.log.error(r.reason, `${name} job failed`);
     }
     return {
-      ok: appointments.status === 'fulfilled' && medicines.status === 'fulfilled' && escalations.status === 'fulfilled',
+      ok: appointments.status === 'fulfilled' && medicines.status === 'fulfilled' && escalations.status === 'fulfilled' && outbox.status === 'fulfilled',
       appointmentReminders: outcome(appointments),
       medicineReminders: outcome(medicines),
       escalationRepeats: outcome(escalations),
+      outbox: outbox.status === 'fulfilled' ? outbox.value : outcome(outbox),
       durationMs: Date.now() - started,
     };
   });

@@ -128,6 +128,7 @@ model Organization {
   bloodFridges          BloodFridge[]
   bloodFridgeReadings   BloodFridgeReading[]
   bloodColdChainHolds   BloodColdChainHold[]
+  notificationOutbox    NotificationOutbox[]
   theatres              Theatre[]
   surgeryCases          SurgeryCase[]
   anaesthesiaRecords    AnaesthesiaRecord[]
@@ -3643,4 +3644,35 @@ model BloodColdChainHold {
 
   @@unique([unitId, readingId])
   @@index([organizationId, decidedAt])
+}
+
+/// A message to deliver: a push to a user, an SMS or an email. Written in the
+/// caller's transaction, tried at once, and retried by the scheduled job with
+/// backoff until it goes or is parked. One row per event key, so a job that
+/// runs twice queues once.
+model NotificationOutbox {
+  id             String    @id @default(cuid())
+  /// The clinic it belongs to; null for platform messages.
+  organizationId String?
+  eventKey       String    @unique
+  /// push | sms | email
+  channel        String
+  /// A user id for push, a phone number or email address otherwise.
+  recipient      String
+  subject        String?
+  body           String
+  /// pending | sent | parked
+  status         String    @default("pending")
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  sentAt         DateTime?
+  lastError      String?
+  /// What delivery found, e.g. "no device" for a push to a user with none.
+  outcome        String?
+  createdAt      DateTime  @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([organizationId, createdAt])
 }

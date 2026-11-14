@@ -47,6 +47,7 @@ import { ledgerRoutes } from '../../apps/api/src/routes/ledger.js';
 import { hrRoutes } from '../../apps/api/src/routes/hr.js';
 import { bloodBankRoutes } from '../../apps/api/src/routes/blood-bank.js';
 import { bloodColdChainRoutes } from '../../apps/api/src/routes/blood-cold-chain.js';
+import { outboxRoutes } from '../../apps/api/src/routes/outbox.js';
 import { theatreRoutes } from '../../apps/api/src/routes/theatre.js';
 import { observationRoutes } from '../../apps/api/src/routes/observations.js';
 import { procurementRoutes } from '../../apps/api/src/routes/procurement.js';
@@ -401,6 +402,7 @@ beforeAll(async () => {
       await hrRoutes(api);
       await bloodBankRoutes(api);
       await bloodColdChainRoutes(api);
+      await outboxRoutes(api);
       await theatreRoutes(api);
       await observationRoutes(api);
       await procurementRoutes(api);
@@ -727,6 +729,9 @@ const holdIn = async (t: Tenant) => {
   const reading = await prisma.bloodFridgeReading.create({ data: { organizationId: t.orgId, fridgeId, celsius: 9, inRange: false, readAt: new Date(), note: `${tagOf(t)} warm`, recordedById: 'x', recordedByName: 'x' } });
   return (await prisma.bloodColdChainHold.create({ data: { organizationId: t.orgId, unitId: await unitIn(t, 'available', { fridgeId }), readingId: reading.id } })).id;
 };
+/** A parked SMS of a tenant, its recipient's last digits the marker's position in the body. */
+const parkedMessageIn = async (t: Tenant) =>
+  (await prisma.notificationOutbox.create({ data: { organizationId: t.orgId, eventKey: `xt-${tagOf(t)}:${Date.now()}:${++seq}`, channel: 'sms', recipient: '01700000000', subject: `${tagOf(t)} reminder ${seq}`, body: 'Reminder', status: 'parked', attempts: 5, lastError: 'gateway refused' } })).id;
 const equipmentIn = async (t: Tenant) => (await prisma.equipment.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Monitor ${++seq}` } })).id;
 /** A stock item of a tenant holding three units in one batch, so a part can be drawn from it. */
 const shelvedItemIn = async (t: Tenant) => {
@@ -1229,6 +1234,13 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       url: (id) => `/blood/fridges/${id}/readings`,
       payload: () => ({ celsius: 4 }),
       snapshot: (id) => prisma.bloodFridgeReading.count({ where: { fridgeId: id } }),
+    },
+    {
+      label: 'retry a parked notification',
+      role: 'admin', method: 'POST',
+      seed: parkedMessageIn,
+      url: (id) => `/notifications/outbox/${id}/retry`,
+      snapshot: (id) => prisma.notificationOutbox.findUnique({ where: { id }, select: { status: true, attempts: true } }),
     },
     {
       label: 'decide a cold-chain hold',
@@ -2601,6 +2613,10 @@ describe('by-id reads, each proved against its own clinic as well', () => {
     { label: 'the spare parts an engineer can fit', role: 'admin', seed: async (t) => {
       const id = await shelvedItemIn(t);
       return { url: '/equipment/parts', text: (await prisma.inventoryItem.findUniqueOrThrow({ where: { id } })).name };
+    } },
+    { label: 'the notification outbox', role: 'admin', seed: async (t) => {
+      const id = await parkedMessageIn(t);
+      return { url: '/notifications/outbox', text: (await prisma.notificationOutbox.findUniqueOrThrow({ where: { id } })).subject! };
     } },
     { label: 'the blood fridges', role: 'admin', seed: async (t) => {
       const id = await fridgeIn(t);

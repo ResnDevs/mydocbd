@@ -5,7 +5,7 @@ import { requireRole } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
 import { isPlatformAdminUser } from '../lib/platform-admin.js';
 import { getQueuePayload } from '../services/queue.js';
-import { sendSms } from '../services/sms.js';
+import { deliver } from '../services/outbox.js';
 import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
 import { saveUpload } from '../services/storage.js';
 import { changeOrgSettings } from '../lib/org-settings.js';
@@ -253,7 +253,9 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (!patient) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Patient not found' } });
 
     const message = `Reminder from ${doctor.user.name}: Please schedule your follow-up visit at the clinic. — Connected Care`;
-    await sendSms(patient.phone, message);
+    // Each reminder the doctor sends is its own message; a failure is retried.
+    const key = `follow-up:${patientId}:${Date.now()}`;
+    const r = await deliver({ organizationId: request.user.orgId, eventKey: key, channel: 'sms', recipient: patient.phone, body: message });
 
     await prisma.auditLog.create({
       data: {
@@ -267,7 +269,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       },
     });
 
-    return { ok: true, sent: true };
+    return { ok: true, sent: r[key] === 'sent', queued: r[key] === 'pending' };
   });
 
   app.get('/doctor/analytics', { preHandler: requireRole('doctor') }, async (request, reply) => {

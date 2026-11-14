@@ -1,6 +1,5 @@
 import { prisma } from '@connected-care/db';
-import { sendSms } from './sms.js';
-import { sendEmail } from './email.js';
+import { deliver } from './outbox.js';
 import { notifyUser } from './push.js';
 
 type ApptMeta = { reminderSentAt?: string };
@@ -42,11 +41,13 @@ export async function runAppointmentReminders() {
     const when = appt.slotAt.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const message = `Appointment reminder: ${appt.chamber.name} on ${when}. — Connected Care`;
 
+    // Through the outbox, keyed by the appointment: a run that overlaps
+    // another, or fails before recording reminderSentAt, sends nothing twice.
     if (prefs.smsAppointments !== false) {
-      await sendSms(appt.patient.phone, message).catch(() => undefined);
+      await deliver({ organizationId: appt.patient.organizationId, eventKey: `appt-reminder:${appt.id}`, channel: 'sms', recipient: appt.patient.phone, body: message });
     }
     if (profile?.user.email && prefs.emailAlerts === true) {
-      await sendEmail(profile.user.email, 'Appointment reminder', message).catch(() => undefined);
+      await deliver({ organizationId: appt.patient.organizationId, eventKey: `appt-reminder-email:${appt.id}`, channel: 'email', recipient: profile.user.email, subject: 'Appointment reminder', body: message });
     }
 
     meta.reminderSentAt = new Date().toISOString();
@@ -99,7 +100,7 @@ export async function runMedicineReminders() {
     if (already) continue;
 
     const message = `Medicine reminder: take ${dose.name} (${dose.whenText}). — Connected Care`;
-    await sendSms(dose.patient.phone, message).catch(() => undefined);
+    await deliver({ organizationId: dose.patient.organizationId, eventKey: `medicine:${dose.id}:${today.toISOString().slice(0, 10)}`, channel: 'sms', recipient: dose.patient.phone, body: message });
 
     if (profile) {
       await notifyUser(profile.userId, 'medicine', 'Medicine reminder', `${dose.name} · ${dose.whenText}`);

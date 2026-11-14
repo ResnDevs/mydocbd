@@ -63,15 +63,14 @@ export async function sendSms(target: string, message: string) {
   return { ok: true, target: normalized, message, channel: 'sms', provider: smsConfig.provider };
 }
 
-export async function sendPrescriptionSms(phone: string, shareUrl: string, patientName: string, doctorName?: string) {
+/** The prescription SMS's text, for the outbox. */
+export async function prescriptionSmsText(shareUrl: string, patientName: string, doctorName?: string) {
   const { renderSmsTemplate } = await import('./sms-templates.js');
-  const normalized = normalizePhone(phone);
-  const message = await renderSmsTemplate('prescription_issued', {
-    name: patientName,
-    doctor: doctorName ?? 'your doctor',
-    url: shareUrl,
-  });
-  return sendSms(normalized, message);
+  return renderSmsTemplate('prescription_issued', { name: patientName, doctor: doctorName ?? 'your doctor', url: shareUrl });
+}
+
+export async function sendPrescriptionSms(phone: string, shareUrl: string, patientName: string, doctorName?: string) {
+  return sendSms(normalizePhone(phone), await prescriptionSmsText(shareUrl, patientName, doctorName));
 }
 
 export function prescriptionShareUrl(shareToken: string): string {

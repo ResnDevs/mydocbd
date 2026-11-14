@@ -164,9 +164,52 @@ export async function sendPushNotification(userId: string, title: string, body: 
   return sent;
 }
 
+/**
+ * A push to every device of one user, for the outbox: "sent", "no device" when
+ * there is nowhere to send it, and an error when there were devices and none
+ * took it -- which the outbox retries. (sendPushNotification, kept for the
+ * provider test, swallows failures and only says whether anything went.)
+ */
+export async function deliverPush(userId: string, title: string, body: string): Promise<string> {
+  const devices = await getUserPushTokens(userId);
+  if (devices.length === 0) return 'no device';
+  const serverKey = await getPushServerKey();
+  const serviceAccount = await getFcmServiceAccount();
+  const errors: string[] = [];
+  let sent = 0;
+  for (const d of devices) {
+    try {
+      if (d.platform === 'web-push' && d.subscription) {
+        if (await sendWebPush(d.subscription, title, body)) sent += 1;
+        else errors.push('web push is not configured');
+      } else if (serviceAccount && (d.platform === 'android' || d.platform === 'ios')) {
+        await sendFcmV1(serviceAccount, d.token, title, body);
+        sent += 1;
+      } else if (serverKey) {
+        if (await sendFcm(serverKey, d.token, title, body)) sent += 1;
+        else errors.push('FCM refused the message');
+      } else {
+        errors.push(`no push provider for ${d.platform}`);
+      }
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : 'delivery failed');
+    }
+  }
+  if (sent > 0) return `sent to ${sent} of ${devices.length}`;
+  // Devices, but no provider configured at all: nothing a retry can change.
+  if (errors.every((e) => e.startsWith('no push provider') || e === 'web push is not configured')) return 'no provider';
+  throw new Error(errors.join('; ').slice(0, 500));
+}
+
+/**
+ * The in-app notification, written now, and its push through the outbox: tried
+ * at once and retried by the scheduled job if it fails, instead of lost.
+ */
 export async function notifyUser(userId: string, cat: string, text: string, meta?: string, href?: string) {
-  await prisma.notification.create({
+  const n = await prisma.notification.create({
     data: { userId, cat, text, meta: meta ?? null, unread: true, ...(href ? { href } : {}) },
   });
-  await sendPushNotification(userId, text, meta ?? '').catch(() => undefined);
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { organizationId: true } });
+  const { deliver } = await import('./outbox.js');
+  await deliver({ organizationId: user?.organizationId ?? null, eventKey: `push:notification:${n.id}`, channel: 'push', recipient: userId, subject: text, body: meta || text });
 }

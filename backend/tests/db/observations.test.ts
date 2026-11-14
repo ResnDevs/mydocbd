@@ -164,6 +164,26 @@ describe('escalation and infusions', () => {
     expect((await call('POST', `/admissions/${unwatched}/observations`, 'nurse', sick)).json()).toMatchObject({ escalated: true, notified: false });
   });
 
+  it('also texts the doctor told, ward and bed only, where the clinic has turned the call-out on', async () => {
+    await prisma.organization.update({ where: { id: orgId }, data: { settings: { critical: { smsCallout: true } } } });
+    try {
+      const ward = await prisma.ward.findFirstOrThrow({ where: { organizationId: orgId, name: 'HDU' } });
+      const profile = await prisma.doctorProfile.findUniqueOrThrow({ where: { userId: doctorUserId } });
+      const patient = await prisma.patient.create({ data: { id: `P-OBS-${stamp}-callout`, organizationId: orgId, name: 'Callout Patient', init: 'C', age: 70, sex: 'M', blood: 'O+', phone: `0125${stamp.slice(-6)}${++seq}` } });
+      const bed = await prisma.bed.create({ data: { organizationId: orgId, wardId: ward.id, label: 'C-bed', status: 'occupied' } });
+      const a = await prisma.admission.create({ data: { organizationId: orgId, patientId: patient.id, bedId: bed.id, wardId: ward.id, admittingDoctorId: profile.id } });
+      const res = (await call('POST', `/admissions/${a.id}/observations`, 'nurse', sick)).json();
+      expect(res).toMatchObject({ risk: 'high', escalated: true });
+      const text = await prisma.notificationOutbox.findUniqueOrThrow({ where: { eventKey: `escalation:${res.alertId}:0:${doctorUserId}` } });
+      const doctor = await prisma.user.findUniqueOrThrow({ where: { id: doctorUserId } });
+      expect(text.recipient).toBe(doctor.phone);
+      expect(text.body).toContain('HDU, bed C-bed');
+      expect(text.body).not.toContain('Callout Patient');
+    } finally {
+      await prisma.organization.update({ where: { id: orgId }, data: { settings: {} } });
+    }
+  });
+
   it('charts an infusion through its rate changes until it stops', async () => {
     const start = await call('POST', `/admissions/${watched}/infusions`, 'nurse', { drug: 'Noradrenaline', concentration: '4 mg in 50 ml', rateMlPerHour: 5 });
     expect(start.statusCode, start.body).toBe(201);

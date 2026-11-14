@@ -1,5 +1,7 @@
 import { prisma } from '@connected-care/db';
 import { notifyUser } from './push.js';
+import { deliver } from './outbox.js';
+import { smsCalloutOn } from '../lib/org-settings.js';
 
 /**
  * How long an escalation may go unanswered before it is sent again. A high
@@ -9,6 +11,25 @@ import { notifyUser } from './push.js';
 export const REPEAT_AFTER_MINUTES: Record<string, number> = { high: 15, medium: 60 };
 /** After this many repeats the alert stays on the board but stops paging. */
 export const MAX_REMINDERS = 8;
+
+/**
+ * The SMS call-out for a high escalation, where the clinic has turned it on:
+ * to each person told, through the outbox, keyed by alert, repeat and person
+ * so a repeat is texted once however often the job runs. Ward and bed only --
+ * a text sits on a phone's lock screen, so it never names the patient.
+ */
+export async function calloutEscalation(a: { organizationId: string; alertId: string; repeat: number; risk: string; news2: number; ward: string; bed: string; userIds: string[] }) {
+  if (a.risk !== 'high' || a.userIds.length === 0) return 0;
+  const org = await prisma.organization.findUnique({ where: { id: a.organizationId }, select: { settings: true } });
+  if (!smsCalloutOn(org?.settings)) return 0;
+  const people = await prisma.user.findMany({ where: { id: { in: a.userIds }, organizationId: a.organizationId, active: true }, select: { id: true, phone: true } });
+  const body = `MyDocBD ${a.repeat ? `REPEAT ${a.repeat}: ` : ''}NEWS2 ${a.news2} (high) on ${a.ward}, bed ${a.bed}. Please respond; open the critical-care board.`;
+  const messages = people
+    .filter((p) => p.phone)
+    .map((p) => ({ organizationId: a.organizationId, eventKey: `escalation:${a.alertId}:${a.repeat}:${p.id}`, channel: 'sms' as const, recipient: p.phone!, body }));
+  await deliver(messages);
+  return messages.length;
+}
 
 /**
  * Repeat every unanswered escalation whose interval has passed, to the people
@@ -70,6 +91,7 @@ export async function runEscalationReminders(now = new Date()): Promise<{ repeat
         '/app/critical-care',
       );
     }
+    await calloutEscalation({ organizationId: a.organizationId, alertId: a.id, repeat: a.reminderCount + 1, risk: a.risk, news2: a.news2, ward: a.admission.ward.name, bed: a.admission.bed.label, userIds: recipients });
     repeated += 1;
   }
   return { repeated };

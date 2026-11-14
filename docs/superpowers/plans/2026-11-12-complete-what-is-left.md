@@ -148,7 +148,9 @@ Order is by blast radius and dependency: defects and isolation first (no schema)
 - **Haemovigilance report** from Phase 6's incidents: reactions by type and period, CSV.
 - **Files:** `routes/blood-bank.ts`, new `lib/blood-compatibility.ts`; web `pages/shared/BloodBankPage.tsx`; tests `tests/unit/blood-compatibility.test.ts`, `blood-bank.test.ts`.
 
-### Phase 8 — Notifications that arrive
+### Phase 8 — Notifications that arrive — ✅ done 2026-11-15
+
+**Outcome:** built as planned in `2026-11-14-phase-08-notifications.md`. `notifyUser` itself now queues its push, which moved 25 of the 38 call sites at once; nine patient SMS sites moved with event keys; the OTPs, the staff invitation and the provider tests stay direct by design. `npm test` 131, `npm run test:db` 808. A real defect was found on the way: a just-queued row could read as a fraction of a millisecond in the future (the column rounds), so the immediate send skipped it and left it for a scheduled job that is never called. 55 integrity rules, isolation 451 of 451; 30 guards removed in turn: 27 fail a test (five after tests were added), two change only how soon something is sent (SKIP LOCKED, and a flush taking other due rows) and are equivalent by design, and one was ill-made (the call-out is never given the patient's name, so it cannot send it). ⚠️ Retries still depend on something calling the cron endpoint.
 
 - **Outbox.** `NotificationOutbox` (event key unique, channel `push | sms | email`, recipient, payload, attempts, nextAttemptAt, sentAt, lastError). `enqueue(tx, …)` writes in the caller's transaction; `drainOutbox()` claims rows with `FOR UPDATE SKIP LOCKED`, sends, backs off (1, 5, 30 min, 2 h, then parked), called from the request path once after commit and from `/internal/cron/reminders`. The 60 call sites of `notifyUser`/`sendSms` in 24 files move to `enqueue` module by module; the in-app `Notification` row is still written synchronously.
 - **SMS call-out for a high escalation**, behind `critical.smsCallout` in settings: ward and bed only, never the patient's name; through the outbox with event key `escalation:<id>:<repeat>` so a repeat sends once.

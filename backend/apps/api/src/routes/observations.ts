@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
 import { notifyUser } from '../services/push.js';
+import { calloutEscalation } from '../services/escalations.js';
 
 /**
  * Observation charts for admitted patients, scored with NEWS2, and the
@@ -153,6 +154,7 @@ export async function observationRoutes(app: FastifyInstance) {
           '/app/critical-care',
         );
       }
+      await calloutEscalation({ organizationId: request.user.orgId, alertId: alert.id, repeat: 0, risk, news2: score, ward: admission.ward.name, bed: admission.bed.label, userIds: recipients });
       notified = recipients.length;
     }
     return reply.status(201).send({ ...serialize(o), escalated, notified: notified > 0, notifiedCount: notified, alertId });

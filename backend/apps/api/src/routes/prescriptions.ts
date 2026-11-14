@@ -8,7 +8,8 @@ import { requirePermission } from '../plugins/permissions.js';
 import { isPlatformAdminUser } from '../lib/platform-admin.js';
 import { sendPrescriptionEmail } from '../services/email.js';
 import { dispatchWebhook } from '../services/webhooks.js';
-import { prescriptionShareUrl, sendPrescriptionSms } from '../services/sms.js';
+import { prescriptionShareUrl, prescriptionSmsText } from '../services/sms.js';
+import { deliver } from '../services/outbox.js';
 import { getPatientQueueInitialDiagnosis } from '../services/queue.js';
 import { readUpload, mimeFromName } from '../services/storage.js';
 import { notifyUser } from '../services/push.js';
@@ -396,11 +397,14 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       }
     }
 
+    // Through the outbox: sent now if the gateway answers, retried by the
+    // scheduled job if it does not. The issue stands either way.
     let smsSent = false;
     try {
-      await sendPrescriptionSms(existing.patient.phone, shareUrl, existing.patient.name);
-      smsSent = true;
-      await prisma.prescription.update({ where: { id }, data: { smsSentAt: new Date() } });
+      const key = `rx-sms:${id}`;
+      const r = await deliver({ organizationId: existing.patient.organizationId, eventKey: key, channel: 'sms', recipient: existing.patient.phone, body: await prescriptionSmsText(shareUrl, existing.patient.name) });
+      smsSent = r[key] === 'sent';
+      if (smsSent) await prisma.prescription.update({ where: { id }, data: { smsSentAt: new Date() } });
     } catch {
       /* issue stands; doctor can resend SMS */
     }
@@ -630,9 +634,10 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     }
     let smsSent = false;
     try {
-      await sendPrescriptionSms(original.patient.phone, shareUrl, original.patient.name, doctor.user.name);
-      smsSent = true;
-      await prisma.prescription.update({ where: { id: outcome.correction.id }, data: { smsSentAt: new Date() } });
+      const key = `rx-sms:${outcome.correction.id}`;
+      const r = await deliver({ organizationId: original.patient.organizationId, eventKey: key, channel: 'sms', recipient: original.patient.phone, body: await prescriptionSmsText(shareUrl, original.patient.name, doctor.user.name) });
+      smsSent = r[key] === 'sent';
+      if (smsSent) await prisma.prescription.update({ where: { id: outcome.correction.id }, data: { smsSentAt: new Date() } });
     } catch {
       /* the correction stands; the doctor can resend */
     }
@@ -656,9 +661,11 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Issued prescription with share link not found' } });
     }
     const shareUrl = prescriptionShareUrl(existing.shareToken);
-    await sendPrescriptionSms(existing.patient.phone, shareUrl, existing.patient.name);
-    await prisma.prescription.update({ where: { id }, data: { smsSentAt: new Date() } });
-    return { ok: true, shareUrl, phone: existing.patient.phone };
+    // A resend is asked for, so each one is its own message.
+    const key = `rx-resend:${id}:${Date.now()}`;
+    const r = await deliver({ organizationId: existing.patient.organizationId, eventKey: key, channel: 'sms', recipient: existing.patient.phone, body: await prescriptionSmsText(shareUrl, existing.patient.name) });
+    if (r[key] === 'sent') await prisma.prescription.update({ where: { id }, data: { smsSentAt: new Date() } });
+    return { ok: true, shareUrl, phone: existing.patient.phone, sent: r[key] === 'sent', queued: r[key] === 'pending' };
   });
 
   app.get('/patients/:patientId/prescriptions/draft', { preHandler: requirePermission('prescription:read') }, async (request, reply) => {
@@ -790,10 +797,9 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     const patient = await prisma.patient.findUnique({ where: { id: refill.patientId }, select: { name: true, phone: true } });
     if (patient?.phone) {
       const { renderSmsTemplate } = await import('../services/sms-templates.js');
-      const { sendSms, prescriptionShareUrl: shareUrl } = await import('../services/sms.js');
-      const url = draftId ? shareUrl(draftId) : (process.env.PUBLIC_WEB_URL ?? '');
+      const url = draftId ? prescriptionShareUrl(draftId) : (process.env.PUBLIC_WEB_URL ?? '');
       const message = await renderSmsTemplate('refill_approved', { name: patient.name, url });
-      await sendSms(patient.phone, message).catch(() => undefined);
+      await deliver({ organizationId: request.user.orgId, eventKey: `refill-approved:${id}`, channel: 'sms', recipient: patient.phone, body: message });
     }
     return { ok: true, draftPrescriptionId: draftId };
   });

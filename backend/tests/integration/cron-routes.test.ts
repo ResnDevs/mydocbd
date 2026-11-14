@@ -9,12 +9,16 @@ import Fastify from 'fastify';
 const appointmentJob = vi.fn();
 const medicineJob = vi.fn();
 const escalationJob = vi.fn();
+const outboxJob = vi.fn();
 vi.mock('../../apps/api/src/services/reminders.js', () => ({
   runAppointmentReminders: () => appointmentJob(),
   runMedicineReminders: () => medicineJob(),
 }));
 vi.mock('../../apps/api/src/services/escalations.js', () => ({
   runEscalationReminders: () => escalationJob(),
+}));
+vi.mock('../../apps/api/src/services/outbox.js', () => ({
+  drainOutbox: (limit: number) => outboxJob(limit),
 }));
 
 const { cronRoutes } = await import('../../apps/api/src/routes/cron.js');
@@ -34,6 +38,7 @@ beforeEach(() => {
   appointmentJob.mockReset().mockResolvedValue(undefined);
   medicineJob.mockReset().mockResolvedValue(undefined);
   escalationJob.mockReset().mockResolvedValue(undefined);
+  outboxJob.mockReset().mockResolvedValue({ sent: 2, retrying: 1, parked: 0 });
 });
 
 afterEach(() => {
@@ -84,8 +89,9 @@ describe('with CRON_SECRET configured', () => {
     const app = await build();
     const res = await app.inject({ method: 'GET', url: URL, headers: { authorization: 'Bearer a-long-random-cron-secret' } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ ok: true, appointmentReminders: 'ok', medicineReminders: 'ok', escalationRepeats: 'ok' });
+    expect(res.json()).toMatchObject({ ok: true, appointmentReminders: 'ok', medicineReminders: 'ok', escalationRepeats: 'ok', outbox: { sent: 2, retrying: 1, parked: 0 } });
     expect(escalationJob).toHaveBeenCalledTimes(1);
+    expect(outboxJob).toHaveBeenCalledOnce();
     expect(appointmentJob).toHaveBeenCalledOnce();
     expect(medicineJob).toHaveBeenCalledOnce();
     await app.close();
@@ -102,6 +108,21 @@ describe('with CRON_SECRET configured', () => {
     expect(body.appointmentReminders).toBe('failed: sms provider down');
     expect(body.medicineReminders).toBe('ok');
     expect(medicineJob).toHaveBeenCalledOnce();
+    await app.close();
+  });
+
+  it('drains the outbox after the jobs that queue into it, and reports when draining fails', async () => {
+    const order: string[] = [];
+    appointmentJob.mockImplementation(async () => void order.push('appointments'));
+    escalationJob.mockImplementation(async () => void order.push('escalations'));
+    outboxJob.mockImplementation(async () => {
+      order.push('outbox');
+      throw new Error('database gone');
+    });
+    const app = await build();
+    const res = await app.inject({ method: 'GET', url: URL, headers: { authorization: 'Bearer a-long-random-cron-secret' } });
+    expect(order.at(-1)).toBe('outbox');
+    expect(res.json()).toMatchObject({ ok: false, outbox: 'failed: database gone', escalationRepeats: 'ok' });
     await app.close();
   });
 });

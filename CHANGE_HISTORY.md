@@ -35,6 +35,39 @@
 
 ## Log
 
+### 2026-11-15 13:40 (UTC+06:00) — Phase 8: notifications that arrive (outbox, retries, escalation SMS call-out)
+
+**Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Phase 8, no push" · **Where:** `main`, in the commit that adds this entry
+
+**Built**
+
+- ➕ **Added** `backend/apps/api/src/services/outbox.ts` — the **notification outbox**. `enqueue(db, …)` writes a row in the caller's client, one per event key (a second is ignored); `flushOutbox(keys)` tries those rows at once; `drainOutbox()` tries everything due, for the scheduled job. Rows are claimed in a short transaction (`FOR UPDATE SKIP LOCKED`, a two-minute lease) and sent **outside** it — the pool holds one connection — then settled only if still on the attempt they were claimed at. After a failure: 1, 5, 30 minutes, 2 hours; the fifth parks it with the last error.
+- ✏️ **Modified** `backend/apps/api/src/services/push.ts` — `notifyUser` still writes the in-app row at once, then **queues its push** (`push:notification:<id>`) for the user's own clinic and tries it: 25 of the 38 call sites moved without touching them. `deliverPush` reports a failure the outbox can retry ("no device" and "no provider" count as done).
+- ✏️ **Modified** `routes/prescriptions.ts` (issue, correction, resend, refill), `routes/appointments.ts` (booked), `routes/dashboard.ts` (a doctor's follow-up reminder), `services/reminders.ts` (appointment and medicine reminders, the reminder email) — each SMS through the outbox with its own event key; a prescription's `smsSentAt` is set only when it actually went; resend and the follow-up reminder now say whether it was sent or queued. `services/sms.ts` gains `prescriptionSmsText`.
+- ➕ **Added** the **escalation SMS call-out** — `calloutEscalation` in `services/escalations.ts`, called when a high NEWS2 escalation is raised (`routes/observations.ts`) and on each unanswered repeat: to each person told, keyed `escalation:<alert>:<repeat>:<user>`, **ward and bed only, never the patient's name**, only where the clinic has set `critical.smsCallout` (new editable settings key in `lib/org-settings.ts`, checked as true or false).
+- ➕ **Added** `backend/apps/api/src/routes/outbox.ts` — `GET /notifications/outbox` (this clinic's rows, recipients masked) and `POST /notifications/outbox/:id/retry` (a parked one only), under `integration:administer`.
+- ✏️ **Modified** `routes/cron.ts` — the jobs run in turn and the outbox is drained last, reported in the response; `index.ts` registers the outbox routes.
+- ➕ **Added** migration `20261120000000_notification_outbox` — `NotificationOutbox`; CHECKs: channel, status, sent ⇔ sent at, parked only after five attempts, non-empty recipient and body.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — `outbox-recipient-in-its-clinic`, `outbox-not-stalled` (a message a day past due: nothing is draining) — **55** in all.
+- ➕ **Added** `frontend/apps/web/src/components/NotificationCards.tsx` — on the clinic's Settings page, the escalation SMS call-out switch and "Messages sent" (sent, waiting, parked, the last error, "Try again"); ✏️ `pages/admin/SettingsPage.tsx`.
+- ➕ **Added** `docs/superpowers/plans/2026-11-14-phase-08-notifications.md`.
+- ⚙️ **Config** — counts in `CLAUDE.md` (642 endpoints, 60 route files), `docs/testing.md`, `docs/feature-status.md` (row 15), `docs/COMPLETION-PLAN.md` (Phase 9 next), `docs/tenant-isolation-audit.md`, the master plan (Phase 8 done); regenerated `docs/endpoint-inventory.md` and `docs/isolation-coverage.md` (**451 of 451**).
+
+**Tests**
+
+- ➕ **Added** `tests/db/outbox.test.ts` (**13**); ✏️ `observations.test.ts` (the call-out from a recorded set), `prescription-amend.test.ts` (a failed prescription SMS queued, `smsSentAt` empty), `tests/integration/cron-routes.test.ts` (drained last, its failure reported), `cross-tenant.test.ts` (**435**: retrying a parked message, the outbox list), `integrity-check.test.ts` (two plants).
+- 🔎 **Diagnosed** — **a just-queued message could be left unsent.** `nextAttemptAt` keeps milliseconds and rounds, so a row written a moment earlier could read a fraction of a millisecond in the future; the immediate send then found nothing due and left it for the scheduled job — which production never calls. Found because the tests failed intermittently; a never-tried row is now always due, and a test pins it.
+- 🔎 **Diagnosed** — the first mutation run's kills came from a flaky baseline (that defect) and were discarded; the pass was run again on a stable one. **30 guards removed in turn: 27 fail a test** (five after tests were added: a failed prescription SMS, an appointment reminder sent twice by key, a medicine reminder sent twice, the call-out from a recorded set, a late failure overwriting the attempt after it); two only change how soon something is sent (`SKIP LOCKED`, a flush taking other due rows) and are equivalent; one mutation was ill-made (the call-out is never given the patient's name).
+- ✅ **Verified** — API and web typecheck **0 errors**; scripts, packages and tests typecheck clean; `npm test` **131 passed**; `npm run test:db` **808 passed**; the five check scripts pass; `prisma migrate diff` **no difference**; `check-integrity.ts` on scratch: both new rules clean. In the browser on the scratch database: Settings shows "Messages sent" with a parked SMS, its error and masked number; "Try again" sent it (demo provider); the call-out switch turned on and saved alongside the billing policy, which was kept.
+
+⚠️ **Notes**
+
+- ⚠️ **Not deployed, not pushed.** Production runs `72539c1`; eight migrations wait.
+- ⚠️ **A message that fails first time is retried only when something calls `/internal/cron/reminders`**, and nothing does yet (the owner's decision). `outbox-not-stalled` will report it once there is a failure in production.
+- By design, still sent directly: login and registration OTPs, the staff invitation (it reports to the inviter whether it went), and the provider test buttons.
+- A push to a user with devices but no push provider configured counts as done ("no provider"), as it did before; it is not retried.
+- On the scratch database only: a parked message planted and retried for the browser check; the call-out switched on and back off.
+
 ### 2026-11-14 20:30 (UTC+06:00) — Phase 7: blood group rules for every component, components, cold chain, haemovigilance
 
 **Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Phase 7, no push" · **Where:** `main`, in the commit that adds this entry

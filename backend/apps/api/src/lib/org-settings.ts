@@ -18,7 +18,7 @@ import { z } from 'zod';
  * Only these keys cross the API. Everything else is written by the route that
  * owns it.
  */
-export const EDITABLE_SETTINGS = ['org', 'queue', 'compliance', 'billing'] as const;
+export const EDITABLE_SETTINGS = ['org', 'queue', 'compliance', 'billing', 'critical'] as const;
 
 /**
  * The clinic's billing policy. Both limits are off until a clinic sets them,
@@ -45,6 +45,17 @@ export function billingPolicy(settings: unknown): BillingPolicy {
   };
 }
 
+/**
+ * Critical care. smsCallout: a high NEWS2 escalation is also sent by SMS to
+ * each person told, ward and bed only. Off until a clinic turns it on: it
+ * sends text messages, which cost money and reach a phone outside the app.
+ */
+export const criticalPolicySchema = z.object({ smsCallout: z.boolean().optional() }).strict();
+export function smsCalloutOn(settings: unknown): boolean {
+  const parsed = criticalPolicySchema.safeParse(((settings ?? {}) as Record<string, unknown>).critical ?? {});
+  return parsed.success && parsed.data.smsCallout === true;
+}
+
 const editable = new Set<string>(EDITABLE_SETTINGS);
 
 export function editableSettings(settings: unknown): Record<string, unknown> {
@@ -63,6 +74,9 @@ export function mergeEditableSettings(current: unknown, incoming: Record<string,
   if (incoming.billing !== undefined) {
     const checked = billingPolicySchema.safeParse(incoming.billing);
     if (!checked.success) throw Object.assign(new Error('Billing policy: whole taka for the credit threshold, 0 to 100 for the discount limit'), { statusCode: 400 });
+  }
+  if (incoming.critical !== undefined && !criticalPolicySchema.safeParse(incoming.critical).success) {
+    throw Object.assign(new Error('Critical care: smsCallout is true or false'), { statusCode: 400 });
   }
   return { ...((current ?? {}) as Record<string, unknown>), ...incoming };
 }

@@ -173,10 +173,10 @@ export async function appointmentRoutes(app: FastifyInstance) {
     });
     if (req.patient.phone) {
       const { renderSmsTemplate } = await import('../services/sms-templates.js');
-      const { sendSms } = await import('../services/sms.js');
+      const { deliver } = await import('../services/outbox.js');
       const time = slotAt.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
       const message = await renderSmsTemplate('appointment_confirmed', { name: req.patient.name, chamber: chamber.name, time });
-      await sendSms(req.patient.phone, message).catch(() => undefined);
+      await deliver({ organizationId: request.user.orgId, eventKey: `appt-booked:${id}`, channel: 'sms', recipient: req.patient.phone, body: message });
     }
     return { ok: true };
   });

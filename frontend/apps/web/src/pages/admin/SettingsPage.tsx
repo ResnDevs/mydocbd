@@ -7,6 +7,7 @@ import { usePortalT } from '../../context/PortalI18nContext';
 import { TwoFactorCard } from '../../components/TwoFactorCard';
 import { AccountSecurityCard } from '../../components/AccountSecurityCard';
 import { apiFetch } from '../../lib/api';
+import { CriticalCalloutCard, OutboxCard } from '../../components/NotificationCards';
 
 type OrgData = {
   id: string;
@@ -142,8 +143,10 @@ export default function SettingsPage() {
                 </button>
               </div>
             </Card>
+            <CriticalCalloutCard />
             <TwoFactorCard />
             <AccountSecurityCard />
+            <OutboxCard />
           </div>
         )}
       </PageState>
