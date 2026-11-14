@@ -35,6 +35,39 @@
 
 ## Log
 
+### 2026-11-14 20:30 (UTC+06:00) — Phase 7: blood group rules for every component, components, cold chain, haemovigilance
+
+**Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Phase 7, no push" · **Where:** `main`, in the commit that adds this entry
+
+**Built**
+
+- ➕ **Added** `backend/apps/api/src/lib/blood-compatibility.ts` — `compatibility(component, unitGroup, patient)` answers **compatible**, **acceptable with a note**, or **incompatible**, for every component. Red cells and plasma as before; **whole blood** ABO-identical, or a red-cell-compatible other group with a note (it carries donor plasma) — ⚠️ a change: such a match now needs the note accepted; **platelets** ABO-identical, plasma-compatible with a note, otherwise refused; Rh-positive platelets to an Rh-negative patient with a note naming anti-D for a woman of 12 to 50; **cryoprecipitate** as plasma. `groupsCompatible` moved here from the route. ⚠️ Written from the published tables, unreviewed.
+- ✏️ **Modified** `backend/apps/api/src/routes/blood-bank.ts` — a compatible crossmatch against a note is refused until `acceptNote` is sent, and the note is kept on the crossmatch (`groupNote`). **Components**: `POST /blood/units/:id/split` — whole blood in quarantine or available, unexpired and not on hold, into at most one each of red cells, platelets, plasma, cryoprecipitate, no more than its volume, each inheriting group, donor, collection, screening and status with its own shelf life; the parent closes as `processed` by claim in the same transaction. A unit on a cold-chain hold is neither crossmatched nor released (read under the unit's row lock). **Haemovigilance**: `GET /blood/haemovigilance?from&to[&format=csv]` (`blood:administer` or `incident:review`) — transfusions, reactions by type and component, rate per hundred, one row per reaction with its incident's review and harm; no patient named. Units now show their fridge, parent and whether they are on hold.
+- ➕ **Added** `backend/apps/api/src/routes/blood-cold-chain.ts` — fridges (`GET/POST /blood/fridges`, `PATCH /blood/fridges/:id`) for red cells (2–6 °C), platelets (20–24 °C) or plasma (−25 °C or colder), shown with their last reading and whether one is overdue (12 h); readings (`GET/POST /blood/fridges/:id/readings`, officer or bench technician) — **out of range needs what was done, holds every unit in the fridge not yet issued and notifies everyone holding `blood:administer`, in one transaction**; `GET /blood/holds`, `POST /blood/holds/:id/decide` (keep or discard, once, deciding every open hold on the unit); `POST /blood/units/:id/store` (only a fridge of the unit's kind, in use, of this clinic).
+- ➕ **Added** `backend/apps/api/src/lib/permission-holders.ts` — `holdersOf(db, orgId, key)`: the active users of a clinic holding a permission through their identity preset or an unexpired grant of an active role, as one query usable inside a transaction.
+- ✏️ **Modified** `backend/apps/api/src/index.ts` — registers the cold-chain routes.
+- ➕ **Added** migration `20261119000000_blood_components_cold_chain` — `BloodUnit.parentUnitId`, `BloodUnit.fridgeId`, status `processed`, `BloodCrossmatch.groupNote`, `BloodFridge`, `BloodFridgeReading`, `BloodColdChainHold`; CHECKs: the status list, `processed` only for whole blood, a unit not its own parent, fridge kind and name, a reading within −90..60 °C, a hold decided whole or not at all.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — rules `component-matches-its-parent`, `held-unit-not-issued`, `unit-stored-in-a-fridge-of-its-kind`, `fridge-reading-flag-matches-its-range` (**53** in all).
+- ✏️ **Modified** `frontend/apps/web/src/pages/shared/BloodBankPage.tsx` — Units, Storage and Haemovigilance tabs; a group note shown with "Accept the note and reserve"; split and store on a unit; holds, fridge and component shown on each unit. ➕ **Added** `pages/shared/BloodBankExtras.tsx` (fridges, readings, holds, the report with its CSV, the split and store forms).
+- ➕ **Added** `docs/superpowers/plans/2026-11-14-phase-07-blood-bank.md`.
+- ⚙️ **Config** — counts in `CLAUDE.md` (640 endpoints, 59 route files), `docs/testing.md`, `docs/feature-status.md` (row 19), `docs/COMPLETION-PLAN.md` (Phase 8 next), `docs/tenant-isolation-audit.md`, the master plan (Phase 7 done); regenerated `docs/endpoint-inventory.md` and `docs/isolation-coverage.md` (**449 of 449**).
+
+**Tests**
+
+- ✏️ **Modified** `tests/unit/blood-compatibility.test.ts` (**8**, written before the route used it: every donor-recipient pair for each component from the written-out charts, the anti-D ages); ➕ **Added** `tests/db/blood-components.test.ts` (**13**); ✏️ `cross-tenant.test.ts` (**433**: split, store either way round, fridge out of use, a reading, a hold decided; fridges, readings, holds and the report listed; a fridge created in the caller's clinic), `integrity-check.test.ts` (four plants, clean and dirty).
+- 🔎 **Diagnosed** — mutations: **52 guards removed in turn, 46 killed at once.** Three survivors were **missing tests**, now written: splitting an expired whole-blood unit, splitting one on hold, storing in a fridge out of use. One, "only whole blood is split", was passing on the 409 of the claim behind it; the test now checks the reason. Two — the hold decision's clinic filter and "decided once" — are backed by the `updateMany` filters behind them and fail when both are removed.
+- 🔎 **Diagnosed** — the first integrity plant built a parent and its component from two calls of `daysAgo(1)`, a millisecond apart, so the clean clinic "broke" the collection-time rule; one timestamp now.
+- ✅ **Verified** — API and web typecheck **0 errors**; scripts, packages and tests typecheck clean; `npm test` **130 passed**; `npm run test:db` **791 passed**; the five check scripts pass; `prisma migrate diff` **no difference**; `check-integrity.ts` on scratch: the four new rules clean. In the browser on the scratch database: a whole-blood unit received, screened and split into red cells, platelets and plasma (the parent processed, each with its own expiry); a red-cell fridge added and the red cells stored in it; 8.5 °C recorded with a note, the unit put on hold and the officer notified ("1 unit(s) on hold"); the hold kept; the Haemovigilance tab for the last 90 days.
+
+⚠️ **Notes**
+
+- ⚠️ **Not deployed, not pushed.** Production runs `72539c1`; seven migrations wait.
+- ⚠️ **Behaviour change**: whole blood of another ABO group, and plasma-compatible platelets of another group, now need the note accepted; before, any platelet passed and whole blood followed the red-cell chart alone.
+- ⚠️ The group rules and storage ranges are the published ones and still need a transfusion specialist's review; nothing reads a temperature sensor; nothing reports to a national haemovigilance body.
+- Notifications are in-app rows only; Phase 8 is the outbox that makes them arrive.
+- The scratch database's `check-integrity.ts` still lists six `invoice-status-follows-money` rows left by older test runs.
+- On the scratch database only: the unit `WB-P7-1` and its three components, the fridge "Red cell fridge A", a reading and a decided hold remain from the browser check.
+
 ### 2026-11-14 18:35 (UTC+06:00) — Phase 6: spare parts, maintenance contracts, facility work orders, incidents
 
 **Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Phase 6, no push" · **Where:** `main`, in the commit that adds this entry

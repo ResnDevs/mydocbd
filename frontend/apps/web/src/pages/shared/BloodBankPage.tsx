@@ -7,8 +7,9 @@ import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { LabPortal } from '../../layouts/LabPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
+import { HaemovigilanceTab, SplitForm, StorageTab, StoreForm } from './BloodBankExtras';
 
-type Status = 'quarantine' | 'available' | 'reserved' | 'issued' | 'discarded' | 'expired';
+type Status = 'quarantine' | 'available' | 'reserved' | 'issued' | 'discarded' | 'expired' | 'processed';
 type Unit = {
   id: string;
   unitNo: string;
@@ -23,9 +24,12 @@ type Unit = {
   screenedByName: string | null;
   reservedFor: { id: string; name: string } | null;
   discardReason: string | null;
+  parentUnitId: string | null;
+  fridge: { id: string; name: string } | null;
+  onHold: boolean;
 };
 type UnitDetail = Unit & {
-  crossmatches: Array<{ id: string; patient: { id: string; name: string; blood: string }; result: string; method: string; antibodyScreen: string; testedByName: string; testedAt: string }>;
+  crossmatches: Array<{ id: string; patient: { id: string; name: string; blood: string }; result: string; method: string; antibodyScreen: string; groupNote: string | null; testedByName: string; testedAt: string }>;
   issue: {
     patient: { id: string; name: string };
     issuedByName: string;
@@ -57,6 +61,7 @@ const STATUS_BADGE: Record<Status, 'yellow' | 'success' | 'blue' | 'muted' | 'da
   issued: 'muted',
   discarded: 'danger',
   expired: 'danger',
+  processed: 'muted',
 };
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
@@ -85,15 +90,22 @@ function UnitActions({ unit, can }: { unit: Unit; can: (key: string) => boolean 
   const [reason, setReason] = useState('');
   const [serology, setSerology] = useState({ antibodyScreen: 'not_done', method: 'immediate_spin' });
   const [tx, setTx] = useState({ secondCheckerName: '', reaction: 'none', reactionNotes: '' });
+  // A match the group rules allow only with a note: shown, then accepted knowingly.
+  const [noteToAccept, setNoteToAccept] = useState<string | null>(null);
   const canTest = can('blood:read') && (can('blood:administer') || can('result:enter'));
 
   const act = useMutation({
     mutationFn: ({ path, body, method }: { path: string; body?: unknown; method?: 'POST' | 'PATCH' }) => apiFetch(`/blood/units/${unit.id}/${path}`, { method: method ?? 'POST', body: JSON.stringify(body ?? {}) }),
     onSuccess: (_d, v) => {
+      setNoteToAccept(null);
       showToast({ screen: 'Screening recorded', crossmatch: 'Crossmatch recorded', release: 'Released for transfusion', unreserve: 'Returned to stock', discard: 'Unit discarded', transfusion: 'Transfusion recorded' }[v.path] ?? 'Done');
       void qc.invalidateQueries({ queryKey: ['blood'] });
     },
-    onError: (e) => showToast(errorText(e, 'Could not update the unit')),
+    onError: (e, v) => {
+      const message = errorText(e, 'Could not update the unit');
+      if (v.path === 'crossmatch' && message.includes('Accept the note')) setNoteToAccept(message.replace(/\s*Accept the note to record this match\.?$/, ''));
+      else showToast(message);
+    },
   });
 
   return (
@@ -147,14 +159,31 @@ function UnitActions({ unit, can }: { unit: Unit; can: (key: string) => boolean 
               <option value="antiglobulin">Antiglobulin</option>
             </select>
           </div>
-          <button type="button" className="btn btn-primary btn-sm" disabled={!patientId || act.isPending} onClick={() => act.mutate({ path: 'crossmatch', body: { patientId, result: 'compatible', ...serology } })}>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!patientId || act.isPending || unit.onHold} onClick={() => act.mutate({ path: 'crossmatch', body: { patientId, result: 'compatible', ...serology } })}>
             Compatible — reserve
           </button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={!patientId || act.isPending} onClick={() => act.mutate({ path: 'crossmatch', body: { patientId, result: 'incompatible', ...serology } })}>
             Incompatible
           </button>
+          {noteToAccept ? (
+            <div className="rr-warn" style={{ flexBasis: '100%', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ flex: '1 1 300px' }}>{noteToAccept}</span>
+              <button type="button" className="btn btn-primary btn-sm" disabled={act.isPending} onClick={() => act.mutate({ path: 'crossmatch', body: { patientId, result: 'compatible', acceptNote: true, ...serology } })}>
+                Accept the note and reserve
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNoteToAccept(null)}>
+                Choose another unit
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
+
+      {unit.onHold ? <div className="rr-warn">On hold after an out-of-range fridge reading: the blood bank officer keeps or discards it on the Storage tab.</div> : null}
+
+      {['quarantine', 'available', 'reserved'].includes(unit.status) && can('blood:administer') ? <StoreForm unitId={unit.id} component={unit.component} current={unit.fridge?.id ?? null} /> : null}
+
+      {unit.component === 'whole_blood' && ['quarantine', 'available'].includes(unit.status) && !unit.expired && !unit.onHold && can('blood:administer') ? <SplitForm unitId={unit.id} unitNo={unit.unitNo} volumeMl={unit.volumeMl} /> : null}
 
       {unit.status === 'reserved' && unit.reservedFor ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -165,7 +194,7 @@ function UnitActions({ unit, can }: { unit: Unit; can: (key: string) => boolean 
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              disabled={act.isPending || unit.expired}
+              disabled={act.isPending || unit.expired || unit.onHold}
               onClick={() => {
                 if (window.confirm(`Release unit ${unit.unitNo} for transfusion to ${unit.reservedFor!.name}? Check the patient and the label at the bedside.`)) {
                   act.mutate({ path: 'release', body: { patientId: unit.reservedFor!.id } });
@@ -241,6 +270,7 @@ function UnitActions({ unit, can }: { unit: Unit; can: (key: string) => boolean 
           {detail.data.crossmatches.map((c) => (
             <div key={c.id} className="muted">
               {when(c.testedAt)} · crossmatch {c.result} ({c.method.replace('_', ' ')}, antibody screen {c.antibodyScreen.replace('_', ' ')}) for {c.patient.name} ({c.patient.blood}) by {c.testedByName}
+              {c.groupNote ? ` · note accepted: ${c.groupNote}` : ''}
             </div>
           ))}
           {detail.data.issue ? (
@@ -265,6 +295,7 @@ export default function BloodBankPage({ portal }: { portal: Portal }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const { can, isLoading } = useMyPermissions();
+  const [tab, setTab] = useState<'units' | 'storage' | 'haemovigilance'>('units');
   const [status, setStatus] = useState<Status | ''>('');
   const [open, setOpen] = useState<string | null>(null);
   const [form, setForm] = useState({ unitNo: '', bloodGroup: 'O+', component: 'packed_red_cells', volumeMl: '350', collectedAt: '', donorId: '', donorName: '' });
@@ -333,8 +364,8 @@ export default function BloodBankPage({ portal }: { portal: Portal }) {
       />
       <div className="rr-warn" style={{ marginBottom: 12 }}>
         <span>
-          This records the blood bank workflow. It is not a validated transfusion system: antibody screening, the full crossmatch, and platelet and cryoprecipitate group rules need
-          specialist and regulatory review before clinical use.
+          This records the blood bank workflow. It is not a validated transfusion system: antibody screening, the full crossmatch, the group rules for every component and the
+          storage ranges need specialist and regulatory review before clinical use.
         </span>
       </div>
       {isLoading ? null : !canRead ? (
@@ -345,6 +376,23 @@ export default function BloodBankPage({ portal }: { portal: Portal }) {
         </Card>
       ) : (
         <>
+          <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
+            {(
+              [
+                ['units', 'Units'],
+                ['storage', 'Storage'],
+                ...(canAdminister || can('incident:review') ? [['haemovigilance', 'Haemovigilance']] : []),
+              ] as Array<[typeof tab, string]>
+            ).map(([k, label]) => (
+              <button key={k} type="button" className={`btn btn-sm ${tab === k ? 'btn-primary' : 'btn-soft'}`} onClick={() => setTab(k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {tab === 'storage' ? <StorageTab canAdminister={canAdminister} canRecord={canAdminister || can('result:enter')} /> : null}
+          {tab === 'haemovigilance' ? <HaemovigilanceTab /> : null}
+          {tab === 'units' ? (
+          <>
           <Card style={{ marginBottom: 16 }}>
             <div className="card-h">
               <h3>Ready to issue</h3>
@@ -431,7 +479,7 @@ export default function BloodBankPage({ portal }: { portal: Portal }) {
               <h3>Units</h3>
               <select className="input" style={{ width: 160 }} value={status} onChange={(e) => setStatus(e.target.value as Status | '')}>
                 <option value="">All</option>
-                {(['quarantine', 'available', 'reserved', 'issued', 'discarded', 'expired'] as const).map((s) => (
+                {(['quarantine', 'available', 'reserved', 'issued', 'discarded', 'expired', 'processed'] as const).map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
@@ -454,6 +502,9 @@ export default function BloodBankPage({ portal }: { portal: Portal }) {
                       </span>
                       {u.donorName ? <span className="muted">· donor {u.donorName}</span> : null}
                       {u.discardReason ? <span className="muted">· {u.discardReason}</span> : null}
+                      {u.onHold ? <Badge variant="danger">on hold — cold chain</Badge> : null}
+                      {u.fridge ? <span className="muted">· in {u.fridge.name}</span> : null}
+                      {u.parentUnitId ? <span className="muted">· component</span> : null}
                     </div>
                   </div>
                   <button type="button" className="btn btn-soft btn-sm" onClick={() => setOpen((v) => (v === u.id ? null : u.id))}>
@@ -464,6 +515,8 @@ export default function BloodBankPage({ portal }: { portal: Portal }) {
               ))}
             </div>
           </Card>
+          </>
+          ) : null}
         </>
       )}
     </Frame>

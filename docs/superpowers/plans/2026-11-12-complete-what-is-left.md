@@ -138,7 +138,9 @@ Order is by blast radius and dependency: defects and isolation first (no schema)
 - **Incidents** (`incident:create` / `incident:review`): `Incident` (kind, severity, where, narrative, patient optional), reviewed once by someone other than the reporter. A transfusion reaction other than `none` raises one automatically — the haemovigilance record Phase 7 needs.
 - **Files:** `routes/equipment.ts`, new `routes/work-orders.ts`, `routes/incidents.ts`; web `pages/shared/EquipmentPage.tsx`, new `pages/shared/IncidentsPage.tsx`; tests `equipment.test.ts`, new `tests/db/incidents.test.ts`.
 
-### Phase 7 — Blood bank
+### Phase 7 — Blood bank — ✅ done 2026-11-14
+
+**Outcome:** built as planned in `2026-11-14-phase-07-blood-bank.md`; components and the cold chain in `routes/blood-cold-chain.ts` and `routes/blood-bank.ts`, tests in `blood-components.test.ts` (13) and `blood-compatibility.test.ts` (8). `npm test` 130, `npm run test:db` 791. Whole blood also gained a rule (ABO-identical, or a red-cell-compatible other group with a note), since it carries donor plasma. 53 integrity rules, isolation 449 of 449; 52 guards removed in turn, all failing a test: 46 at once, four after tests were added or tightened, two only with the filter behind them removed too. ⚠️ The group rules and storage ranges still await specialist review.
 
 - **Platelet and cryoprecipitate group rules.** Move `groupsCompatible` to `lib/blood-compatibility.ts`; platelets: ABO-identical preferred, plasma-compatible accepted and flagged, Rh-negative to Rh-negative women of child-bearing age flagged; cryoprecipitate: as plasma. The function returns `compatible | acceptable_with_note | incompatible`; ⚠️ these rules are written from the published tables and remain subject to the specialist review already listed as blocked.
 - **Component preparation.** A whole-blood unit split into components (`BloodUnit.parentUnitId`), parent closed, children inherit group and screening, shelf life per component.

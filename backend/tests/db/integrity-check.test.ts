@@ -327,6 +327,25 @@ beforeAll(async () => {
     const tf = await prisma.bloodTransfusion.create({ data: { organizationId: t.org, issueId: issue.id, checkedByName: 'x', secondCheckerName: 'y', startedAt: daysAgo(1), recordedByName: 'x', reaction: 'febrile' } });
     if (clean) await prisma.incident.create({ data: { organizationId: t.org, kind: 'transfusion', occurredAt: daysAgo(1), location: 'Ward', narrative: 'febrile', transfusionId: tf.id, reportedById: 'x', reportedByName: 'x' } });
   }
+
+  // Blood components and the cold chain. Clean: a processed whole-blood unit
+  // and its red cells, kept in a red-cell fridge read in range, and a unit
+  // held and kept. Dirty: a component of a parent never closed, a processed
+  // unit with no components, red cells in a platelet fridge, a warm reading
+  // flagged in range, and a unit issued while held.
+  for (const [t, clean] of [[c, true], [d, false]] as const) {
+    const collectedAt = daysAgo(1);
+    const bu = (unitNo: string, extra: Record<string, unknown>) =>
+      prisma.bloodUnit.create({ data: { organizationId: t.org, unitNo: `${unitNo}-${t.org}`, bloodGroup: 'A+', component: 'packed_red_cells', volumeMl: 250, collectedAt, expiresAt: daysAgo(-20), status: 'available', receivedById: 'x', ...extra } });
+    const whole = await bu('WB', { component: 'whole_blood', volumeMl: 450, status: clean ? 'processed' : 'available' });
+    const red = await prisma.bloodFridge.create({ data: { organizationId: t.org, name: 'Red', kind: 'red_cells' } });
+    const plt = await prisma.bloodFridge.create({ data: { organizationId: t.org, name: 'Platelets', kind: 'platelets' } });
+    await bu('RC', { parentUnitId: whole.id, fridgeId: clean ? red.id : plt.id });
+    if (!clean) await bu('WB2', { component: 'whole_blood', volumeMl: 450, status: 'processed' });
+    const reading = await prisma.bloodFridgeReading.create({ data: { organizationId: t.org, fridgeId: red.id, celsius: clean ? 4 : 9, inRange: true, readAt: daysAgo(1), recordedById: 'x', recordedByName: 'x' } });
+    const held = await bu('HELD', { status: clean ? 'available' : 'issued' });
+    await prisma.bloodColdChainHold.create({ data: { organizationId: t.org, unitId: held.id, readingId: reading.id, ...(clean && { decision: 'keep', note: 'ok', decidedById: 'x', decidedByName: 'x', decidedAt: new Date() }) } });
+  }
 });
 
 afterAll(async () => {

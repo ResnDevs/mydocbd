@@ -46,6 +46,7 @@ import { imagingRoutes } from '../../apps/api/src/routes/imaging.js';
 import { ledgerRoutes } from '../../apps/api/src/routes/ledger.js';
 import { hrRoutes } from '../../apps/api/src/routes/hr.js';
 import { bloodBankRoutes } from '../../apps/api/src/routes/blood-bank.js';
+import { bloodColdChainRoutes } from '../../apps/api/src/routes/blood-cold-chain.js';
 import { theatreRoutes } from '../../apps/api/src/routes/theatre.js';
 import { observationRoutes } from '../../apps/api/src/routes/observations.js';
 import { procurementRoutes } from '../../apps/api/src/routes/procurement.js';
@@ -399,6 +400,7 @@ beforeAll(async () => {
       await ledgerRoutes(api);
       await hrRoutes(api);
       await bloodBankRoutes(api);
+      await bloodColdChainRoutes(api);
       await theatreRoutes(api);
       await observationRoutes(api);
       await procurementRoutes(api);
@@ -718,6 +720,13 @@ const qcLotIn = async (t: Tenant) =>
 const testIn = async (t: Tenant) =>
   (await prisma.labTest.create({ data: { organizationId: t.orgId, code: `XT${Date.now()}${++seq}`, name: `${tagOf(t)} Haemoglobin`, unit: 'g/dL' } })).id;
 const wardIn = async (t: Tenant) => (await prisma.ward.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Ward ${++seq}` } })).id;
+const fridgeIn = async (t: Tenant, kind = 'red_cells') => (await prisma.bloodFridge.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Fridge ${++seq}`, kind } })).id;
+/** An open cold-chain hold on a red-cell unit of a tenant, after a warm reading. */
+const holdIn = async (t: Tenant) => {
+  const fridgeId = await fridgeIn(t);
+  const reading = await prisma.bloodFridgeReading.create({ data: { organizationId: t.orgId, fridgeId, celsius: 9, inRange: false, readAt: new Date(), note: `${tagOf(t)} warm`, recordedById: 'x', recordedByName: 'x' } });
+  return (await prisma.bloodColdChainHold.create({ data: { organizationId: t.orgId, unitId: await unitIn(t, 'available', { fridgeId }), readingId: reading.id } })).id;
+};
 const equipmentIn = async (t: Tenant) => (await prisma.equipment.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} Monitor ${++seq}` } })).id;
 /** A stock item of a tenant holding three units in one batch, so a part can be drawn from it. */
 const shelvedItemIn = async (t: Tenant) => {
@@ -1180,6 +1189,54 @@ describe('by-id writes, each proved against its own clinic as well', () => {
       url: (id) => `/incidents/${id}/review`,
       payload: () => ({ harm: 'minor', findings: 'Floor was wet after mopping', actions: 'Signs placed' }),
       snapshot: (id) => prisma.incident.findUnique({ where: { id }, select: { status: true, harm: true } }),
+    },
+    {
+      label: 'split a whole-blood unit into components',
+      role: 'admin', method: 'POST',
+      seed: (t) => unitIn(t, 'available', { component: 'whole_blood', volumeMl: 450 }),
+      url: (id) => `/blood/units/${id}/split`,
+      payload: () => ({ components: [{ component: 'plasma', unitNo: `XT-FP-${Date.now()}-${++seq}`, volumeMl: 150 }] }),
+      snapshot: async (id) => ({ status: (await prisma.bloodUnit.findUnique({ where: { id }, select: { status: true } }))?.status, children: await prisma.bloodUnit.count({ where: { parentUnitId: id } }) }),
+    },
+    {
+      label: "store the named clinic's unit in the caller's fridge",
+      role: 'admin', method: 'POST',
+      seed: async (t) => `${await unitIn(t, 'available')}|${await fridgeIn(near)}`,
+      url: (id) => `/blood/units/${id.split('|')[0]}/store`,
+      payload: (_t, id) => ({ fridgeId: id.split('|')[1] }),
+      snapshot: (id) => prisma.bloodUnit.findUnique({ where: { id: id.split('|')[0] }, select: { fridgeId: true } }),
+    },
+    {
+      label: "store the caller's unit in the named clinic's fridge",
+      role: 'admin', method: 'POST',
+      seed: async (t) => `${await unitIn(near, 'available')}|${await fridgeIn(t)}`,
+      url: (id) => `/blood/units/${id.split('|')[0]}/store`,
+      payload: (_t, id) => ({ fridgeId: id.split('|')[1] }),
+      snapshot: (id) => prisma.bloodUnit.findUnique({ where: { id: id.split('|')[0] }, select: { fridgeId: true } }),
+    },
+    {
+      label: 'take a blood fridge out of use',
+      role: 'admin', method: 'PATCH',
+      seed: (t) => fridgeIn(t),
+      url: (id) => `/blood/fridges/${id}`,
+      payload: () => ({ active: false }),
+      snapshot: (id) => prisma.bloodFridge.findUnique({ where: { id }, select: { active: true } }),
+    },
+    {
+      label: "record a blood fridge's temperature",
+      role: 'admin', method: 'POST',
+      seed: (t) => fridgeIn(t),
+      url: (id) => `/blood/fridges/${id}/readings`,
+      payload: () => ({ celsius: 4 }),
+      snapshot: (id) => prisma.bloodFridgeReading.count({ where: { fridgeId: id } }),
+    },
+    {
+      label: 'decide a cold-chain hold',
+      role: 'admin', method: 'POST',
+      seed: holdIn,
+      url: (id) => `/blood/holds/${id}/decide`,
+      payload: () => ({ decision: 'keep', note: 'Probe fault confirmed' }),
+      snapshot: (id) => prisma.bloodColdChainHold.findUnique({ where: { id }, select: { decision: true } }),
     },
     {
       label: 'approve a credit note waiting on an invoice',
@@ -2545,6 +2602,26 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const id = await shelvedItemIn(t);
       return { url: '/equipment/parts', text: (await prisma.inventoryItem.findUniqueOrThrow({ where: { id } })).name };
     } },
+    { label: 'the blood fridges', role: 'admin', seed: async (t) => {
+      const id = await fridgeIn(t);
+      return { url: '/blood/fridges', text: (await prisma.bloodFridge.findUniqueOrThrow({ where: { id } })).name };
+    } },
+    { label: "a blood fridge's readings", role: 'admin', seed: async (t) => {
+      const id = await fridgeIn(t);
+      const note = `${tagOf(t)} reading ${++seq}`;
+      await prisma.bloodFridgeReading.create({ data: { organizationId: t.orgId, fridgeId: id, celsius: 4, inRange: true, readAt: new Date(), note, recordedById: 'x', recordedByName: 'x' } });
+      return { url: `/blood/fridges/${id}/readings`, text: note };
+    } },
+    { label: 'the cold-chain holds', role: 'admin', seed: async (t) => {
+      const id = await holdIn(t);
+      return { url: '/blood/holds', text: (await prisma.bloodColdChainHold.findUniqueOrThrow({ where: { id }, include: { unit: true } })).unit.unitNo };
+    } },
+    { label: 'the haemovigilance report', role: 'admin', seed: async (t) => {
+      const unitId = await unitIn(t, 'issued');
+      const issue = await prisma.bloodIssue.create({ data: { organizationId: t.orgId, unitId, patientId: t.patientId, crossmatchId: 'x', issuedById: 'x', issuedByName: 'x' } });
+      await prisma.bloodTransfusion.create({ data: { organizationId: t.orgId, issueId: issue.id, checkedByName: 'a', secondCheckerName: 'b', startedAt: new Date(), recordedByName: 'a', reaction: 'allergic', reactionNotes: 'Rash' } });
+      return { url: '/blood/haemovigilance', text: (await prisma.bloodUnit.findUniqueOrThrow({ where: { id: unitId } })).unitNo };
+    } },
     { label: 'the maintenance contracts', role: 'admin', seed: async (t) => {
       const id = await maintenanceContractIn(t);
       return { url: '/equipment/contracts', text: (await prisma.equipmentContract.findUniqueOrThrow({ where: { id } })).vendor };
@@ -3703,6 +3780,7 @@ describe('identifiers and clinic-wide actions reached by hand', () => {
   it("creates each clinic record in the caller's clinic", async () => {
     const creates: Array<[string, unknown, (id: string) => Promise<{ organizationId: string } | null>]> = [
       ['/equipment', { name: `Own monitor ${++seq}` }, (id) => prisma.equipment.findUnique({ where: { id } })],
+      ['/blood/fridges', { name: `Own fridge ${++seq}`, kind: 'platelets' }, (id) => prisma.bloodFridge.findUnique({ where: { id } })],
       ['/theatres', { name: `Own OT ${++seq}` }, (id) => prisma.theatre.findUnique({ where: { id } })],
       ['/procurement/suppliers', { name: `Own supplier ${++seq}` }, (id) => prisma.supplier.findUnique({ where: { id } })],
       ['/ledger/accounts', { code: `9${++seq}`, name: 'Own account', type: 'expense' }, (id) => prisma.ledgerAccount.findUnique({ where: { id } })],

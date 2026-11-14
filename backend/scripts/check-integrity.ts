@@ -534,6 +534,54 @@ export function rules(prisma: PrismaClient): Rule[] {
           AND a."startsOn" <= COALESCE(b."endedOn", b."endsOn") AND b."startsOn" <= COALESCE(a."endedOn", a."endsOn")`,
     },
     {
+      rule: 'component-matches-its-parent',
+      why: 'a component is prepared from one whole-blood unit, which is closed as processed; a component of another group, donor or collection, or more volume than the whole, breaks the traceability from donor to patient',
+      query: (org) => prisma.$queryRaw`
+        SELECT c."id", 'component ' || c."unitNo" || ' of ' || p."unitNo" || ': ' ||
+               CASE WHEN p."component" <> 'whole_blood' THEN 'parent is ' || p."component"
+                    WHEN p."status" <> 'processed' THEN 'parent is ' || p."status"
+                    WHEN p."organizationId" <> c."organizationId" THEN 'parent in another clinic'
+                    ELSE 'group, donor or collection differs' END AS detail
+        FROM "BloodUnit" c JOIN "BloodUnit" p ON p."id" = c."parentUnitId"
+        WHERE (${org}::text IS NULL OR c."organizationId" = ${org})
+          AND (p."component" <> 'whole_blood' OR p."status" <> 'processed' OR p."organizationId" <> c."organizationId"
+               OR p."bloodGroup" <> c."bloodGroup" OR p."donorId" IS DISTINCT FROM c."donorId" OR p."collectedAt" <> c."collectedAt")
+        UNION ALL
+        SELECT p."id", 'processed ' || p."unitNo" || ' with ' || COALESCE(SUM(c."volumeMl"), 0) || ' ml of components from ' || p."volumeMl" || ' ml' AS detail
+        FROM "BloodUnit" p LEFT JOIN "BloodUnit" c ON c."parentUnitId" = p."id"
+        WHERE (${org}::text IS NULL OR p."organizationId" = ${org}) AND p."status" = 'processed'
+        GROUP BY p."id" HAVING COUNT(c."id") = 0 OR SUM(c."volumeMl") > p."volumeMl"`,
+    },
+    {
+      rule: 'held-unit-not-issued',
+      why: 'an out-of-range fridge reading holds the units inside until the officer decides; a held unit issued, or one the officer chose to discard still in stock, went to a patient or stayed on the shelf after the cold chain failed',
+      query: (org) => prisma.$queryRaw`
+        SELECT h."id", 'unit ' || u."unitNo" || ' is ' || u."status" ||
+               CASE WHEN h."decidedAt" IS NULL THEN ' while held' ELSE ' after the officer chose discard' END AS detail
+        FROM "BloodColdChainHold" h JOIN "BloodUnit" u ON u."id" = h."unitId"
+        WHERE (${org}::text IS NULL OR h."organizationId" = ${org})
+          AND ((h."decidedAt" IS NULL AND u."status" = 'issued') OR (h."decision" = 'discard' AND u."status" <> 'discarded'))`,
+    },
+    {
+      rule: 'unit-stored-in-a-fridge-of-its-kind',
+      why: 'each fridge keeps one kind of component at its temperature; platelets in a red-cell fridge, or a unit in another clinic’s fridge, is stored out of range by construction and escapes its fridge’s alerts',
+      query: (org) => prisma.$queryRaw`
+        SELECT u."id", u."component" || ' ' || u."unitNo" || ' in ' || f."kind" || ' fridge ' || f."name" ||
+               CASE WHEN f."organizationId" <> u."organizationId" THEN ' of another clinic' ELSE '' END AS detail
+        FROM "BloodUnit" u JOIN "BloodFridge" f ON f."id" = u."fridgeId"
+        WHERE (${org}::text IS NULL OR u."organizationId" = ${org})
+          AND (f."organizationId" <> u."organizationId" OR f."kind" <> CASE u."component" WHEN 'platelets' THEN 'platelets' WHEN 'plasma' THEN 'plasma' WHEN 'cryoprecipitate' THEN 'plasma' ELSE 'red_cells' END)`,
+    },
+    {
+      rule: 'fridge-reading-flag-matches-its-range',
+      why: 'a reading’s in-range flag is what decided whether units were held; one that disagrees with its temperature hid a breach, or held stock for nothing',
+      query: (org) => prisma.$queryRaw`
+        SELECT r."id", f."kind" || ' fridge ' || f."name" || ' read ' || r."celsius" || ' flagged ' || CASE WHEN r."inRange" THEN 'in range' ELSE 'out of range' END AS detail
+        FROM "BloodFridgeReading" r JOIN "BloodFridge" f ON f."id" = r."fridgeId"
+        WHERE (${org}::text IS NULL OR r."organizationId" = ${org})
+          AND r."inRange" <> CASE f."kind" WHEN 'red_cells' THEN r."celsius" BETWEEN 2 AND 6 WHEN 'platelets' THEN r."celsius" BETWEEN 20 AND 24 ELSE r."celsius" <= -25 END`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

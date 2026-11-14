@@ -50,6 +50,7 @@ import { hrRoutes } from './routes/hr.js';
 import { hrLoanRoutes } from './routes/hr-loans.js';
 import { hrRosterRoutes } from './routes/hr-roster.js';
 import { bloodBankRoutes } from './routes/blood-bank.js';
+import { bloodColdChainRoutes } from './routes/blood-cold-chain.js';
 import { theatreRoutes } from './routes/theatre.js';
 import { observationRoutes } from './routes/observations.js';
 import { clinicalNoteRoutes } from './routes/clinical-notes.js';
@@ -325,6 +326,7 @@ await app.register(
     await hrLoanRoutes(api);
     await hrRosterRoutes(api);
     await bloodBankRoutes(api);
+    await bloodColdChainRoutes(api);
     await theatreRoutes(api);
     await observationRoutes(api);
     await clinicalNoteRoutes(api);

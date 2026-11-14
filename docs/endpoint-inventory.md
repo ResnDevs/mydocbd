@@ -10,11 +10,11 @@ to drive a worklist and to count what is still unclassified. It is **not**
 evidence that a route is safe — only `backend/tests/db/cross-tenant.test.ts`
 is, because only it runs two organisations against the real handlers.
 
-**630 endpoints** across 58 route files.
+**640 endpoints** across 59 route files.
 
 | classification | count | meaning |
 |---|---:|---|
-| ORG_SCOPED | 423 | organisation-scoped resource; a tenant key appears in the handler |
+| ORG_SCOPED | 433 | organisation-scoped resource; a tenant key appears in the handler |
 | ORG_SCOPED_OWNER | 6 | organisation-scoped with an owner restriction resolved by a shared helper |
 | IDENTITY | 94 | subject resolved from the session (own profile, own records, or no database access) |
 | PLATFORM_GLOBAL | 60 | platform administration, cross-organisation by design |
@@ -22,7 +22,7 @@ is, because only it runs two organisations against the real handlers.
 | MIXED_SELF_OR_STAFF | 10 | one guard admits staff **or** the subject of the record |
 | GLOBAL_REFERENCE | 2 | reads only shared reference tables (subscription plans, the permission vocabulary) that hold no clinic's data |
 
-## ORG_SCOPED (423)
+## ORG_SCOPED (433)
 
 | method | path | guard | ids from | models | tenant evidence | source |
 |---|---|---|---|---|---|---|
@@ -120,18 +120,28 @@ is, because only it runs two organisations against the real handlers.
 | GET | `/api/v1/billing/services` | `requirePermission('pricelist:read')` | — | serviceItem | organizationId, user.orgId | [billing.ts:112](../backend/apps/api/src/routes/billing.ts#L112) |
 | POST | `/api/v1/billing/services` | `requirePermission('pricelist:administer')` | body | serviceItem | organizationId, user.orgId | [billing.ts:120](../backend/apps/api/src/routes/billing.ts#L120) |
 | GET | `/api/v1/billing/subscription` | `requireRole('doctor', 'admin')` | — | organizationSubscription | organizationId, user.orgId | [payments.ts:38](../backend/apps/api/src/routes/payments.ts#L38) |
-| GET | `/api/v1/blood/stock` | `requirePermission('blood:read')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:122](../backend/apps/api/src/routes/blood-bank.ts#L122) |
-| GET | `/api/v1/blood/units` | `requirePermission('blood:read')` + requireActiveSubscription | query | bloodUnit | organizationId, user.orgId | [blood-bank.ts:108](../backend/apps/api/src/routes/blood-bank.ts#L108) |
-| POST | `/api/v1/blood/units` | `requirePermission('blood:administer')` + requireActiveSubscription | body | bloodDonor | organizationId, user.orgId | [blood-bank.ts:171](../backend/apps/api/src/routes/blood-bank.ts#L171) |
-| GET | `/api/v1/blood/units/:id` | `requirePermission('blood:read')` + requireActiveSubscription | params | bloodUnit | organizationId, user.orgId | [blood-bank.ts:135](../backend/apps/api/src/routes/blood-bank.ts#L135) |
-| POST | `/api/v1/blood/units/:id/crossmatch` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit, patient | organizationId, user.orgId | [blood-bank.ts:239](../backend/apps/api/src/routes/blood-bank.ts#L239) |
-| POST | `/api/v1/blood/units/:id/discard` | `requirePermission('blood:administer')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:375](../backend/apps/api/src/routes/blood-bank.ts#L375) |
-| POST | `/api/v1/blood/units/:id/release` | `requirePermission('blood:release')` + requireActiveSubscription | params, body | bloodUnit, bloodCrossmatch | organizationId, user.orgId | [blood-bank.ts:277](../backend/apps/api/src/routes/blood-bank.ts#L277) |
-| POST | `/api/v1/blood/units/:id/screen` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:219](../backend/apps/api/src/routes/blood-bank.ts#L219) |
-| PATCH | `/api/v1/blood/units/:id/transfusion` | `requirePermission('blood:release', 'vitals:create')` + requireActiveSubscription | params, body | bloodTransfusion | organizationId, user.orgId | [blood-bank.ts:342](../backend/apps/api/src/routes/blood-bank.ts#L342) |
-| POST | `/api/v1/blood/units/:id/transfusion` | `requirePermission('blood:release', 'vitals:create')` + requireActiveSubscription | params, body | bloodIssue, bloodUnit | organizationId, user.orgId | [blood-bank.ts:303](../backend/apps/api/src/routes/blood-bank.ts#L303) |
-| POST | `/api/v1/blood/units/:id/unreserve` | `requirePermission('blood:administer')` + requireActiveSubscription | params | bloodUnit | user.orgId | [blood-bank.ts:369](../backend/apps/api/src/routes/blood-bank.ts#L369) |
-| POST | `/api/v1/blood/units/expire` | `requirePermission('blood:administer')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:383](../backend/apps/api/src/routes/blood-bank.ts#L383) |
+| GET | `/api/v1/blood/fridges` | `requirePermission('blood:read')` + requireActiveSubscription | — | bloodFridge | organizationId, user.orgId | [blood-cold-chain.ts:47](../backend/apps/api/src/routes/blood-cold-chain.ts#L47) |
+| POST | `/api/v1/blood/fridges` | `requirePermission('blood:administer')` + requireActiveSubscription | body | bloodFridge | organizationId, user.orgId | [blood-cold-chain.ts:76](../backend/apps/api/src/routes/blood-cold-chain.ts#L76) |
+| PATCH | `/api/v1/blood/fridges/:id` | `requirePermission('blood:administer')` + requireActiveSubscription | params, body | bloodFridge, bloodUnit | organizationId, user.orgId | [blood-cold-chain.ts:85](../backend/apps/api/src/routes/blood-cold-chain.ts#L85) |
+| GET | `/api/v1/blood/fridges/:id/readings` | `requirePermission('blood:read')` + requireActiveSubscription | params, query | bloodFridge, bloodFridgeReading | organizationId, user.orgId | [blood-cold-chain.ts:96](../backend/apps/api/src/routes/blood-cold-chain.ts#L96) |
+| POST | `/api/v1/blood/fridges/:id/readings` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodFridge | organizationId, user.orgId | [blood-cold-chain.ts:115](../backend/apps/api/src/routes/blood-cold-chain.ts#L115) |
+| GET | `/api/v1/blood/haemovigilance` | `requirePermission('blood:administer', 'incident:review')` + requireActiveSubscription | query | bloodTransfusion | organizationId, user.orgId | [blood-bank.ts:479](../backend/apps/api/src/routes/blood-bank.ts#L479) |
+| GET | `/api/v1/blood/holds` | `requirePermission('blood:read')` + requireActiveSubscription | — | bloodColdChainHold | organizationId, user.orgId | [blood-cold-chain.ts:158](../backend/apps/api/src/routes/blood-cold-chain.ts#L158) |
+| POST | `/api/v1/blood/holds/:id/decide` | `requirePermission('blood:administer')` + requireActiveSubscription | params, body | bloodColdChainHold, bloodUnit | organizationId, user.orgId | [blood-cold-chain.ts:186](../backend/apps/api/src/routes/blood-cold-chain.ts#L186) |
+| GET | `/api/v1/blood/stock` | `requirePermission('blood:read')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:117](../backend/apps/api/src/routes/blood-bank.ts#L117) |
+| GET | `/api/v1/blood/units` | `requirePermission('blood:read')` + requireActiveSubscription | query | bloodUnit | organizationId, user.orgId | [blood-bank.ts:103](../backend/apps/api/src/routes/blood-bank.ts#L103) |
+| POST | `/api/v1/blood/units` | `requirePermission('blood:administer')` + requireActiveSubscription | body | bloodDonor | organizationId, user.orgId | [blood-bank.ts:166](../backend/apps/api/src/routes/blood-bank.ts#L166) |
+| GET | `/api/v1/blood/units/:id` | `requirePermission('blood:read')` + requireActiveSubscription | params | bloodUnit | organizationId, user.orgId | [blood-bank.ts:130](../backend/apps/api/src/routes/blood-bank.ts#L130) |
+| POST | `/api/v1/blood/units/:id/crossmatch` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit, patient | organizationId, user.orgId | [blood-bank.ts:234](../backend/apps/api/src/routes/blood-bank.ts#L234) |
+| POST | `/api/v1/blood/units/:id/discard` | `requirePermission('blood:administer')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:385](../backend/apps/api/src/routes/blood-bank.ts#L385) |
+| POST | `/api/v1/blood/units/:id/release` | `requirePermission('blood:release')` + requireActiveSubscription | params, query, body | bloodUnit, bloodCrossmatch, bloodIssue, bloodTransfusion | organizationId, user.orgId | [blood-bank.ts:284](../backend/apps/api/src/routes/blood-bank.ts#L284) |
+| POST | `/api/v1/blood/units/:id/screen` | `requirePermission('blood:read') + requirePermission('blood:administer', 'result:enter')` + requireActiveSubscription | params, body | bloodUnit | user.orgId | [blood-bank.ts:214](../backend/apps/api/src/routes/blood-bank.ts#L214) |
+| POST | `/api/v1/blood/units/:id/split` | `requirePermission('blood:administer')` + requireActiveSubscription | params, body | bloodUnit | organizationId, user.orgId | [blood-bank.ts:408](../backend/apps/api/src/routes/blood-bank.ts#L408) |
+| POST | `/api/v1/blood/units/:id/store` | `requirePermission('blood:administer')` + requireActiveSubscription | params, body | bloodUnit, bloodFridge | organizationId, user.orgId | [blood-cold-chain.ts:207](../backend/apps/api/src/routes/blood-cold-chain.ts#L207) |
+| PATCH | `/api/v1/blood/units/:id/transfusion` | `requirePermission('blood:release', 'vitals:create')` + requireActiveSubscription | params, body | bloodTransfusion | organizationId, user.orgId | [blood-bank.ts:352](../backend/apps/api/src/routes/blood-bank.ts#L352) |
+| POST | `/api/v1/blood/units/:id/transfusion` | `requirePermission('blood:release', 'vitals:create')` + requireActiveSubscription | params, body | bloodIssue, bloodUnit | organizationId, user.orgId | [blood-bank.ts:313](../backend/apps/api/src/routes/blood-bank.ts#L313) |
+| POST | `/api/v1/blood/units/:id/unreserve` | `requirePermission('blood:administer')` + requireActiveSubscription | params | bloodUnit | user.orgId | [blood-bank.ts:379](../backend/apps/api/src/routes/blood-bank.ts#L379) |
+| POST | `/api/v1/blood/units/expire` | `requirePermission('blood:administer')` + requireActiveSubscription | — | bloodUnit | organizationId, user.orgId | [blood-bank.ts:393](../backend/apps/api/src/routes/blood-bank.ts#L393) |
 | GET | `/api/v1/cashier/shifts` | `requirePermission('cashiershift:reconcile')` + requireActiveSubscription | query | cashierShift | organizationId, user.orgId | [cashier.ts:100](../backend/apps/api/src/routes/cashier.ts#L100) |
 | POST | `/api/v1/cashier/shifts` | `requirePermission('cashiershift:operate')` + requireActiveSubscription | body | cashierShift | organizationId, user.orgId | [cashier.ts:56](../backend/apps/api/src/routes/cashier.ts#L56) |
 | POST | `/api/v1/cashier/shifts/:id/close` | `requirePermission('cashiershift:operate')` + requireActiveSubscription | params, body | cashierShift | organizationId, user.orgId | [cashier.ts:74](../backend/apps/api/src/routes/cashier.ts#L74) |

@@ -125,6 +125,9 @@ model Organization {
   bloodCrossmatches     BloodCrossmatch[]
   bloodIssues           BloodIssue[]
   bloodTransfusions     BloodTransfusion[]
+  bloodFridges          BloodFridge[]
+  bloodFridgeReadings   BloodFridgeReading[]
+  bloodColdChainHolds   BloodColdChainHold[]
   theatres              Theatre[]
   surgeryCases          SurgeryCase[]
   anaesthesiaRecords    AnaesthesiaRecord[]
@@ -2297,7 +2300,8 @@ model BloodUnit {
   volumeMl             Int
   collectedAt          DateTime
   expiresAt            DateTime
-  /// quarantine | available | reserved | issued | discarded | expired
+  /// quarantine | available | reserved | issued | discarded | expired | processed
+  /// (processed: a whole-blood unit split into its components)
   status               String    @default("quarantine")
   /// { hiv, hbsag, hcv, syphilis, malaria }: negative | reactive
   screening            Json?
@@ -2307,6 +2311,10 @@ model BloodUnit {
   reservedForPatientId String?
   discardReason        String?
   receivedById         String
+  /// The whole-blood unit this component was prepared from.
+  parentUnitId         String?
+  /// Where it is stored; a fridge of its component's kind.
+  fridgeId             String?
   createdAt            DateTime  @default(now())
 
   organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -2314,6 +2322,10 @@ model BloodUnit {
   reservedFor  Patient?          @relation(fields: [reservedForPatientId], references: [id], onDelete: SetNull)
   crossmatches BloodCrossmatch[]
   issue        BloodIssue?
+  parent       BloodUnit?        @relation("BloodComponents", fields: [parentUnitId], references: [id], onDelete: SetNull)
+  components   BloodUnit[]       @relation("BloodComponents")
+  fridge       BloodFridge?      @relation(fields: [fridgeId], references: [id], onDelete: SetNull)
+  holds        BloodColdChainHold[]
 
   @@unique([organizationId, unitNo])
   @@index([organizationId, status, bloodGroup])
@@ -2330,6 +2342,8 @@ model BloodCrossmatch {
   method         String   @default("immediate_spin")
   /// negative | positive | not_done
   antibodyScreen String   @default("not_done")
+  /// The group note the tester accepted (platelets of another group, Rh-positive platelets to an Rh-negative patient, non-identical whole blood).
+  groupNote      String?
   notes          String?
   testedById     String
   testedByName   String
@@ -3568,4 +3582,65 @@ model Incident {
 
   @@index([organizationId, status])
   @@index([organizationId, occurredAt])
+}
+
+/// A blood fridge, freezer or platelet agitator, by what it keeps: red_cells
+/// (2 to 6 °C), platelets (20 to 24 °C) or plasma (-25 °C or colder).
+model BloodFridge {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  /// red_cells | platelets | plasma
+  kind           String
+  location       String?
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  units        BloodUnit[]
+  readings     BloodFridgeReading[]
+
+  @@unique([organizationId, name])
+}
+
+/// A temperature read from a fridge. Out of range puts a hold on every unit in it.
+model BloodFridgeReading {
+  id             String   @id @default(cuid())
+  organizationId String
+  fridgeId       String
+  celsius        Float
+  inRange        Boolean
+  readAt         DateTime
+  note           String?
+  recordedById   String
+  recordedByName String
+  createdAt      DateTime @default(now())
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fridge       BloodFridge          @relation(fields: [fridgeId], references: [id], onDelete: Cascade)
+  holds        BloodColdChainHold[]
+
+  @@index([fridgeId, readAt])
+}
+
+/// A unit held by an out-of-range reading until the officer keeps or discards it.
+model BloodColdChainHold {
+  id             String    @id @default(cuid())
+  organizationId String
+  unitId         String
+  readingId      String
+  /// keep | discard -- null while it is open
+  decision       String?
+  note           String?
+  decidedById    String?
+  decidedByName  String?
+  decidedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  unit         BloodUnit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  reading      BloodFridgeReading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+
+  @@unique([unitId, readingId])
+  @@index([organizationId, decidedAt])
 }

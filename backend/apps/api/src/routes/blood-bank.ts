@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
 import { raiseTransfusionIncident } from './incidents.js';
+import { compatibility } from '../lib/blood-compatibility.js';
 
 /**
  * The blood bank: units from collection to transfusion.
@@ -23,19 +24,24 @@ import { raiseTransfusionIncident } from './incidents.js';
  * transfusion itself is recorded with a two-person bedside check and any
  * reaction.
  *
- * This records a workflow. It is not a validated blood bank system:
- * platelet and cryoprecipitate group rules, the serology itself and
- * traceability requirements need specialist and regulatory review before it is
- * used for transfusion.
+ * A whole-blood unit may be split into its components (it closes as
+ * `processed`), and a unit is stored in a fridge whose readings can put it on
+ * hold (routes/blood-cold-chain.ts): a held unit is neither crossmatched nor
+ * released until the officer keeps or discards it.
+ *
+ * This records a workflow. It is not a validated blood bank system: the group
+ * rules (lib/blood-compatibility.ts), the serology itself and traceability
+ * requirements need specialist and regulatory review before it is used for
+ * transfusion.
  */
 
 const GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 const COMPONENTS = ['whole_blood', 'packed_red_cells', 'platelets', 'plasma', 'cryoprecipitate'] as const;
-const STATUSES = ['quarantine', 'available', 'reserved', 'issued', 'discarded', 'expired'] as const;
+const STATUSES = ['quarantine', 'available', 'reserved', 'issued', 'discarded', 'expired', 'processed'] as const;
 const TESTS = ['hiv', 'hbsag', 'hcv', 'syphilis', 'malaria'] as const;
 const REACTIONS = ['none', 'febrile', 'allergic', 'haemolytic', 'taco', 'trali', 'other'] as const;
 /** Shelf life in days when the label gives none. */
-const SHELF_DAYS: Record<(typeof COMPONENTS)[number], number> = { whole_blood: 35, packed_red_cells: 42, platelets: 5, plasma: 365, cryoprecipitate: 365 };
+export const SHELF_DAYS: Record<(typeof COMPONENTS)[number], number> = { whole_blood: 35, packed_red_cells: 42, platelets: 5, plasma: 365, cryoprecipitate: 365 };
 const DAY = 86_400_000;
 
 const READ = [requirePermission('blood:read'), requireActiveSubscription];
@@ -49,33 +55,13 @@ const forbidden = (message: string) => Object.assign(new Error(message), { statu
 const notFound = (what: string) => Object.assign(new Error(`${what} not found`), { statusCode: 404 });
 const actor = (request: FastifyRequest) => ({ id: request.user.sub, name: request.user.name ?? 'Staff' });
 
-const ABO: Record<string, Set<string>> = { A: new Set(['A']), B: new Set(['B']), AB: new Set(['A', 'B']), O: new Set() };
-function parseGroup(g: string | null | undefined) {
-  const m = /^(AB|A|B|O)([+-])$/.exec((g ?? '').trim().toUpperCase());
-  return m ? { abo: m[1]!, rhPositive: m[2] === '+' } : null;
-}
-const subset = (a: Set<string>, b: Set<string>) => [...a].every((x) => b.has(x));
-
-/**
- * Whether a unit's group may go to a patient's. Red cells carry the donor's
- * antigens, so the recipient must share them, and an Rh-negative recipient
- * takes Rh-negative cells. Plasma carries the donor's antibodies, so the rule
- * reverses and Rh does not apply. Platelets and cryoprecipitate are not
- * checked here; see the header.
- */
-export function groupsCompatible(component: string, unitGroup: string, patientGroup: string): boolean | null {
-  const unit = parseGroup(unitGroup);
-  const patient = parseGroup(patientGroup);
-  if (!unit || !patient) return null;
-  if (component === 'whole_blood' || component === 'packed_red_cells') {
-    return subset(ABO[unit.abo]!, ABO[patient.abo]!) && (patient.rhPositive || !unit.rhPositive);
-  }
-  if (component === 'plasma') return subset(ABO[patient.abo]!, ABO[unit.abo]!);
-  return true;
-}
-
-type UnitRow = Prisma.BloodUnitGetPayload<{ include: { reservedFor: { select: { id: true; name: true } } } }>;
-const serializeUnit = (u: UnitRow) => ({
+export const unitInclude = {
+  reservedFor: { select: { id: true, name: true } },
+  fridge: { select: { id: true, name: true } },
+  holds: { where: { decidedAt: null }, select: { id: true } },
+} as const;
+type UnitRow = Prisma.BloodUnitGetPayload<{ include: typeof unitInclude }>;
+export const serializeUnit = (u: UnitRow) => ({
   id: u.id,
   unitNo: u.unitNo,
   donorId: u.donorId,
@@ -92,11 +78,20 @@ const serializeUnit = (u: UnitRow) => ({
   screenedByName: u.screenedByName,
   reservedFor: u.reservedFor,
   discardReason: u.discardReason,
+  parentUnitId: u.parentUnitId,
+  fridge: u.fridge,
+  /** Held by an out-of-range fridge reading until the officer decides. */
+  onHold: u.holds.length > 0,
 });
-const unitInclude = { reservedFor: { select: { id: true, name: true } } } as const;
+
+/** An open cold-chain hold stops a unit being matched or released. */
+async function assertNotHeld(db: Prisma.TransactionClient, unitId: string) {
+  const open = await db.bloodColdChainHold.count({ where: { unitId, decidedAt: null } });
+  if (open) throw conflict('This unit is on hold after an out-of-range fridge reading; the blood bank officer must keep or discard it first');
+}
 
 /** Moves a unit of this clinic out of one of `from`, or says why it could not. */
-async function claim(tx: Prisma.TransactionClient, orgId: string, id: string, from: string[], data: Prisma.BloodUnitUncheckedUpdateManyInput) {
+export async function claim(tx: Prisma.TransactionClient, orgId: string, id: string, from: string[], data: Prisma.BloodUnitUncheckedUpdateManyInput) {
   const moved = await tx.bloodUnit.updateMany({ where: { id, organizationId: orgId, status: { in: from } }, data });
   if (moved.count === 1) return;
   const now = await tx.bloodUnit.findFirst({ where: { id, organizationId: orgId }, select: { status: true } });
@@ -145,7 +140,7 @@ export async function bloodBankRoutes(app: FastifyInstance) {
     if (!u) throw notFound('Blood unit');
     return {
       ...serializeUnit(u),
-      crossmatches: u.crossmatches.map((c) => ({ id: c.id, patient: c.patient, result: c.result, method: c.method, antibodyScreen: c.antibodyScreen, notes: c.notes, testedByName: c.testedByName, testedAt: c.testedAt.toISOString() })),
+      crossmatches: u.crossmatches.map((c) => ({ id: c.id, patient: c.patient, result: c.result, method: c.method, antibodyScreen: c.antibodyScreen, groupNote: c.groupNote, notes: c.notes, testedByName: c.testedByName, testedAt: c.testedAt.toISOString() })),
       issue: u.issue
         ? {
             patient: u.issue.patient,
@@ -244,30 +239,42 @@ export async function bloodBankRoutes(app: FastifyInstance) {
         result: z.enum(['compatible', 'incompatible']),
         method: z.enum(['immediate_spin', 'antiglobulin']).default('immediate_spin'),
         antibodyScreen: z.enum(['negative', 'positive', 'not_done']).default('not_done'),
+        /** Records a compatible match the group rules allow only with a note (non-identical platelets or whole blood, Rh-positive platelets to an Rh-negative patient). */
+        acceptNote: z.boolean().default(false),
         notes: z.string().trim().max(500).optional().nullable(),
       })
       .parse(request.body);
     const orgId = request.user.orgId;
     const [unit, patient] = await Promise.all([
       prisma.bloodUnit.findFirst({ where: { id, organizationId: orgId } }),
-      prisma.patient.findFirst({ where: { id: body.patientId, organizationId: orgId }, select: { id: true, blood: true } }),
+      prisma.patient.findFirst({ where: { id: body.patientId, organizationId: orgId }, select: { id: true, blood: true, sex: true, age: true } }),
     ]);
     if (!unit) throw notFound('Blood unit');
     if (!patient) throw notFound('Patient');
     if (unit.status !== 'available') throw conflict(`This unit is ${unit.status}`);
     if (unit.expiresAt <= new Date()) throw conflict('This unit has expired');
+    let groupNote: string | null = null;
     if (body.result === 'compatible') {
       // A patient with antibodies needs the full antiglobulin crossmatch; immediate spin alone does not show compatibility.
       if (body.antibodyScreen === 'positive' && body.method === 'immediate_spin') throw conflict('A positive antibody screen needs an antiglobulin crossmatch');
-      const ok = groupsCompatible(unit.component, unit.bloodGroup, patient.blood);
-      if (ok === null) throw conflict("The patient's blood group is not recorded; group them first");
-      if (!ok) throw conflict(`A ${unit.bloodGroup} ${unit.component.replace(/_/g, ' ')} unit cannot go to a ${patient.blood} patient`);
+      const v = compatibility(unit.component, unit.bloodGroup, patient);
+      if (v === null) throw conflict("The patient's blood group is not recorded; group them first");
+      if (v.verdict === 'incompatible') throw conflict(v.reason);
+      if (v.verdict === 'acceptable_with_note') {
+        // Allowed, but only knowingly: the note is shown, accepted and kept with the match.
+        if (!body.acceptNote) throw conflict(`${v.note}. Accept the note to record this match.`);
+        groupNote = v.note;
+      }
     }
     const who = actor(request);
     const match = await prisma.$transaction(async (tx) => {
-      if (body.result === 'compatible') await claim(tx, orgId, id, ['available'], { status: 'reserved', reservedForPatientId: patient.id });
+      if (body.result === 'compatible') {
+        await tx.$executeRaw`SELECT 1 FROM "BloodUnit" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`;
+        await assertNotHeld(tx, id);
+        await claim(tx, orgId, id, ['available'], { status: 'reserved', reservedForPatientId: patient.id });
+      }
       return tx.bloodCrossmatch.create({
-        data: { organizationId: orgId, unitId: id, patientId: patient.id, result: body.result, method: body.method, antibodyScreen: body.antibodyScreen, notes: body.notes ?? null, testedById: who.id, testedByName: who.name },
+        data: { organizationId: orgId, unitId: id, patientId: patient.id, result: body.result, method: body.method, antibodyScreen: body.antibodyScreen, groupNote, notes: body.notes ?? null, testedById: who.id, testedByName: who.name },
       });
     });
     return reply.status(201).send({ id: match.id, result: match.result, unitStatus: body.result === 'compatible' ? 'reserved' : unit.status });
@@ -288,6 +295,9 @@ export async function bloodBankRoutes(app: FastifyInstance) {
     if (match.testedById === request.user.sub) throw forbidden('You crossmatched this unit; a second person must release it');
     const who = actor(request);
     await prisma.$transaction(async (tx) => {
+      // The hold is read under the unit's row lock, so a reading that holds it now is not overtaken.
+      await tx.$executeRaw`SELECT 1 FROM "BloodUnit" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`;
+      await assertNotHeld(tx, id);
       const moved = await tx.bloodUnit.updateMany({ where: { id, organizationId: orgId, status: 'reserved', reservedForPatientId: body.patientId, expiresAt: { gt: new Date() } }, data: { status: 'issued' } });
       if (moved.count !== 1) throw conflict('This unit is no longer reserved for this patient');
       await tx.bloodIssue.create({ data: { organizationId: orgId, unitId: id, patientId: body.patientId, crossmatchId: match.id, issuedById: who.id, issuedByName: who.name, notes: body.notes ?? null } });
@@ -386,5 +396,143 @@ export async function bloodBankRoutes(app: FastifyInstance) {
       data: { status: 'expired', reservedForPatientId: null },
     });
     return { expired: r.count };
+  });
+  /**
+   * Prepare components from a whole-blood unit: at most one each of red cells,
+   * platelets, plasma and cryoprecipitate, each with its own unit number and
+   * volume, together no more than the whole. Each takes the parent's group,
+   * donor, collection time, screening and status, and its own shelf life from
+   * collection. The parent closes as processed, by claim, in the same
+   * transaction: a unit is split once.
+   */
+  app.post('/blood/units/:id/split', { preHandler: ADMINISTER }, async (request, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { components } = z
+      .object({
+        components: z
+          .array(z.object({ component: z.enum(['packed_red_cells', 'platelets', 'plasma', 'cryoprecipitate']), unitNo: z.string().trim().min(1).max(40), volumeMl: z.number().int().min(10).max(1000) }))
+          .min(1)
+          .max(4),
+      })
+      .parse(request.body);
+    if (new Set(components.map((c) => c.component)).size !== components.length) throw badRequest('Each component once');
+    if (new Set(components.map((c) => c.unitNo.toUpperCase())).size !== components.length) throw badRequest('Each component needs its own unit number');
+    const orgId = request.user.orgId;
+    const parent = await prisma.bloodUnit.findFirst({ where: { id, organizationId: orgId } });
+    if (!parent) throw notFound('Blood unit');
+    if (parent.component !== 'whole_blood') throw conflict('Only whole blood is split into components');
+    if (!['quarantine', 'available'].includes(parent.status)) throw conflict(`This unit is ${parent.status}`);
+    const now = new Date();
+    if (parent.expiresAt <= now) throw conflict('This unit has expired');
+    const total = components.reduce((t, c) => t + c.volumeMl, 0);
+    if (total > parent.volumeMl) throw badRequest(`The components come to ${total} ml, more than the ${parent.volumeMl} ml unit`);
+    const expiry = (component: keyof typeof SHELF_DAYS) => new Date(parent.collectedAt.getTime() + SHELF_DAYS[component] * DAY);
+    const stale = components.filter((c) => expiry(c.component) <= now);
+    if (stale.length) throw badRequest(`Already past its shelf life: ${stale.map((c) => c.component.replace(/_/g, ' ')).join(', ')}`);
+    try {
+      const created = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT 1 FROM "BloodUnit" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`;
+        await assertNotHeld(tx, id);
+        const moved = await tx.bloodUnit.updateMany({ where: { id, organizationId: orgId, status: parent.status, component: 'whole_blood' }, data: { status: 'processed' } });
+        if (moved.count !== 1) throw conflict('This unit has changed; reload it');
+        const out = [];
+        for (const c of components) {
+          out.push(
+            await tx.bloodUnit.create({
+              data: {
+                organizationId: orgId,
+                unitNo: c.unitNo,
+                parentUnitId: parent.id,
+                donorId: parent.donorId,
+                donorName: parent.donorName,
+                bloodGroup: parent.bloodGroup,
+                component: c.component,
+                volumeMl: c.volumeMl,
+                collectedAt: parent.collectedAt,
+                expiresAt: expiry(c.component),
+                status: parent.status,
+                screening: parent.screening ?? Prisma.JsonNull,
+                screenedAt: parent.screenedAt,
+                screenedById: parent.screenedById,
+                screenedByName: parent.screenedByName,
+                receivedById: request.user.sub,
+              },
+              include: unitInclude,
+            }),
+          );
+        }
+        return out;
+      });
+      return reply.status(201).send({ components: created.map(serializeUnit) });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw conflict('One of those unit numbers is already recorded');
+      throw err;
+    }
+  });
+
+  /**
+   * Haemovigilance: transfusions in a period, the reactions among them by type
+   * and by component, the rate per hundred, and one row per reaction with its
+   * incident's review. No patient is named. Read from the transfusion records
+   * and the incidents each reaction raised.
+   */
+  app.get('/blood/haemovigilance', { preHandler: [requireAnyPermission('blood:administer', 'incident:review'), requireActiveSubscription] }, async (request, reply) => {
+    const q = z
+      .object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), format: z.enum(['json', 'csv']).default('json') })
+      .parse(request.query);
+    const to = q.to ? new Date(`${q.to}T00:00:00Z`) : new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+    const from = q.from ? new Date(`${q.from}T00:00:00Z`) : new Date(to.getTime() - 89 * DAY);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) throw badRequest('From must be on or before to');
+    if (to.getTime() - from.getTime() > 400 * DAY) throw badRequest('At most a year and a month at a time');
+    const until = new Date(to.getTime() + DAY);
+    const orgId = request.user.orgId;
+    const transfusions = await prisma.bloodTransfusion.findMany({
+      where: { organizationId: orgId, startedAt: { gte: from, lt: until } },
+      select: {
+        reaction: true,
+        startedAt: true,
+        issue: { select: { unit: { select: { unitNo: true, component: true, bloodGroup: true } } } },
+        incident: { select: { seq: true, status: true, harm: true } },
+      },
+      orderBy: { startedAt: 'asc' },
+    });
+    const reactions = transfusions.filter((t) => t.reaction !== 'none');
+    const tally = (key: (t: (typeof reactions)[number]) => string) => {
+      const m = new Map<string, number>();
+      for (const t of reactions) m.set(key(t), (m.get(key(t)) ?? 0) + 1);
+      return [...m].map(([k, n]) => ({ key: k, count: n })).sort((a, b) => b.count - a.count);
+    };
+    const rows = reactions.map((t) => ({
+      incident: t.incident?.seq ?? null,
+      date: t.startedAt.toISOString().slice(0, 10),
+      reaction: t.reaction,
+      component: t.issue.unit.component,
+      bloodGroup: t.issue.unit.bloodGroup,
+      unitNo: t.issue.unit.unitNo,
+      review: t.incident?.status ?? 'no incident',
+      harm: t.incident?.harm ?? null,
+    }));
+    const ymd = (d: Date) => d.toISOString().slice(0, 10);
+    if (q.format === 'csv') {
+      const cell = (v: string | number | null) => {
+        const t = v === null ? '' : String(v);
+        return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+      };
+      const lines = [['Incident', 'Date', 'Reaction', 'Component', 'Group', 'Unit', 'Review', 'Harm'], ...rows.map((r) => [r.incident, r.date, r.reaction, r.component, r.bloodGroup, r.unitNo, r.review, r.harm])];
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', `attachment; filename="haemovigilance-${ymd(from)}-to-${ymd(to)}.csv"`)
+        .send(lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n');
+    }
+    return {
+      from: ymd(from),
+      to: ymd(to),
+      transfusions: transfusions.length,
+      reactions: reactions.length,
+      ratePer100: transfusions.length ? Math.round((reactions.length / transfusions.length) * 1000) / 10 : null,
+      byReaction: tally((t) => t.reaction),
+      byComponent: tally((t) => t.issue.unit.component),
+      rows,
+    };
   });
 }
