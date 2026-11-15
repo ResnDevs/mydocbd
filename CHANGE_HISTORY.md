@@ -35,6 +35,21 @@
 
 ## Log
 
+### 2026-11-15 20:10 (UTC+06:00) — Walkthrough re-narrated with a human-sounding neural voice; logins-and-features guide
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "change the voice like a human and give me all login details … and tell me about all the features" · **Where:** `main`, in the commit that adds this entry
+
+- ✏️ **Modified** `docs/presentation/record.mjs` — narration by **Kokoro** (open-source neural TTS, `hexgrad/Kokoro-82M`, voice `am_michael`, a calm male voice the owner chose, speed 0.95) instead of macOS `say`; every line synthesised once up front; a pronunciation pass ("MyDocBD" → "My Doc B D", "NEWS2" → "News two", BMDC, ICU, SSLCommerz …); and a guard that stops the recording if the dev server is down instead of filming Chrome's error page.
+- ➕ **Added** `docs/presentation/tts.py` — the Kokoro runner; ✏️ **Modified** `docs/presentation/README.md` — voice set-up and the new chapter times.
+- 🚀 **Produced** (gitignored, `presentation/`) — `MyDocBD-Walkthrough.mp4` re-recorded: 18 min 45 s, 65 MB, loudness normalised (−16 LUFS); `MyDocBD-Walkthrough-small.mp4` (720p, 23 MB); `MyDocBD-Presentation.pptx` rebuilt from the new screenshots; `MyDocBD-Logins-and-Features.md` — every login (demo copy and live site), the seven portals, every feature by module, trust points, chapters and a two-minute pitch.
+- 📦 **Dependency** (local machine, owner-approved; nothing in the repo) — `espeak-ng` (Homebrew), a Python 3.12 venv with `kokoro` and `soundfile`, and the Kokoro model from HuggingFace (~330 MB).
+- 🔎 **Diagnosed** — the first Kokoro run filmed nothing but "This site can't be reached": the `api-demo` and `web-demo` dev servers had stopped between turns. Restarted, recorded again, and every screenshot checked for an error page (none).
+- ✅ **Verified** — all 23 scenes recorded with no missed click; no error-page screenshot; the joined MP4's audio and video lengths agree; the deck passes the pptx validator.
+
+⚠️ **Notes**
+
+- The 14 job-role demo logins exist only on the local `cc_demo` database. The live site has the original demo accounts (doctor, desk, patient, owner, platform staff); their passwords come from the deployment notes and were **not** re-tested, because this session does not sign in to production.
+
 ### 2026-11-15 18:10 (UTC+06:00) — Client presentation: narrated walkthrough video, slide deck, demo users for every role
 
 **Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "make a video by showing every single feature and role … make some dummy users … and a presentation file pptx" · **Where:** `main`, in the commit that adds this entry

@@ -8,18 +8,38 @@ import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import { scenes } from './storyboard.mjs';
 
-const BASE = 'http://localhost:5175';
+const BASE = process.env.BASE ?? 'http://localhost:5175';
 // A Chromium build matching the installed Playwright, or CHROMIUM=path to another.
 const EXE = process.env.CHROMIUM || undefined;
-const VOICE = 'Samantha';
+// Narration: Kokoro neural TTS (hexgrad/Kokoro-82M), voice am_michael, run
+// once for every line not yet synthesised. TTS_PY is a Python with `kokoro`;
+// TTS_SCRIPT is tts.py. Spoken text gets a pronunciation pass first.
+const VOICE = process.env.VOICE ?? 'am_michael';
+const SPEED = process.env.SPEED ?? '0.95';
 const W = 1440, H = 900;
 const tokens = JSON.parse(fs.readFileSync('tokens.json', 'utf8'));
 for (const d of ['audio', 'raw', 'clips', 'shots']) fs.mkdirSync(d, { recursive: true });
 
+const SAY = [
+  [/MyDocBD/g, 'My Doc B D'], [/NEWS2/g, 'News two'], [/BMDC/g, 'B M D C'], [/SSLCommerz/g, 'S S L Commerz'],
+  [/bKash/g, 'bee Kash'], [/\bICU\b/g, 'I C U'], [/\bCCU\b/g, 'C C U'], [/\bHDU\b/g, 'H D U'], [/\bQR\b/g, 'Q R'],
+  [/\bCT\b/g, 'C T'], [/\bMRI\b/g, 'M R I'], [/\bSMS\b/g, 'S M S'], [/\bAI\b/g, 'A I'], [/\bWHO\b/g, 'W H O'], [/\bAPI\b/g, 'A P I'],
+];
+const spoken = (t) => SAY.reduce((x, [re, to]) => x.replace(re, to), t);
 const dur = (f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim());
-function narrate(id, text) {
-  const f = `audio/${id}.aiff`;
-  if (!fs.existsSync(f)) execFileSync('say', ['-v', VOICE, '-r', '178', '-o', f, text]);
+const audioFile = (id) => `audio/${VOICE}-${id}.wav`;
+function synthesiseAll(list) {
+  const jobs = list.filter(([id]) => !fs.existsSync(audioFile(id)));
+  if (!jobs.length) return;
+  console.log(`synthesising ${jobs.length} narration lines with ${VOICE}`);
+  execFileSync(process.env.TTS_PY ?? 'python3', [process.env.TTS_SCRIPT ?? 'tts.py', VOICE, SPEED], {
+    input: jobs.map(([id, text]) => `${audioFile(id)}\t${spoken(text).replace(/\s+/g, ' ')}`).join('\n') + '\n',
+    stdio: ['pipe', 'inherit', 'ignore'],
+    maxBuffer: 1 << 26,
+  });
+}
+function narrate(id) {
+  const f = audioFile(id);
   return { file: f, seconds: dur(f) };
 }
 
@@ -106,7 +126,7 @@ async function recordScene(browser, s) {
   const t0 = Date.now();
   const cues = [];
   // Title card with the scene's opening narration.
-  const intro = narrate(`${s.id}-00`, s.say);
+  const intro = narrate(`${s.id}-00`);
   await page.setContent(titleCard(s, vw, vh));
   cues.push({ at: (Date.now() - t0) / 1000 + 0.3, file: intro.file });
   await page.waitForTimeout(intro.seconds * 1000 + 900);
@@ -115,9 +135,11 @@ async function recordScene(browser, s) {
   for (const st of s.steps) {
     n += 1;
     const id = `${s.id}-${String(n).padStart(2, '0')}`;
-    const v = narrate(id, st.say);
+    const v = narrate(id);
     if (st.path) {
       await page.goto(BASE + st.path, { waitUntil: 'networkidle' }).catch(() => {});
+      // A stopped dev server films as Chrome's error page; stop rather than record it.
+      if (/ERR_CONNECTION_REFUSED|can.t be reached/.test(await page.evaluate(() => document.body?.innerText ?? '').catch(() => ''))) throw new Error(`${BASE}${st.path} did not load: is web-demo running?`);
       await page.waitForTimeout(st.settle ?? 900);
     }
     for (const a of st.before ?? []) await act(page, a);
@@ -149,6 +171,7 @@ async function recordScene(browser, s) {
 }
 
 const only = process.argv.slice(2);
+synthesiseAll(scenes.filter((s) => !only.length || only.includes(s.id)).flatMap((s) => [[`${s.id}-00`, s.say], ...s.steps.map((st, i) => [`${s.id}-${String(i + 1).padStart(2, '0')}`, st.say])]));
 const browser = await chromium.launch({ executablePath: EXE });
 for (const s of scenes) {
   if (only.length && !only.includes(s.id)) continue;

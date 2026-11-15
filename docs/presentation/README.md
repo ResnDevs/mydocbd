@@ -5,7 +5,7 @@ owners, both built from the **demo database** (`cc_demo`) with invented data:
 
 | File (gitignored, in `presentation/`) | What it is |
 |---|---|
-| `MyDocBD-Walkthrough.mp4` | 16½-minute screen recording of every portal and module, narrated in English, captions in English and Bangla, 1440×900 |
+| `MyDocBD-Walkthrough.mp4` | Screen recording of every portal and module, narrated in English by a neural voice (Kokoro, `am_michael`), captions in English and Bangla, 1440×900 |
 | `MyDocBD-Presentation.pptx` | 30-slide deck with screenshots from the same recording, speaker notes on every slide |
 
 Neither is committed: the video alone is ~56 MB. The scripts here regenerate
@@ -43,38 +43,49 @@ These accounts exist only on `cc_demo`, never in production.
 The receptionist at 01720000001 is not linked to a doctor's chamber, so her
 reception queue has nothing to show; the front-desk scenes use 01816552091.
 
-## Video chapters
+## Video chapters (18 min 45 s)
 
 ```
 00:00  Introduction: website, portals, blood service, sign-in
-00:54  Platform owner
-02:19  Hospital owner
-03:24  Clinic administrator
-04:53  Doctor
-07:06  Solo chamber
-07:21  Front desk
-08:20  Billing, cash and credit
-09:01  Pharmacy and inventory
-09:36  Diagnostic laboratory
-10:13  Radiology
-10:29  Wards and critical care
-11:10  Operation theatre
-11:53  Blood bank
-12:29  Purchasing
-13:00  Accounts and finance
-13:42  HR and payroll
-14:24  Equipment and facilities
-14:56  Quality and patient safety
-15:11  Staff self-service
-15:23  Patient app (desktop)
-15:45  Patient app (phone)
-16:00  Security and close
+01:02  Platform owner
+02:35  Hospital owner
+03:44  Clinic administrator
+05:21  Doctor
+08:01  Solo chamber
+08:21  Front desk
+09:32  Billing, cash and credit
+10:19  Pharmacy and inventory
+11:01  Diagnostic laboratory
+11:46  Radiology
+12:04  Wards and critical care
+12:49  Operation theatre
+13:36  Blood bank
+14:15  Purchasing
+14:53  Accounts and finance
+15:36  HR and payroll
+16:21  Equipment and facilities
+16:55  Quality and patient safety
+17:10  Staff self-service
+17:25  Patient app (desktop)
+17:49  Patient app (phone)
+18:06  Security and close
 ```
 
 ## Regenerating
 
-Needs Docker's `backend-postgres-1`, `ffmpeg` (Homebrew), macOS `say`,
-Playwright with a Chromium, and `pptxgenjs`.
+Needs Docker's `backend-postgres-1`, `ffmpeg` (Homebrew), Playwright with a
+Chromium, `pptxgenjs`, and for the narration the Kokoro neural voice:
+
+```bash
+brew install espeak-ng
+uv venv -p 3.12 kvenv && VIRTUAL_ENV=$PWD/kvenv uv pip install kokoro soundfile
+export VIRTUAL_ENV=$PWD/kvenv TTS_PY=$PWD/kvenv/bin/python TTS_SCRIPT=$PWD/../../docs/presentation/tts.py \
+  ESPEAK_DATA_PATH=/opt/homebrew/share/espeak-ng-data PHONEMIZER_ESPEAK_LIBRARY=/opt/homebrew/lib/libespeak-ng.dylib
+```
+
+The model (~330 MB) downloads from HuggingFace on first use. `VOICE` and
+`SPEED` change the voice (default `am_michael`, 0.95); spoken text passes a
+pronunciation list in `record.mjs` first ("MyDocBD" is said "My Doc B D").
 
 1. Rebuild the demo database (it is dropped and recreated):
    ```bash
