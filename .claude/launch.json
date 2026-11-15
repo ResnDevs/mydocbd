@@ -40,6 +40,26 @@
       ],
       "port": 5174,
       "autoPort": false
+    },
+    {
+      "name": "api-demo",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "DATABASE_URL='postgresql://connectedcare:connectedcare@localhost:5433/cc_demo' PORT=3009 CORS_ORIGIN='http://localhost:5175' npm run dev:api"
+      ],
+      "port": 3009,
+      "autoPort": false
+    },
+    {
+      "name": "web-demo",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "VITE_PROXY_TARGET=http://localhost:3009 npm run dev -w @connected-care/web -- --port 5175 --strictPort"
+      ],
+      "port": 5175,
+      "autoPort": false
     }
   ]
 }

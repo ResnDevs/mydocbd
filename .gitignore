@@ -58,3 +58,8 @@ releases/MyDocBD-1.4.*
 # drifting stale between commits. Regenerate it locally. See CLAUDE.md.
 graphify-out/
 backend/graphify-out/
+
+# Client presentation outputs: a narrated MP4 (~100 MB+) and a .pptx with
+# screenshots. Regenerated from docs/presentation/ against the cc_demo
+# database; binaries this size do not belong in history.
+/presentation/

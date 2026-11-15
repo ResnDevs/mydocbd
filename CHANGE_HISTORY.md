@@ -35,6 +35,26 @@
 
 ## Log
 
+### 2026-11-15 18:10 (UTC+06:00) — Client presentation: narrated walkthrough video, slide deck, demo users for every role
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "make a video by showing every single feature and role … make some dummy users … and a presentation file pptx" · **Where:** `main`, in the commit that adds this entry
+
+- ➕ **Added** `backend/scripts/demo-seed.ts` (found uncommitted at the start of this session, run and fixed here) — invented data for the walkthrough on the **`cc_demo` database only** (it refuses any other): 14 staff logins, one for every kind of job, a doctor, a desk assistant, the platform owner, and data in every module. All 21 sections ran.
+- 🔎 **Diagnosed** / ✏️ **Modified** `demo-seed.ts` — the seed wrote each queue entry's complaint as JSON into `meta`, so the doctor's and the desk's queues showed `{"initialDiagnosis":"Headache"}` and "No initial diagnosis". It now writes `initialDiagnosis` to its own column and `meta` as `services/queue.ts` does (age, sex, blood). **A seed defect, not an app defect.**
+- ⚙️ **Config** `.claude/launch.json` — `api-demo` (port 3009, `cc_demo`) and `web-demo` (port 5175); `.gitignore` — `/presentation/`, where the MP4 and PPTX are written.
+- ➕ **Added** `docs/presentation/` — `storyboard.mjs` (23 scenes, 93 steps: narration, English and Bangla captions, pages and clicks), `record.mjs` (Playwright recording per scene, captions burned in, narration by macOS `say` placed at each step's time, H.264/AAC by ffmpeg, a screenshot per step), `mint.mjs` (demo sign-ins under the 5-a-minute login limit), `build.js` (the 30-slide deck), `render.py` (slide preview and overflow check), `README.md` (demo logins, video chapters, how to regenerate).
+- 🚀 **Produced** (gitignored, `presentation/`) — `MyDocBD-Walkthrough.mp4`: 16 min 32 s, 1440×900, 30 fps, 56 MB, every portal and module, narration in English and captions in English and Bangla; `MyDocBD-Presentation.pptx`: 30 slides, screenshots from the recording, speaker notes on every slide.
+- ⚙️ **Config** (demo database only, through the API where one exists) — two controlled drugs, each counted by the pharmacist and approved by the admin; purchase order 1 dated and received, order 2 issued; six employees linked to their logins; the four operations moved onto the recording day; the queue rows corrected as above.
+- 📦 **Dependency** (local machine, with the owner's approval; nothing in the repo) — Homebrew `ffmpeg`; `pptxgenjs` and a Python venv with `python-pptx` in the session scratchpad.
+- ✅ **Verified** — every one of the 21 demo accounts signs in; all 23 scenes recorded with no failed click; screenshots reviewed scene by scene and four re-recorded after fixes (lab tabs, controlled-drugs register, supplier performance, reception queue); the joined MP4 decodes end to end with audio and video both 992 s; the deck passes the pptx validator, has no placeholder text, and the overflow check finds nothing; `demo-seed.ts` typechecks.
+
+⚠️ **Notes**
+
+- The deck could not be checked in PowerPoint itself: PowerPoint opened it and then stopped answering behind a dialog this session could not see. **Open `presentation/MyDocBD-Presentation.pptx` once and look it over** before showing it.
+- Numbers stated in the video and deck, checked against the code on 2026-11-15: 643 endpoints, 452 of 452 in-scope endpoints proven isolated, 90 preset roles, 146 permissions, 56 integrity rules, 811 automated tests (117 + 694), 21,760 drugs in production.
+- The receptionist login 01720000001 has no linked chamber, so her reception queue stays on "Loading"; the video uses 01816552091. A desk user without a chamber should probably be told so rather than shown a spinner.
+- `/app/my-hr` and `/desk/my-hr` answer 404 on `/me/tax-certificate` for a login that is not an employee; the page copes, but it is an error in the console.
+
 ### 2026-11-15 14:40 (UTC+06:00) — Phase 9: duplicate patients proposed by a similar name, and a warning at registration
 
 **Who:** Claude Code (Claude Fable 5.2), on the owner's (ResnDevs) word: "Phase 9, no push" · **Where:** `main`, in the commit that adds this entry
