@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { prisma } from '@connected-care/db';
 import { getPlatformOrgId } from './integrations.js';
 import { generatePatientId } from '../lib/patient-id.js';
+import { nameKeyFields } from '../lib/name-key.js';
 
 export async function isCrossClinicSharingEnabled() {
   const platformId = await getPlatformOrgId();
@@ -201,6 +202,7 @@ export async function importSharedRecord(opts: {
         id,
         organizationId: opts.targetOrgId,
         name: snapshot.patient.name,
+        ...nameKeyFields(snapshot.patient.name),
         init: snapshot.patient.name.charAt(0) || '?',
         age: snapshot.patient.age,
         sex: snapshot.patient.sex,

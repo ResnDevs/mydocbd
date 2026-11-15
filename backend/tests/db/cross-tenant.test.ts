@@ -2614,6 +2614,13 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const id = await shelvedItemIn(t);
       return { url: '/equipment/parts', text: (await prisma.inventoryItem.findUniqueOrThrow({ where: { id } })).name };
     } },
+    { label: 'the patients a registration resembles', role: 'admin', seed: async (t) => {
+      // Asked for by the exact name and phone of the tenant's own patient: the
+      // far clinic's is never offered to this one, its own is.
+      const name = `${tagOf(t)} Resembled`;
+      await prisma.patient.create({ data: { id: `P-SIM-${Date.now()}-${++seq}`, organizationId: t.orgId, name, init: 'RS', age: 40, sex: 'M', blood: 'O+', phone: '01712345678' } });
+      return { url: `/patients/similar?name=${encodeURIComponent(name)}&phone=01712345678`, text: name };
+    } },
     { label: 'the notification outbox', role: 'admin', seed: async (t) => {
       const id = await parkedMessageIn(t);
       return { url: '/notifications/outbox', text: (await prisma.notificationOutbox.findUniqueOrThrow({ where: { id } })).subject! };

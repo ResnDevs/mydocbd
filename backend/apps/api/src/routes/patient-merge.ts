@@ -3,14 +3,17 @@ import { Prisma, prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
+import { REASONS, duplicatePairs, likelyMatches, refreshNameKeys } from '../lib/patient-match.js';
 
 /**
  * Duplicate patients: finding them, and merging one into the other.
  *
  * Candidates are pairs in the same clinic with the same name (case and spacing
  * ignored) and either the same phone, or the same sex and an age within a
- * year. A shared phone alone is not enough: families here often register
- * under one number.
+ * year; or with a similar name (the phonetic key of lib/name-key.ts: Md and
+ * Mohammad, Rahman and Rahaman, Bangla beside English) and the same sex and
+ * either the same phone or an age within a year. A shared phone alone is not
+ * enough: families here often register under one number.
  *
  * A merge moves every row that points at the duplicate onto the record it is
  * merged into, then deletes the duplicate and keeps its id as an alias, so a
@@ -37,23 +40,31 @@ async function patientReferences(tx: Prisma.TransactionClient) {
 export async function patientMergeRoutes(app: FastifyInstance) {
   app.get('/patients/duplicates', { preHandler: [requirePermission('patient:merge'), requireActiveSubscription] }, async (request) => {
     const orgId = request.user.orgId;
-    const pairs = await prisma.$queryRaw<{ a: string; b: string; reason: string }[]>`
-      SELECT p1.id AS a, p2.id AS b,
-             CASE WHEN p1.phone = p2.phone THEN 'same name and phone' ELSE 'same name, sex and age' END AS reason
-      FROM "Patient" p1
-      JOIN "Patient" p2
-        ON p2."organizationId" = p1."organizationId" AND p1.id < p2.id
-       AND lower(regexp_replace(btrim(p1.name), '\\s+', ' ', 'g')) = lower(regexp_replace(btrim(p2.name), '\\s+', ' ', 'g'))
-       AND (p1.phone = p2.phone OR (p1.sex = p2.sex AND abs(p1.age - p2.age) <= 1))
-      WHERE p1."organizationId" = ${orgId}
-      -- Newest first: a duplicate is usually made by today's registration, and
-      -- the cap must not hide it behind old pairs.
-      ORDER BY greatest(p1."createdAt", p2."createdAt") DESC
-      LIMIT 100`;
+    // Keys first: a row written before the key existed, or by a writer that
+    // forgot it, would otherwise be missing from every similar-name pair.
+    const keys = await refreshNameKeys(orgId);
+    const pairs = await duplicatePairs(orgId);
     const ids = [...new Set(pairs.flatMap((p) => [p.a, p.b]))];
     const people = await prisma.patient.findMany({ where: { id: { in: ids }, organizationId: orgId }, select: { id: true, name: true, age: true, sex: true, phone: true, createdAt: true } });
     const byId = new Map(people.map((p) => [p.id, { ...p, createdAt: p.createdAt.toISOString() }]));
-    return { pairs: pairs.filter((p) => byId.has(p.a) && byId.has(p.b)).map((p) => ({ a: byId.get(p.a), b: byId.get(p.b), reason: p.reason })) };
+    return {
+      pairs: pairs.filter((p) => byId.has(p.a) && byId.has(p.b)).map((p) => ({ a: byId.get(p.a), b: byId.get(p.b), reason: REASONS[p.strength], similar: p.strength > 2 })),
+      // A first run over a large registry reads the names in batches; until it has finished, some similar-name pairs are not listed yet.
+      indexing: keys.more,
+    };
+  });
+
+  /**
+   * Who this might already be, asked before registering: the clinic's patients
+   * with the same or a similar name and the same phone, or the same sex and
+   * about the same age.
+   */
+  app.get('/patients/similar', { preHandler: [requirePermission('patient:create'), requireActiveSubscription] }, async (request) => {
+    const q = z
+      .object({ name: z.string().trim().min(1).max(160), phone: z.string().trim().max(30).optional(), sex: z.string().trim().max(10).optional(), age: z.coerce.number().int().min(0).max(150).optional() })
+      .parse(request.query);
+    await refreshNameKeys(request.user.orgId, 2000);
+    return { matches: await likelyMatches(request.user.orgId, q) };
   });
 
   /** Merge :id (the duplicate) into body.intoId (the record that stays). */

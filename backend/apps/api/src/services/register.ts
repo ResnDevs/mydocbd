@@ -11,6 +11,7 @@ import { sendOtp } from './auth.js';
 import { signToken, userPayload } from './auth.js';
 import { fpnvPrimaryVerification, normalizeFpnvPhone, verifyFpnvToken } from '../lib/fpnv.js';
 import { syncBloodDonorFromUser } from './blood-support.js';
+import { nameKeyFields } from '../lib/name-key.js';
 
 const memorySignup = new Map<string, string>();
 
@@ -234,6 +235,7 @@ export async function registerPatient(
       id: patientId,
       organizationId: org.id,
       name: data.name,
+      ...nameKeyFields(data.name),
       nameBn: data.nameBn,
       init,
       age: data.age,

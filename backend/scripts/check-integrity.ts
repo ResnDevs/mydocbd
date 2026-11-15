@@ -599,6 +599,13 @@ export function rules(prisma: PrismaClient): Rule[] {
         WHERE "status" = 'pending' AND "nextAttemptAt" < now() - interval '1 day' AND (${org}::text IS NULL OR "organizationId" = ${org})`,
     },
     {
+      rule: 'patient-name-key-current',
+      why: "a patient's phonetic key is stored beside the name it was computed from; a key for another name means a writer changed the name without it, and until the key is refreshed that patient is missing from the duplicate proposals",
+      query: (org) => prisma.$queryRaw`
+        SELECT "id", 'key computed from an earlier name' AS detail FROM "Patient"
+        WHERE "nameKey" IS NOT NULL AND "nameKeyFor" IS DISTINCT FROM "name" AND (${org}::text IS NULL OR "organizationId" = ${org})`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

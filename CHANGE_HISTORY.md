@@ -35,6 +35,36 @@
 
 ## Log
 
+### 2026-11-15 14:40 (UTC+06:00) — Phase 9: duplicate patients proposed by a similar name, and a warning at registration
+
+**Who:** Claude Code (Claude Fable 5.2), on the owner's (ResnDevs) word: "Phase 9, no push" · **Where:** `main`, in the commit that adds this entry
+
+**Built**
+
+- ➕ **Added** `backend/apps/api/src/lib/name-key.ts` — a **phonetic key** for a name in either script: Bangla letters to Latin (nukta letters read whichever way they were typed); titles dropped; Mohammad in every spelling and abbreviation (Md, Mohd, মোঃ) folded to one token and Mosammat/Mst to another (Mahmud is not Mohammad: the pattern needs a vowel after the h); then a consonant skeleton per token — ch kept apart from k, ph as f, z as j, v as b, q as k, doubled letters once, vowels and h, w, y dropped — joined without spaces, with a mark when the name begins with a vowel. ⚠️ Blunt on purpose (Hasan and Hossain share a key): it proposes a pair to a person and never merges.
+- ➕ **Added** `backend/apps/api/src/lib/patient-match.ts` — `duplicatePairs` (the exact name with the same phone, or the same sex and an age within a year, as before; **or the same key with the same sex and either the same phone or an age within a year**), `likelyMatches` (the same test for someone about to be registered), and `refreshNameKeys`: fills any patient of the clinic whose key is missing **or was computed from a name the row no longer has**, in batches, before keys are read.
+- ✏️ **Modified** `backend/apps/api/src/routes/patient-merge.ts` — `GET /patients/duplicates` lists both kinds of pair with a reason and `similar`, and says when a large registry is still being keyed; new `GET /patients/similar?name&phone&sex&age` (`patient:create`).
+- ✏️ **Modified** `routes/patients.ts` (create and rename set the key; create also returns `possibleDuplicates`, never refusing), `routes/checkin.ts`, `services/register.ts`, `services/record-share.ts` — every writer of a patient's name sets `nameKey` and `nameKeyFor` together.
+- ➕ **Added** migration `20261121000000_patient_name_key` — `Patient.nameKey`, `Patient.nameKeyFor`, an index on (clinic, key). No back-fill: existing rows are keyed on first use.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` — `patient-name-key-current` (**56** in all).
+- ✏️ **Modified** `frontend/apps/web/src/pages/assistant/RegisterPage.tsx` — before creating, the desk is shown who this may already be, each with its reason, with "Check in this patient" and "None of these — register as new"; a failed check never holds up a registration. ✏️ `components/DuplicatePatientsCard.tsx` — a similar-name pair says to check before merging.
+- ➕ **Added** `docs/superpowers/plans/2026-11-15-phase-09-patient-registry.md`.
+- ⚙️ **Config** — counts in `CLAUDE.md` (643 endpoints), `docs/testing.md`, `docs/feature-status.md` (row 3), `docs/COMPLETION-PLAN.md` (Phase 10 next), `docs/tenant-isolation-audit.md`, the master plan (Phase 9 done); regenerated `docs/endpoint-inventory.md` and `docs/isolation-coverage.md` (**452 of 452**).
+
+**Tests**
+
+- ➕ **Added** `tests/unit/name-key.test.ts` (**77**, written before the code: 55 pairs that are one name, 19 that are not), `tests/db/patient-duplicates.test.ts` (**10**); ✏️ `cross-tenant.test.ts` (**436**: the registration check, asked by each clinic for its own patient's exact name and phone), `integrity-check.test.ts` (one plant).
+- 🔎 **Diagnosed** — mutations: **33 guards removed in turn, 28 killed at once.** Three needed tests, now written (ch apart from k, the one-year age window, ph as f). One survivor was **code that did nothing**: the kh, gh, th, dh, bh, jh and sh folds change no key once h is dropped, and were removed. One — the pair query's same-clinic join — is backed by the route's own clinic filter and fails when both are removed; the test first missed it because the other clinic's row sorted before this clinic's and so was never listed from this side.
+- ✅ **Verified** — API and web typecheck **0 errors**; scripts, packages and tests typecheck clean; `npm test` **208 passed**; `npm run test:db` **819 passed**; the five check scripts pass; `prisma migrate diff` **no difference**; `check-integrity.ts` on scratch: the new rule clean. In the browser on the scratch database, as the desk assistant: typing মোঃ শহিদুল ইসলাম, 53, male, with a new phone number showed the two existing "Md. Shahidul Islam, 52M" records ("similar name, same sex and age") before anything was created; nothing was registered.
+
+⚠️ **Notes**
+
+- ⚠️ **Not deployed, not pushed.** Production runs `72539c1`; nine migrations wait.
+- The first `GET /patients/duplicates` or registration check in each clinic keys its existing patients (up to 20,000 and 2,000 rows a call); a larger registry finishes over later calls and says so (`indexing`).
+- Not matched: names differing by a whole word (with and without "Md"), initials, nicknames, and a swapped word order.
+- Patient objects returned by the API now carry `nameKey` and `nameKeyFor`.
+- Other clients (the Android app, integrations) get `possibleDuplicates` on create but are not stopped; only the web desk asks first.
+
 ### 2026-11-15 13:40 (UTC+06:00) — Phase 8: notifications that arrive (outbox, retries, escalation SMS call-out)
 
 **Who:** Claude Code (Claude Opus 5.5), on the owner's (ResnDevs) word: "Phase 8, no push" · **Where:** `main`, in the commit that adds this entry

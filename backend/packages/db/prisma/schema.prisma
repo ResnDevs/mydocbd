@@ -309,6 +309,11 @@ model Patient {
   organizationId String
   name           String
   nameBn         String?
+  /// A phonetic key of the name (lib/name-key.ts) for proposing duplicates,
+  /// and the name it was computed from: a key whose name has since changed, or
+  /// that was never set, is found by comparing the two and refreshed on use.
+  nameKey        String?
+  nameKeyFor     String?
   init           String
   age            Int
   sex            String
@@ -359,6 +364,7 @@ model Patient {
 
   @@index([organizationId])
   @@index([organizationId, phone])
+  @@index([organizationId, nameKey])
 }
 
 model VitalReading {

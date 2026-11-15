@@ -354,6 +354,10 @@ beforeAll(async () => {
     await prisma.notificationOutbox.create({ data: { organizationId: t.org, eventKey: `integ-push-${t.org}`, channel: 'push', recipient: clean ? t.doctorUser : c.doctorUser, body: 'b', status: 'sent', attempts: 1, sentAt: new Date() } });
     await prisma.notificationOutbox.create({ data: { organizationId: t.org, eventKey: `integ-sms-${t.org}`, channel: 'sms', recipient: '01700000000', body: 'b', attempts: 2, nextAttemptAt: clean ? daysAgo(-1) : daysAgo(2) } });
   }
+
+  // The name key: the clean clinic's is for the name the patient has; the dirty one's is for a name since changed.
+  await prisma.patient.update({ where: { id: c.patient }, data: { nameKey: 'pt', nameKeyFor: 'Pat' } });
+  await prisma.patient.update({ where: { id: d.patient }, data: { nameKey: 'ld', nameKeyFor: 'Old Name' } });
 });
 
 afterAll(async () => {

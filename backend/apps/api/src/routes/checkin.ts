@@ -5,6 +5,7 @@ import { prisma } from '@connected-care/db';
 import { requirePermission } from '../plugins/permissions.js';
 import { checkInPatient } from '../services/queue.js';
 import { generatePatientId } from '../lib/patient-id.js';
+import { nameKeyFields } from '../lib/name-key.js';
 
 /**
  * QR self-check-in.
@@ -109,6 +110,7 @@ export async function checkinRoutes(app: FastifyInstance) {
             id: await generatePatientId(),
             organizationId: chamber.organizationId,
             name: body.name,
+            ...nameKeyFields(body.name),
             init: body.name.slice(0, 2).toUpperCase(),
             age: body.age,
             sex: body.sex,

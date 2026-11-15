@@ -16,6 +16,8 @@ import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { isPlatformAdminUser, patientWhereById } from '../lib/platform-admin.js';
 import { mimeFromName, readUpload, saveUpload } from '../services/storage.js';
 import { changeOrgSettings } from '../lib/org-settings.js';
+import { nameKeyFields } from '../lib/name-key.js';
+import { likelyMatches } from '../lib/patient-match.js';
 
 const patientPatchSchema = z.object({
   name: z.string().min(1).optional(),
@@ -147,6 +149,7 @@ export async function patientRoutes(app: FastifyInstance) {
         id,
         organizationId: request.user.orgId,
         name: body.name,
+        ...nameKeyFields(body.name),
         nameBn: body.nameBn,
         init: body.name.charAt(0),
         age: body.age,
@@ -155,7 +158,10 @@ export async function patientRoutes(app: FastifyInstance) {
         phone: body.phone,
       },
     });
-    return reply.status(201).send(patient);
+    // Told, not refused: other clients create patients too, and the desk asks
+    // GET /patients/similar before it gets here.
+    const possibleDuplicates = (await likelyMatches(request.user.orgId, { name: body.name, phone: body.phone, sex: body.sex, age: body.age }, 6)).filter((m) => m.id !== patient.id).slice(0, 5);
+    return reply.status(201).send({ ...patient, possibleDuplicates });
   });
 
   app.patch('/patients/:id', { preHandler: requirePermission('patient:update') }, async (request, reply) => {
@@ -168,7 +174,7 @@ export async function patientRoutes(app: FastifyInstance) {
     const patient = await prisma.patient.update({
       where: { id },
       data: {
-        ...(body.name !== undefined && { name: body.name }),
+        ...(body.name !== undefined && { name: body.name, ...nameKeyFields(body.name) }),
         ...(body.nameBn !== undefined && { nameBn: body.nameBn }),
         ...(body.age !== undefined && { age: body.age }),
         ...(body.sex !== undefined && { sex: body.sex }),

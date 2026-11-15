@@ -6,6 +6,10 @@ import { useAssistantSession } from '../../context/AssistantSessionContext';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { BLOOD_GROUPS } from '../../lib/constants';
 import { useCreatePatient, usePatients, useQueueActions } from '../../hooks/clinical';
+import { apiFetch } from '../../lib/api';
+
+/** A record the registration about to be made resembles, and why. */
+type Resembles = { id: string; name: string; age: number; sex: string; phone: string; reason: string };
 
 export default function RegisterPage() {
   const t = usePortalT();
@@ -17,6 +21,13 @@ export default function RegisterPage() {
   const [pendingCheckIn, setPendingCheckIn] = useState<{ patientId: string; name: string } | null>(null);
   const [diagnosis, setDiagnosis] = useState('');
   const [diagnosisOther, setDiagnosisOther] = useState('');
+  // Asked of the server before creating: null until asked, then who this might already be.
+  const [resembles, setResembles] = useState<Resembles[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const edit = (patch: Partial<typeof form>) => {
+    setForm({ ...form, ...patch });
+    setResembles(null);
+  };
 
   const { data: matchData, isLoading } = usePatients(query, { enabled: query.length > 2 });
   const matches = matchData?.items ?? [];
@@ -43,10 +54,28 @@ export default function RegisterPage() {
     );
   };
 
-  const handleRegister = async () => {
+  const handleRegister = async (anyway = false) => {
     if (!form.name || !form.phone || !form.age) {
       showToast('Please fill name, phone, and age');
       return;
+    }
+    if (!anyway) {
+      // The same person is often typed another way: Md / Mohammad, Rahman /
+      // Rahaman, Bangla beside English. Show who this resembles first. If the
+      // check itself fails, registering is not held up by it.
+      setChecking(true);
+      try {
+        const q = new URLSearchParams({ name: form.name, phone: form.phone, sex: form.sex, age: form.age });
+        const found = (await apiFetch<{ matches: Resembles[] }>(`/patients/similar?${q.toString()}`)).matches;
+        if (found.length > 0) {
+          setResembles(found);
+          return;
+        }
+      } catch {
+        /* register without the check */
+      } finally {
+        setChecking(false);
+      }
     }
     try {
       const patient = await createPatient.mutateAsync({
@@ -58,6 +87,7 @@ export default function RegisterPage() {
       });
       runCheckIn(patient.id, patient.name);
       setForm({ name: '', phone: '', age: '', sex: 'M', blood: 'B+' });
+      setResembles(null);
       setMode('search');
     } catch {
       showToast('Could not register patient');
@@ -152,11 +182,11 @@ export default function RegisterPage() {
       ) : (
         <Card>
           <div style={{ padding: 20, display: 'grid', gap: 12 }}>
-            <input className="input" placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <input className="input" placeholder="Phone 01XXXXXXXXX" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <input className="input" placeholder="Full name" value={form.name} onChange={(e) => edit({ name: e.target.value })} />
+            <input className="input" placeholder="Phone 01XXXXXXXXX" value={form.phone} onChange={(e) => edit({ phone: e.target.value })} />
             <div className="grid-2" style={{ gap: 12 }}>
-              <input className="input" type="number" placeholder="Age" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} />
-              <select className="input" value={form.sex} onChange={(e) => setForm({ ...form, sex: e.target.value })}>
+              <input className="input" type="number" placeholder="Age" value={form.age} onChange={(e) => edit({ age: e.target.value })} />
+              <select className="input" value={form.sex} onChange={(e) => edit({ sex: e.target.value })}>
                 <option value="M">Male</option>
                 <option value="F">Female</option>
               </select>
@@ -166,9 +196,42 @@ export default function RegisterPage() {
                 <option key={g} value={g}>{g}</option>
               ))}
             </select>
-            <button type="button" className="btn btn-primary" onClick={() => void handleRegister()}>
-              Register &amp; check in
-            </button>
+            {resembles ? (
+              <div className="rr-warn" style={{ display: 'grid', gap: 8 }}>
+                <strong>
+                  {resembles.length === 1 ? 'This may already be a patient here' : `This may be one of ${resembles.length} patients already here`}
+                </strong>
+                {resembles.map((m) => (
+                  <div key={m.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span>
+                      {m.name}, {m.age}
+                      {m.sex} · {m.phone} · {m.id} <span className="muted">— {m.reason}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={checkIn.isPending}
+                      onClick={() => {
+                        setResembles(null);
+                        setMode('search');
+                        runCheckIn(m.id, m.name);
+                      }}
+                    >
+                      Check in this patient
+                    </button>
+                  </div>
+                ))}
+                <div>
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={createPatient.isPending} onClick={() => void handleRegister(true)}>
+                    None of these — register as new
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="btn btn-primary" disabled={checking || createPatient.isPending} onClick={() => void handleRegister()}>
+                Register &amp; check in
+              </button>
+            )}
           </div>
         </Card>
       )}

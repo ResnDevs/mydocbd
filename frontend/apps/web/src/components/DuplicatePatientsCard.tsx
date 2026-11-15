@@ -11,7 +11,7 @@ type Person = {
   phone: string;
   createdAt: string;
 };
-type Pair = { a: Person; b: Person; reason: string };
+type Pair = { a: Person; b: Person; reason: string; similar?: boolean };
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -75,7 +75,10 @@ export function DuplicatePatientsCard() {
               gap: 4,
             }}
           >
-            <span className="muted">{p.reason}</span>
+            <span className="muted">
+              {p.reason}
+              {p.similar ? ' — the names are spelt differently; check they are one person before merging' : ''}
+            </span>
             <span>{who(p.a)}</span>
             <span>{who(p.b)}</span>
             <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
