@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { hasPermission, requireAnyPermission, requirePermission } from '../plugins/permissions.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
+import { assertInBranchScope, branchForCreate, branchWhere, ownBranchesWhere } from '../lib/branch-scope.js';
 import { adjustStockIn, changeStock, countStock, openStock, receiveStock, transferStockIn, writeOffExpired } from '../lib/stock.js';
 
 export async function inventoryRoutes(app: FastifyInstance) {
@@ -22,6 +23,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       where: {
         organizationId: request.user.orgId,
         ...(q.chamberId ? { chamberId: q.chamberId } : {}),
+        ...(await branchWhere(request)),
       },
       orderBy: [{ name: 'asc' }],
       take: 500,
@@ -59,9 +61,13 @@ export async function inventoryRoutes(app: FastifyInstance) {
         reorderAt: z.number().int().min(0).max(100_000).optional(),
         sku: z.string().trim().max(60).optional().nullable(),
         chamberId: z.string().optional().nullable(),
+        branchId: z.string().optional().nullable(),
       })
       .parse(request.body);
     await assertRefsInOrg(request.user.orgId, { chamberId: body.chamberId });
+    // Resolved before the transaction: it reads through the global client,
+    // which would wait on the one connection the transaction holds.
+    const branchId = await branchForCreate(request, body.branchId);
 
     // Created with its opening balance on the ledger, so the ledger accounts
     // for every unit from the first.
@@ -69,6 +75,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const created = await tx.inventoryItem.create({
         data: {
           organizationId: request.user.orgId,
+          branchId,
           name: body.name,
           generic: body.generic ?? null,
           quantity: body.quantity ?? 0,
@@ -111,7 +118,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       .refine((b) => (b.quantity === undefined) !== (b.delta === undefined), 'Give a counted quantity or a change, not both')
       .parse(request.body);
     const orgId = request.user.orgId;
-    const existing = await prisma.inventoryItem.findFirst({ where: { id, organizationId: orgId }, select: { id: true, controlled: true } });
+    const existing = await prisma.inventoryItem.findFirst({ where: { id, organizationId: orgId, ...(await ownBranchesWhere(request)) }, select: { id: true, controlled: true } });
     if (!existing) return reply.code(404).send({ error: { message: 'Item not found' } });
     if (existing.controlled) {
       return reply.code(409).send({ error: { message: 'A controlled drug is adjusted only through a stock count approved by someone else' } });
@@ -140,7 +147,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
   });
 
   app.get('/inventory/transfers', { preHandler: [requireAnyPermission('inventory:transfer', 'inventory:read'), requireActiveSubscription] }, async (request) => {
-    const rows = await prisma.stockTransfer.findMany({ where: { organizationId: request.user.orgId }, include: transferInclude, orderBy: { seq: 'desc' }, take: 100 });
+    const bw = await branchWhere(request);
+    const rows = await prisma.stockTransfer.findMany({ where: { organizationId: request.user.orgId, ...(bw.branchId && { OR: [{ fromItem: bw }, { toItem: bw }] }) }, include: transferInclude, orderBy: { seq: 'desc' }, take: 100 });
     return { transfers: rows.map(serializeTransfer) };
   });
 
@@ -150,10 +158,13 @@ export async function inventoryRoutes(app: FastifyInstance) {
       .parse(request.body);
     if (body.fromItemId === body.toItemId) return reply.code(400).send({ error: { message: 'A transfer is between two items' } });
     const orgId = request.user.orgId;
-    const items = await prisma.inventoryItem.findMany({ where: { id: { in: [body.fromItemId, body.toItemId] }, organizationId: orgId }, select: { id: true, name: true, controlled: true } });
+    const items = await prisma.inventoryItem.findMany({ where: { id: { in: [body.fromItemId, body.toItemId] }, organizationId: orgId }, select: { id: true, name: true, controlled: true, branchId: true } });
     if (items.length !== 2) return reply.code(404).send({ error: { message: 'Item not found' } });
     const from = items.find((i) => i.id === body.fromItemId)!;
     const to = items.find((i) => i.id === body.toItemId)!;
+    // Stock leaves only a branch the caller works at; it may go to any branch
+    // of the clinic, which is what a transfer between branches is.
+    await assertInBranchScope(request, from.branchId);
     // A controlled drug stays on a register: it does not move to an item
     // nobody is keeping one for, and an uncontrolled one does not arrive on a
     // register it was never counted onto.
@@ -193,7 +204,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       .parse(request.body);
 
     const existing = await prisma.inventoryItem.findFirst({
-      where: { id, organizationId: request.user.orgId },
+      where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) },
       select: { id: true, controlled: true },
     });
     if (!existing) return reply.code(404).send({ error: { message: 'Item not found' } });
@@ -242,7 +253,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
   /** The deliveries an item's stock came from, soonest-expiring first. */
   app.get('/inventory/:id/batches', { preHandler: [requirePermission('inventory:read'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
-    const item = await prisma.inventoryItem.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, quantity: true } });
+    const item = await prisma.inventoryItem.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) }, select: { id: true, quantity: true } });
     if (!item) return reply.code(404).send({ error: { message: 'Item not found' } });
     const batches = await prisma.stockBatch.findMany({
       where: { itemId: id },
@@ -296,10 +307,10 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const { controlled } = z.object({ controlled: z.boolean() }).parse(request.body);
     const moved = await prisma.inventoryItem.updateMany({
-      where: { id, organizationId: request.user.orgId, controlled: !controlled },
+      where: { id, organizationId: request.user.orgId, controlled: !controlled, ...(await ownBranchesWhere(request)) },
       data: controlled ? { controlled: true, controlledSince: new Date() } : { controlled: false, controlledSince: null },
     });
-    const item = await prisma.inventoryItem.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, name: true, controlled: true, controlledSince: true } });
+    const item = await prisma.inventoryItem.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) }, select: { id: true, name: true, controlled: true, controlledSince: true } });
     if (!item) return reply.code(404).send({ error: { message: 'Item not found' } });
     if (moved.count === 1) {
       await prisma.auditLog.create({
@@ -327,7 +338,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const q = z.object({ itemId: z.string().optional(), from: z.string().date().optional(), to: z.string().date().optional() }).parse(request.query);
     const orgId = request.user.orgId;
     const items = await prisma.inventoryItem.findMany({
-      where: { organizationId: orgId, controlled: true, ...(q.itemId && { id: q.itemId }) },
+      where: { organizationId: orgId, controlled: true, ...(q.itemId && { id: q.itemId }), ...(await branchWhere(request)) },
       select: { id: true, name: true, unit: true, quantity: true, controlledSince: true },
       orderBy: { name: 'asc' },
     });
@@ -367,7 +378,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/inventory/:id/movements', { preHandler: [requirePermission('inventory:read'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const q = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(request.query);
-    const item = await prisma.inventoryItem.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
+    const item = await prisma.inventoryItem.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) }, select: { id: true } });
     if (!item) return reply.code(404).send({ error: { message: 'Item not found' } });
     const rows = await prisma.stockMovement.findMany({
       where: { itemId: id },
@@ -397,7 +408,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const now = new Date();
     const until = new Date(now.getTime() + q.days * 86_400_000);
     const rows = await prisma.stockBatch.findMany({
-      where: { organizationId: request.user.orgId, quantity: { gt: 0 }, expiresAt: { lte: until } },
+      where: { organizationId: request.user.orgId, quantity: { gt: 0 }, expiresAt: { lte: until }, item: await branchWhere(request) },
       orderBy: { expiresAt: 'asc' },
       include: { item: { select: { id: true, name: true, unit: true } } },
       take: 500,
@@ -418,7 +429,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
 
   /** Takes what is left of every expired batch off the books. Expired stock leaves no other way. */
   app.post('/inventory/expired/write-off', { preHandler: [requirePermission('inventory:adjust'), requireActiveSubscription] }, async (request) => {
-    return writeOffExpired(request.user.orgId, { actorId: request.user.sub, note: 'Expired stock written off' });
+    return writeOffExpired(request.user.orgId, { actorId: request.user.sub, note: 'Expired stock written off' }, await branchWhere(request));
   });
 
   // ---- Physical stock counts --------------------------------------------------
@@ -457,7 +468,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       .refine((x) => new Set(x.lines.map((l) => l.itemId)).size === x.lines.length, 'An item is counted twice')
       .parse(request.body);
     const orgId = request.user.orgId;
-    const items = await prisma.inventoryItem.findMany({ where: { id: { in: body.lines.map((l) => l.itemId) }, organizationId: orgId }, select: { id: true, quantity: true } });
+    const items = await prisma.inventoryItem.findMany({ where: { id: { in: body.lines.map((l) => l.itemId) }, organizationId: orgId, ...(await ownBranchesWhere(request)) }, select: { id: true, quantity: true } });
     if (items.length !== body.lines.length) throw fail(400, 'A line names an item this clinic does not stock');
     const system = new Map(items.map((i) => [i.id, i.quantity]));
     const c = await prisma.stockCount.create({
@@ -514,7 +525,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.delete('/inventory/:id', { preHandler: [requirePermission('inventory:administer'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const existing = await prisma.inventoryItem.findFirst({
-      where: { id, organizationId: request.user.orgId },
+      where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) },
       select: { id: true },
     });
     if (!existing) return reply.code(404).send({ error: { message: 'Item not found' } });

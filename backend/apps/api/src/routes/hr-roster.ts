@@ -3,6 +3,7 @@ import { Prisma, prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription, requireRole } from '../plugins/auth-guard.js';
 import { requireAnyPermission } from '../plugins/permissions.js';
+import { branchWhere, ownBranchesWhere } from '../lib/branch-scope.js';
 import { badRequest, conflict, day, DAY, notFound, STAFF, toDate, todayIn, ymd } from './hr.js';
 
 /**
@@ -53,7 +54,7 @@ export async function hrRosterRoutes(app: FastifyInstance) {
     if (to < from) throw badRequest('The range ends before it starts');
     if ((to.getTime() - from.getTime()) / DAY > 62) throw badRequest('At most two months at a time');
     const rows = await prisma.shiftRoster.findMany({
-      where: { organizationId: request.user.orgId, date: { gte: from, lte: to }, ...(q.wardId && { wardId: q.wardId }), ...(q.employeeId && { employeeId: q.employeeId }) },
+      where: { organizationId: request.user.orgId, employee: await branchWhere(request), date: { gte: from, lte: to }, ...(q.wardId && { wardId: q.wardId }), ...(q.employeeId && { employeeId: q.employeeId }) },
       include,
       orderBy: [{ date: 'asc' }, { shift: 'asc' }, { employee: { name: 'asc' } }],
       take: 2000,
@@ -71,9 +72,11 @@ export async function hrRosterRoutes(app: FastifyInstance) {
       const ward = await prisma.ward.findFirst({ where: { id: body.wardId, organizationId: orgId }, select: { id: true } });
       if (!ward) throw notFound('Ward');
     }
+    // Read before the transaction: it goes through the global client.
+    const own = await ownBranchesWhere(request);
     const created = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "Employee" WHERE "id" = ${body.employeeId} AND "organizationId" = ${orgId} FOR UPDATE`;
-      const employee = await tx.employee.findFirst({ where: { id: body.employeeId, organizationId: orgId }, select: { id: true, name: true, active: true } });
+      const employee = await tx.employee.findFirst({ where: { id: body.employeeId, organizationId: orgId, ...own }, select: { id: true, name: true, active: true } });
       if (!employee) throw notFound('Employee');
       if (!employee.active) throw conflict(`${employee.name} is no longer active`);
       const onLeave = await tx.leaveRequest.findFirst({ where: { employeeId: employee.id, status: 'approved', fromDate: { lte: date }, toDate: { gte: date } }, select: { kind: true } });

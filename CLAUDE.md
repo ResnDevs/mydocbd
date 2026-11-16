@@ -12,7 +12,7 @@ contract: `03-api-contract.md`, flows: `04-flows.md`).
 ## Layout
 
 ```
-backend/apps/api            Fastify 5 API, 643 endpoints in 60 route files
+backend/apps/api            Fastify 5 API, 650 endpoints in 61 route files
 backend/packages/db         Prisma schema, migrations, RBAC catalogue and seed
 backend/packages/shared     zod schemas, env parsing
 backend/scripts             check-*.ts suites, inventory, migration helpers
@@ -128,6 +128,24 @@ because three different shapes keep recurring:
   `doctorId` / `chamberId` a handler writes after checking its primary record.
 - `lib/record-access.ts` — `ownPatientNarrowing` and `assertOwnPatientOrStaff`,
   for the routes that admit staff **or** the patient the record belongs to.
+
+**Branches** sit under the clinic (`docs/superpowers/plans/2026-11-16-phase-10-multi-branch.md`).
+Chambers, wards, theatres, stock items, cashier shifts, equipment and employees
+carry a `branchId`; patients and their records do not. `lib/branch-scope.ts`:
+
+- `branchWhere(request)` for a **list** — the caller's branches, or the one
+  picked in the switcher (`x-branch-id`), refused with 404 if it is not theirs.
+- `ownBranchesWhere(request)` for a record reached **by id** — ignores the
+  switcher; a record in another branch is simply not found.
+- `branchForCreate(request, requested)` for a **create**; `requireWholeClinic`
+  for what spans every branch (pay runs, the tax year).
+
+Restriction is per person (`UserBranch`; none = every branch), **not** per
+grant: identity presets hold their keys unscoped, which overrides any narrowed
+grant. A database trigger gives an unbranched row the clinic's default branch
+and refuses another clinic's, so a writer that forgets the branch is not a
+leak. Resolve these helpers **before** a `$transaction`: they read through the
+global client.
 
 The caller's patient identity always comes from `request.user.sub` through the
 database. A `patientId` in the path, query or body is an assertion, not an

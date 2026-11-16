@@ -9,6 +9,7 @@ import { effectivePermissions, effectivePermissionsFor, requirePermission } from
 import { parsePagination, paginatedResponse } from '../lib/pagination.js';
 import { createAndSendAssistantInvite } from '../services/assistant-invite.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
+import { branchForCreate, branchWhere } from '../lib/branch-scope.js';
 import { editableSettings } from '../lib/org-settings.js';
 
 const userPatchSchema = z.object({
@@ -397,7 +398,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
 
   app.get('/admin/chambers', { preHandler: requirePermission('chamber:read') }, async (request) => {
     const chambers = await prisma.chamber.findMany({
-      where: { organizationId: request.user.orgId },
+      where: { organizationId: request.user.orgId, ...(await branchWhere(request)) },
       include: { doctor: { include: { user: { select: { name: true } } } } },
       orderBy: { name: 'asc' },
     });
@@ -418,6 +419,7 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
     const chamber = await prisma.chamber.create({
       data: {
         organizationId: request.user.orgId,
+        branchId: await branchForCreate(request, (request.body as { branchId?: string } | null)?.branchId),
         name: body.name,
         city: body.city,
         address: body.address,

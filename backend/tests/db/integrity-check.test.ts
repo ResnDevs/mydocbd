@@ -358,6 +358,24 @@ beforeAll(async () => {
   // The name key: the clean clinic's is for the name the patient has; the dirty one's is for a name since changed.
   await prisma.patient.update({ where: { id: c.patient }, data: { nameKey: 'pt', nameKeyFor: 'Pat' } });
   await prisma.patient.update({ where: { id: d.patient }, data: { nameKey: 'ld', nameKeyFor: 'Old Name' } });
+
+  // Branches. Clean: equipment given the clinic's default branch by the
+  // database. Dirty: a row with no branch, a row in the clean clinic's branch,
+  // a doctor assigned to the clean clinic's branch, and no default branch. The
+  // triggers refuse all four, so they are switched off for the one transaction
+  // that plants them -- which is how a hand-run UPDATE, or a restore without
+  // triggers, would get them in.
+  for (const t of [c, d]) await prisma.equipment.create({ data: { organizationId: t.org, name: 'Monitor' } });
+  const cleanBranch = await prisma.branch.findFirstOrThrow({ where: { organizationId: c.org, isDefault: true } });
+  const loose = await prisma.equipment.create({ data: { organizationId: d.org, name: 'Pump' } });
+  const stray = await prisma.equipment.create({ data: { organizationId: d.org, name: 'Scope' } });
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+    await tx.$executeRaw`UPDATE "Equipment" SET "branchId" = NULL WHERE "id" = ${loose.id}`;
+    await tx.$executeRaw`UPDATE "Equipment" SET "branchId" = ${cleanBranch.id} WHERE "id" = ${stray.id}`;
+    await tx.$executeRaw`INSERT INTO "UserBranch" ("id", "userId", "branchId") VALUES (${`ub-${d.org}`}, ${d.doctorUser}, ${cleanBranch.id})`;
+  });
+  await prisma.branch.updateMany({ where: { organizationId: d.org }, data: { isDefault: false } });
 });
 
 afterAll(async () => {

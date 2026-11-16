@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
 import { takeStockIn } from '../lib/stock.js';
+import { branchForCreate, branchWhere, ownBranchesWhere } from '../lib/branch-scope.js';
 
 /**
  * Equipment and maintenance.
@@ -28,6 +29,8 @@ const ADMINISTER = [requirePermission('equipment:administer'), requireActiveSubs
 const date = z.string().datetime().optional().nullable();
 const equipmentBody = z.object({
   name: z.string().trim().min(1).max(120),
+  /** The branch it is at. Moving it is a PATCH naming another branch. */
+  branchId: z.string().trim().min(1).optional().nullable(),
   category: z.string().trim().min(1).max(60).optional(),
   serialNo: z.string().trim().max(80).optional().nullable(),
   manufacturer: z.string().trim().max(80).optional().nullable(),
@@ -106,7 +109,7 @@ export async function equipmentRoutes(app: FastifyInstance) {
    */
   app.get('/equipment/parts', { preHandler: ADMINISTER }, async (request) => {
     const items = await prisma.inventoryItem.findMany({
-      where: { organizationId: request.user.orgId, controlled: false, quantity: { gt: 0 } },
+      where: { organizationId: request.user.orgId, controlled: false, quantity: { gt: 0 }, ...(await branchWhere(request)) },
       select: { id: true, name: true, unit: true, quantity: true },
       orderBy: { name: 'asc' },
       take: 1000,
@@ -119,7 +122,7 @@ export async function equipmentRoutes(app: FastifyInstance) {
   /** Every contract, soonest-ending first: what the engineer renews this month. */
   app.get('/equipment/contracts', { preHandler: READ }, async (request) => {
     const rows = await prisma.equipmentContract.findMany({
-      where: { organizationId: request.user.orgId },
+      where: { organizationId: request.user.orgId, equipment: await branchWhere(request) },
       include: { equipment: { select: { id: true, name: true } } },
       orderBy: { endsOn: 'asc' },
       take: 500,
@@ -145,9 +148,11 @@ export async function equipmentRoutes(app: FastifyInstance) {
     const startsOn = asDay(body.startsOn);
     const endsOn = asDay(body.endsOn);
     if (endsOn < startsOn) return reply.code(400).send({ error: { message: 'A contract ends after it starts' } });
+    // Read before the transaction: it goes through the global client.
+    const own = await ownBranchesWhere(request);
     const created = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "Equipment" WHERE "id" = ${id} AND "organizationId" = ${orgId} FOR UPDATE`;
-      const item = await tx.equipment.findFirst({ where: { id, organizationId: orgId }, select: { id: true, status: true } });
+      const item = await tx.equipment.findFirst({ where: { id, organizationId: orgId, ...own }, select: { id: true, status: true } });
       if (!item) throw Object.assign(new Error('Equipment not found'), { statusCode: 404 });
       if (item.status === 'retired') throw Object.assign(new Error('This equipment is retired'), { statusCode: 409 });
       // Overlap counts the days a contract actually ran, so one ended early frees the rest of its term.
@@ -167,7 +172,7 @@ export async function equipmentRoutes(app: FastifyInstance) {
   app.post('/equipment/contracts/:contractId/end', { preHandler: ADMINISTER }, async (request, reply) => {
     const { contractId } = z.object({ contractId: z.string() }).parse(request.params);
     const body = z.object({ endedOn: day, reason: z.string().trim().min(3).max(300) }).parse(request.body);
-    const c = await prisma.equipmentContract.findFirst({ where: { id: contractId, organizationId: request.user.orgId } });
+    const c = await prisma.equipmentContract.findFirst({ where: { id: contractId, organizationId: request.user.orgId, equipment: await ownBranchesWhere(request) } });
     if (!c) return reply.code(404).send({ error: { message: 'Contract not found' } });
     const endedOn = asDay(body.endedOn);
     if (endedOn < c.startsOn || endedOn > c.endsOn) return reply.code(400).send({ error: { message: 'It ends within its own term' } });
@@ -188,6 +193,7 @@ export async function equipmentRoutes(app: FastifyInstance) {
     const rows = await prisma.equipment.findMany({
       where: {
         organizationId: request.user.orgId,
+        ...(await branchWhere(request)),
         ...(q.status ? { status: q.status } : q.includeRetired ? {} : { status: { not: 'retired' } }),
         ...(q.dueWithinDays !== undefined ? { nextServiceDue: { lte: addDays(new Date(), q.dueWithinDays) } } : {}),
       },
@@ -208,6 +214,7 @@ export async function equipmentRoutes(app: FastifyInstance) {
     const created = await prisma.equipment.create({
       data: {
         organizationId: request.user.orgId,
+        branchId: await branchForCreate(request, body.branchId),
         name: body.name,
         category: body.category ?? 'general',
         serialNo: body.serialNo ?? null,
@@ -228,7 +235,7 @@ export async function equipmentRoutes(app: FastifyInstance) {
   app.get('/equipment/:id', { preHandler: READ }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const item = await prisma.equipment.findFirst({
-      where: { id, organizationId: request.user.orgId },
+      where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) },
       include: {
         records: { orderBy: { performedAt: 'desc' }, take: 100, include: { parts: { include: { item: { select: { name: true, unit: true } } } } } },
         contracts: { orderBy: { endsOn: 'desc' } },
@@ -254,12 +261,13 @@ export async function equipmentRoutes(app: FastifyInstance) {
   app.patch('/equipment/:id', { preHandler: ADMINISTER }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = equipmentBody.partial().extend({ status: z.enum(STATUSES).optional() }).parse(request.body);
-    const existing = await prisma.equipment.findFirst({ where: { id, organizationId: request.user.orgId } });
+    const existing = await prisma.equipment.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) } });
     if (!existing) return reply.code(404).send({ error: { message: 'Equipment not found' } });
     const updated = await prisma.equipment.update({
       where: { id },
       data: {
         ...(body.name !== undefined && { name: body.name }),
+        ...(body.branchId && { branchId: await branchForCreate(request, body.branchId) }),
         ...(body.category !== undefined && { category: body.category }),
         ...(body.serialNo !== undefined && { serialNo: body.serialNo }),
         ...(body.manufacturer !== undefined && { manufacturer: body.manufacturer }),
@@ -279,7 +287,7 @@ export async function equipmentRoutes(app: FastifyInstance) {
   app.post('/equipment/:id/faults', { preHandler: READ }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ notes: z.string().trim().min(3).max(1000) }).parse(request.body);
-    const existing = await prisma.equipment.findFirst({ where: { id, organizationId: request.user.orgId } });
+    const existing = await prisma.equipment.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) } });
     if (!existing) return reply.code(404).send({ error: { message: 'Equipment not found' } });
     if (existing.status === 'retired') return reply.code(409).send({ error: { message: 'This equipment is retired' } });
     const [record] = await prisma.$transaction([
@@ -309,7 +317,7 @@ export async function equipmentRoutes(app: FastifyInstance) {
         parts: z.array(z.object({ itemId: z.string().min(1), quantity: z.number().int().min(1).max(10_000) })).max(30).default([]),
       })
       .parse(request.body);
-    const existing = await prisma.equipment.findFirst({ where: { id, organizationId: request.user.orgId } });
+    const existing = await prisma.equipment.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) } });
     if (!existing) return reply.code(404).send({ error: { message: 'Equipment not found' } });
     if (existing.status === 'retired') return reply.code(409).send({ error: { message: 'This equipment is retired' } });
 
@@ -328,6 +336,8 @@ export async function equipmentRoutes(app: FastifyInstance) {
     const wanted = new Map<string, number>();
     for (const p of body.parts) wanted.set(p.itemId, (wanted.get(p.itemId) ?? 0) + p.quantity);
 
+    // Parts come from the caller's own branches' shelves. Read before the transaction.
+    const partScope = await ownBranchesWhere(request);
     const { record, updated, partsCostBdt } = await prisma.$transaction(
       async (tx) => {
         const created = await tx.equipmentServiceRecord.create({
@@ -335,7 +345,7 @@ export async function equipmentRoutes(app: FastifyInstance) {
         });
         let partsCost = 0;
         for (const [itemId, quantity] of wanted) {
-          const item = await tx.inventoryItem.findFirst({ where: { id: itemId, organizationId: orgId }, select: { name: true, controlled: true } });
+          const item = await tx.inventoryItem.findFirst({ where: { id: itemId, organizationId: orgId, ...partScope }, select: { name: true, controlled: true } });
           if (!item) throw Object.assign(new Error('Part not found in stock'), { statusCode: 404 });
           if (item.controlled) throw Object.assign(new Error(`${item.name} is a controlled drug, not a spare part`), { statusCode: 409 });
           const taken = await takeStockIn(tx, orgId, itemId, quantity, 'dispense', { refType: 'equipmentService', refId: created.id, actorId: request.user.sub, note: `Part for ${existing.name}` });

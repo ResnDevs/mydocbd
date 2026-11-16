@@ -3,6 +3,7 @@ import { Prisma, prisma } from '@connected-care/db';
 import { z } from 'zod';
 import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
+import { branchForCreate, branchWhere } from '../lib/branch-scope.js';
 
 /**
  * Cashier shifts: a float counted in, the payments taken during the shift,
@@ -54,10 +55,12 @@ async function takingsOf(shiftId: string, db: Prisma.TransactionClient | typeof 
 
 export async function cashierRoutes(app: FastifyInstance) {
   app.post('/cashier/shifts', { preHandler: OPERATE }, async (request, reply) => {
-    const body = z.object({ openingFloatBdt: z.number().int().min(0).max(10_000_000) }).parse(request.body);
+    const body = z.object({ openingFloatBdt: z.number().int().min(0).max(10_000_000), branchId: z.string().trim().min(1).optional() }).parse(request.body);
+    // The till is at a branch: the one asked for, the switcher's, or the cashier's own.
+    const branchId = await branchForCreate(request, body.branchId);
     try {
       const s = await prisma.cashierShift.create({
-        data: { organizationId: request.user.orgId, cashierId: request.user.sub, cashierName: request.user.name ?? 'Cashier', openingFloatBdt: body.openingFloatBdt },
+        data: { organizationId: request.user.orgId, branchId, cashierId: request.user.sub, cashierName: request.user.name ?? 'Cashier', openingFloatBdt: body.openingFloatBdt },
       });
       return reply.status(201).send(serialize(s, { cashBdt: 0, otherBdt: 0, count: 0 }));
     } catch (e) {
@@ -101,7 +104,7 @@ export async function cashierRoutes(app: FastifyInstance) {
     const q = z.object({ from: z.string().date().optional(), to: z.string().date().optional() }).parse(request.query);
     const to = q.to ? new Date(`${q.to}T23:59:59.999+06:00`) : new Date();
     const from = q.from ? new Date(`${q.from}T00:00:00+06:00`) : new Date(to.getTime() - 7 * 86_400_000);
-    const rows = await prisma.cashierShift.findMany({ where: { organizationId: request.user.orgId, openedAt: { gte: from, lte: to } }, orderBy: { openedAt: 'desc' }, take: 500 });
+    const rows = await prisma.cashierShift.findMany({ where: { organizationId: request.user.orgId, ...(await branchWhere(request)), openedAt: { gte: from, lte: to } }, orderBy: { openedAt: 'desc' }, take: 500 });
     const shifts = [];
     for (const s of rows) shifts.push(serialize(s, await takingsOf(s.id)));
     return { shifts };

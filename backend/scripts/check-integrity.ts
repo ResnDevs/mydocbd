@@ -606,6 +606,51 @@ export function rules(prisma: PrismaClient): Rule[] {
         WHERE "nameKey" IS NOT NULL AND "nameKeyFor" IS DISTINCT FROM "name" AND (${org}::text IS NULL OR "organizationId" = ${org})`,
     },
     {
+      rule: 'branch-assigned',
+      why: "every chamber, ward, theatre, stock item, cashier shift, piece of equipment and employee belongs to a branch; one without is in no branch's lists and every restricted member of staff loses sight of it",
+      query: (org) => prisma.$queryRaw`
+        SELECT "id", detail FROM (
+        SELECT "id", 'no branch (Chamber)' AS detail, "organizationId" FROM "Chamber" WHERE "branchId" IS NULL
+        UNION ALL SELECT "id", 'no branch (Ward)' AS detail, "organizationId" FROM "Ward" WHERE "branchId" IS NULL
+        UNION ALL SELECT "id", 'no branch (Theatre)' AS detail, "organizationId" FROM "Theatre" WHERE "branchId" IS NULL
+        UNION ALL SELECT "id", 'no branch (InventoryItem)' AS detail, "organizationId" FROM "InventoryItem" WHERE "branchId" IS NULL
+        UNION ALL SELECT "id", 'no branch (CashierShift)' AS detail, "organizationId" FROM "CashierShift" WHERE "branchId" IS NULL
+        UNION ALL SELECT "id", 'no branch (Equipment)' AS detail, "organizationId" FROM "Equipment" WHERE "branchId" IS NULL
+        UNION ALL SELECT "id", 'no branch (Employee)' AS detail, "organizationId" FROM "Employee" WHERE "branchId" IS NULL
+        ) x WHERE (${org}::text IS NULL OR "organizationId" = ${org})`,
+    },
+    {
+      rule: 'branch-same-clinic',
+      why: "a row in another clinic's branch is listed to that clinic's staff and hidden from its own",
+      query: (org) => prisma.$queryRaw`
+        SELECT "id", detail FROM (
+        SELECT t."id", 'branch of another clinic (Chamber)' AS detail, t."organizationId" FROM "Chamber" t JOIN "Branch" b ON b."id" = t."branchId" WHERE b."organizationId" <> t."organizationId"
+        UNION ALL SELECT t."id", 'branch of another clinic (Ward)' AS detail, t."organizationId" FROM "Ward" t JOIN "Branch" b ON b."id" = t."branchId" WHERE b."organizationId" <> t."organizationId"
+        UNION ALL SELECT t."id", 'branch of another clinic (Theatre)' AS detail, t."organizationId" FROM "Theatre" t JOIN "Branch" b ON b."id" = t."branchId" WHERE b."organizationId" <> t."organizationId"
+        UNION ALL SELECT t."id", 'branch of another clinic (InventoryItem)' AS detail, t."organizationId" FROM "InventoryItem" t JOIN "Branch" b ON b."id" = t."branchId" WHERE b."organizationId" <> t."organizationId"
+        UNION ALL SELECT t."id", 'branch of another clinic (CashierShift)' AS detail, t."organizationId" FROM "CashierShift" t JOIN "Branch" b ON b."id" = t."branchId" WHERE b."organizationId" <> t."organizationId"
+        UNION ALL SELECT t."id", 'branch of another clinic (Equipment)' AS detail, t."organizationId" FROM "Equipment" t JOIN "Branch" b ON b."id" = t."branchId" WHERE b."organizationId" <> t."organizationId"
+        UNION ALL SELECT t."id", 'branch of another clinic (Employee)' AS detail, t."organizationId" FROM "Employee" t JOIN "Branch" b ON b."id" = t."branchId" WHERE b."organizationId" <> t."organizationId"
+        ) x WHERE (${org}::text IS NULL OR "organizationId" = ${org})`,
+    },
+    {
+      rule: 'user-branch-same-clinic',
+      why: "a member of staff assigned to another clinic's branch is confined to rows their own clinic does not have",
+      query: (org) => prisma.$queryRaw`
+        SELECT ub."id", 'user and branch in different clinics' AS detail FROM "UserBranch" ub
+        JOIN "User" u ON u."id" = ub."userId" JOIN "Branch" b ON b."id" = ub."branchId"
+        WHERE u."organizationId" IS DISTINCT FROM b."organizationId" AND (${org}::text IS NULL OR u."organizationId" = ${org})`,
+    },
+    {
+      rule: 'one-default-branch',
+      why: 'rows written without a branch go to the clinic default; a clinic with branches and no default branch refuses them',
+      query: (org) => prisma.$queryRaw`
+        SELECT o."id", 'branches but no default' AS detail FROM "Organization" o
+        WHERE EXISTS (SELECT 1 FROM "Branch" b WHERE b."organizationId" = o."id")
+          AND NOT EXISTS (SELECT 1 FROM "Branch" b WHERE b."organizationId" = o."id" AND b."isDefault")
+          AND (${org}::text IS NULL OR o."id" = ${org})`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

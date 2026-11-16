@@ -6,6 +6,7 @@ import { requireAnyPermission, requirePermission } from '../plugins/permissions.
 import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
 import { annualTax, DEFAULT_TAX_RULES, TAX_CATEGORIES, taxYearMonths, type TaxRules } from '../lib/tax.js';
 import { gratuityEarned, gratuityRules } from '../lib/gratuity.js';
+import { branchForCreate, branchWhere, ownBranchesWhere, requireWholeClinic } from '../lib/branch-scope.js';
 
 /**
  * Human resources: employees, attendance, leave and monthly payroll.
@@ -83,6 +84,8 @@ async function assertMonthsOpen(tx: Prisma.TransactionClient, orgId: string, mon
 
 const employeeBody = z.object({
   name: z.string().trim().min(2).max(120),
+  /** The branch they work at. A PATCH naming another branch moves them. */
+  branchId: z.string().trim().min(1).optional().nullable(),
   designation: z.string().trim().min(2).max(80),
   department: z.string().trim().max(80).optional().nullable(),
   phone: z.string().trim().max(20).optional().nullable(),
@@ -240,7 +243,7 @@ async function requestLeave(orgId: string, employeeId: string, body: z.infer<typ
 async function decideLeave(request: FastifyRequest, orgId: string, decision: 'approved' | 'rejected') {
   const { id } = z.object({ id: z.string() }).parse(request.params);
   const { note } = z.object({ note: z.string().trim().max(300).optional() }).parse(request.body ?? {});
-  const leave = await prisma.leaveRequest.findFirst({ where: { id, organizationId: orgId }, include: { employee: { select: { userId: true } } } });
+  const leave = await prisma.leaveRequest.findFirst({ where: { id, organizationId: orgId, employee: await ownBranchesWhere(request) }, include: { employee: { select: { userId: true } } } });
   if (!leave) throw notFound('Leave request');
   if (leave.employee.userId === request.user.sub) throw forbidden('You cannot decide your own leave');
   const months = monthsCovered(leave.fromDate, leave.toDate);
@@ -416,7 +419,7 @@ export async function hrRoutes(app: FastifyInstance) {
   app.get('/hr/employees', { preHandler: [requirePermission('employee:read'), requireActiveSubscription] }, async (request) => {
     const q = z.object({ includeInactive: z.enum(['1', 'true']).optional() }).parse(request.query);
     const rows = await prisma.employee.findMany({
-      where: { organizationId: request.user.orgId, ...(q.includeInactive ? {} : { active: true }) },
+      where: { organizationId: request.user.orgId, ...(await branchWhere(request)), ...(q.includeInactive ? {} : { active: true }) },
       include: { user: { select: { id: true, name: true, role: true } } },
       orderBy: { name: 'asc' },
     });
@@ -430,6 +433,7 @@ export async function hrRoutes(app: FastifyInstance) {
       const e = await prisma.employee.create({
         data: {
           organizationId: request.user.orgId,
+          branchId: await branchForCreate(request, body.branchId),
           userId: body.userId ?? null,
           name: body.name,
           designation: body.designation,
@@ -458,7 +462,7 @@ export async function hrRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     // .partial() drops the defaults, so a field the patch does not name stays as it is.
     const body = employeeBody.partial().extend({ active: z.boolean().optional() }).parse(request.body);
-    const existing = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
+    const existing = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) }, select: { id: true } });
     if (!existing) throw notFound('Employee');
     if (body.userId) await assertStaffAccount(request.user.orgId, body.userId);
     try {
@@ -466,6 +470,7 @@ export async function hrRoutes(app: FastifyInstance) {
         where: { id: existing.id },
         data: {
           ...(body.name !== undefined && { name: body.name }),
+          ...(body.branchId && { branchId: await branchForCreate(request, body.branchId) }),
           ...(body.designation !== undefined && { designation: body.designation }),
           ...(body.department !== undefined && { department: body.department }),
           ...(body.phone !== undefined && { phone: body.phone }),
@@ -505,7 +510,7 @@ export async function hrRoutes(app: FastifyInstance) {
     const { date } = z.object({ date: day }).parse(request.query);
     const d = toDate(date);
     const [employees, records] = await Promise.all([
-      prisma.employee.findMany({ where: { organizationId: request.user.orgId, active: true, joinedAt: { lte: d } }, orderBy: { name: 'asc' } }),
+      prisma.employee.findMany({ where: { organizationId: request.user.orgId, ...(await branchWhere(request)), active: true, joinedAt: { lte: d } }, orderBy: { name: 'asc' } }),
       prisma.attendanceRecord.findMany({ where: { organizationId: request.user.orgId, date: d } }),
     ]);
     const byEmployee = new Map(records.map((r) => [r.employeeId, r]));
@@ -527,7 +532,7 @@ export async function hrRoutes(app: FastifyInstance) {
     const date = toDate(body.date);
     if (date > (await todayIn(orgId))) throw badRequest('Attendance cannot be recorded ahead of the day');
     const ids = [...new Set(body.entries.map((e) => e.employeeId))];
-    if ((await prisma.employee.count({ where: { id: { in: ids }, organizationId: orgId } })) !== ids.length) throw badRequest("An entry names someone who is not this clinic's employee");
+    if ((await prisma.employee.count({ where: { id: { in: ids }, organizationId: orgId, ...(await ownBranchesWhere(request)) } })) !== ids.length) throw badRequest("An entry names someone who is not this clinic's employee");
     await prisma.$transaction(async (tx) => {
       await lockMonths(tx, orgId, [monthOf(date)]);
       await assertMonthsOpen(tx, orgId, [monthOf(date)]);
@@ -545,7 +550,7 @@ export async function hrRoutes(app: FastifyInstance) {
   app.get('/hr/employees/:id/attendance', { preHandler: [requirePermission('attendance:read'), requireActiveSubscription] }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const { month: period } = z.object({ month }).parse(request.query);
-    const employee = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, name: true } });
+    const employee = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) }, select: { id: true, name: true } });
     if (!employee) throw notFound('Employee');
     const { start, end } = monthBounds(period);
     const records = await prisma.attendanceRecord.findMany({ where: { employeeId: employee.id, date: { gte: start, lte: end } }, orderBy: { date: 'asc' } });
@@ -582,7 +587,7 @@ export async function hrRoutes(app: FastifyInstance) {
   app.get('/hr/employees/:id/leave-balance', { preHandler: [requireAnyPermission('leave:approve', 'employee:read'), requireActiveSubscription] }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const { year } = z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() }).parse(request.query);
-    const employee = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true, name: true } });
+    const employee = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) }, select: { id: true, name: true } });
     if (!employee) throw notFound('Employee');
     const y = year ?? new Date().getUTCFullYear();
     return { employee, year: y, balances: await balances(prisma, request.user.orgId, employee.id, y) };
@@ -591,7 +596,7 @@ export async function hrRoutes(app: FastifyInstance) {
   app.get('/hr/leave', { preHandler: [requireAnyPermission('leave:approve', 'employee:read'), requireActiveSubscription] }, async (request) => {
     const q = z.object({ status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional() }).parse(request.query);
     const rows = await prisma.leaveRequest.findMany({
-      where: { organizationId: request.user.orgId, ...(q.status && { status: q.status }) },
+      where: { organizationId: request.user.orgId, employee: await branchWhere(request), ...(q.status && { status: q.status }) },
       include: leaveInclude,
       orderBy: [{ status: 'asc' }, { fromDate: 'desc' }],
       take: 300,
@@ -602,7 +607,7 @@ export async function hrRoutes(app: FastifyInstance) {
   /** HR files leave on an employee's behalf. */
   app.post('/hr/leave', { preHandler: [requirePermission('leave:submit'), requireActiveSubscription] }, async (request, reply) => {
     const body = leaveBody.extend({ employeeId: z.string().min(1) }).parse(request.body);
-    const employee = await prisma.employee.findFirst({ where: { id: body.employeeId, organizationId: request.user.orgId, active: true }, select: { id: true } });
+    const employee = await prisma.employee.findFirst({ where: { id: body.employeeId, organizationId: request.user.orgId, active: true, ...(await ownBranchesWhere(request)) }, select: { id: true } });
     if (!employee) throw notFound('Employee');
     return reply.status(201).send(serializeLeave(await requestLeave(request.user.orgId, employee.id, body, request.user.sub)));
   });
@@ -653,7 +658,7 @@ export async function hrRoutes(app: FastifyInstance) {
 
   // ---- Payroll ------------------------------------------------------------
 
-  const PAYROLL_READ = [requireAnyPermission('payroll:run', 'payroll:approve'), requireActiveSubscription];
+  const PAYROLL_READ = [requireAnyPermission('payroll:run', 'payroll:approve'), requireActiveSubscription, requireWholeClinic];
 
   app.get('/hr/payroll/runs', { preHandler: PAYROLL_READ }, async (request) => {
     const rows = await prisma.payrollRun.findMany({ where: { organizationId: request.user.orgId }, orderBy: { period: 'desc' }, take: 36 });
@@ -686,7 +691,7 @@ export async function hrRoutes(app: FastifyInstance) {
   });
 
   /** Prepare a month's payroll as a draft. One per month, and not for a month that has not begun. */
-  app.post('/hr/payroll/runs', { preHandler: [requirePermission('payroll:run'), requireActiveSubscription] }, async (request, reply) => {
+  app.post('/hr/payroll/runs', { preHandler: [requirePermission('payroll:run'), requireActiveSubscription, requireWholeClinic] }, async (request, reply) => {
     const { period } = z.object({ period: month }).parse(request.body);
     const orgId = request.user.orgId;
     if (period > monthOf(await todayIn(orgId))) throw badRequest('That month has not begun');
@@ -705,7 +710,7 @@ export async function hrRoutes(app: FastifyInstance) {
   });
 
   /** Work a draft out again after attendance or salaries changed. */
-  app.post('/hr/payroll/runs/:id/recalculate', { preHandler: [requirePermission('payroll:run'), requireActiveSubscription] }, async (request) => {
+  app.post('/hr/payroll/runs/:id/recalculate', { preHandler: [requirePermission('payroll:run'), requireActiveSubscription, requireWholeClinic] }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const orgId = request.user.orgId;
     const found = await prisma.payrollRun.findFirst({ where: { id, organizationId: orgId }, select: { period: true } });
@@ -723,7 +728,7 @@ export async function hrRoutes(app: FastifyInstance) {
    * Approve a draft: by someone other than whoever prepared it, once, and only
    * if the salary cost can be posted to the ledger on the month's last day.
    */
-  app.post('/hr/payroll/runs/:id/approve', { preHandler: [requirePermission('payroll:approve'), requireActiveSubscription] }, async (request) => {
+  app.post('/hr/payroll/runs/:id/approve', { preHandler: [requirePermission('payroll:approve'), requireActiveSubscription, requireWholeClinic] }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const orgId = request.user.orgId;
     const found = await prisma.payrollRun.findFirst({ where: { id, organizationId: orgId }, select: { period: true, preparedById: true } });
@@ -790,7 +795,7 @@ export async function hrRoutes(app: FastifyInstance) {
    * which account, how much. Employees paid by bank whose details are not
    * complete are listed as missing, and left out of the file.
    */
-  app.get('/hr/payroll/runs/:id/bank-transfer', { preHandler: [requirePermission('payroll:approve'), requireActiveSubscription] }, async (request, reply) => {
+  app.get('/hr/payroll/runs/:id/bank-transfer', { preHandler: [requirePermission('payroll:approve'), requireActiveSubscription, requireWholeClinic] }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const { format } = z.object({ format: z.enum(['json', 'csv']).default('json') }).parse(request.query);
     const run = await prisma.payrollRun.findFirst({
@@ -843,7 +848,7 @@ export async function hrRoutes(app: FastifyInstance) {
 
   // ---- Income tax -----------------------------------------------------------
 
-  const TAX_READ = [requireAnyPermission('payroll:run', 'payroll:approve', 'employee:administer'), requireActiveSubscription];
+  const TAX_READ = [requireAnyPermission('payroll:run', 'payroll:approve', 'employee:administer'), requireActiveSubscription, requireWholeClinic];
   const taxRules = async (orgId: string): Promise<TaxRules & { custom: boolean }> => {
     const p = await prisma.taxPolicy.findUnique({ where: { organizationId: orgId } });
     if (!p) return { ...DEFAULT_TAX_RULES, custom: false };
@@ -936,7 +941,7 @@ export async function hrRoutes(app: FastifyInstance) {
   app.get('/hr/tax/computation', { preHandler: TAX_READ }, async (request) => computeTax(request.user.orgId, taxYearQuery.parse(request.query).year));
 
   /** Set each named employee's monthly withholding to the computed amount. */
-  app.post('/hr/tax/apply', { preHandler: [requirePermission('employee:administer'), requireActiveSubscription] }, async (request) => {
+  app.post('/hr/tax/apply', { preHandler: [requirePermission('employee:administer'), requireActiveSubscription, requireWholeClinic] }, async (request) => {
     const body = taxYearQuery.extend({ employeeIds: z.array(z.string().min(1)).min(1).max(1000) }).parse(request.body);
     const orgId = request.user.orgId;
     const computed = await computeTax(orgId, body.year);
@@ -978,7 +983,7 @@ export async function hrRoutes(app: FastifyInstance) {
    * each approved month, each employee, what was earned and what was withheld.
    * It is the figures a withholding return is filled in from, not the return.
    */
-  app.get('/hr/tax/withholding', { preHandler: [requirePermission('payroll:approve'), requireActiveSubscription] }, async (request, reply) => {
+  app.get('/hr/tax/withholding', { preHandler: [requirePermission('payroll:approve'), requireActiveSubscription, requireWholeClinic] }, async (request, reply) => {
     const { year, format } = taxYearQuery.extend({ format: z.enum(['json', 'csv']).default('json') }).parse(request.query);
     const orgId = request.user.orgId;
     const months = taxYearMonths(year);
@@ -1017,7 +1022,7 @@ export async function hrRoutes(app: FastifyInstance) {
   app.get('/hr/employees/:id/tax-certificate', { preHandler: TAX_READ }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const { year } = taxYearQuery.parse(request.query);
-    const e = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId }, select: { id: true } });
+    const e = await prisma.employee.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) }, select: { id: true } });
     if (!e) throw notFound('Employee');
     return taxCertificate(request.user.orgId, e.id, year);
   });

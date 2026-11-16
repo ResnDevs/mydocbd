@@ -1620,3 +1620,6 @@ table.lab-results td { padding: var(--sp-1) var(--sp-2); vertical-align: middle;
 .rx-correct { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
 .rx-correct .field { margin: 0; }
 .rx-correct p { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); }
+
+/* The branch switcher sits in the top bar beside help and notifications. */
+.branch-switcher select.input { min-height: 32px; width: auto; max-width: 200px; padding-block: 4px; }

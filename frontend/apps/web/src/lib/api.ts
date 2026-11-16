@@ -1,5 +1,6 @@
 import { clearSession, getSession, setSession, type ApiSession, type SessionUser } from './session';
 import { isAndroidApp, loginUrl } from './android-app';
+import { getPickedBranch } from './branch';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
 
@@ -39,6 +40,8 @@ export async function apiFetch<T = unknown>(path: string, options: RequestInit =
   }
   const token = getApiToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
+  const branch = getPickedBranch();
+  if (branch && !headers.has('x-branch-id')) headers.set('x-branch-id', branch);
 
   let res: Response;
   try {

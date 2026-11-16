@@ -8,6 +8,7 @@ import { usePortalI18n } from '../hooks/usePortalI18n';
 import { GlobalSearchPalette } from '../components/GlobalSearchPalette';
 import { SubscriptionGate } from '../components/SubscriptionGate';
 import { usePortalSession } from '../hooks/usePortalSession';
+import { BranchSwitcher } from '../components/BranchSwitcher';
 
 type Props = Omit<PortalLayoutProps, 'role' | 'notifications' | 'onSearch' | 'onLogout'>;
 
@@ -32,6 +33,7 @@ function AssistantPortalInner(props: Props) {
         locale={i18n.locale}
         onLocaleChange={i18n.setLocale}
         showLangToggle={i18n.showLangToggle}
+        topActions={<BranchSwitcher />}
         {...portalUser}
         {...rest}
       >

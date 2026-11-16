@@ -5,6 +5,7 @@ import { requireActiveSubscription, requireRole } from '../plugins/auth-guard.js
 import { requireAnyPermission, requirePermission } from '../plugins/permissions.js';
 import { accountsByCode, ensureChart, postEntry } from '../lib/ledger.js';
 import { DEFAULT_GRATUITY, gratuityEarned, gratuityOwedOnLeaving, gratuityRules } from '../lib/gratuity.js';
+import { branchWhere, ownBranchesWhere } from '../lib/branch-scope.js';
 import { actor, badRequest, conflict, day, DAY, forbidden, notFound, STAFF, toDate, todayIn, ymd } from './hr.js';
 
 /**
@@ -62,7 +63,7 @@ export async function hrLoanRoutes(app: FastifyInstance) {
   app.get('/hr/loans', { preHandler: [requireAnyPermission('employee:read', 'payroll:approve'), requireActiveSubscription] }, async (request) => {
     const q = z.object({ employeeId: z.string().optional(), status: z.enum(['requested', 'active', 'repaid', 'rejected']).optional() }).parse(request.query);
     const rows = await prisma.employeeLoan.findMany({
-      where: { organizationId: request.user.orgId, ...(q.employeeId && { employeeId: q.employeeId }), ...(q.status && { status: q.status }) },
+      where: { organizationId: request.user.orgId, employee: await branchWhere(request), ...(q.employeeId && { employeeId: q.employeeId }), ...(q.status && { status: q.status }) },
       include: loanInclude,
       orderBy: { createdAt: 'desc' },
       take: 200,
@@ -82,7 +83,7 @@ export async function hrLoanRoutes(app: FastifyInstance) {
       })
       .parse(request.body);
     const orgId = request.user.orgId;
-    const employee = await prisma.employee.findFirst({ where: { id: body.employeeId, organizationId: orgId }, select: { id: true, active: true } });
+    const employee = await prisma.employee.findFirst({ where: { id: body.employeeId, organizationId: orgId, ...(await ownBranchesWhere(request)) }, select: { id: true, active: true } });
     if (!employee) throw notFound('Employee');
     if (!employee.active) throw conflict('This employee is no longer active');
     // An advance comes back whole from the next pay; a loan in instalments no larger than itself.
@@ -101,7 +102,7 @@ export async function hrLoanRoutes(app: FastifyInstance) {
   app.post('/hr/loans/:id/approve', { preHandler: [requirePermission('payroll:approve'), requireActiveSubscription] }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const orgId = request.user.orgId;
-    const found = await prisma.employeeLoan.findFirst({ where: { id, organizationId: orgId }, include: { employee: { select: { userId: true, name: true } } } });
+    const found = await prisma.employeeLoan.findFirst({ where: { id, organizationId: orgId, employee: await ownBranchesWhere(request) }, include: { employee: { select: { userId: true, name: true } } } });
     if (!found) throw notFound('Loan');
     if (found.requestedById === request.user.sub) throw forbidden('You recorded this loan; someone else must approve it');
     if (found.employee.userId === request.user.sub) throw forbidden('You cannot approve a loan to yourself');
@@ -138,7 +139,7 @@ export async function hrLoanRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const { note } = z.object({ note: z.string().trim().min(3).max(300) }).parse(request.body);
     const orgId = request.user.orgId;
-    const found = await prisma.employeeLoan.findFirst({ where: { id, organizationId: orgId }, select: { requestedById: true } });
+    const found = await prisma.employeeLoan.findFirst({ where: { id, organizationId: orgId, employee: await ownBranchesWhere(request) }, select: { requestedById: true } });
     if (!found) throw notFound('Loan');
     if (found.requestedById === request.user.sub) throw forbidden('You recorded this loan; someone else must decide it');
     const who = actor(request);
@@ -177,7 +178,7 @@ export async function hrLoanRoutes(app: FastifyInstance) {
     const rules = await gratuityRules(prisma, orgId);
     const today = await todayIn(orgId);
     const employees = await prisma.employee.findMany({
-      where: { organizationId: orgId },
+      where: { organizationId: orgId, ...(await branchWhere(request)) },
       include: { gratuitySettlement: true },
       orderBy: { name: 'asc' },
       take: 1000,
@@ -218,7 +219,7 @@ export async function hrLoanRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ leftOn: day, payoutMethod: z.enum(METHODS).default('bank') }).parse(request.body);
     const orgId = request.user.orgId;
-    const found = await prisma.employee.findFirst({ where: { id, organizationId: orgId }, select: { id: true, userId: true } });
+    const found = await prisma.employee.findFirst({ where: { id, organizationId: orgId, ...(await ownBranchesWhere(request)) }, select: { id: true, userId: true } });
     if (!found) throw notFound('Employee');
     if (found.userId === request.user.sub) throw forbidden('You cannot settle your own gratuity');
     const leftOn = toDate(body.leftOn);

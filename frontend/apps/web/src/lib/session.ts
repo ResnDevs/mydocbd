@@ -34,6 +34,8 @@ export function setSession(session: ApiSession) {
 export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem('cc_token');
+  // The branch picked belongs to the person signing out, not to the desk.
+  localStorage.removeItem('cc_branch');
   try {
     const bridge = (window as Window & { CcAndroid?: { clearSession?: () => void } }).CcAndroid;
     bridge?.clearSession?.();

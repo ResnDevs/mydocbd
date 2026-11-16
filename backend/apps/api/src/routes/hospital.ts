@@ -4,6 +4,7 @@ import { prisma, Prisma } from '@connected-care/db';
 import { requireRole } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
 import { assertRefsInOrg } from '../lib/chamber-scope.js';
+import { branchForCreate, branchWhere, ownBranchesWhere } from '../lib/branch-scope.js';
 
 /**
  * Hospital management: departments, wards, beds, admissions.
@@ -54,6 +55,7 @@ const wardSchema = z.object({
   kind: z.enum(WARD_KINDS).default('general'),
   floor: z.string().trim().max(20).optional(),
   departmentId: z.string().optional(),
+  branchId: z.string().trim().min(1).optional(),
 });
 
 const bedSchema = z.object({
@@ -90,11 +92,12 @@ export async function hospitalRoutes(app: FastifyInstance) {
 
   app.get('/org/hospital/overview', { preHandler: WARD_READ }, async (request) => {
     const organizationId = request.user.orgId;
+    const bw = await branchWhere(request);
     const [beds, admitted, wards, departments] = await Promise.all([
-      prisma.bed.groupBy({ by: ['status'], where: { organizationId }, _count: true }),
-      prisma.admission.count({ where: { organizationId, status: 'admitted' } }),
+      prisma.bed.groupBy({ by: ['status'], where: { organizationId, ward: bw }, _count: true }),
+      prisma.admission.count({ where: { organizationId, status: 'admitted', ward: bw } }),
       prisma.ward.findMany({
-        where: { organizationId, active: true },
+        where: { organizationId, active: true, ...bw },
         include: { _count: { select: { beds: true } }, department: { select: { name: true } } },
         orderBy: { name: 'asc' },
       }),
@@ -115,7 +118,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
       (
         await prisma.bed.groupBy({
           by: ['wardId'],
-          where: { organizationId, status: 'occupied' },
+          where: { organizationId, status: 'occupied', ward: bw },
           _count: { _all: true },
         })
       ).map((row) => [row.wardId, row._count._all]),
@@ -200,7 +203,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
 
   app.get('/org/hospital/wards', { preHandler: WARD_READ }, async (request) =>
     prisma.ward.findMany({
-      where: { organizationId: request.user.orgId },
+      where: { organizationId: request.user.orgId, ...(await branchWhere(request)) },
       include: { department: { select: { name: true } }, _count: { select: { beds: true } } },
       orderBy: { name: 'asc' },
     }).then((rows) =>
@@ -222,7 +225,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
     await assertRefsInOrg(request.user.orgId, { departmentId: body.departmentId });
     try {
       return reply.status(201).send(
-        await prisma.ward.create({ data: { ...body, organizationId: request.user.orgId } }),
+        await prisma.ward.create({ data: { ...body, branchId: await branchForCreate(request, body.branchId), organizationId: request.user.orgId } }),
       );
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
@@ -235,10 +238,11 @@ export async function hospitalRoutes(app: FastifyInstance) {
   app.patch('/org/hospital/wards/:id', { preHandler: WARD_ADMIN }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = wardSchema.partial().extend({ active: z.boolean().optional() }).parse(request.body);
-    const owned = await prisma.ward.findFirst({ where: { id, organizationId: request.user.orgId } });
+    const owned = await prisma.ward.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) } });
     if (!owned) return fail(reply, 404, 'Ward not found.');
     await assertRefsInOrg(request.user.orgId, { departmentId: body.departmentId });
-    return prisma.ward.update({ where: { id }, data: body });
+    // Moving a ward to another branch is allowed only to a branch the caller works at.
+    return prisma.ward.update({ where: { id }, data: { ...body, branchId: body.branchId ? await branchForCreate(request, body.branchId) : undefined } });
   });
 
   /* ── Beds ──────────────────────────────────────────────────────────────── */
@@ -248,6 +252,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
     const beds = await prisma.bed.findMany({
       where: {
         organizationId: request.user.orgId,
+        ward: await branchWhere(request),
         ...(wardId ? { wardId } : {}),
         ...(status && status !== 'all' ? { status } : {}),
       },
@@ -283,7 +288,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
 
   app.post('/org/hospital/beds', { preHandler: WARD_ADMIN }, async (request, reply) => {
     const body = bedSchema.parse(request.body);
-    const ward = await prisma.ward.findFirst({ where: { id: body.wardId, organizationId: request.user.orgId } });
+    const ward = await prisma.ward.findFirst({ where: { id: body.wardId, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) } });
     if (!ward) return fail(reply, 404, 'Ward not found.');
     try {
       return reply.status(201).send(
@@ -314,7 +319,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
       })
       .parse(request.body);
 
-    const bed = await prisma.bed.findFirst({ where: { id, organizationId: request.user.orgId } });
+    const bed = await prisma.bed.findFirst({ where: { id, organizationId: request.user.orgId, ward: await ownBranchesWhere(request) } });
     if (!bed) return fail(reply, 404, 'Bed not found.');
     if (body.status && bed.status === 'occupied') {
       return fail(reply, 409, 'That bed has a patient in it. Discharge or transfer them first.');
@@ -327,7 +332,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
   app.get('/org/hospital/admissions', { preHandler: ADMISSION_READ }, async (request) => {
     const { status = 'admitted' } = request.query as { status?: string };
     const rows = await prisma.admission.findMany({
-      where: { organizationId: request.user.orgId, ...(status === 'all' ? {} : { status }) },
+      where: { organizationId: request.user.orgId, ward: await branchWhere(request), ...(status === 'all' ? {} : { status }) },
       include: {
         patient: { select: { id: true, name: true, age: true, sex: true, phone: true, blood: true } },
         bed: { select: { label: true } },
@@ -374,7 +379,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
     await assertRefsInOrg(organizationId, { doctorId: body.admittingDoctorId });
 
     const [bed, patient] = await Promise.all([
-      prisma.bed.findFirst({ where: { id: body.bedId, organizationId } }),
+      prisma.bed.findFirst({ where: { id: body.bedId, organizationId, ward: await ownBranchesWhere(request) } }),
       prisma.patient.findFirst({ where: { id: body.patientId, organizationId } }),
     ]);
     if (!bed) return fail(reply, 404, 'Bed not found.');
@@ -423,9 +428,10 @@ export async function hospitalRoutes(app: FastifyInstance) {
     const body = z.object({ toBedId: z.string().min(1), reason: z.string().trim().max(200).optional() }).parse(request.body);
     const organizationId = request.user.orgId;
 
-    const admission = await prisma.admission.findFirst({ where: { id, organizationId, status: 'admitted' } });
+    const own = await ownBranchesWhere(request);
+    const admission = await prisma.admission.findFirst({ where: { id, organizationId, status: 'admitted', ward: own } });
     if (!admission) return fail(reply, 404, 'No open admission to move.');
-    const toBed = await prisma.bed.findFirst({ where: { id: body.toBedId, organizationId } });
+    const toBed = await prisma.bed.findFirst({ where: { id: body.toBedId, organizationId, ward: own } });
     if (!toBed) return fail(reply, 404, 'Destination bed not found.');
     if (toBed.status !== 'free') return fail(reply, 409, `That bed is ${toBed.status}. Pick a free one.`);
 
@@ -466,7 +472,7 @@ export async function hospitalRoutes(app: FastifyInstance) {
     const organizationId = request.user.orgId;
 
     const admission = await prisma.admission.findFirst({
-      where: { id, organizationId, status: 'admitted' },
+      where: { id, organizationId, status: 'admitted', ward: await ownBranchesWhere(request) },
       include: { bed: { select: { id: true, label: true } } },
     });
     if (!admission) return fail(reply, 404, 'No open admission to discharge.');

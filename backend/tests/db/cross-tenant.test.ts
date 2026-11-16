@@ -60,6 +60,7 @@ import { hrLoanRoutes } from '../../apps/api/src/routes/hr-loans.js';
 import { hrRosterRoutes } from '../../apps/api/src/routes/hr-roster.js';
 import { workOrderRoutes } from '../../apps/api/src/routes/work-orders.js';
 import { incidentRoutes } from '../../apps/api/src/routes/incidents.js';
+import { branchRoutes } from '../../apps/api/src/routes/branches.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -415,6 +416,7 @@ beforeAll(async () => {
       await hrRosterRoutes(api);
       await workOrderRoutes(api);
       await incidentRoutes(api);
+      await branchRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -4115,3 +4117,60 @@ describe('a credit note is decided only on its own invoice', () => {
   });
 });
 
+
+describe('branches stay with their clinic', () => {
+  const branchIn = async (t: Tenant) =>
+    (await prisma.branch.create({ data: { organizationId: t.orgId, name: `${tagOf(t)} branch ${Date.now()}${++seq}` } })).id;
+
+  it("renames, closes and makes default only the caller's own clinic's branch", async () => {
+    const theirs = await branchIn(far);
+    const mine = await branchIn(near);
+    for (const payload of [{ name: 'Renamed' }, { active: false }, { isDefault: true }]) {
+      expect((await call('PATCH', `/branches/${theirs}`, 'admin', payload)).statusCode).toBe(404);
+    }
+    const after = await prisma.branch.findUniqueOrThrow({ where: { id: theirs } });
+    expect([after.name.startsWith(MARKER), after.active, after.isDefault]).toEqual([true, true, false]);
+    expect((await call('PATCH', `/branches/${mine}`, 'admin', { name: `OWN renamed ${++seq}` })).statusCode).toBe(200);
+  });
+
+  it("reads and sets only the caller's own clinic's staff, and only onto its own branches", async () => {
+    const mine = await branchIn(near);
+    const theirs = await branchIn(far);
+    expect((await call('GET', `/users/${far.assistantUserId}/branches`, 'admin')).statusCode).toBe(404);
+    expect((await call('PUT', `/users/${far.assistantUserId}/branches`, 'admin', { branchIds: [] })).statusCode).toBe(404);
+    expect((await call('PUT', `/users/${near.assistantUserId}/branches`, 'admin', { branchIds: [theirs] })).statusCode).toBe(404);
+    expect(await prisma.userBranch.count({ where: { OR: [{ userId: far.assistantUserId }, { branchId: theirs }] } })).toBe(0);
+    expect((await call('PUT', `/users/${near.assistantUserId}/branches`, 'admin', { branchIds: [mine] })).statusCode).toBe(200);
+    expect((await call('GET', `/users/${near.assistantUserId}/branches`, 'admin')).json().branchIds).toEqual([mine]);
+    await prisma.userBranch.deleteMany({ where: { userId: near.assistantUserId } });
+  });
+
+  it("lists only the caller's own clinic's branches and assignments", async () => {
+    const theirs = await branchIn(far);
+    await prisma.userBranch.create({ data: { userId: far.assistantUserId, branchId: theirs } });
+    const mine = await branchIn(near);
+    for (const url of ['/branches', '/branches/mine', '/branches/assignments']) {
+      const res = await call('GET', url, 'admin');
+      expect(res.statusCode, url).toBe(200);
+      expect(res.body, url).not.toContain(MARKER);
+      expect(res.body, url).not.toContain(theirs);
+      if (url !== '/branches/assignments') expect(res.body, url).toContain(mine);
+    }
+    await prisma.userBranch.deleteMany({ where: { userId: far.assistantUserId } });
+  });
+
+  it("creates a branch in the caller's own clinic whatever the body names", async () => {
+    const name = `OWN created ${Date.now()}${++seq}`;
+    const res = await call('POST', '/branches', 'admin', { name, organizationId: far.orgId });
+    expect(res.statusCode, res.body).toBe(201);
+    expect((await prisma.branch.findUniqueOrThrow({ where: { id: res.json().id } })).organizationId).toBe(near.orgId);
+    expect(await prisma.branch.count({ where: { organizationId: far.orgId, name } })).toBe(0);
+  });
+
+  it("refuses the other clinic's branch as the one picked in the switcher", async () => {
+    const theirs = await branchIn(far);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/theatres', headers: { authorization: `Bearer ${near.tokens.admin}`, 'x-branch-id': theirs } });
+    expect(res.statusCode).toBe(404);
+    expect(res.body).not.toContain(MARKER);
+  });
+});

@@ -145,8 +145,10 @@ spare parts, maintenance contracts, facility work orders, incidents; blood
 group rules for every component, component preparation, the cold chain and
 the haemovigilance report; a notification outbox with retries and the
 escalation SMS call-out; duplicate patients proposed by a similar name, in
-either script, and a warning at registration) are done and Phase 10
-(multi-branch) is next.
+either script, and a warning at registration) and Phase 10 (branches: staff
+confined to their branch on every list and board, a switcher, whole-clinic pay
+runs) are done; Phase 11 (interoperability: HL7/ASTM ingest, read-only FHIR,
+DICOMweb) is next.
 What follows is the earlier note on Phase 1b, kept for its ordering advice.
 
 Phase 1b: extend `cross-tenant.test.ts` toward the in-scope endpoints it

@@ -35,6 +35,78 @@
 
 ## Log
 
+### 2026-11-16 17:47 (UTC+06:00) — Phase 10: branches — staff confined to their branch on every list and board
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Start Phase 10" · **Where:** `main`, in the commit that adds this entry
+
+**Why:** a clinic with several sites had no way to say which site a ward, a theatre, a shelf of stock, a till, a machine or a member of staff belongs to. It also could not keep staff at one site out of another site's lists.
+
+**Built**
+
+- ➕ **Added** `docs/superpowers/plans/2026-11-16-phase-10-multi-branch.md`, the step plan. It departs from the master plan in one place. Restriction is set **per person** (`UserBranch`) and not by a branch on a grant. The identity presets hold their keys unscoped, and an unscoped key overrides every narrowed grant, so a branch on a grant would have restricted nobody.
+- ➕ **Added** migration `backend/packages/db/prisma/migrations/20261122000000_branches`:
+  - new tables `Branch` and `UserBranch`;
+  - a `branchId` column on `Chamber`, `Ward`, `Theatre`, `InventoryItem`, `CashierShift`, `Equipment` and `Employee`;
+  - a partial unique index, so each clinic has **at most one default branch**;
+  - a back-fill that gives every clinic a default branch called "Main" and puts all its existing rows there;
+  - the trigger **`assign_branch()`**, which gives a row written without a branch its clinic's default and refuses a branch from another clinic;
+  - the trigger `user_branch_same_org()`, which refuses to assign a member of staff to another clinic's branch.
+- ✏️ **Modified** `backend/packages/db/prisma/schema.prisma` to match the migration.
+- ➕ **Added** `backend/apps/api/src/lib/branch-scope.ts` with the helpers:
+  - `branchScope` and `branchWhere`, used by lists and honouring the switcher's `x-branch-id` header (another clinic's branch, or one the caller does not work at, gets a 404);
+  - `ownBranchesWhere`, used for records reached by id;
+  - `branchForCreate`, `assertInBranchScope` and `assertChamberInBranchScope`;
+  - `requireWholeClinic`.
+  - A user assigned only to deactivated branches sees **nothing**, not everything.
+- ➕ **Added** `backend/apps/api/src/routes/branches.ts` with 7 endpoints: `/branches/mine`, `/branches`, `POST /branches` (the clinic's first branch becomes its default), `PATCH /branches/:id`, `/branches/assignments`, and `GET` and `PUT /users/:userId/branches`. Branch-restricted callers are refused, so nobody can lift their own restriction. The owner cannot be assigned to a branch. The default branch cannot be closed.
+- ✏️ **Modified** these API files so lists narrow, records reached by id are scoped, and creates go to a branch:
+  - `routes/inventory.ts` (also covers transfers, expiry and write-off) and `lib/stock.ts` (`writeOffExpired` takes an item scope);
+  - `routes/pharmacy.ts` (stock suggestions and dispense lines);
+  - `routes/equipment.ts`;
+  - `routes/hospital.ts` (wards, bed board, overview, admissions);
+  - `routes/theatre.ts` (including the utilisation SQL);
+  - `routes/cashier.ts`;
+  - `routes/hr.ts`, `routes/hr-loans.ts` and `routes/hr-roster.ts` — pay runs and the tax endpoints are **whole-clinic only**;
+  - `routes/admin-mgmt.ts`, `routes/org.ts` and `routes/queue.ts`;
+  - `index.ts`, to register the new routes.
+- ✏️ **Modified** `backend/scripts/check-integrity.ts` with 4 new rules, bringing the total to **60**: `branch-assigned`, `branch-same-clinic`, `user-branch-same-clinic` and `one-default-branch`.
+- ➕ **Added** to the web app:
+  - `frontend/apps/web/src/lib/branch.ts`;
+  - `components/BranchSwitcher.tsx`, the switcher in the admin, owner and desk top bars;
+  - `pages/admin/BranchesPage.tsx` at `/admin/branches`, for managing branches and choosing who works where.
+- ✏️ **Modified** for the web app:
+  - `lib/api.ts` now sends `x-branch-id`;
+  - `lib/session.ts` clears the stored branch at sign-out;
+  - `layouts/AdminPortal.tsx`, `OrgPortal.tsx` and `AssistantPortal.tsx` show the switcher;
+  - `App.tsx` adds the route;
+  - `frontend/packages/ui` gains the `topActions` slot on `PortalLayout`, a nav item and a CSS rule.
+- ➕ **Added** tests:
+  - `backend/tests/db/branches.test.ts`, 31 tests;
+  - ✏️ 5 new branch cases in `tests/db/cross-tenant.test.ts`;
+  - ✏️ `tests/db/integrity-check.test.ts` plants a violation of each new rule. The triggers are switched off for that one transaction, because they refuse all four violations.
+- ✏️ **Modified** documents: `CLAUDE.md` (650 endpoints in 61 files, branch rules), `docs/endpoint-inventory.md` and `docs/isolation-coverage.md` (both regenerated), `docs/testing.md`, `docs/feature-status.md`, `docs/COMPLETION-PLAN.md` and `docs/superpowers/plans/2026-11-12-complete-what-is-left.md`.
+
+✅ **Verified**
+
+- Typechecks: the API `tsc` exits 0 and the web `tsc` exits 0. The scripts/tests typecheck reports no errors in `scripts/`, `packages/` or `tests/`.
+- `prisma migrate diff` against the migrated scratch database shows no difference.
+- `npm test`: **208/208**. `npm run test:db`: **854/854**, including `branches.test.ts` 31/31 and `cross-tenant.test.ts` 441/441.
+- Isolation coverage: **459 of 459** in-scope endpoints exercised.
+- Check scripts: `check-rbac`, `check-roles-api`, `check-route-guards`, `check-guard-parity` (168 mappings) and `check-body-validation` all pass.
+- `check-integrity` on the scratch database finds 0 branch violations. It still reports 6 `invoice-status-follows-money` rows, which belong to a test clinic left behind on 2026-11-03 and predate this change.
+- **43 guards** were removed one at a time and each made a test fail: 38 in an automated pass, 1 for the first-branch default, 1 for assignment tenancy and 3 for cross-tenant.
+- The `user-branch-same-clinic` rule first reported a misassignment under the branch's clinic. It now reports it under the user's clinic; the integrity test caught this.
+- Checked in the browser on the scratch database: the Branches page renders, and switching to an empty branch empties the equipment list. The console showed no errors.
+
+⚠️ **Notes**
+
+- Invoices, lab orders and appointments carry no branch, so revenue and worklists stay clinic-wide.
+- `/admin/staff`, which the Branches page uses, does not list `lab_tech` users.
+- There is no Android switcher yet.
+- Not covered by a removed-guard test yet: the scoping of pharmacy dispense lines, loan approval, the leave list and `/org/doctors`.
+- The local demo database `cc_demo` was migrated so the demo servers keep working.
+- Not pushed.
+
 ### 2026-11-16 17:28 (UTC+06:00) — 🚀 Production deploy of `01795d2` confirmed (Phases 6–9 go live)
 
 **Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Commit and Push Everything you have built already" · **Where:** `main` @ `01795d2` → Vercel `mydocbd-api`, `mydocbd`

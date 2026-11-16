@@ -260,12 +260,13 @@ export async function countStock(orgId: string, itemId: string, quantity: number
 }
 
 /** Writes off what is left of every expired batch in the organisation. */
-export async function writeOffExpired(orgId: string, ref: StockRef) {
+/** `itemScope` narrows the sweep to some items -- a branch's, for a branch-restricted caller. */
+export async function writeOffExpired(orgId: string, ref: StockRef, itemScope: Prisma.InventoryItemWhereInput = {}) {
   const now = new Date();
   const expired = await prisma.stockBatch.findMany({
     // A controlled drug's expired stock leaves through a counted, approved
     // stock count, never this one-person sweep.
-    where: { organizationId: orgId, quantity: { gt: 0 }, expiresAt: { lte: now }, item: { controlled: false } },
+    where: { organizationId: orgId, quantity: { gt: 0 }, expiresAt: { lte: now }, item: { ...itemScope, controlled: false } },
     select: { id: true, itemId: true },
   });
   let units = 0;

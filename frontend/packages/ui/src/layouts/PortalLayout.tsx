@@ -42,6 +42,8 @@ export interface PortalLayoutProps {
   onLocaleChange?: (locale: 'en' | 'bn') => void;
   showLangToggle?: boolean;
   breadcrumbPrefix?: string;
+  /** Controls placed first in the top bar -- the branch switcher. */
+  topActions?: ReactNode;
   /**
    * Row height and padding scale. Clinical portals default to `compact` — a
    * 40-patient queue should not scroll for three screens — and the patient
@@ -143,6 +145,7 @@ export function PortalLayout({
   showLangToggle = false,
   breadcrumbPrefix,
   density,
+  topActions,
 }: PortalLayoutProps) {
   const base = portalConfigs[role];
   const config = {
@@ -383,6 +386,7 @@ export function PortalLayout({
             {!androidApp && <kbd>⌘K</kbd>}
           </label>
           <div className="top-actions">
+            {topActions}
             {primaryAction && (
               <Link to={primaryAction.href} className="btn btn-primary btn-sm">
                 <Plus size={16} />

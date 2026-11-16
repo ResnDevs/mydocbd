@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import { prisma, Prisma, UserRole } from '@connected-care/db';
 import { requirePermission } from '../plugins/permissions.js';
+import { branchWhere } from '../lib/branch-scope.js';
 import { getOrgSubscriptionState } from '../lib/subscription.js';
 import { saveUpload } from '../services/storage.js';
 import { notifyUser } from '../services/push.js';
@@ -223,7 +224,7 @@ export async function orgRoutes(app: FastifyInstance) {
     // Membership is by chamber: every doctor who runs a chamber in this org, including
     // doctors whose primary account lives elsewhere (added as an extra chamber).
     const chambers = await prisma.chamber.findMany({
-      where: { organizationId: orgId, doctorId: { not: null } },
+      where: { organizationId: orgId, doctorId: { not: null }, ...(await branchWhere(request)) },
       include: { doctor: { include: { user: true } } },
       orderBy: { name: 'asc' },
     });

@@ -198,6 +198,7 @@ model Organization {
   equipmentContracts    EquipmentContract[]
   workOrders            WorkOrder[]
   incidents             Incident[]
+  branches              Branch[]
 }
 
 model User {
@@ -223,6 +224,7 @@ model User {
   accessRoles  UserAccessRole[] @relation("grantee")
   accessGrants UserAccessRole[] @relation("granter")
   onCall       WardOnCall[]
+  branches     UserBranch[]
 
   @@unique([organizationId, phone, role])
   @@index([organizationId, role])
@@ -434,6 +436,9 @@ model RefillRequest {
 model Chamber {
   id             String  @id @default(cuid())
   organizationId String
+  /// The branch this belongs to. Never null in the database: a trigger gives a
+  /// row with none the clinic\'s default branch and refuses another clinic\'s.
+  branchId       String?
   name           String
   city           String
   address        String
@@ -451,6 +456,7 @@ model Chamber {
   checkInEnabled Boolean @default(false)
 
   organization     Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch           Branch?              @relation(fields: [branchId], references: [id], onDelete: NoAction)
   doctor           DoctorProfile?       @relation(fields: [doctorId], references: [id])
   queueStates      QueueState[]
   queueEntries     QueueEntry[]
@@ -459,6 +465,7 @@ model Chamber {
   availabilities   DoctorAvailability[]
 
   @@index([organizationId, doctorId])
+  @@index([organizationId, branchId])
 }
 
 model DoctorAssistantLink {
@@ -1459,6 +1466,9 @@ model InvoicePayment {
 model InventoryItem {
   id              String    @id @default(cuid())
   organizationId  String
+  /// The branch this belongs to. Never null in the database: a trigger gives a
+  /// row with none the clinic\'s default branch and refuses another clinic\'s.
+  branchId        String?
   chamberId       String?
   name            String
   generic         String?
@@ -1474,6 +1484,7 @@ model InventoryItem {
   updatedAt       DateTime  @updatedAt
 
   organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch             Branch?                 @relation(fields: [branchId], references: [id], onDelete: NoAction)
   batches            StockBatch[]
   requisitionLines   RequisitionLine[]
   orderLines         PurchaseOrderLine[]
@@ -1489,6 +1500,7 @@ model InventoryItem {
 
   @@index([organizationId, name])
   @@index([organizationId, chamberId])
+  @@index([organizationId, branchId])
 }
 
 /// Sick leave / fitness / travel medical certificates.
@@ -1590,6 +1602,9 @@ model Department {
 model Ward {
   id             String   @id @default(cuid())
   organizationId String
+  /// The branch this belongs to. Never null in the database: a trigger gives a
+  /// row with none the clinic\'s default branch and refuses another clinic\'s.
+  branchId       String?
   departmentId   String?
   name           String
   /// general · cabin · icu · ccu · hdu · maternity · emergency · isolation
@@ -1600,6 +1615,7 @@ model Ward {
   updatedAt      DateTime @updatedAt
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?          @relation(fields: [branchId], references: [id], onDelete: NoAction)
   department   Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   beds         Bed[]
   admissions   Admission[]
@@ -1609,6 +1625,7 @@ model Ward {
 
   @@unique([organizationId, name])
   @@index([organizationId, active])
+  @@index([organizationId, branchId])
 }
 
 /// One physical bed.
@@ -1865,6 +1882,9 @@ model StockMovement {
 model Equipment {
   id                  String    @id @default(cuid())
   organizationId      String
+  /// The branch this belongs to. Never null in the database: a trigger gives a
+  /// row with none the clinic\'s default branch and refuses another clinic\'s.
+  branchId            String?
   name                String
   category            String    @default("general")
   serialNo            String?
@@ -1883,6 +1903,7 @@ model Equipment {
   updatedAt           DateTime  @updatedAt
 
   organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?                  @relation(fields: [branchId], references: [id], onDelete: NoAction)
   records      EquipmentServiceRecord[]
   contracts    EquipmentContract[]
   workOrders   WorkOrder[]
@@ -1890,6 +1911,7 @@ model Equipment {
 
   @@index([organizationId, status])
   @@index([organizationId, nextServiceDue])
+  @@index([organizationId, branchId])
 }
 
 /// What happened to a piece of equipment: a fault reported, a preventive
@@ -2121,6 +2143,9 @@ model LedgerPeriod {
 model Employee {
   id                 String   @id @default(cuid())
   organizationId     String
+  /// The branch this belongs to. Never null in the database: a trigger gives a
+  /// row with none the clinic\'s default branch and refuses another clinic\'s.
+  branchId           String?
   userId             String?  @unique
   name               String
   designation        String
@@ -2151,6 +2176,7 @@ model Employee {
   createdAt          DateTime @default(now())
 
   organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch             Branch?             @relation(fields: [branchId], references: [id], onDelete: NoAction)
   user               User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
   attendance         AttendanceRecord[]
   leave              LeaveRequest[]
@@ -2161,6 +2187,7 @@ model Employee {
   shifts             ShiftRoster[]
 
   @@index([organizationId, active])
+  @@index([organizationId, branchId])
 }
 
 /// A clinic's income tax rules for salary, for when the defaults (Finance Act
@@ -2324,14 +2351,14 @@ model BloodUnit {
   fridgeId             String?
   createdAt            DateTime  @default(now())
 
-  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  donor        BloodDonor?       @relation(fields: [donorId], references: [id], onDelete: SetNull)
-  reservedFor  Patient?          @relation(fields: [reservedForPatientId], references: [id], onDelete: SetNull)
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  donor        BloodDonor?          @relation(fields: [donorId], references: [id], onDelete: SetNull)
+  reservedFor  Patient?             @relation(fields: [reservedForPatientId], references: [id], onDelete: SetNull)
   crossmatches BloodCrossmatch[]
   issue        BloodIssue?
-  parent       BloodUnit?        @relation("BloodComponents", fields: [parentUnitId], references: [id], onDelete: SetNull)
-  components   BloodUnit[]       @relation("BloodComponents")
-  fridge       BloodFridge?      @relation(fields: [fridgeId], references: [id], onDelete: SetNull)
+  parent       BloodUnit?           @relation("BloodComponents", fields: [parentUnitId], references: [id], onDelete: SetNull)
+  components   BloodUnit[]          @relation("BloodComponents")
+  fridge       BloodFridge?         @relation(fields: [fridgeId], references: [id], onDelete: SetNull)
   holds        BloodColdChainHold[]
 
   @@unique([organizationId, unitNo])
@@ -2393,14 +2420,19 @@ model BloodIssue {
 model Theatre {
   id             String   @id @default(cuid())
   organizationId String
+  /// The branch this belongs to. Never null in the database: a trigger gives a
+  /// row with none the clinic\'s default branch and refuses another clinic\'s.
+  branchId       String?
   name           String
   active         Boolean  @default(true)
   createdAt      DateTime @default(now())
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?       @relation(fields: [branchId], references: [id], onDelete: NoAction)
   cases        SurgeryCase[]
 
   @@unique([organizationId, name])
+  @@index([organizationId, branchId])
 }
 
 model SurgeryCase {
@@ -3079,6 +3111,9 @@ model ReportTemplate {
 model CashierShift {
   id              String    @id @default(cuid())
   organizationId  String
+  /// The branch this belongs to. Never null in the database: a trigger gives a
+  /// row with none the clinic\'s default branch and refuses another clinic\'s.
+  branchId        String?
   cashierId       String
   cashierName     String
   openedAt        DateTime  @default(now())
@@ -3089,9 +3124,11 @@ model CashierShift {
   closeNote       String?
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?          @relation(fields: [branchId], references: [id], onDelete: NoAction)
   payments     InvoicePayment[]
 
   @@index([organizationId, openedAt])
+  @@index([organizationId, branchId])
 }
 
 /// The id a merged patient once had, so a printed ID still finds the record.
@@ -3681,4 +3718,52 @@ model NotificationOutbox {
 
   @@index([status, nextAttemptAt])
   @@index([organizationId, createdAt])
+}
+
+/// A site of a clinic: a hospital campus, a diagnostic collection point, a
+/// second chamber building. Chambers, wards, theatres, stock, cashier shifts,
+/// equipment and staff belong to one; patients and their records belong to the
+/// clinic and are seen at every branch.
+model Branch {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  code           String?
+  address        String?
+  /// Exactly one per clinic (partial unique index, hand-written in the
+  /// migration). Rows written without a branch are given this one.
+  isDefault      Boolean  @default(false)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members        UserBranch[]
+  chambers       Chamber[]
+  wards          Ward[]
+  theatres       Theatre[]
+  inventoryItems InventoryItem[]
+  cashierShifts  CashierShift[]
+  equipment      Equipment[]
+  employees      Employee[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, active])
+}
+
+/// Where a member of staff works. A user with no rows works at every branch of
+/// their clinic; with rows, only at those. Restriction is a property of the
+/// person rather than of a grant because identity presets hold their keys
+/// unscoped, and an unscoped key overrides every narrowed grant of it.
+model UserBranch {
+  id        String   @id @default(cuid())
+  userId    String
+  branchId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, branchId])
+  @@index([branchId])
 }

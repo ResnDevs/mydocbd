@@ -5,6 +5,7 @@ import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission, hasPermission } from '../plugins/permissions.js';
 import { notifyUser } from '../services/push.js';
 import { returnFromPatientIn, takeStockIn } from '../lib/stock.js';
+import { branchWhere, ownBranchesWhere } from '../lib/branch-scope.js';
 
 /**
  * The pharmacy's queue: prescriptions waiting to be made up, handed over, and
@@ -105,7 +106,7 @@ export async function pharmacyRoutes(app: FastifyInstance) {
     // most likely is, by name or generic. A suggestion: the pharmacist says
     // what was actually handed over, and how many.
     const open = rows.some((r) => !FINAL.includes(r.status as (typeof FINAL)[number]));
-    const stock = open ? await prisma.inventoryItem.findMany({ where: { organizationId: orgId }, select: { id: true, name: true, generic: true, quantity: true, unit: true }, take: 2000 }) : [];
+    const stock = open ? await prisma.inventoryItem.findMany({ where: { organizationId: orgId, ...(await branchWhere(request)) }, select: { id: true, name: true, generic: true, quantity: true, unit: true }, take: 2000 }) : [];
     const key = (v: string | null | undefined) => (v ?? '').trim().toLowerCase();
     const byName = new Map(stock.map((s) => [key(s.name), s]));
     const byGeneric = new Map(stock.filter((s) => s.generic).map((s) => [key(s.generic), s]));
@@ -162,6 +163,15 @@ export async function pharmacyRoutes(app: FastifyInstance) {
     // The same item named twice is one quantity of it.
     const wanted = new Map<string, number>();
     for (const l of body.lines) wanted.set(l.itemId, (wanted.get(l.itemId) ?? 0) + l.quantity);
+    // A branch-restricted dispenser hands over stock from their own branches'
+    // shelves only. Checked before the transaction, which holds the connection.
+    if (wanted.size > 0) {
+      const own = await ownBranchesWhere(request);
+      if (own.branchId) {
+        const mine = await prisma.inventoryItem.count({ where: { id: { in: [...wanted.keys()] }, organizationId: orgId, ...own } });
+        if (mine !== wanted.size) throw Object.assign(new Error('Stock item not found'), { statusCode: 404 });
+      }
+    }
 
     const order = await prisma.$transaction(
       async (tx) => {
@@ -318,6 +328,7 @@ export async function pharmacyRoutes(app: FastifyInstance) {
           const item = await prisma.inventoryItem.findFirst({
             where: {
               organizationId: request.user.orgId,
+              ...(await branchWhere(request)),
               OR: [
                 { name: { equals: line.name, mode: 'insensitive' as const } },
                 ...(line.generic ? [{ generic: { equals: line.generic, mode: 'insensitive' as const } }] : []),

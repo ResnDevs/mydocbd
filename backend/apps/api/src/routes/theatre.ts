@@ -5,6 +5,7 @@ import { requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
 import { takeStockIn } from '../lib/stock.js';
 import { aldreteTotal, mayLeaveRecovery, ALDRETE_DISCHARGE } from '../lib/aldrete.js';
+import { branchForCreate, branchWhere, ownBranchesWhere } from '../lib/branch-scope.js';
 
 /**
  * Operating theatres: the schedule and the WHO surgical safety checklist.
@@ -221,14 +222,14 @@ async function refuse(orgId: string, id: string, step: string): Promise<never> {
 
 export async function theatreRoutes(app: FastifyInstance) {
   app.get('/theatres', { preHandler: READ }, async (request) => {
-    const rows = await prisma.theatre.findMany({ where: { organizationId: request.user.orgId }, orderBy: { name: 'asc' } });
+    const rows = await prisma.theatre.findMany({ where: { organizationId: request.user.orgId, ...(await branchWhere(request)) }, orderBy: { name: 'asc' } });
     return { theatres: rows.map((t) => ({ id: t.id, name: t.name, active: t.active })) };
   });
 
   app.post('/theatres', { preHandler: [requirePermission('theatre:administer'), requireActiveSubscription] }, async (request, reply) => {
-    const { name } = z.object({ name: z.string().trim().min(1).max(60) }).parse(request.body);
+    const { name, branchId } = z.object({ name: z.string().trim().min(1).max(60), branchId: z.string().trim().min(1).optional() }).parse(request.body);
     try {
-      const t = await prisma.theatre.create({ data: { organizationId: request.user.orgId, name } });
+      const t = await prisma.theatre.create({ data: { organizationId: request.user.orgId, name, branchId: await branchForCreate(request, branchId) } });
       return reply.status(201).send({ id: t.id, name: t.name, active: t.active });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw conflict(`${name} already exists`);
@@ -239,7 +240,7 @@ export async function theatreRoutes(app: FastifyInstance) {
   app.patch('/theatres/:id', { preHandler: [requirePermission('theatre:administer'), requireActiveSubscription] }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = z.object({ name: z.string().trim().min(1).max(60).optional(), active: z.boolean().optional() }).parse(request.body);
-    const t = await prisma.theatre.findFirst({ where: { id, organizationId: request.user.orgId } });
+    const t = await prisma.theatre.findFirst({ where: { id, organizationId: request.user.orgId, ...(await ownBranchesWhere(request)) } });
     if (!t) throw notFound('Theatre');
     const u = await prisma.theatre.update({ where: { id: t.id }, data: { ...(body.name !== undefined && { name: body.name }), ...(body.active !== undefined && { active: body.active }) } });
     return { id: u.id, name: u.name, active: u.active };
@@ -258,6 +259,9 @@ export async function theatreRoutes(app: FastifyInstance) {
     const to = q.to ? new Date(`${q.to}T23:59:59.999+06:00`) : new Date();
     const from = q.from ? new Date(`${q.from}T00:00:00+06:00`) : new Date(to.getTime() - 30 * 86_400_000);
     const orgId = request.user.orgId;
+    // The branch filter as an array, or null for every branch.
+    const bw = await branchWhere(request);
+    const branchIds = typeof bw.branchId === 'string' ? [bw.branchId] : bw.branchId ? bw.branchId.in : null;
     const rows = await prisma.$queryRaw<
       Array<{ theatreId: string; name: string; booked: number | null; used: number | null; completed: bigint; cancelled: bigint; lateStart: number | null; overran: bigint }>
     >`
@@ -271,6 +275,7 @@ export async function theatreRoutes(app: FastifyInstance) {
       FROM "Theatre" t
       LEFT JOIN "SurgeryCase" c ON c."theatreId" = t.id AND c."scheduledStart" BETWEEN ${from} AND ${to}
       WHERE t."organizationId" = ${orgId}
+        AND (${branchIds}::text[] IS NULL OR t."branchId" = ANY(${branchIds}::text[]))
       GROUP BY t.id, t.name
       ORDER BY t.name`;
     const round = (n: number | null) => (n === null ? null : Math.round(n));
@@ -296,7 +301,7 @@ export async function theatreRoutes(app: FastifyInstance) {
     const from = q.from ? new Date(q.from) : new Date(Date.now() - 86_400_000);
     const to = q.to ? new Date(q.to) : new Date(Date.now() + 7 * 86_400_000);
     const rows = await prisma.surgeryCase.findMany({
-      where: { organizationId: request.user.orgId, scheduledStart: { lt: to }, scheduledEnd: { gt: from }, ...(q.theatreId && { theatreId: q.theatreId }) },
+      where: { organizationId: request.user.orgId, theatre: await branchWhere(request), scheduledStart: { lt: to }, scheduledEnd: { gt: from }, ...(q.theatreId && { theatreId: q.theatreId }) },
       include: caseInclude,
       orderBy: { scheduledStart: 'asc' },
       take: 500,
@@ -327,7 +332,7 @@ export async function theatreRoutes(app: FastifyInstance) {
     const orgId = request.user.orgId;
     const { s, e } = times(body.scheduledStart, body.scheduledEnd);
     const [theatre, patient] = await Promise.all([
-      prisma.theatre.findFirst({ where: { id: body.theatreId, organizationId: orgId, active: true }, select: { id: true } }),
+      prisma.theatre.findFirst({ where: { id: body.theatreId, organizationId: orgId, active: true, ...(await ownBranchesWhere(request)) }, select: { id: true } }),
       prisma.patient.findFirst({ where: { id: body.patientId, organizationId: orgId }, select: { id: true } }),
     ]);
     if (!theatre) throw notFound('Theatre');
@@ -374,7 +379,7 @@ export async function theatreRoutes(app: FastifyInstance) {
     if (!current) throw notFound('Case');
     if (current.status !== 'scheduled' || current.signInAt) throw conflict('Only a booking whose checklist has not begun can be changed');
     const theatreId = body.theatreId ?? current.theatreId;
-    if (body.theatreId && !(await prisma.theatre.findFirst({ where: { id: body.theatreId, organizationId: orgId, active: true }, select: { id: true } }))) throw notFound('Theatre');
+    if (body.theatreId && !(await prisma.theatre.findFirst({ where: { id: body.theatreId, organizationId: orgId, active: true, ...(await ownBranchesWhere(request)) }, select: { id: true } }))) throw notFound('Theatre');
     const { s, e } = times(body.scheduledStart ?? current.scheduledStart.toISOString(), body.scheduledEnd ?? current.scheduledEnd.toISOString());
     const updated = await prisma.$transaction(async (tx) => {
       await lockTheatre(tx, theatreId);

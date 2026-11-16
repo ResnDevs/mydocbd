@@ -7,6 +7,7 @@ import { useGlobalSearch } from '../hooks/useGlobalSearch';
 import { usePortalI18n } from '../hooks/usePortalI18n';
 import { usePortalSession } from '../hooks/usePortalSession';
 import { GlobalSearchPalette } from '../components/GlobalSearchPalette';
+import { BranchSwitcher } from '../components/BranchSwitcher';
 
 type Props = Omit<PortalLayoutProps, 'role' | 'notifications' | 'onSearch' | 'onLogout'>;
 
@@ -38,6 +39,7 @@ export function AdminPortal(props: Props) {
         locale={i18n.locale}
         onLocaleChange={i18n.setLocale}
         showLangToggle={i18n.showLangToggle}
+        topActions={<BranchSwitcher />}
         {...portalUser}
         {...props}
       />

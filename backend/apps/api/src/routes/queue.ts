@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { checkInSchema, chamberActionSchema, queueDiagnosisSchema, queuePauseSchema } from '@connected-care/backend-shared';
 import { prisma } from '@connected-care/db';
 import { requireAuth } from '../plugins/auth-guard.js';
+import { assertChamberInBranchScope } from '../lib/branch-scope.js';
 import { assertChamberInOrg } from '../lib/chamber-scope.js';
 import { requirePermission } from '../plugins/permissions.js';
 import {
@@ -18,6 +19,7 @@ export async function queueRoutes(app: FastifyInstance) {
   app.get('/queue', { preHandler: requireAuth }, async (request) => {
     const { chamberId } = request.query as { chamberId: string };
     await assertChamberInOrg(request.user.orgId, chamberId);
+    await assertChamberInBranchScope(request, chamberId);
     const payload = await getQueuePayload(chamberId);
     return payload.waiting;
   });
@@ -30,12 +32,14 @@ export async function queueRoutes(app: FastifyInstance) {
       });
     }
     await assertChamberInOrg(request.user.orgId, chamberId);
+    await assertChamberInBranchScope(request, chamberId);
     return getQueuePayload(chamberId.trim());
   });
 
   app.get('/queue/stats', { preHandler: requireAuth }, async (request) => {
     const { chamberId } = request.query as { chamberId: string };
     await assertChamberInOrg(request.user.orgId, chamberId);
+    await assertChamberInBranchScope(request, chamberId);
     const payload = await getQueuePayload(chamberId);
     return {
       waiting: payload.waiting.length,
@@ -47,6 +51,7 @@ export async function queueRoutes(app: FastifyInstance) {
   app.post('/queue/check-in', { preHandler: requirePermission('queue:checkin') }, async (request) => {
     const body = checkInSchema.parse(request.body);
     await assertChamberInOrg(request.user.orgId, body.chamberId);
+    await assertChamberInBranchScope(request, body.chamberId);
     return checkInPatient(request.user.orgId, body.chamberId, body.patientId, {
       vitals: body.vitals,
       initialDiagnosis: body.initialDiagnosis,
@@ -62,6 +67,7 @@ export async function queueRoutes(app: FastifyInstance) {
   app.post('/queue/call-next', { preHandler: requirePermission('queue:update') }, async (request) => {
     const body = chamberActionSchema.parse(request.body);
     await assertChamberInOrg(request.user.orgId, body.chamberId);
+    await assertChamberInBranchScope(request, body.chamberId);
     const entry = await callNext(body.chamberId);
     if (!entry) return { ok: false };
     return {
@@ -76,6 +82,7 @@ export async function queueRoutes(app: FastifyInstance) {
   app.post('/queue/complete', { preHandler: requirePermission('queue:update') }, async (request) => {
     const body = chamberActionSchema.parse(request.body);
     await assertChamberInOrg(request.user.orgId, body.chamberId);
+    await assertChamberInBranchScope(request, body.chamberId);
     await completeCurrent(body.chamberId);
     return { ok: true };
   });
@@ -83,6 +90,7 @@ export async function queueRoutes(app: FastifyInstance) {
   app.post('/queue/skip', { preHandler: requirePermission('queue:update') }, async (request) => {
     const body = chamberActionSchema.parse(request.body);
     await assertChamberInOrg(request.user.orgId, body.chamberId);
+    await assertChamberInBranchScope(request, body.chamberId);
     await skipCurrent(body.chamberId);
     return { ok: true };
   });
@@ -94,6 +102,7 @@ export async function queueRoutes(app: FastifyInstance) {
     // a 400 — found by probing it with {} during the permission migration.
     const body = queuePauseSchema.parse(request.body);
     await assertChamberInOrg(request.user.orgId, body.chamberId);
+    await assertChamberInBranchScope(request, body.chamberId);
     const state = await prisma.queueState.findUnique({ where: { chamberId: body.chamberId } });
     if (!state) {
       return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'No queue for that chamber.' } });
