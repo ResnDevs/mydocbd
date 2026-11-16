@@ -6,6 +6,7 @@ import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
 import { StudyFiles, uploadStudyFile, type StudyFile } from '../../components/StudyFiles';
+import { PacsStudy } from '../../components/PacsStudy';
 
 type Status = 'ordered' | 'performed' | 'reported' | 'signed' | 'cancelled';
 type Study = {
@@ -23,6 +24,7 @@ type Study = {
   performedByName: string | null;
   technicianNotes: string | null;
   studyRef: string | null;
+  studyInstanceUid: string | null;
   findings: string | null;
   impression: string | null;
   reportedAt: string | null;
@@ -72,6 +74,7 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
   const { showToast } = useToast();
   const qc = useQueryClient();
   const [studyRef, setStudyRef] = useState('');
+  const [studyUid, setStudyUid] = useState('');
   const [techNotes, setTechNotes] = useState('');
   const [findings, setFindings] = useState(study.findings ?? '');
   const [impression, setImpression] = useState(study.impression ?? '');
@@ -140,6 +143,10 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
             <label>Study / accession ref</label>
             <input className="input" value={studyRef} onChange={(e) => setStudyRef(e.target.value)} />
           </div>
+          <div className="auth-field" style={{ width: 260 }}>
+            <label>PACS study UID (optional)</label>
+            <input className="input" value={studyUid} onChange={(e) => setStudyUid(e.target.value)} placeholder="1.2.840…" />
+          </div>
           <div className="auth-field" style={{ flex: '1 1 220px' }}>
             <label>Technician notes</label>
             <input className="input" value={techNotes} onChange={(e) => setTechNotes(e.target.value)} />
@@ -148,7 +155,7 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
             type="button"
             className="btn btn-primary btn-sm"
             disabled={step.isPending}
-            onClick={() => step.mutate({ path: 'perform', method: 'POST', body: { studyRef: studyRef.trim() || null, technicianNotes: techNotes.trim() || null } })}
+            onClick={() => step.mutate({ path: 'perform', method: 'POST', body: { studyRef: studyRef.trim() || null, studyInstanceUid: studyUid.trim() || null, technicianNotes: techNotes.trim() || null } })}
           >
             Mark as done
           </button>
@@ -227,6 +234,7 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
       ) : null}
 
       <StudyFiles files={detail.data?.images ?? []} path={`/imaging/orders/${study.id}/images/`} />
+      {study.studyInstanceUid ? <PacsStudy orderId={study.id} /> : null}
       {(study.status === 'performed' || study.status === 'reported') && can('imaging:perform') ? (
         <label className="btn btn-soft btn-sm" style={{ width: 'fit-content', cursor: 'pointer' }}>
           {upload.isPending ? 'Uploading…' : 'Attach image or film'}

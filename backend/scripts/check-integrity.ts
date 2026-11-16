@@ -651,6 +651,15 @@ export function rules(prisma: PrismaClient): Rule[] {
           AND (${org}::text IS NULL OR o."id" = ${org})`,
     },
     {
+      rule: 'device-result-same-clinic',
+      why: "a result an analyser posted belongs to an order of the analyser's own clinic; one on another clinic's order means a device key reached across clinics",
+      query: (org) => prisma.$queryRaw`
+        SELECT r."id", 'result from another clinic''s analyser' AS detail FROM "LabResult" r
+        JOIN "LabOrder" o ON o."id" = r."orderId"
+        JOIN "AnalyserDevice" d ON 'device:' || d."id" = r."enteredById"
+        WHERE d."organizationId" <> o."organizationId" AND (${org}::text IS NULL OR o."organizationId" = ${org})`,
+    },
+    {
       rule: 'successful-payment-is-dated',
       why: 'a subscription payment marked successful without paidAt has no date to renew from',
       query: (org) => prisma.$queryRaw`

@@ -211,6 +211,7 @@ export const PRESET_ROLES: RoleDef[] = [
   r('referring_physician', 'Referring Physician', 'doctor', 'Sees only their referred patients results.', ['patient:read', 'laborder:read', 'result:read', 'imaging:read']),
   r('corporate_client', 'Corporate Client', 'patient', 'Corporate account holder.', ['invoice:read', 'report:read']),
   r('insurance_officer', 'Insurance Officer', 'patient', 'Claims and pre-authorisation.', ['patient:read', 'invoice:read', 'report:read']),
+  r('interop_client', 'Interoperability Client', null, 'The account an outside system uses to read records over FHIR; nothing else.', ['interop:read']),
   r('patient_portal_user', 'Patient Portal User', 'patient', 'A patient using their own portal; access is identity-scoped, not permission-based.', []),
 ];
 

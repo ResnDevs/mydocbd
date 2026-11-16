@@ -147,8 +147,8 @@ the haemovigilance report; a notification outbox with retries and the
 escalation SMS call-out; duplicate patients proposed by a similar name, in
 either script, and a warning at registration) and Phase 10 (branches: staff
 confined to their branch on every list and board, a switcher, whole-clinic pay
-runs) are done; Phase 11 (interoperability: HL7/ASTM ingest, read-only FHIR,
-DICOMweb) is next.
+runs) and Phase 11 (analyser results over HL7 v2 and ASTM, read-only FHIR R4,
+a DICOMweb viewer) are done; Phase 12 (Android writes) is next.
 What follows is the earlier note on Phase 1b, kept for its ordering advice.
 
 Phase 1b: extend `cross-tenant.test.ts` toward the in-scope endpoints it

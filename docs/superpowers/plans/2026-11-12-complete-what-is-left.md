@@ -174,7 +174,10 @@ Order is by blast radius and dependency: defects and isolation first (no schema)
 - Branch switcher in the three staff layouts; reports gain a branch filter.
 - **Its own step-level plan lists every query touched**, produced by `graphify`/grep over `organizationId: request.user.orgId` at the time.
 
-### Phase 11 — Interoperability (Q2–Q4)
+### Phase 11 — Interoperability (Q2–Q4) — ✅ done 2026-11-16
+
+**Outcome:** built as planned in `2026-11-16-phase-11-interoperability.md`. Result entry's range logic moved to `lib/lab-results.ts` so the analyser path and the bench share it; ingest replaces only the tests an analyser reports. `interop:read` is held by no identity preset, only by the new Interoperability Client preset (147 permissions, 91 presets). 61 integrity rules. `npm test` 220, `npm run test:db` 881, isolation 472 of 472; 24 guards removed in turn, every one caught. Not verified against a real analyser or PACS: the on-site bridge is not built, and Orthanc needs its image pulled on the owner's word.
+
 
 - **HL7 v2 / ASTM result ingest.** `lib/hl7.ts`, `lib/astm.ts` (pure parsers, unit-tested on published sample messages); `POST /integrations/analyser/results` authenticated by a per-clinic device key (hashed, shown once, in a new `AnalyserDevice` table); results matched to the order by accession number, entered as unverified — a person still verifies.
 - **FHIR R4 read** under `/fhir/r4` (`interop:read`, new key): Patient, Encounter (admission/appointment), Observation (vitals, lab), DiagnosticReport, MedicationRequest; search by patient; tenant-scoped; `CapabilityStatement`.

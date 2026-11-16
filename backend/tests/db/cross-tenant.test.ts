@@ -61,6 +61,8 @@ import { hrRosterRoutes } from '../../apps/api/src/routes/hr-roster.js';
 import { workOrderRoutes } from '../../apps/api/src/routes/work-orders.js';
 import { incidentRoutes } from '../../apps/api/src/routes/incidents.js';
 import { branchRoutes } from '../../apps/api/src/routes/branches.js';
+import { interopRoutes } from '../../apps/api/src/routes/interop.js';
+import { fhirRoutes } from '../../apps/api/src/routes/fhir.js';
 
 /**
  * Writes to DATABASE_URL -- run with `npm run test:db` against a scratch
@@ -417,6 +419,8 @@ beforeAll(async () => {
       await workOrderRoutes(api);
       await incidentRoutes(api);
       await branchRoutes(api);
+      await interopRoutes(api);
+      await fhirRoutes(api);
     },
     { prefix: '/api/v1' },
   );
@@ -4172,5 +4176,69 @@ describe('branches stay with their clinic', () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/theatres', headers: { authorization: `Bearer ${near.tokens.admin}`, 'x-branch-id': theirs } });
     expect(res.statusCode).toBe(404);
     expect(res.body).not.toContain(MARKER);
+  });
+});
+
+describe('analysers, the PACS and FHIR stay with their clinic', () => {
+  it("revokes only the caller's own clinic's analyser, and lists none of the other's", async () => {
+    const theirs = await prisma.analyserDevice.create({ data: { organizationId: far.orgId, name: `${MARKER} analyser`, keyHash: `xt-${Date.now()}-${++seq}`, keyPrefix: 'x', createdById: 'x' } });
+    expect((await call('POST', `/interop/analysers/${theirs.id}/revoke`, 'admin')).statusCode).toBe(404);
+    expect((await prisma.analyserDevice.findUniqueOrThrow({ where: { id: theirs.id } })).active).toBe(true);
+    const list = await call('GET', '/interop/analysers', 'admin');
+    expect(list.statusCode).toBe(200);
+    expect(list.body).not.toContain(MARKER);
+    const added = await call('POST', '/interop/analysers', 'admin', { name: 'OWN analyser', organizationId: far.orgId });
+    expect(added.statusCode).toBe(201);
+    expect((await prisma.analyserDevice.findUniqueOrThrow({ where: { id: added.json().id } })).organizationId).toBe(near.orgId);
+  });
+
+  it("an analyser's message cannot reach the other clinic's specimen", async () => {
+    const added = (await call('POST', '/interop/analysers', 'admin', { name: 'OWN bench' })).json();
+    const order = await prisma.labOrder.create({ data: { organizationId: far.orgId, patientId: far.patientId, orderedById: 'x' } });
+    const accession = `XT-ACC-${Date.now()}-${++seq}`;
+    await prisma.specimen.create({ data: { orderId: order.id, accession } });
+    const msg = ['MSH|^~\\&|A|B|C|D|1||ORU^R01|X1|P|2.5.1', `OBR|1||${accession}`, 'OBX|1|NM|HGB||1|g/dL'].join('\r');
+    const res = await app.inject({ method: 'POST', url: '/api/v1/integrations/analyser/results', headers: { authorization: `Device ${added.key}`, 'content-type': 'text/plain' }, payload: msg });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().refused[0].reason).toBe('unknown accession');
+    expect(await prisma.labResult.count({ where: { orderId: order.id } })).toBe(0);
+  });
+
+  it("reads and sets only the caller's own clinic's PACS, and views only its own orders' studies", async () => {
+    await prisma.pacsConnection.upsert({ where: { organizationId: far.orgId }, create: { organizationId: far.orgId, baseUrl: `https://${MARKER.toLowerCase()}.example`, password: MARKER, updatedById: 'x' }, update: {} });
+    const mine = await call('GET', '/interop/pacs', 'admin');
+    expect(mine.statusCode).toBe(200);
+    expect(mine.body).not.toContain(MARKER);
+    expect(mine.body.toLowerCase()).not.toContain(MARKER.toLowerCase());
+    expect((await call('PUT', '/interop/pacs', 'admin', { baseUrl: 'http://127.0.0.1:9/dicom-web', organizationId: far.orgId })).statusCode).toBe(200);
+    expect((await prisma.pacsConnection.findUniqueOrThrow({ where: { organizationId: far.orgId } })).password).toBe(MARKER);
+    const theirs = await prisma.imagingOrder.create({ data: { organizationId: far.orgId, patientId: far.patientId, modality: 'xray', studyName: `${MARKER} study`, orderedById: 'x', orderedByName: 'x', studyInstanceUid: '1.2.3' } });
+    for (const url of [`/imaging/orders/${theirs.id}/dicom/series`, `/imaging/orders/${theirs.id}/dicom/rendered/1.2/1.2.3`]) {
+      const res = await call('GET', url, 'admin');
+      expect(res.statusCode, url).toBe(404);
+      expect(res.body, url).not.toContain(MARKER);
+    }
+  });
+
+  it("serves FHIR for the caller's own clinic only", async () => {
+    const u = await prisma.user.create({ data: { organizationId: near.orgId, phone: phone(), role: 'assistant', name: 'fhir client' } });
+    await prisma.userAccessRole.create({ data: { userId: u.id, roleId: (await prisma.accessRole.findFirstOrThrow({ where: { preset: true, slug: 'interop_client' } })).id } });
+    const token = app.jwt.sign({ sub: u.id, orgId: near.orgId, role: 'assistant' as never, name: 'fhir client' });
+    const get = (url: string) => app.inject({ method: 'GET', url: `/api/v1/fhir/r4${url}`, headers: { authorization: `Bearer ${token}` } });
+    expect((await get(`/Patient/${far.patientId}`)).statusCode).toBe(404);
+    expect((await get(`/Patient/${near.patientId}`)).statusCode).toBe(200);
+    // A name only a far-clinic patient carries: earlier cases leave near-clinic
+    // rows carrying the marker too, legitimately the near clinic's own.
+    const farName = `${MARKER} fhir-only ${Date.now()}${++seq}`;
+    await prisma.patient.create({ data: { id: `P-XT-FHIR-${Date.now()}-${seq}`, organizationId: far.orgId, name: farName, init: 'FF', age: 30, sex: 'F', blood: 'O+', phone: phone() } });
+    expect((await get(`/Patient?name=${encodeURIComponent(farName)}`)).json().total).toBe(0);
+    for (const url of [...['Encounter', 'Observation', 'DiagnosticReport', 'MedicationRequest'].map((t) => `/${t}?patient=${far.patientId}`)]) {
+      const res = await get(url);
+      expect(res.statusCode, url).toBe(200);
+      expect(res.json().total, url).toBe(0);
+      expect(res.body, url).not.toContain(MARKER);
+    }
+    const meta = await app.inject({ method: 'GET', url: '/api/v1/fhir/r4/metadata' });
+    expect(meta.statusCode).toBe(200);
   });
 });

@@ -63,6 +63,8 @@ import { setupRoutes } from './routes/setup.js';
 import { cronRoutes } from './routes/cron.js';
 import { outboxRoutes } from './routes/outbox.js';
 import { branchRoutes } from './routes/branches.js';
+import { interopRoutes } from './routes/interop.js';
+import { fhirRoutes } from './routes/fhir.js';
 import { queueSocketRoutes } from './routes/queue-socket.js';
 import { checkinRoutes } from './routes/checkin.js';
 import { reportExtractionRoutes } from './routes/report-extraction.js';
@@ -331,6 +333,8 @@ await app.register(
     await bloodColdChainRoutes(api);
     await outboxRoutes(api);
     await branchRoutes(api);
+    await interopRoutes(api);
+    await fhirRoutes(api);
     await theatreRoutes(api);
     await observationRoutes(api);
     await clinicalNoteRoutes(api);

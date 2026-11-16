@@ -219,6 +219,9 @@ export const PERMISSIONS: PermissionDef[] = [
   p('report:read', 'Reporting', 'View dashboards and reports'),
   p('report:export', 'Reporting', 'Export reports', true),
   p('integration:administer', 'Integrations', 'Configure integrations', true),
+  // Read-only FHIR R4 for an outside system (an EHR, a ministry feed). Held by
+  // no identity preset: a clinic grants it to the account that system uses.
+  p('interop:read', 'Integrations', 'Read records over FHIR', true),
   p('platform:administer', 'Platform', 'Operate the platform across tenants', true),
 ];
 

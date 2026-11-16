@@ -12,7 +12,7 @@ Effective permissions for a caller are the union of the preset matching their
 because they must be a superset of what `requireRole` already allows - narrowing
 them would revoke access that works today.
 
-## Catalogue — 146 permissions across 19 domains
+## Catalogue — 147 permissions across 19 domains
 
 Permissions marked † carry clinical or financial authority and are subject to
 separation of duties.
@@ -131,6 +131,7 @@ separation of duties.
 | permission | what it allows |
 |---|---|
 | `integration:administer` † | Configure integrations |
+| `interop:read` † | Read records over FHIR |
 
 ### Inventory
 
@@ -262,7 +263,7 @@ separation of duties.
 
 | UserRole | permissions |
 |---|---:|
-| `backend_admin` | 139 |
+| `backend_admin` | 140 |
 | `org_owner` | 38 |
 | `admin` | 106 |
 | `doctor` | 77 |
@@ -270,7 +271,7 @@ separation of duties.
 | `lab_tech` | 20 |
 | `patient` | 0 |
 
-## Preset roles — 83 job titles
+## Preset roles — 84 job titles
 
 Each maps to a portal via `baseRole`. Several titles share a portal and differ
 only in the permissions they hold, which is the point: a Lab Verifier and a Lab
@@ -278,7 +279,7 @@ Technician both work the bench and differ by `result:verify`.
 
 | role | portal | permissions | description |
 |---|---|---:|---|
-| System Owner | `backend_admin` | 139 | Platform operator across all tenants. |
+| System Owner | `backend_admin` | 140 | Platform operator across all tenants. |
 | Hospital Director | `org_owner` | 18 | Accountable for the facility. |
 | CEO | `org_owner` | 5 | Executive oversight, reporting only. |
 | Medical Director | `admin` | 34 | Clinical governance. |
@@ -360,4 +361,5 @@ Technician both work the bench and differ by `result:verify`.
 | Referring Physician | `doctor` | 4 | Sees only their referred patients results. |
 | Corporate Client | `patient` | 2 | Corporate account holder. |
 | Insurance Officer | `patient` | 3 | Claims and pre-authorisation. |
+| Interoperability Client | `—` | 1 | The account an outside system uses to read records over FHIR; nothing else. |
 | Patient Portal User | `patient` | 0 | A patient using their own portal; access is identity-scoped, not permission-based. |

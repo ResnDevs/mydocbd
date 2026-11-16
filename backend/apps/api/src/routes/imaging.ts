@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireActiveSubscription, requireRole } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
 import { mimeFromName, readUpload, saveUpload } from '../services/storage.js';
+import { isUid, renderedInstance, seriesOf } from '../services/dicomweb.js';
 
 /**
  * Radiology: an imaging study from the order to the signed report.
@@ -42,6 +43,7 @@ function serialize(o: Order & { patient?: { id: string; name: string; age: numbe
     performedByName: o.performedByName,
     technicianNotes: o.technicianNotes,
     studyRef: o.studyRef,
+    studyInstanceUid: o.studyInstanceUid,
     findings: o.findings,
     impression: o.impression,
     reportedAt: iso(o.reportedAt),
@@ -172,7 +174,11 @@ export async function imagingRoutes(app: FastifyInstance) {
   app.post('/imaging/orders/:id/perform', { preHandler: [requirePermission('imaging:perform'), requireActiveSubscription] }, async (request) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
     const body = z
-      .object({ technicianNotes: z.string().trim().max(2000).optional().nullable(), studyRef: z.string().trim().max(120).optional().nullable() })
+      .object({
+        technicianNotes: z.string().trim().max(2000).optional().nullable(),
+        studyRef: z.string().trim().max(120).optional().nullable(),
+        studyInstanceUid: z.string().trim().refine(isUid, 'Not a DICOM study UID').optional().nullable(),
+      })
       .parse(request.body ?? {});
     const who = actor(request);
     return serialize(
@@ -183,8 +189,37 @@ export async function imagingRoutes(app: FastifyInstance) {
         performedByName: who.name,
         technicianNotes: body.technicianNotes ?? null,
         studyRef: body.studyRef ?? null,
+        studyInstanceUid: body.studyInstanceUid ?? null,
       }),
     );
+  });
+
+  /* ── The study on the clinic's PACS, over DICOMweb ─────────────────────── */
+
+  /** The order's study and its PACS connection, both the caller's clinic's, or 404. */
+  async function studyOn(orgId: string, id: string) {
+    const [order, pacs] = await Promise.all([
+      prisma.imagingOrder.findFirst({ where: { id, organizationId: orgId }, select: { studyInstanceUid: true } }),
+      prisma.pacsConnection.findUnique({ where: { organizationId: orgId } }),
+    ]);
+    if (!order) throw notFound();
+    if (!order.studyInstanceUid) throw Object.assign(new Error('This order has no PACS study'), { statusCode: 404 });
+    if (!pacs) throw Object.assign(new Error('No PACS is configured for this clinic'), { statusCode: 409 });
+    return { uid: order.studyInstanceUid, pacs };
+  }
+
+  app.get('/imaging/orders/:id/dicom/series', { preHandler: READ }, async (request) => {
+    const { id } = z.object({ id: z.string() }).parse(request.params);
+    const { uid, pacs } = await studyOn(request.user.orgId, id);
+    return { studyInstanceUid: uid, series: await seriesOf(pacs, uid) };
+  });
+
+  /** One image of the study, rendered by the PACS. The series and instance must be of this order's study. */
+  app.get('/imaging/orders/:id/dicom/rendered/:series/:instance', { preHandler: READ }, async (request, reply) => {
+    const { id, series, instance } = z.object({ id: z.string(), series: z.string(), instance: z.string() }).parse(request.params);
+    const { uid, pacs } = await studyOn(request.user.orgId, id);
+    const img = await renderedInstance(pacs, uid, series, instance);
+    return reply.header('content-type', img.type).header('cache-control', 'private, max-age=300').send(img.body);
   });
 
   /** Write or rewrite the report. Allowed until it is signed. */

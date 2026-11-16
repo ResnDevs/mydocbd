@@ -199,6 +199,8 @@ model Organization {
   workOrders            WorkOrder[]
   incidents             Incident[]
   branches              Branch[]
+  analyserDevices       AnalyserDevice[]
+  pacsConnection        PacsConnection?
 }
 
 model User {
@@ -1943,36 +1945,38 @@ model EquipmentServiceRecord {
 /// see it. Who did each step is kept by name as well as id, as on a paper form,
 /// so the record reads the same after a staff account changes.
 model ImagingOrder {
-  id              String    @id @default(cuid())
-  organizationId  String
-  patientId       String
+  id               String    @id @default(cuid())
+  organizationId   String
+  patientId        String
   /// xray | ultrasound | ct | mri | ecg | mammography | other
-  modality        String
-  studyName       String
-  bodyPart        String?
-  clinicalNotes   String?
+  modality         String
+  studyName        String
+  bodyPart         String?
+  clinicalNotes    String?
   /// routine | urgent
-  priority        String    @default("routine")
+  priority         String    @default("routine")
   /// ordered | performed | reported | signed | cancelled
-  status          String    @default("ordered")
-  orderedById     String
-  orderedByName   String
-  performedAt     DateTime?
-  performedById   String?
-  performedByName String?
-  technicianNotes String?
+  status           String    @default("ordered")
+  orderedById      String
+  orderedByName    String
+  performedAt      DateTime?
+  performedById    String?
+  performedByName  String?
+  technicianNotes  String?
   /// An accession number or PACS reference for the images.
-  studyRef        String?
-  findings        String?
-  impression      String?
-  reportedAt      DateTime?
-  reportedById    String?
-  reportedByName  String?
-  signedAt        DateTime?
-  signedById      String?
-  signedByName    String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  studyRef         String?
+  /// DICOM Study Instance UID on the clinic's PACS, for the DICOMweb viewer.
+  studyInstanceUid String?
+  findings         String?
+  impression       String?
+  reportedAt       DateTime?
+  reportedById     String?
+  reportedByName   String?
+  signedAt         DateTime?
+  signedById       String?
+  signedByName     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   patient      Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -3766,4 +3770,39 @@ model UserBranch {
 
   @@unique([userId, branchId])
   @@index([branchId])
+}
+
+/// An analyser, or the on-site bridge in front of several, that posts results.
+/// It authenticates with a key shown once at creation; only its SHA-256 is kept.
+model AnalyserDevice {
+  id             String    @id @default(cuid())
+  organizationId String
+  name           String
+  keyHash        String    @unique
+  /// The first characters of the key, so an administrator can tell keys apart.
+  keyPrefix      String
+  active         Boolean   @default(true)
+  lastSeenAt     DateTime?
+  createdById    String
+  createdAt      DateTime  @default(now())
+  revokedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, active])
+}
+
+/// A clinic's PACS, reached over DICOMweb (QIDO-RS, WADO-RS) by the API on the
+/// clinic's behalf. The password is stored as integration credentials are
+/// today (plaintext; docs/COMPLETION-PLAN.md) and is never returned.
+model PacsConnection {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  baseUrl        String
+  username       String?
+  password       String?
+  updatedById    String
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }

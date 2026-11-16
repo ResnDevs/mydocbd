@@ -376,6 +376,14 @@ beforeAll(async () => {
     await tx.$executeRaw`INSERT INTO "UserBranch" ("id", "userId", "branchId") VALUES (${`ub-${d.org}`}, ${d.doctorUser}, ${cleanBranch.id})`;
   });
   await prisma.branch.updateMany({ where: { organizationId: d.org }, data: { isDefault: false } });
+
+  // Analyser results. Clean: a result posted by the clinic's own device. Dirty:
+  // one on the dirty clinic's order, posted by the clean clinic's device.
+  const device = await prisma.analyserDevice.create({ data: { organizationId: c.org, name: 'XN', keyHash: `integ-${c.org}`, keyPrefix: 'x', createdById: 'x' } });
+  for (const t of [c, d]) {
+    const o = await prisma.labOrder.create({ data: { organizationId: t.org, patientId: t.patient, orderedById: 'x' } });
+    await prisma.labResult.create({ data: { orderId: o.id, analyte: 'Hb', value: '13', enteredById: `device:${device.id}` } });
+  }
 });
 
 afterAll(async () => {

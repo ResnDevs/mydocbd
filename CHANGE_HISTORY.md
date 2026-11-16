@@ -35,6 +35,80 @@
 
 ## Log
 
+### 2026-11-16 19:48 (UTC+06:00) — Phase 11: analyser results (HL7 v2 / ASTM), read-only FHIR R4, DICOMweb PACS viewer
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "next" · **Where:** `main`, in the commit that adds this entry
+
+**Why:** this covers owner decisions Q2–Q4 of the master plan.
+- **Q2:** lab analysers could not send results, so every value was typed by hand.
+- **Q3:** no outside system could read records.
+- **Q4:** imaging could not show studies held on a clinic's PACS.
+
+**Built**
+
+- ➕ **Added** `docs/superpowers/plans/2026-11-16-phase-11-interoperability.md`, the step plan.
+- ➕ **Added** the message parsers:
+  - `backend/apps/api/src/lib/hl7.ts`: HL7 v2 ORU^R01. Delimiters are read from MSH, escapes and MLLP framing are handled, and it builds the ACK.
+  - `lib/astm.ts`: ASTM E1394 / LIS2-A2. It accepts framed and unframed messages, **checks each frame's checksum** and joins records split across frames.
+- ➕ **Added** `lib/lab-results.ts`. `rowsFor` and `lockOrder` moved here from `routes/lab.ts` (✏️ modified), so hand entry and analyser ingest set reference ranges and flags the same way.
+- ➕ **Added** migration `backend/packages/db/prisma/migrations/20261123000000_interop`, plus the matching changes to `schema.prisma` (✏️ modified):
+  - new table `AnalyserDevice`: the device key is kept as a SHA-256 hash and shown once;
+  - new table `PacsConnection`, one per clinic;
+  - new column `ImagingOrder.studyInstanceUid`.
+- ➕ **Added** `routes/interop.ts`:
+  - adding and revoking analysers;
+  - `POST /integrations/analyser/results`, which authenticates with `Authorization: Device <key>`. The clinic comes from the key, never from the message. Results are stored **unverified** and replace only the tests the analyser reports. Each refused result is listed with its reason.
+  - reading and saving the PACS settings; the password is never returned.
+- ➕ **Added** `services/dicomweb.ts`, which lists series (QIDO-RS) and fetches rendered images (WADO-RS). An **SSRF guard** applies in production: the PACS address must be https, must not resolve to a private or reserved address, and redirects are not followed.
+- ✏️ **Modified** `routes/imaging.ts`: it accepts a `studyInstanceUid` and adds two proxy routes for the PACS study, so the PACS credentials never reach the browser.
+- ➕ **Added** `lib/fhir-map.ts` and `routes/fhir.ts`: read-only FHIR R4 under `/fhir/r4` for Patient, Encounter, Observation (LOINC codes for vital signs), DiagnosticReport and MedicationRequest.
+  - Only signed-off records are served.
+  - Every answer is limited to the caller's clinic.
+- ✏️ **Modified** the permission catalogue:
+  - new key `interop:read` in `rbac/catalog.ts`;
+  - new preset **Interoperability Client** in `rbac/roles.ts`;
+  - now **147 permissions and 91 presets**.
+- ✏️ **Modified** `scripts/check-integrity.ts` with a new rule, `device-result-same-clinic`, for a result posted by another clinic's analyser.
+- ✏️ **Modified** `routes/index.ts` to register the new routes.
+- ➕ **Added** to the web app:
+  - `pages/admin/InteropPage.tsx` at `/admin/interop`, for analysers and the PACS;
+  - `components/PacsStudy.tsx`, the viewer.
+- ✏️ **Modified** for the web app: `ImagingPage.tsx` (a study UID field and the PACS images), `App.tsx`, and the nav.
+- ➕ **Added** tests:
+  - `tests/unit/hl7-astm.test.ts`, 12 tests;
+  - `tests/db/analyser-ingest.test.ts`, 12 tests, including a stub PACS;
+  - `tests/db/fhir.test.ts`, 10 tests.
+- ✏️ **Modified** tests: 4 new cases in `cross-tenant.test.ts`, and `integrity-check.test.ts` plants a violation of the new rule.
+- ✏️ **Modified** documents:
+  - `docs/integrations.md` gains three sections;
+  - `docs/permissions-matrix.md` (regenerated);
+  - `CLAUDE.md` and `docs/feature-status.md` (counts).
+
+✅ **Verified**
+
+- Typechecks: the API `tsc` exits 0 and the web `tsc` exits 0. The scripts typecheck reports no errors in `scripts/`, `packages/` or `tests/`.
+- `prisma migrate diff` shows no difference.
+- `npm test`: **220/220**.
+- `npm run test:db`: **881/881**, including `cross-tenant.test.ts` 445/445.
+- Isolation coverage: **472 of 472** in-scope endpoints exercised.
+- Endpoint inventory: **665 endpoints** in 63 route files.
+- Check scripts: `check-rbac`, `check-roles-api`, `check-route-guards`, `check-guard-parity` (168 mappings) and `check-body-validation` all pass.
+- `check-integrity`: the new rule finds nothing. The 6 `invoice-status-follows-money` rows from the 2026-11-03 test clinic are still there.
+- **24 guards** were removed one at a time (FHIR scoping and signed-off filters, device and accession checks, the PACS clinic scope, UID checks, the SSRF guard) and each made a test fail.
+- One cross-tenant case was corrected. Its name search used the marker string, which rows planted by earlier cases also carry in the near clinic. It now searches a name that only a far-clinic patient has.
+- Checked in the browser on the scratch database: `/admin/interop` adds an analyser and shows its key once. The key notice was squeezed into columns, so it was changed to a block (`InteropPage.tsx`). The console showed one `ERR_CONNECTION_REFUSED` from a request made before the API had finished starting.
+
+⚠️ **Notes**
+
+- On the first run, `gen-permissions-matrix.ts` was started from the repo root. It writes to `../docs` relative to where it is run, so it created `/Users/m3air/Downloads/Cursor/docs/permissions-matrix.md` **outside the repo**. I deleted that file and its empty folder, then re-ran the script from `backend/`.
+- The local scratch database recorded a failed attempt at the interop migration (a directory created before the migration had been written). I marked it rolled back on the scratch database and applied it again. No shared database was touched.
+- Not verified:
+  - against a real analyser;
+  - against a real PACS (Orthanc needs its container image pulled; the owner's say-so is needed);
+  - DNS rebinding between the PACS address check and the connection.
+- The PACS password is stored in plaintext, the same as the existing integration credentials.
+- Not pushed.
+
 ### 2026-11-16 17:47 (UTC+06:00) — Phase 10: branches — staff confined to their branch on every list and board
 
 **Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Start Phase 10" · **Where:** `main`, in the commit that adds this entry

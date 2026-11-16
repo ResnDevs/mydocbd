@@ -139,6 +139,58 @@ reach only the instance that handled the request.
 blood-donor notification workflow driven from the public blood endpoints. Not
 wired into the API as a first-class integration; it consumes the public routes.
 
+### Laboratory analysers (HL7 v2, ASTM)
+
+A clinic adds each analyser, or the on-site bridge in front of several, at
+`/admin/interop` (`integration:administer`). The key is shown once; the server
+keeps its SHA-256 (`AnalyserDevice`). The bridge posts each message as
+`text/plain` to `POST /api/v1/integrations/analyser/results` with
+`Authorization: Device <key>`:
+
+- **HL7 v2** ORU^R01 (`lib/hl7.ts`): accession from OBR-3 (or SPM-2), results
+  from OBX. The response carries an `ack` (MSA AA, or AE when any result was
+  refused) for the bridge to return to the analyser.
+- **ASTM E1394 / LIS2-A2** (`lib/astm.ts`): accession from O-3, results from R
+  records; framed messages are accepted and each frame's checksum is checked.
+
+Results are matched by `Specimen.accession` within the device's clinic and by
+`LabTest.code`; ranges and flags come from the catalogue, never the analyser.
+They are stored **unverified**, replacing only the tests reported. Refused,
+each with a reason: an accession that is not this clinic's, a rejected
+specimen, an unknown test code, an X/D status, a verified report.
+
+**Not built:** the bridge itself. Analysers speak MLLP or serial, and Vercel
+holds no socket open, so something on site must relay. **Not verified against
+a real analyser**: the parsers are tested on messages laid out per the
+published structures.
+
+### PACS (DICOMweb)
+
+One per clinic (`PacsConnection`): base URL and optional basic-auth
+credentials, set at `/admin/interop`. The password is stored in plaintext, like
+the other integration credentials (see `COMPLETION-PLAN.md`), and never
+returned. An imaging order records `studyInstanceUid`; the viewer lists series
+(QIDO-RS) and shows images (WADO-RS rendered JPEG) through
+`/imaging/orders/:id/dicom/...`, so credentials never reach a browser.
+
+In production the address must be https and must not resolve to a private,
+loopback, link-local or reserved network, checked on save and before every
+request; redirects are not followed. A name re-pointed between the check and
+the connection (DNS rebinding) is not prevented. **Tested against a stub
+server**, not a real PACS: running Orthanc locally needs its container image.
+Modality worklist is not built (it is a DIMSE service, not HTTP).
+
+### FHIR R4 (read-only)
+
+`/api/v1/fhir/r4`: `metadata`; Patient read and search (`identifier`, `name`,
+`telecom`); Encounter, Observation (`category`), DiagnosticReport and
+MedicationRequest searched by `patient`. Requires `interop:read`, which no
+identity preset holds: grant the **Interoperability Client** preset to the
+account the outside system uses. Only released lab reports, signed imaging
+reports and issued prescriptions are served; vital signs carry LOINC, lab
+results the clinic's own test code (the catalogue has no LOINC mapping).
+Patients have an age, not a birth date, so none is sent.
+
 ## What is not verified
 
 - **No integration has an automated test.** The readiness booleans say a

@@ -170,6 +170,7 @@ export const adminNav: NavItem[] = [
   { id: 'staff', label: 'Staff & Roles', icon: 'staff', href: '/admin/staff' },
   { id: 'roles', label: 'Roles & permissions', icon: 'audit', href: '/admin/roles' },
   { id: 'branches', label: 'Branches', icon: 'staff', href: '/admin/branches' },
+  { id: 'interop', label: 'Analysers & PACS', icon: 'settings', href: '/admin/interop' },
   { id: 'chambers', label: 'Chambers', icon: 'chambers', href: '/admin/chambers' },
   { id: 'drugs', label: 'Medicine catalog', icon: 'drug', href: '/admin/drugs' },
   { id: 'equipment', label: 'Equipment', icon: 'settings', href: '/admin/equipment' },

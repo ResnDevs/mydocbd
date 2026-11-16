@@ -115,6 +115,7 @@ const AdminDoctors = lazy(() => import('./pages/admin/DoctorsPage'));
 const AdminStaff = lazy(() => import('./pages/admin/StaffPage'));
 const AdminRoles = lazy(() => import('./pages/admin/RolesPage'));
 const AdminBranches = lazy(() => import('./pages/admin/BranchesPage'));
+const AdminInterop = lazy(() => import('./pages/admin/InteropPage'));
 const EquipmentPage = lazy(() => import('./pages/shared/EquipmentPage'));
 const IncidentsPage = lazy(() => import('./pages/shared/IncidentsPage'));
 const ImagingPage = lazy(() => import('./pages/shared/ImagingPage'));
@@ -287,6 +288,7 @@ export default function App() {
         <Route path="/admin/staff" element={<AdminStaff />} />
         <Route path="/admin/roles" element={<AdminRoles />} />
         <Route path="/admin/branches" element={<AdminBranches />} />
+        <Route path="/admin/interop" element={<AdminInterop />} />
         <Route path="/admin/equipment" element={<EquipmentPage portal="admin" />} />
         <Route path="/admin/incidents" element={<IncidentsPage portal="admin" />} />
         <Route path="/admin/ledger" element={<LedgerPage />} />
