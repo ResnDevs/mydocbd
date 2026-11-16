@@ -35,6 +35,23 @@
 
 ## Log
 
+### 2026-11-15 23:07 (UTC+06:00) — Client deck: verified figures, MyDocBD logo, "Product of ResnDevs" on every slide
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Update the pptx here" (to match the re-made product film) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `docs/presentation/build.js` — the deck generator:
+  - **"811 automated tests … before every release" → "1,027 automated tests · run against a real database"** (208 unit + 819 database at `2ef25ee`). CI is off (`[skip ci]`), so "every release" was not true; dropped there, on the trust slide ("tested against a second clinic") and in two speaker notes ("more than a thousand").
+  - **Brand**: the real MyDocBD logo with its halo on the title and closing slides (was a plain "M" tile); the logo beside "MyDocBD" in the content footer; the **"Product of ResnDevs"** chip bottom-right on all three layouts, left of the slide number.
+- ➕ **Added** `docs/presentation/brand.js` and `docs/presentation/brand/` — `resndevs-mark.png` (cut from the owner's ResnDevs logo, transparent, brand navy `#3A498A` / red `#E71E42`); `brand.js` draws `mydocbd-logo.png`, `mydocbd-glow.png` and `resndevs-chip.png` from it with `sharp`.
+- ✏️ **Modified** `docs/presentation/README.md` — the brand step.
+- 🚀 **Produced** (gitignored) — `presentation/MyDocBD-Presentation.pptx` rebuilt; the previous deck kept as `presentation/backups/MyDocBD-Presentation.before-2026-11-15-update.pptx`. `presentation/work/shots/` no longer existed, so the 21 screenshots were taken back out of the old deck's media and the deck rebuilt from them unchanged.
+- ✅ **Verified** — `validate.py`: all validations passed; `render.py`: 30 slides, no overflow; deck text checked for "811", "every release" (none left).
+
+⚠️ **Notes**
+
+- **Unchanged, for the owner to decide:** slide 5 still prints the demo password and phone numbers (demo database only, but the deck goes to clients; the film shows none), and slide 7's "shared between clinics with the patient's consent" is not yet confirmed in code.
+- PowerPoint was running; if the old deck was open there, close it **without saving** or it will overwrite this one.
+
 ### 2026-11-15 20:10 (UTC+06:00) — Walkthrough re-narrated with a human-sounding neural voice; logins-and-features guide
 
 **Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "change the voice like a human and give me all login details … and tell me about all the features" · **Where:** `main`, in the commit that adds this entry

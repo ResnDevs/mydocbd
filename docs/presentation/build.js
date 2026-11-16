@@ -7,6 +7,11 @@ const applyTheme = process.env.APPLY_THEME ? require(process.env.APPLY_THEME).ap
 
 const SHOTS = path.resolve(process.env.SHOTS ?? path.join(__dirname, '../../presentation/work/shots'));
 const shot = (id) => path.join(SHOTS, `${id}.png`);
+// MyDocBD logo, its halo, and the "Product of ResnDevs" chip (node brand.js).
+const brand = (f) => path.join(__dirname, 'brand', f);
+// Chip is 582x176 px; on every layout, bottom right, left of the slide number.
+const CHIP = { w: 1.55, h: (1.55 * 176) / 582 };
+const chipObj = () => ({ image: { path: brand('resndevs-chip.png'), x: 12.25 - CHIP.w, y: 7.15 - CHIP.h + 0.1, w: CHIP.w, h: CHIP.h } });
 const OUT = path.resolve(process.env.OUT ?? path.join(__dirname, '../../presentation/MyDocBD-Presentation.pptx'));
 
 const THEME = {
@@ -33,7 +38,7 @@ const C = pres.SchemeColor;
 pres.defineSlideMaster({
   title: 'DARK',
   background: { color: HEX.dk2 },
-  objects: [],
+  objects: [chipObj()],
   slideNumber: { x: 12.4, y: 7.0, w: 0.6, h: 0.3, color: 'AEB8DE', fontSize: 10 },
 });
 pres.defineSlideMaster({
@@ -41,14 +46,16 @@ pres.defineSlideMaster({
   background: { color: 'FFFFFF' },
   objects: [
     { placeholder: { options: { name: 'title', type: 'title', x: 0.6, y: 0.35, w: 12.1, h: 0.8, fontSize: 32, bold: true, color: C.text2, valign: 'middle', margin: 0 }, text: '' } },
-    { text: { text: 'MyDocBD', options: { x: 0.6, y: 7.0, w: 3, h: 0.3, fontSize: 10, color: '8A93B8', margin: 0 } } },
+    { image: { path: brand('mydocbd-logo.png'), x: 0.52, y: 6.93, w: 0.44, h: 0.44 } },
+    { text: { text: 'MyDocBD', options: { x: 0.95, y: 7.0, w: 3, h: 0.3, fontSize: 11, bold: true, color: '5B6BB5', margin: 0 } } },
+    chipObj(),
   ],
   slideNumber: { x: 12.4, y: 7.0, w: 0.6, h: 0.3, color: '8A93B8', fontSize: 10 },
 });
 pres.defineSlideMaster({
   title: 'SECTION',
   background: { color: HEX.lt2 },
-  objects: [],
+  objects: [chipObj()],
   slideNumber: { x: 12.4, y: 7.0, w: 0.6, h: 0.3, color: '8A93B8', fontSize: 10 },
 });
 
@@ -94,8 +101,8 @@ pres.addSection({ title: 'Introduction' });
   const s = pres.addSlide({ masterName: 'DARK', sectionTitle: 'Introduction' });
   s.addShape(pres.shapes.OVAL, { x: 8.6, y: -1.4, w: 6.4, h: 6.4, fill: { color: '2B3A8C', transparency: 35 }, line: { type: 'none' } });
   s.addShape(pres.shapes.OVAL, { x: 10.4, y: 3.9, w: 4.2, h: 4.2, fill: { color: '0E9F9A', transparency: 55 }, line: { type: 'none' } });
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.8, y: 1.2, w: 0.9, h: 0.9, rectRadius: 0.2, fill: { color: '8CB9F3' }, line: { type: 'none' } });
-  text(s, 'M', { x: 0.8, y: 1.2, w: 0.9, h: 0.9, fontSize: 32, bold: true, color: HEX.dk2, align: 'center', valign: 'middle', fontFace: 'Cambria' });
+  s.addImage({ path: brand('mydocbd-glow.png'), x: 0.15, y: 0.45, w: 2.3, h: 2.3, altText: '', objectName: 'logo halo' });
+  s.addImage({ path: brand('mydocbd-logo.png'), x: 0.6, y: 0.9, w: 1.4, h: 1.4, altText: 'MyDocBD logo', objectName: 'MyDocBD logo' });
   text(s, 'MyDocBD', { x: 0.8, y: 2.2, w: 9, h: 1.25, fontSize: 60, bold: true, color: 'FFFFFF', fontFace: 'Cambria' });
   text(s, 'One patient record, connected across every role of care', { x: 0.8, y: 3.45, w: 9.5, h: 0.6, fontSize: 24, italic: true, color: 'CFE0FF', fontFace: 'Cambria' });
   text(s, 'একটি রোগী রেকর্ড, সেবার প্রতিটি ধাপে যুক্ত', { x: 0.8, y: 4.1, w: 9.5, h: 0.5, fontSize: 20, color: 'AEB8DE' });
@@ -134,7 +141,9 @@ pres.addSection({ title: 'Introduction' });
     ['21', 'modules', 'From the chamber queue to the operation theatre'],
     ['90', 'ready-made job roles', 'Built from 146 fine-grained permissions'],
     ['643', 'API endpoints', 'Web, patient app and native Android share one backend'],
-    ['811', 'automated tests', 'Run against a real database before every release'],
+    // 208 unit + 819 database tests at commit 2ef25ee. CI is switched off ([skip ci]),
+    // so "before every release" was not true and is not claimed.
+    ['1,027', 'automated tests', 'Run against a real database'],
     ['452 / 452', 'isolation proven', 'Every endpoint touching clinic data, tested across clinics'],
   ];
   stats.forEach(([n, label, sub], i) => {
@@ -145,7 +154,7 @@ pres.addSection({ title: 'Introduction' });
     text(s, label, { x: x + 0.3, y: y + 1.12, w: 3.2, h: 0.4, fontSize: 17, bold: true, color: 'FFFFFF' });
     text(s, sub, { x: x + 0.3, y: y + 1.52, w: 3.2, h: 0.6, fontSize: 12, color: 'AEB8DE', valign: 'top' });
   });
-  s.addNotes('The numbers behind the product. Seven portals and twenty-one modules on one backend of six hundred and forty-three endpoints. Ninety ready-made job roles. More than eight hundred automated tests, and every endpoint that touches a clinic\'s data is proven not to leak to another clinic.');
+  s.addNotes('The numbers behind the product. Seven portals and twenty-one modules on one backend of six hundred and forty-three endpoints. Ninety ready-made job roles. More than a thousand automated tests, and every endpoint that touches a clinic\'s data is proven not to leak to another clinic.');
 }
 
 // ── 4. Seven portals ───────────────────────────────────────────────────────
@@ -286,7 +295,7 @@ pres.addSection({ title: 'Why MyDocBD' });
   const s = pres.addSlide({ masterName: 'SECTION', sectionTitle: 'Why MyDocBD' });
   text(s, 'Built to be trusted', { x: 0.8, y: 0.55, w: 11, h: 0.8, fontSize: 34, bold: true, color: HEX.dk2, fontFace: 'Cambria' });
   const items = [
-    ['Each clinic\'s data stays its own', 'All 452 endpoints that touch clinic data are tested against a second clinic on every release.'],
+    ['Each clinic\'s data stays its own', 'All 452 endpoints that touch clinic data are tested against a second clinic.'],
     ['Money and stock always add up', '56 integrity rules check that payments, stock, ledger and payroll agree.'],
     ['Nothing clinical is overwritten', 'Prescriptions, notes and lab reports are amended as new versions with a reason.'],
     ['Two people for what matters', 'Blood release, controlled drugs, large credits, requisitions and verification.'],
@@ -302,7 +311,7 @@ pres.addSection({ title: 'Why MyDocBD' });
     text(s, h, { x: x + 1.15, y: y + 0.2, w: 4.4, h: 0.45, fontSize: 17, bold: true, color: HEX.dk2 });
     text(s, b, { x: x + 1.15, y: y + 0.65, w: 4.4, h: 0.7, fontSize: 13, color: HEX.dk1, valign: 'top' });
   });
-  s.addNotes('Healthcare data needs trust. These are the guarantees built into the platform and checked by automated tests on every release.');
+  s.addNotes('Healthcare data needs trust. These are the guarantees built into the platform and checked by automated tests.');
 }
 {
   const s = pres.addSlide({ masterName: 'CONTENT', sectionTitle: 'Why MyDocBD' });
@@ -345,6 +354,8 @@ pres.addSection({ title: 'Why MyDocBD' });
   const s = pres.addSlide({ masterName: 'DARK', sectionTitle: 'Why MyDocBD' });
   s.addShape(pres.shapes.OVAL, { x: -2.0, y: 5.6, w: 4.2, h: 4.2, fill: { color: '0E9F9A', transparency: 60 }, line: { type: 'none' } });
   s.addShape(pres.shapes.OVAL, { x: 9.4, y: -2.0, w: 6, h: 6, fill: { color: '2B3A8C', transparency: 30 }, line: { type: 'none' } });
+  s.addImage({ path: brand('mydocbd-glow.png'), x: 5.67, y: 0.0, w: 2.0, h: 2.0, altText: '', objectName: 'logo halo' });
+  s.addImage({ path: brand('mydocbd-logo.png'), x: 6.07, y: 0.4, w: 1.2, h: 1.2, altText: 'MyDocBD logo', objectName: 'MyDocBD logo' });
   text(s, 'Thank you', { x: 0.8, y: 2.2, w: 11.7, h: 1.2, fontSize: 60, bold: true, color: 'FFFFFF', align: 'center', fontFace: 'Cambria' });
   text(s, 'ধন্যবাদ', { x: 0.8, y: 3.4, w: 11.7, h: 0.7, fontSize: 30, color: 'CFE0FF', align: 'center' });
   text(s, 'MyDocBD · One patient record, connected across every role of care', { x: 0.8, y: 4.5, w: 11.7, h: 0.5, fontSize: 18, italic: true, color: 'AEB8DE', align: 'center', fontFace: 'Cambria' });

@@ -107,7 +107,9 @@ pronunciation list in `record.mjs` first ("MyDocBD" is said "My Doc B D").
    ls clips/*.mp4 | sort | sed "s|^|file '$PWD/|; s|$|'|" > concat.txt
    ffmpeg -f concat -safe 0 -i concat.txt -c copy -movflags +faststart ../MyDocBD-Walkthrough.mp4
    ```
-5. Deck: `node docs/presentation/build.js` (set `APPLY_THEME` to the pptx
+5. Deck: `node docs/presentation/brand.js` once (logo, halo and the
+   "Product of ResnDevs" chip into `brand/`, needs `sharp`), then
+   `node docs/presentation/build.js` (set `APPLY_THEME` to the pptx
    skill's `apply_theme.js` to write the theme colours). `render.py` draws a
    rough preview of each slide and flags text that overflows its box.
 
