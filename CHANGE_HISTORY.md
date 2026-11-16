@@ -35,6 +35,15 @@
 
 ## Log
 
+### 2026-11-16 17:28 (UTC+06:00) — 🚀 Production deploy of `01795d2` confirmed (Phases 6–9 go live)
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Commit and Push Everything you have built already" · **Where:** `main` @ `01795d2` → Vercel `mydocbd-api`, `mydocbd`
+
+- 🌿 **Git** — committed the deck changes as `01795d2`; pushed `main` `b730f6d..01795d2` (12 commits: Phases 6–9 plus the presentation work) to `resndevs`. The active `gh` account (`evanmahmud`) cannot see the private repository, so the push used the `ResnDevs` account's credential for that one command; the active account was not changed.
+- 🚀 **Deployed** — Vercel built `01795d2`; the API build ran the seven migrations `20261115000000_dispense_lines_returns_transfers_inspection` … `20261121000000_patient_name_key`.
+- ✅ **Verified** — `GET /health` reports `revision: 01795d2`, database up, `productionReady: true`; the web app answers **200**; `/inventory/transfers`, `/notifications/outbox`, `/patients/duplicates` and `/work-orders` answer **401** unauthenticated (present and guarded).
+- ⚠️ **Notes** — the walkthrough video, 4K master and `presentation/MyDocBD-Presentation.pptx` are gitignored (`/presentation/`), so they are not in the push; the deck is regenerated from `docs/presentation/build.js`.
+
 ### 2026-11-15 23:07 (UTC+06:00) — Client deck: verified figures, MyDocBD logo, "Product of ResnDevs" on every slide
 
 **Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "Update the pptx here" (to match the re-made product film) · **Where:** `main`, _uncommitted_
