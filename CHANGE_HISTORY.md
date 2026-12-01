@@ -35,6 +35,138 @@
 
 ## Log
 
+### 2026-11-17 20:16 (UTC+06:00) — Prescription sections (C/C, O/E, history, Ix, follow-up) and on-server OCR for lab reports
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "build OCR, and also … you didn't create any space on the Doctor's Prescription: Investigation, Diagnosis and other things. Build this" · **Where:** `main`, _uncommitted_
+
+**Why**
+
+- **Prescription sections.** A Bangladeshi prescription's left column carries chief complaints, examination findings, history and the investigations advised, and its foot carries the follow-up. Ours had Diagnosis, Medicines, Advice and a clinical note, and the printed left column held only the ℞ symbol.
+- **OCR.** Reading outside lab reports worked only with an AI vision model configured, and production has none, so the feature was off.
+
+**Changed — prescription sections**
+
+- ➕ **Added** migration `backend/packages/db/prisma/migrations/20261124000000_prescription_sections`, plus the matching `schema.prisma` change (✏️):
+  - `Prescription` gains `chiefComplaints`, `examination` (BP, pulse, temperature in °F, SpO₂, respiratory rate, weight, height, notes), `history`, `investigations`, `followUpDays` and `followUpNote`;
+  - a CHECK constraint keeps follow-up between 1 and 365 days.
+- ✏️ **Modified** `backend/packages/shared/src/schemas.ts`: validation for every section, with readings bounded to what a patient can have, BP written as "120/80", and unknown examination fields refused.
+- ✏️ **Modified** `backend/apps/api/src/routes/prescriptions.ts`: draft create and save, issue and correction all carry the sections, and the patient's history event records them. A correction keeps the original's findings unless it corrects them. A refill keeps the investigations but not the old visit's findings.
+- ✏️ **Modified** `backend/apps/api/src/lib/patient-medical.ts`, so the patient app receives the sections.
+- ➕ **Added** `frontend/apps/web/src/components/RxSectionCards.tsx`, the cards on the doctor's prescription page:
+  - Chief complaints, with one-tap suggestions;
+  - On examination, with units and a BMI;
+  - History;
+  - Investigations, with common tests;
+  - Follow-up, with interval chips, the computed next-visit date and a note.
+- ✏️ **Modified** for the web app:
+  - `PrescriptionPage.tsx`: the page now runs in prescription order, from C/C through to the clinical note, with autosave and the correction carrying the sections;
+  - `lib/prescriptions.ts` and `lib/prescription-options.ts`;
+  - `PrescriptionPrintDoc.tsx` and `prescription-print.css`: the print's left column holds C/C, O/E, history and Ix; the right holds ℞, diagnosis, medicines, advice and "Come back after N days (date) — note";
+  - `PublicPrescriptionPage.tsx`, the patient's verify page;
+  - `HistoryViews.tsx` and `packages/types`, so C/C, Ix and follow-up show on the timeline.
+
+**Changed — OCR**
+
+- 📦 **Dependency** `tesseract.js` 7 with `@tesseract.js-data/eng`, plus `sharp` 0.35 and `pdfjs-dist` 6, in `backend/apps/api/package.json` and the root `package-lock.json`.
+  - `backend/package-lock.json` was left as it was: it is months stale, and Vercel's `npm install` already resolves around it.
+- ➕ **Added** `backend/apps/api/src/services/ocr.ts`:
+  - **images:** Tesseract on this server, after turning the image upright, making it grey, stretching contrast and scaling to about 300 dpi;
+  - **PDFs:** read from their text layer.
+- ➕ **Added** `backend/apps/api/src/lib/report-text.ts`, a parser that picks result lines out of the text. It skips rather than guesses: page furniture, sentences, and lines where OCR put a letter for a digit.
+- ✏️ **Modified** `services/report-extraction.ts`: the reader is set by the new `REPORT_READER` setting (`auto`, `ocr` or `vision`). Results still land unconfirmed for human review, and the read text is kept.
+  - `routes/report-extraction.ts` returns that text.
+  - `ReportReviewPanel.tsx` shows it under "Text read from the report".
+- ⚙️ **Config**
+  - `backend/vercel.json` gains `includeFiles`, so the model, the worker and pdf.js ship with the function.
+  - `backend/packages/shared/src/env.ts` gains `REPORT_READER`.
+- 🔎 **Diagnosed** — measured on a results table: at the image's own size, Tesseract read "1.4" as "I 2"; enlarged 1.5×, every value read correctly. Images are now always enlarged, and a "1.4"-as-"I 4" line is refused.
+
+**Tests and documents**
+
+- ➕ **Added** tests: `tests/db/prescription-sections.test.ts` (4), `tests/db/report-ocr.test.ts` (5) and `tests/unit/report-text.test.ts` (7).
+- ✏️ **Modified** `tests/db/cross-tenant.test.ts`: a case assumed no reader would run without an AI model, and now replaces the extraction the OCR run leaves behind.
+- ✏️ **Modified** documents: `docs/integrations.md` (OCR section), `docs/feature-status.md`, `docs/testing.md`, `docs/endpoint-inventory.md` and `docs/isolation-coverage.md` (both regenerated).
+
+✅ **Verified**
+
+- Typechecks: the API `tsc` exits 0 and the web `tsc` exits 0.
+- `prisma migrate diff` shows no difference; the hand-written migration matches the schema.
+- `npm test`: **227/227**. `npm run test:db`: **890/890**, including `cross-tenant.test.ts` 445/445.
+- Isolation coverage: **472 of 472** in-scope endpoints exercised.
+- Check scripts: `check-rbac`, `check-roles-api`, `check-route-guards`, `check-guard-parity` (168 mappings) and `check-body-validation` all pass.
+- `check-integrity`: the only violations are the 6 old `invoice-status-follows-money` rows from the 2026-11-03 test clinic.
+- **15 guards** were removed one at a time and each made a test fail: 8 for the prescription sections, 7 for OCR.
+- Checked in the browser on the scratch database:
+  - the doctor's page took complaints, BP 130/85, pulse 96, temperature 101.2 °F, findings, CBC and a 7-day follow-up, and autosaved them to the draft;
+  - after issue, the verify page shows all eight sections;
+  - the printed copy lays them out in two columns, with "Come back after 7 days (Tue, 24 Nov 2026) — with the CBC report".
+- The scratch and demo databases are migrated.
+
+⚠️ **Notes**
+
+- OCR has not been verified on a Vercel deployment; `includeFiles` is the risk to check.
+- Production refuses uploads until S3/R2 storage is configured, so reports cannot be uploaded there yet.
+- OCR reads printed English text only; handwriting and Bangla are not attempted.
+- The Android app does not show the new sections yet. The API sends them and older clients ignore them.
+- Not committed and not pushed.
+
+### 2026-11-17 17:25 (UTC+06:00) — Narrator decision: keep the local voice
+
+**Who:** the owner (ResnDevs), "Keep this voice"; recorded by Claude Code (Claude Opus 5.5) · **Where:** `presentation/production/` (gitignored); this entry is _uncommitted_
+
+- ✏️ **Modified** `presentation/production/README.md` and `reports/voice-analysis.md` to record the decision. The Kokoro voice (`af_bella` steered from `af_kore`) is the film's narrator, and no Gemini re-voicing is planned.
+- 🧹 **Cleaned** the owner's Gemini API key, deleted from the session scratchpad. It was never in the repository.
+- ⚠️ **Notes** — the key still appears in the chat transcript and should be rotated in Google AI Studio.
+
+### 2026-11-17 17:19 (UTC+06:00) — Client film re-voiced to match Gemini "Autonoe"; five audience short films
+
+**Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs):
+- "Use Autonoe Voice of Google's Gemini and use these settings … Complete the Video Presentation";
+- "Give me 3-4 more Shorter Videos … to Different Different Clients and also … Funders";
+- "If you get Gemini API Limitation … Search Same Voice, Use These Settings and Build it".
+
+**Where:** `presentation/production/` is gitignored, so this entry is the only record in the repository. The entry itself is _uncommitted_.
+
+**Changed**
+
+- 🔎 **Diagnosed** — Gemini text-to-speech allows **10 requests a day per model** on the free tier.
+  - `gemini-3.8-flash-tts` voiced scenes 1–10, then ran out of quota; `gemini-2.5-pro-preview-tts` was refused as well.
+  - Transcribing the takes showed the model reading its own directions aloud (fixed by changing the prompt format), and leaking once even after the fix.
+- ➕ **Added** `presentation/production/source/make-voice-gemini.py` (Gemini Autonoe, several scenes per request) and `split-gemini.py`, ready for when quota allows.
+  - The owner's API key was stored only in the session scratchpad, never in the repository.
+- ➕ **Added** `source/voice-match.py`. It measures every Kokoro voice against the owner's Autonoe sample on pitch, pitch spread, brightness, timbre and pace.
+  - The chosen voice is `af_bella` steered away from `af_kore`: median pitch 232 Hz against the reference's 258.
+  - Voice cloning was deliberately not used.
+- ➕ **Added** `source/make-voice-kokoro.py`, which voices the film and all five shorts in that voice.
+  - It follows the performance script sentence by sentence: speed per direction, marked pauses made as real silence, short lines eased.
+  - Pronunciation was checked phoneme by phoneme; "period close", "implant" and the web address are fixed with phoneme markup.
+- ➕ **Added** the five shorts:
+  - `source/segments.json` defines them: solo doctors (2:49), hospitals (3:03), diagnostic centres (2:43), pharmacies (2:29), partners and investors (3:16);
+  - `src/scenes/seg.tsx` holds the new opening and close scenes;
+  - `src/Root.tsx` gains the `Short-*` compositions;
+  - `source/make-audio.py` now mixes any of them.
+- ✏️ **Modified** `final-output/MyDocBD_Final_1080p.mp4`, `MyDocBD_Preview.mp4` and the audio stems: the film is re-voiced and now runs 11:38.
+- ➕ **Added** `final-output/shorts/*_1080p.mp4`, phone versions under 8 MB each, and `MyDocBD_Shorts_Narration.md`.
+- 🗑️ **Deleted** `final-output/MyDocBD_Final_Master_4K.mp4`, which still had the old voice. A byte-identical copy is kept in `backups/aman-2026-11-16/` along with the old narration and timing.
+- 📦 **Dependency** — a local `tts-venv` with `kokoro` 0.x, `torch` 2.15, `soundfile`, `scipy` and spaCy `en_core_web_sm`. It lives inside the gitignored production folder.
+
+✅ **Verified**
+
+- All six films: picture and sound lengths match, with no black stretches over 0.5 s and no frozen stretches over 6 s.
+- Loudness: -14.3 to -14.4 LUFS integrated, true peak -1.4 to -1.5 dB.
+- All 162 narration lines were checked for length and clipping.
+- Stills of the new opening and close scenes were reviewed, and two layout faults were fixed.
+- The Remotion project typechecks (`tsc` exits 0).
+
+⚠️ **Notes**
+
+- **Not Autonoe itself.** The voice is the closest local match. It sits about 2 semitones lower and moves its pitch about half as much as Autonoe.
+- No one has listened to the result.
+- The 4K master was not re-rendered.
+- Every claim in the new opening and close lines repeats a claim the main film already makes. The investor close ("built and deployed … subscription service", "looking for partners") is the owner's business message to confirm.
+- The figures in scenes 03, 24 and 27 match production; they will be out of date once Phases 10 and 11 are pushed.
+- The owner's Gemini key appeared in the chat in plain text and should be rotated.
+
 ### 2026-11-16 19:48 (UTC+06:00) — Phase 11: analyser results (HL7 v2 / ASTM), read-only FHIR R4, DICOMweb PACS viewer
 
 **Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "next" · **Where:** `main`, in the commit that adds this entry

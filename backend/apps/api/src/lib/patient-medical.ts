@@ -26,6 +26,12 @@ export type PrescriptionRow = {
   dx: string | null;
   advice: unknown;
   clinicalNote?: string | null;
+  chiefComplaints?: unknown;
+  examination?: unknown;
+  history?: string | null;
+  investigations?: unknown;
+  followUpDays?: number | null;
+  followUpNote?: string | null;
   status: string;
   shareToken: string | null;
   issuedAt: Date | null;
@@ -182,6 +188,12 @@ export function serializePatientPrescription(
     dx: rx.dx,
     advice: rx.advice,
     clinicalNote: rx.clinicalNote ?? null,
+    chiefComplaints: rx.chiefComplaints ?? [],
+    examination: rx.examination ?? {},
+    history: rx.history ?? null,
+    investigations: rx.investigations ?? [],
+    followUpDays: rx.followUpDays ?? null,
+    followUpNote: rx.followUpNote ?? null,
     lines: serializePrescriptionLines(rx.lines),
     issuedAt: rx.issuedAt?.toISOString() ?? null,
     shareToken: rx.shareToken,

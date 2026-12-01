@@ -60,4 +60,39 @@ export const COMMON_ADVICE = [
   'Avoid smoking and alcohol',
 ] as const;
 
+/** Quick-add chief complaints (C/C); the doctor adds how long, e.g. "Fever for 3 days". */
+export const COMMON_COMPLAINTS = [
+  'Fever',
+  'Cough',
+  'Headache',
+  'Sore throat',
+  'Abdominal pain',
+  'Loose motion',
+  'Vomiting',
+  'Chest pain',
+  'Shortness of breath',
+  'Body ache',
+  'Weakness',
+  'Burning micturition',
+] as const;
+
+/** Quick-add investigations (Ix), named as chambers here write them. */
+export const COMMON_INVESTIGATIONS = [
+  'CBC',
+  'RBS',
+  'FBS',
+  'HbA1c',
+  'Serum creatinine',
+  'Lipid profile',
+  'SGPT (ALT)',
+  'Urine R/E',
+  'TSH',
+  'Chest X-ray P/A view',
+  'ECG',
+  'USG of whole abdomen',
+] as const;
+
+/** Follow-up intervals offered as one tap, in days. */
+export const FOLLOW_UP_DAYS = [3, 7, 14, 30, 90] as const;
+
 export type TimingOption = (typeof TIMING_OPTIONS)[number];

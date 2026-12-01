@@ -74,6 +74,10 @@ export interface HistoryEvent {
   advice?: string[];
   clinicalNote?: string;
   investigations?: string[];
+  /** C/C, as written on the prescription. */
+  chiefComplaints?: string[];
+  /** Come back after this many days. */
+  followUpDays?: number | null;
   follow?: string;
   attach?: Array<{ n: string; m: string; kind: string; findings: string }>;
   status?: [string, string];

@@ -3686,11 +3686,13 @@ describe('identifiers and clinic-wide actions reached by hand', () => {
 
   it("refuses to run or review an extraction of another clinic's report", async () => {
     const [mine, theirs] = [await reportWithFile(near), await reportWithFile(far)];
-    // No vision model is configured here: the near run gets past tenancy and stops at the model.
+    // No vision model is configured here: the near run gets past tenancy and is read by the on-server OCR.
     expect((await call('POST', `/reports/${mine.id}/extraction`, 'admin')).statusCode).not.toBe(404);
     expect((await call('POST', `/reports/${theirs.id}/extraction`, 'admin')).statusCode).toBe(404);
     const values = new Map<string, string>();
     for (const r of [mine, theirs]) {
+      // The near run above left an extraction of its own; one report has one extraction.
+      await prisma.reportExtraction.deleteMany({ where: { reportId: r.id } });
       const e = await prisma.reportExtraction.create({ data: { reportId: r.id, status: 'extracted', values: { create: [{ analyte: 'Hb', value: '12', sortOrder: 0 }] } }, include: { values: true } });
       values.set(r.id, e.values[0]!.id);
     }

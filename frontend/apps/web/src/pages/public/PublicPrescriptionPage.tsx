@@ -1,8 +1,8 @@
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Printer, ShieldCheck } from 'lucide-react';
-import { fetchPublicPrescription } from '../../lib/prescriptions';
-import { PrescriptionPrintDoc, printPrescription } from '../../components/PrescriptionPrintDoc';
+import { fetchPublicPrescription, sectionsFrom } from '../../lib/prescriptions';
+import { PrescriptionPrintDoc, followUpText, printPrescription } from '../../components/PrescriptionPrintDoc';
 import { VerifyQr, rxVerifyUrl } from '../../components/VerifyQr';
 
 export default function PublicPrescriptionPage() {
@@ -32,6 +32,18 @@ export default function PublicPrescriptionPage() {
   const allergies = (data.patient.allergies as string[]) ?? [];
   const date = data.issuedAt ? new Date(data.issuedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
   const verifyUrl = rxVerifyUrl(token);
+  const sections = sectionsFrom(data);
+  const issued = data.issuedAt ? new Date(data.issuedAt) : new Date();
+  const ex = sections.examination;
+  const oe = [
+    ex.bp && `BP ${ex.bp} mmHg`,
+    ex.pulse !== undefined && `Pulse ${ex.pulse}/min`,
+    ex.tempF !== undefined && `Temp ${ex.tempF}°F`,
+    ex.spo2 !== undefined && `SpO₂ ${ex.spo2}%`,
+    ex.rr !== undefined && `RR ${ex.rr}/min`,
+    ex.weightKg !== undefined && `Wt ${ex.weightKg} kg`,
+    ex.heightCm !== undefined && `Ht ${ex.heightCm} cm`,
+  ].filter(Boolean) as string[];
 
   return (
     <div className="rx-public-page">
@@ -80,6 +92,27 @@ export default function PublicPrescriptionPage() {
             <div><span className="k">Date: </span><span className="v">{date}</span></div>
           </div>
           <div className="rxsheet-body">
+            {sections.chiefComplaints.length > 0 && (
+              <div className="pv-sec">
+                <h6>Chief complaints</h6>
+                <ul className="pv-list">{sections.chiefComplaints.map((c) => <li key={c}>{c}</li>)}</ul>
+              </div>
+            )}
+            {(oe.length > 0 || sections.examination.notes) && (
+              <div className="pv-sec">
+                <h6>On examination</h6>
+                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>
+                  {oe.join(' · ')}
+                  {sections.examination.notes ? <><br />{sections.examination.notes}</> : null}
+                </p>
+              </div>
+            )}
+            {sections.history.trim() && (
+              <div className="pv-sec">
+                <h6>History</h6>
+                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{sections.history.trim()}</p>
+              </div>
+            )}
             <div className="rxsym">℞</div>
             <div className="pv-sec">
               <h6>Diagnosis</h6>
@@ -98,6 +131,21 @@ export default function PublicPrescriptionPage() {
               <div className="pv-sec">
                 <h6>Advice</h6>
                 <ul className="pv-list">{(data.advice as string[]).map((a) => <li key={a}>{a}</li>)}</ul>
+              </div>
+            )}
+            {sections.investigations.length > 0 && (
+              <div className="pv-sec">
+                <h6>Investigations advised</h6>
+                <ul className="pv-list">{sections.investigations.map((c) => <li key={c}>{c}</li>)}</ul>
+              </div>
+            )}
+            {(sections.followUpDays || sections.followUpNote) && (
+              <div className="pv-sec">
+                <h6>Follow-up</h6>
+                <div className="pv-dx">
+                  {sections.followUpDays ? `Come back ${followUpText(sections.followUpDays, issued)}` : 'Come back'}
+                  {sections.followUpNote ? ` — ${sections.followUpNote}` : ''}
+                </div>
               </div>
             )}
             {data.clinicalNote?.trim() && (
@@ -139,6 +187,8 @@ export default function PublicPrescriptionPage() {
         meds={data.lines}
         advice={(data.advice as string[]) ?? []}
         clinicalNote={data.clinicalNote ?? undefined}
+        sections={sections}
+        issuedAt={issued.toISOString()}
         allergies={allergies}
         verifyUrl={verifyUrl}
       />

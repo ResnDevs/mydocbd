@@ -24,6 +24,8 @@ export async function reportExtractionRoutes(app: FastifyInstance) {
       status: report.extraction?.status ?? 'none',
       model: report.extraction?.model ?? null,
       error: report.extraction?.error ?? null,
+      // What was read off the page, so a reviewer can find a result the parser missed.
+      rawText: report.extraction?.rawText ?? null,
       reviewedAt: report.extraction?.reviewedAt?.toISOString() ?? null,
       values: (report.extraction?.values ?? []).map((v) => ({
         id: v.id,
@@ -42,8 +44,9 @@ export async function reportExtractionRoutes(app: FastifyInstance) {
   });
 
   /**
-   * Run the vision model over the report. Rate limited because each call is a
-   * model inference over a full-page image, not a cheap read.
+   * Read the report: the vision model when one is configured, otherwise OCR on
+   * this server (services/report-extraction.ts). Rate limited because either is
+   * a full-page read, not a cheap one.
    */
   app.post(
     '/reports/:id/extraction',
@@ -69,6 +72,8 @@ export async function reportExtractionRoutes(app: FastifyInstance) {
       return {
         status: fresh?.extraction?.status ?? 'failed',
         error: fresh?.extraction?.error ?? null,
+        model: fresh?.extraction?.model ?? null,
+        rawText: fresh?.extraction?.rawText ?? null,
         values: (fresh?.extraction?.values ?? []).map((v) => ({
           id: v.id,
           analyte: v.analyte,

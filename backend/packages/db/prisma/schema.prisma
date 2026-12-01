@@ -578,23 +578,34 @@ model HistoryEvent {
 }
 
 model Prescription {
-  id           String             @id @default(cuid())
-  patientId    String
-  doctorId     String
-  chamberId    String?
-  dx           String?
-  advice       Json               @default("[]")
-  clinicalNote String?
-  status       PrescriptionStatus @default(draft)
-  shareToken   String?            @unique
-  smsSentAt    DateTime?
-  issuedAt     DateTime?
+  id              String             @id @default(cuid())
+  patientId       String
+  doctorId        String
+  chamberId       String?
+  dx              String?
+  advice          Json               @default("[]")
+  clinicalNote    String?
+  /// The rest of a Bangladeshi prescription's left column, beside the
+  /// diagnosis: chief complaints (C/C, a list), findings on examination (O/E:
+  /// bp, pulse, tempF, weightKg, heightCm, spo2, rr, notes), past and drug
+  /// history, and the investigations advised (Ix, a list of test names).
+  chiefComplaints Json               @default("[]")
+  examination     Json               @default("{}")
+  history         String?
+  investigations  Json               @default("[]")
+  /// "Come back after N days" (1-365, a CHECK in the migration), and what to bring.
+  followUpDays    Int?
+  followUpNote    String?
+  status          PrescriptionStatus @default(draft)
+  shareToken      String?            @unique
+  smsSentAt       DateTime?
+  issuedAt        DateTime?
   /// The issued prescription this one corrects. One correction per
   /// prescription: a second is a correction of the first.
-  amendsId     String?            @unique
-  amendReason  String?
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @default(now()) @updatedAt
+  amendsId        String?            @unique
+  amendReason     String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @default(now()) @updatedAt
 
   patient   Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
   lines     PrescriptionLine[]

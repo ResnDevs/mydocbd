@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { prescriptionCreateSchema } from '@connected-care/backend-shared';
+import { prescriptionCreateSchema, prescriptionSectionFields } from '@connected-care/backend-shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { prisma } from '@connected-care/db';
+import { Prisma, prisma } from '@connected-care/db';
 import { requireAuth, requireRole, requireActiveSubscription } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
 import { isPlatformAdminUser } from '../lib/platform-admin.js';
@@ -16,10 +16,32 @@ import { notifyUser } from '../services/push.js';
 import { enqueuePharmacyOrder } from './pharmacy.js';
 import { assertDrugsUsable, assertRefsInOrg } from '../lib/chamber-scope.js';
 
-const prescriptionUpdateSchema = prescriptionCreateSchema.pick({ dx: true, advice: true, clinicalNote: true, lines: true });
+const prescriptionUpdateSchema = prescriptionCreateSchema.pick({
+  dx: true, advice: true, clinicalNote: true, lines: true,
+  chiefComplaints: true, examination: true, history: true, investigations: true, followUpDays: true, followUpNote: true,
+});
+
+type Sections = z.infer<z.ZodObject<typeof prescriptionSectionFields>>;
+
+/**
+ * The prescription's other sections -- complaints, examination, history,
+ * investigations, follow-up -- as Prisma data, for whichever of them the
+ * request carries. A section left out is left as it is.
+ */
+function sectionData(b: Sections) {
+  return {
+    ...(b.chiefComplaints !== undefined && { chiefComplaints: b.chiefComplaints }),
+    ...(b.examination !== undefined && { examination: b.examination }),
+    ...(b.history !== undefined && { history: b.history.trim() || null }),
+    ...(b.investigations !== undefined && { investigations: b.investigations }),
+    ...(b.followUpDays !== undefined && { followUpDays: b.followUpDays }),
+    ...(b.followUpNote !== undefined && { followUpNote: b.followUpNote.trim() || null }),
+  };
+}
 
 /** A correction is a whole prescription, and says why it replaces the other. */
 const amendSchema = z.object({
+  ...prescriptionSectionFields,
   reason: z.string().trim().min(3).max(300),
   dx: z.string().max(500).optional(),
   advice: z.array(z.string()).optional(),
@@ -63,6 +85,12 @@ function serializeRx(rx: {
   patient?: { name: string; phone: string; age: number; sex: string; blood: string; allergies: unknown };
   amendsId?: string | null;
   amendReason?: string | null;
+  chiefComplaints?: unknown;
+  examination?: unknown;
+  history?: string | null;
+  investigations?: unknown;
+  followUpDays?: number | null;
+  followUpNote?: string | null;
 }) {
   return {
     id: rx.id,
@@ -71,6 +99,12 @@ function serializeRx(rx: {
     dx: rx.dx,
     advice: rx.advice,
     clinicalNote: rx.clinicalNote ?? null,
+    chiefComplaints: rx.chiefComplaints ?? [],
+    examination: rx.examination ?? {},
+    history: rx.history ?? null,
+    investigations: rx.investigations ?? [],
+    followUpDays: rx.followUpDays ?? null,
+    followUpNote: rx.followUpNote ?? null,
     status: rx.status,
     shareToken: rx.shareToken,
     shareUrl: rx.shareToken ? prescriptionShareUrl(rx.shareToken) : null,
@@ -192,6 +226,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
         dx: body.dx,
         advice: body.advice ?? [],
         clinicalNote: body.clinicalNote?.trim() || null,
+        ...sectionData(body),
         lines: {
           create: (body.lines ?? []).map((l) => ({
             name: l.name,
@@ -239,6 +274,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
         ...(body.dx !== undefined && { dx: body.dx }),
         ...(body.advice !== undefined && { advice: body.advice }),
         ...(body.clinicalNote !== undefined && { clinicalNote: body.clinicalNote.trim() || null }),
+        ...sectionData(body),
         ...(body.lines && {
           lines: {
             create: body.lines.map((l) => ({
@@ -262,9 +298,8 @@ export async function prescriptionRoutes(app: FastifyInstance) {
 
   app.post('/prescriptions/:id/issue', { preHandler: [requirePermission('prescription:issue'), requireActiveSubscription] }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const { clinicalNote, advice: bodyAdvice, dx: bodyDx } = prescriptionUpdateSchema
-      .omit({ lines: true })
-      .parse(request.body ?? {});
+    const issueBody = prescriptionUpdateSchema.omit({ lines: true }).parse(request.body ?? {});
+    const { clinicalNote, advice: bodyAdvice, dx: bodyDx } = issueBody;
     const shareToken = randomBytes(16).toString('hex');
 
     const issuingDoctor = await prisma.doctorProfile.findUnique({ where: { userId: request.user.sub } });
@@ -292,7 +327,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
     const now = new Date();
     const shareUrl = prescriptionShareUrl(shareToken);
 
-    const issueData: {
+    const issueData: Prisma.PrescriptionUpdateManyMutationInput & {
       status: 'issued';
       shareToken: string;
       issuedAt: Date;
@@ -303,6 +338,7 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       status: 'issued',
       shareToken,
       issuedAt: now,
+      ...sectionData(issueBody),
     };
     if (bodyAdvice !== undefined) issueData.advice = bodyAdvice;
     if (bodyDx !== undefined) issueData.dx = bodyDx;
@@ -346,6 +382,10 @@ export async function prescriptionRoutes(app: FastifyInstance) {
           dx: dxForHistory,
           advice,
           clinicalNote: noteForHistory,
+          chiefComplaints: rx.chiefComplaints,
+          examination: rx.examination,
+          investigations: rx.investigations,
+          followUpDays: rx.followUpDays,
           lines: existing.lines,
           icon: 'rx',
           color: ['#E7F0FD', '#2563A8'],
@@ -539,6 +579,14 @@ export async function prescriptionRoutes(app: FastifyInstance) {
           dx: body.dx ?? original.dx,
           advice: body.advice ?? (original.advice as string[]),
           clinicalNote: body.clinicalNote !== undefined ? body.clinicalNote.trim() || null : original.clinicalNote,
+          // A correction keeps the original's findings unless it corrects them too.
+          chiefComplaints: original.chiefComplaints as Prisma.InputJsonValue,
+          examination: original.examination as Prisma.InputJsonValue,
+          history: original.history,
+          investigations: original.investigations as Prisma.InputJsonValue,
+          followUpDays: original.followUpDays,
+          followUpNote: original.followUpNote,
+          ...sectionData(body),
           status: 'issued',
           shareToken,
           issuedAt: now,
@@ -599,6 +647,10 @@ export async function prescriptionRoutes(app: FastifyInstance) {
             shareUrl: prescriptionShareUrl(shareToken),
             dx: correction.dx,
             advice: correction.advice as string[],
+            chiefComplaints: correction.chiefComplaints,
+            examination: correction.examination,
+            investigations: correction.investigations,
+            followUpDays: correction.followUpDays,
             lines: correction.lines,
             icon: 'rx',
             color: ['#E7F0FD', '#2563A8'],
@@ -770,6 +822,9 @@ export async function prescriptionRoutes(app: FastifyInstance) {
             dx: source.dx,
             advice: source.advice ?? [],
             clinicalNote: source.clinicalNote,
+            // Complaints and examination findings belong to the visit they were
+            // made at; a refill carries the medicines and the plan, not stale findings.
+            investigations: source.investigations ?? [],
             status: 'draft',
             lines: {
               create: source.lines.map((l) => ({

@@ -103,11 +103,28 @@ allergies.
 - `LLM_BASE_URL` points at anything speaking the OpenAI chat-completions shape —
   vLLM, Ollama, llama.cpp, TGI, LM Studio — so an operator can run inference on
   their own hardware.
-- `LLM_VISION_MODEL` is used for report OCR (`/reports/:id/extraction`) and
-  falls back to `LLM_MODEL`.
+- `LLM_VISION_MODEL` is used for reading lab reports (`/reports/:id/extraction`)
+  when a model is configured, and falls back to `LLM_MODEL`. Without one, reports
+  are read by the on-server OCR below.
 - `SPEECH_TO_TEXT_URL` is any Whisper-compatible
   `/v1/audio/transcriptions` endpoint, for `POST /api/v1/ai/scribe/audio`. Unset
   means server-side dictation is off and only in-browser dictation works.
+
+### Reading lab reports: on-server OCR
+
+`POST /api/v1/reports/:id/extraction` reads a printed lab report into rows a person then confirms against the image (nothing reaches the patient's charts unconfirmed). Who reads it is `REPORT_READER`:
+- `auto` (the default): the vision model when one is configured, otherwise OCR on this server.
+- `ocr`: always the OCR, so no report image leaves the server.
+- `vision`: only the model; refused if none is configured.
+
+The OCR needs no key and no outside service:
+- **Images:** Tesseract 5 (`tesseract.js`, WebAssembly) with the English model from `@tesseract.js-data/eng`. Each photo is first turned upright, made grey, contrast-stretched and scaled to about 300 dpi (`services/ocr.ts`). Enlarging matters: measured on a results table, a "1.4" read at its original size came back as "I 2", and correctly at 1.5×.
+- **PDFs:** read from their text layer (`pdfjs-dist`). A scan saved as PDF has none, and the reader says to upload photos of the pages instead.
+- **Results:** `lib/report-text.ts` picks result lines out of the text: test, result, unit, range, in either column order, lakh-grouped counts, H/L flags, and qualitative results.
+- **What it skips rather than guesses:** headings and page furniture, sentences, and any line where a letter stands where a digit should (a misread). Those lines are left for the reviewer, who also sees the full text that was read.
+- **Printed reports only.** Handwriting is not attempted.
+
+On Vercel, the model file, Tesseract's worker and pdf.js are shipped with the function by `includeFiles` in `backend/vercel.json`, because they are loaded by path at run time. **Not yet verified on a deployment.** It also needs file storage configured: uploads are refused in production until S3/R2 is set up (see `COMPLETION-PLAN.md`).
 
 ### Teleconsult
 

@@ -73,6 +73,14 @@
   gap: 8mm;
 }
 .rxdoc-left { border-right: 1px solid #e3e3e3; padding-right: 6mm; }
+/* With complaints, examination, history or investigations, the left column carries them, as on paper. */
+.rxdoc-body.with-left { grid-template-columns: 58mm 1fr; }
+.rxdoc-list { margin: 0; padding-left: 14px; font-size: 12px; color: #1a1f3d; line-height: 1.5; }
+.rxdoc-list li { margin-bottom: 2px; }
+.rxdoc-oe { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #333; }
+.rxdoc-oe span { color: #888; display: inline-block; min-width: 34px; }
+.rxdoc-oe b { color: #1a1f3d; }
+.rxdoc-oe-notes, .rxdoc-note { font-size: 12px; color: #1a1f3d; white-space: pre-wrap; line-height: 1.45; margin-top: 2px; }
 .rxdoc-sym {
   font-family: Georgia, serif;
   font-size: 46px;

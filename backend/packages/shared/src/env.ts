@@ -53,6 +53,12 @@ const envSchema = z.object({
   LLM_MODEL: z.string().optional(),
   /** Vision-capable model for OCR and document reading. Falls back to LLM_MODEL. */
   LLM_VISION_MODEL: z.string().optional(),
+  /**
+   * Who reads an uploaded lab report. `auto` (the default) uses the vision
+   * model when one is configured and the on-server OCR (Tesseract) otherwise;
+   * `ocr` always uses the OCR, so no report image leaves the server.
+   */
+  REPORT_READER: z.enum(['auto', 'ocr', 'vision']).default('auto'),
 
   /* ── Speech to text ────────────────────────────────────────────────────────
    * Any Whisper-compatible /v1/audio/transcriptions endpoint. Unset means

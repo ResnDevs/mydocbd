@@ -140,3 +140,12 @@
   .otp-row { gap: 6px; }
   .preview-actions { flex-direction: column; }
 }
+
+/* On examination (O/E): readings in a grid, each with its unit beside the box. */
+.rx-exam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.rx-exam-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--color-muted); font-weight: 600; }
+.rx-exam-input { display: flex; align-items: center; gap: 6px; }
+.rx-exam-input .input { min-width: 0; flex: 1; }
+.rx-exam-input em { font-style: normal; font-size: 11.5px; color: var(--color-muted); white-space: nowrap; }
+/* A chosen quick option (the follow-up interval). */
+.sugg.on { border-style: solid; border-color: var(--color-primary); color: var(--color-primary); background: var(--tint-blue); }

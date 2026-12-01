@@ -1,4 +1,23 @@
 import { useQrDataUrl } from '../hooks/useQrDataUrl';
+import type { RxSections } from '../lib/prescriptions';
+
+/** O/E readings as a prescription writes them, in this order. */
+const OE: Array<[keyof RxSections['examination'], string, string]> = [
+  ['bp', 'BP', 'mmHg'],
+  ['pulse', 'Pulse', '/min'],
+  ['tempF', 'Temp', '°F'],
+  ['spo2', 'SpO₂', '%'],
+  ['rr', 'RR', '/min'],
+  ['weightKg', 'Wt', 'kg'],
+  ['heightCm', 'Ht', 'cm'],
+];
+
+/** "after 7 days (Fri, 24 Nov 2026)", counted from the day it was written. */
+export function followUpText(days: number | null | undefined, from: Date = new Date()) {
+  if (!days) return null;
+  const when = new Date(from.getTime() + days * 86_400_000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return `after ${days} day${days === 1 ? '' : 's'} (${when})`;
+}
 export interface RxPrintLine {
   name: string;
   generic?: string;
@@ -27,6 +46,10 @@ export interface PrescriptionPrintProps {
   meds: RxPrintLine[];
   advice: string[];
   clinicalNote?: string;
+  /** Complaints, examination, history, investigations, follow-up. */
+  sections?: RxSections;
+  /** When it was issued, to date the follow-up; today if not yet issued. */
+  issuedAt?: string | null;
   allergies?: string[];
   /** Doctor's uploaded signature image (authed URL or data URI). Rendered above the line. */
   signatureUrl?: string | null;
@@ -51,6 +74,8 @@ export function PrescriptionPrintDoc({
   meds,
   advice,
   clinicalNote,
+  sections,
+  issuedAt,
   allergies = [],
   signatureUrl,
   verifyUrl,
@@ -60,6 +85,13 @@ export function PrescriptionPrintDoc({
   // this document is auto-printed 200ms after a prescription is issued, and a
   // printed Rx with a missing verify code is worse than the old behaviour.
   const { dataUrl: qrDataUrl, state: qrState } = useQrDataUrl(verifyUrl ?? null, 144);
+  const exam = sections?.examination ?? {};
+  const readings = OE.filter(([k]) => exam[k] !== undefined && exam[k] !== '');
+  const complaints = sections?.chiefComplaints ?? [];
+  const investigations = sections?.investigations ?? [];
+  const history = sections?.history?.trim() ?? '';
+  const hasLeft = complaints.length > 0 || readings.length > 0 || Boolean(exam.notes?.trim()) || history.length > 0 || investigations.length > 0;
+  const followUp = followUpText(sections?.followUpDays, issuedAt ? new Date(issuedAt) : new Date());
 
   return (
     <div className="rxdoc" id="rx-print-document" aria-hidden="true" data-qr={qrState}>
@@ -98,11 +130,46 @@ export function PrescriptionPrintDoc({
         {allergies.length > 0 && (
           <div className="rxdoc-allergy">⚠ Allergy: {allergies.join(', ')}</div>
         )}
-        <div className="rxdoc-body">
+        <div className={`rxdoc-body${hasLeft ? ' with-left' : ''}`}>
+          {/* The left column, as on a paper prescription: what the patient came with and what was found. */}
           <div className="rxdoc-left">
-            <div className="rxdoc-sym">℞</div>
+            {!hasLeft && <div className="rxdoc-sym">℞</div>}
+            {complaints.length > 0 && (
+              <div className="rxdoc-sec">
+                <h6>Chief complaints</h6>
+                <ul className="rxdoc-list">
+                  {complaints.map((c) => <li key={c}>{c}</li>)}
+                </ul>
+              </div>
+            )}
+            {(readings.length > 0 || exam.notes?.trim()) && (
+              <div className="rxdoc-sec">
+                <h6>On examination</h6>
+                <div className="rxdoc-oe">
+                  {readings.map(([k, label, unit]) => (
+                    <div key={k}><span>{label}</span> <b>{String(exam[k])}</b> {unit}</div>
+                  ))}
+                  {exam.notes?.trim() && <div className="rxdoc-oe-notes">{exam.notes.trim()}</div>}
+                </div>
+              </div>
+            )}
+            {history && (
+              <div className="rxdoc-sec">
+                <h6>History</h6>
+                <div className="rxdoc-note">{history}</div>
+              </div>
+            )}
+            {investigations.length > 0 && (
+              <div className="rxdoc-sec">
+                <h6>Investigations</h6>
+                <ul className="rxdoc-list">
+                  {investigations.map((c) => <li key={c}>{c}</li>)}
+                </ul>
+              </div>
+            )}
           </div>
           <div>
+            {hasLeft && <div className="rxdoc-sym">℞</div>}
             <div className="rxdoc-sec">
               <h6>Diagnosis</h6>
               <div className="rxdoc-dx">{dx || '—'}</div>
@@ -134,6 +201,15 @@ export function PrescriptionPrintDoc({
                   {advice.map((a) => (
                     <div key={a}>• {a}</div>
                   ))}
+                </div>
+              </div>
+            )}
+            {(followUp || sections?.followUpNote?.trim()) && (
+              <div className="rxdoc-sec">
+                <h6>Follow-up</h6>
+                <div className="rxdoc-dx">
+                  {followUp ? `Come back ${followUp}` : 'Come back'}
+                  {sections?.followUpNote?.trim() ? ` — ${sections.followUpNote.trim()}` : ''}
                 </div>
               </div>
             )}

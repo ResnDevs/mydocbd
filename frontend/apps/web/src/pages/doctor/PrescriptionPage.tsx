@@ -9,7 +9,8 @@ import { PreviousRxCard, type PreviousRx } from '../../components/PreviousRxCard
 import { VoiceInput } from '../../components/VoiceInput';
 import { VerifyQr, rxVerifyUrl } from '../../components/VerifyQr';
 import { usePortalT } from '../../context/PortalI18nContext';
-import { fetchPatientPrescriptionDraft, issuePrescription, savePrescriptionDraft } from '../../lib/prescriptions';
+import { EMPTY_SECTIONS, fetchPatientPrescriptionDraft, issuePrescription, savePrescriptionDraft, sectionsFrom, sectionsPayload, type RxSections } from '../../lib/prescriptions';
+import { ComplaintsCard, ExaminationCard, FollowUpCard, HistoryCard, InvestigationsCard } from '../../components/RxSectionCards';
 import { getDrugInteractionWarnings } from '../../lib/drug-interactions';
 import { CLINICAL_NOTE_TEMPLATES, deleteRxTemplate, listRxTemplates, saveRxTemplate } from '../../lib/rx-templates';
 import { getMedicineDefaults, saveMedicineDefaults } from '../../lib/medicine-defaults';
@@ -61,6 +62,8 @@ export default function PrescriptionPage() {
   const [advice, setAdvice] = useState<string[]>([]);
   const [adviceDraft, setAdviceDraft] = useState('');
   const [clinicalNote, setClinicalNote] = useState('');
+  // Complaints, examination, history, investigations, follow-up: the rest of the paper prescription.
+  const [sections, setSections] = useState<RxSections>(EMPTY_SECTIONS);
   const [draftId, setDraftId] = useState<string | undefined>();
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
@@ -94,6 +97,7 @@ export default function PrescriptionPage() {
       setAdvice([]);
       setAdviceDraft('');
       setClinicalNote('');
+      setSections(EMPTY_SECTIONS);
       setIssued(false);
       setShareUrl(null);
       setLastSaved(null);
@@ -124,6 +128,7 @@ export default function PrescriptionPage() {
           setDx(intakeDx && !hasRxWork ? intakeDx : savedDx || intakeDx);
           setAdvice(Array.isArray(draft.advice) ? draft.advice : []);
           setClinicalNote(draft.clinicalNote ?? '');
+          setSections(sectionsFrom(draft));
           setMeds(
             draft.lines.map((l, i) => ({
               id: `${draft.id}-${i}`,
@@ -205,6 +210,7 @@ export default function PrescriptionPage() {
         advice: adviceToSave,
         clinicalNote,
         lines: meds.map(({ name: n, generic, dose, timing, duration }) => ({ name: n, generic, dose, timing, duration })),
+        sections,
       });
       setDraftId(saved.id);
       setLastSaved(new Date());
@@ -213,13 +219,13 @@ export default function PrescriptionPage() {
     } finally {
       setSaving(false);
     }
-  }, [issued, draftId, activePatientId, dx, meds, clinicalNote, prepareAdvice]);
+  }, [issued, draftId, activePatientId, dx, meds, clinicalNote, sections, prepareAdvice]);
 
   useEffect(() => {
     if (issued) return;
     const t = setTimeout(() => { persistDraft(); }, 2500);
     return () => clearTimeout(t);
-  }, [issued, dx, meds, advice, adviceDraft, clinicalNote, persistDraft]);
+  }, [issued, dx, meds, advice, adviceDraft, clinicalNote, sections, persistDraft]);
 
   const allergyConflict = (brand: string, generic: string) => {
     const hay = `${brand} ${generic}`.toLowerCase();
@@ -319,16 +325,17 @@ export default function PrescriptionPage() {
       let id = draftId;
       const lines = meds.map(({ name: n, generic, dose, timing, duration }) => ({ name: n, generic, dose, timing, duration }));
       if (!id) {
-        const saved = await savePrescriptionDraft({ patientId: activePatientId, dx, advice: adviceToSave, clinicalNote, lines });
+        const saved = await savePrescriptionDraft({ patientId: activePatientId, dx, advice: adviceToSave, clinicalNote, lines, sections });
         id = saved.id;
         setDraftId(id);
       } else {
-        await savePrescriptionDraft({ draftId: id, patientId: activePatientId, dx, advice: adviceToSave, clinicalNote, lines });
+        await savePrescriptionDraft({ draftId: id, patientId: activePatientId, dx, advice: adviceToSave, clinicalNote, lines, sections });
       }
       const result = await issuePrescription(id, {
         clinicalNote: clinicalNote.trim() || undefined,
         advice: adviceToSave,
         dx,
+        sections,
       });
       setIssued(true);
       setShareUrl(result.shareUrl ?? result.sms?.shareUrl ?? null);
@@ -363,6 +370,7 @@ export default function PrescriptionPage() {
           dx,
           advice: prepareAdvice(),
           clinicalNote,
+          ...sectionsPayload(sections),
           lines: meds.map(({ name: n, generic, dose, timing, duration }) => ({ name: n, generic, dose, timing, duration })),
         }),
       });
@@ -505,8 +513,11 @@ export default function PrescriptionPage() {
 
             <div className="rxgrid">
               <div>
+                <ComplaintsCard num={1} value={sections} onChange={setSections} locked={locked} />
+                <ExaminationCard num={2} value={sections} onChange={setSections} locked={locked} />
+                <HistoryCard num={3} value={sections} onChange={setSections} locked={locked} />
                 <Card className="sec">
-                  <div className="sec-h"><span className="num">1</span><h3>{t('prescription.diagnosis', 'Diagnosis')}</h3></div>
+                  <div className="sec-h"><span className="num">4</span><h3>{t('prescription.diagnosis', 'Diagnosis (Dx)')}</h3></div>
                   <div className="sec-b">
                     <textarea className="input" rows={3} value={dx} onChange={(e) => setDx(e.target.value)} disabled={locked} placeholder={t('prescription.enterDiagnosis', 'Enter diagnosis…')} />
                     {intakeDiagnosis && !locked && (
@@ -516,8 +527,9 @@ export default function PrescriptionPage() {
                     )}
                   </div>
                 </Card>
+                <InvestigationsCard num={5} value={sections} onChange={setSections} locked={locked} />
                 <Card className="sec">
-                  <div className="sec-h"><span className="num">2</span><h3>{t('prescription.medicines', 'Medicines')}</h3><span className="cnt">{meds.length} {t('prescription.items', 'items')}</span></div>
+                  <div className="sec-h"><span className="num">6</span><h3>{t('prescription.medicines', 'Medicines')}</h3><span className="cnt">{meds.length} {t('prescription.items', 'items')}</span></div>
                   <div className="sec-b">
                     {lastIssued && !locked && (
                       <PreviousRxCard
@@ -687,7 +699,7 @@ export default function PrescriptionPage() {
                   </div>
                 </Card>
                 <Card className="sec">
-                  <div className="sec-h"><span className="num">3</span><h3>{t('prescription.advice', 'Advice')}</h3></div>
+                  <div className="sec-h"><span className="num">7</span><h3>{t('prescription.advice', 'Advice')}</h3></div>
                   <div className="sec-b">
                     {advice.length > 0 && (
                       <div className="tagrow">
@@ -739,8 +751,9 @@ export default function PrescriptionPage() {
                     )}
                   </div>
                 </Card>
+                <FollowUpCard num={8} value={sections} onChange={setSections} locked={locked} />
                 <Card className="sec">
-                  <div className="sec-h"><span className="num">4</span><h3>Rx templates & note shortcuts</h3></div>
+                  <div className="sec-h"><span className="num">9</span><h3>Rx templates & note shortcuts</h3></div>
                   <div className="sec-b cc-stack g3">
                     {!locked && (
                       <>
@@ -820,7 +833,7 @@ export default function PrescriptionPage() {
                   </div>
                 </Card>
                 <Card className="sec">
-                  <div className="sec-h"><span className="num">5</span><h3>{t('prescription.clinicalNote', 'Clinical note')}</h3></div>
+                  <div className="sec-h"><span className="num">10</span><h3>{t('prescription.clinicalNote', 'Clinical note')}</h3></div>
                   <div className="sec-b cc-stack g3">
                     {!locked && (
                       <div className="rx-scribe">
@@ -860,6 +873,7 @@ export default function PrescriptionPage() {
                                   }),
                                 });
                                 if (res.dx) setDx(res.dx);
+                                setSections((s) => (s.chiefComplaints.length ? s : { ...s, chiefComplaints: [scribePrompt.trim()] }));
                                 if (res.meds?.length) {
                                   setMeds(
                                     res.meds.map((m, i) => ({
@@ -1025,6 +1039,7 @@ export default function PrescriptionPage() {
               meds={meds}
               advice={advice}
               clinicalNote={clinicalNote}
+              sections={sections}
               allergies={allergies}
               verifyUrl={rxVerifyUrl(shareUrl)}
             />

@@ -22,6 +22,8 @@ interface ExtractionPayload {
   status: 'none' | 'pending' | 'extracted' | 'confirmed' | 'failed';
   model: string | null;
   error: string | null;
+  /** The text read off the page, OCR's or the model's. */
+  rawText?: string | null;
   reviewedAt: string | null;
   values: ExtractedRow[];
 }
@@ -170,6 +172,16 @@ export function ReportReviewPanel({ reportId, reportType, labSource, createdAt, 
                 Try again
               </button>
             </div>
+          )}
+
+          {data?.rawText && (
+            // The page as it was read: where to look for a result the parser left out.
+            <details className="rr-raw" style={{ margin: '4px 0 12px' }}>
+              <summary style={{ cursor: 'pointer', fontSize: 13, color: 'var(--color-muted)' }}>Text read from the report</summary>
+              <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.45, maxHeight: 260, overflow: 'auto', background: 'var(--color-surface-2, #f6f7fb)', padding: 10, borderRadius: 8, marginTop: 8 }}>
+                {data.rawText}
+              </pre>
+            </details>
           )}
 
           {rows.length > 0 && (

@@ -430,7 +430,42 @@ export const planCreateSchema = z.object({
   active: z.boolean().optional(),
 });
 
+/**
+ * Findings on examination (O/E), as a Bangladeshi prescription records them.
+ * Every reading is optional and checked against what a living patient can
+ * show; temperature is in degrees Fahrenheit, as chambers here write it.
+ */
+export const prescriptionExaminationSchema = z
+  .object({
+    bp: z.string().trim().regex(/^\d{2,3}\/\d{2,3}$/, 'Blood pressure is written like 120/80').optional(),
+    pulse: z.number().int().min(20).max(250).optional(),
+    tempF: z.number().min(90).max(110).optional(),
+    weightKg: z.number().min(0.5).max(350).optional(),
+    heightCm: z.number().min(30).max(250).optional(),
+    spo2: z.number().int().min(50).max(100).optional(),
+    rr: z.number().int().min(5).max(80).optional(),
+    notes: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+
+const prescriptionListItem = z.string().trim().min(1).max(200);
+
+/**
+ * The left column of the prescription, beside the diagnosis: chief complaints
+ * (C/C), examination (O/E), history, investigations advised (Ix), and when to
+ * come back. Shared by create, update, issue and amend.
+ */
+export const prescriptionSectionFields = {
+  chiefComplaints: z.array(prescriptionListItem).max(30).optional(),
+  examination: prescriptionExaminationSchema.optional(),
+  history: z.string().trim().max(2000).optional(),
+  investigations: z.array(prescriptionListItem).max(40).optional(),
+  followUpDays: z.number().int().min(1).max(365).nullable().optional(),
+  followUpNote: z.string().trim().max(200).optional(),
+};
+
 export const prescriptionCreateSchema = z.object({
+  ...prescriptionSectionFields,
   patientId: z.string().trim().min(1),
   dx: z.string().optional(),
   advice: z.array(z.string()).optional(),

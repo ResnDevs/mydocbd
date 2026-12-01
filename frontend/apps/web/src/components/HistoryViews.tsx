@@ -93,11 +93,24 @@ function TimelineView({ events }: { events: HistoryEvent[] }) {
                       </span>
                     </div>
                     <div className="tl-summary">{e.summary}</div>
+                    {e.chiefComplaints && e.chiefComplaints.length > 0 && (
+                      <div style={{ marginTop: 8, fontSize: 13, color: 'var(--color-text)' }}>
+                        <b>C/C:</b> {e.chiefComplaints.join(', ')}
+                      </div>
+                    )}
                     {e.dx && (
                       <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: 'var(--color-heading)' }}>
                         Dx: {e.dx}
                       </div>
                     )}
+                    {e.investigations && e.investigations.length > 0 && (
+                      <div style={{ marginTop: 6, fontSize: 13, color: 'var(--color-text)' }}>
+                        <b>Ix:</b> {e.investigations.join(', ')}
+                      </div>
+                    )}
+                    {e.followUpDays ? (
+                      <div style={{ marginTop: 6, fontSize: 13, color: 'var(--color-muted)' }}>Follow-up after {e.followUpDays} days</div>
+                    ) : null}
                     {e.meds && (
                       <div className="tl-meds">
                         {e.meds.map((m, i) => (
