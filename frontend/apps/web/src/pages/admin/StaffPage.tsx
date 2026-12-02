@@ -11,6 +11,7 @@ import { useAdminChambers, useAdminDoctors, useInviteStaff, usePatchStaffUser, u
 export default function StaffPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const t = usePortalT();
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; name: string; email: string } | null>(null);
   const { data: staff = [], isLoading, error, refetch } = useStaff();
   const { data: doctors = [] } = useAdminDoctors();
   const { data: chambers = [] } = useAdminChambers();
@@ -36,6 +37,20 @@ export default function StaffPage({ portal = 'admin' }: { portal?: 'admin' | 'or
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not invite staff');
     }
+  };
+
+  const handleSaveEdit = () => {
+    if (!editing || !editing.name.trim()) return;
+    patchStaff.mutate(
+      { id: editing.id, name: editing.name.trim(), email: editing.email.trim() || null },
+      {
+        onSuccess: () => {
+          showToast(`${editing.name.trim()} updated`);
+          setEditing(null);
+        },
+        onError: (e) => showToast(e instanceof Error ? e.message : 'Update failed'),
+      },
+    );
   };
 
   const Shell = portal === 'org' ? OrgPortal : AdminPortal;
@@ -76,7 +91,7 @@ export default function StaffPage({ portal = 'admin' }: { portal?: 'admin' | 'or
                   <th>{t('common.colBranch', 'Branch')}</th>
                   <th>{t('common.colLastActive', 'Last active')}</th>
                   <th>{t('common.colStatus', 'Status')}</th>
-                  <th></th>
+                  <th style={{ padding: '14px 20px', textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -133,7 +148,20 @@ export default function StaffPage({ portal = 'admin' }: { portal?: 'admin' | 'or
                         <Badge variant={s.active ? 'success' : 'orange'}>{s.active ? t('common.active', 'Active') : t('common.inactive', 'Inactive')}</Badge>
                       </button>
                     </td>
-                    <td />
+                    <td style={{ padding: '14px 20px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setEditing({ id: s.id, name: s.name, email: s.email ?? '' })}
+                        >
+                          Edit
+                        </button>
+                        <Link to={`${rolesPath}?userId=${encodeURIComponent(s.id)}`} className="btn btn-soft btn-sm">
+                          Permissions
+                        </Link>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -141,6 +169,44 @@ export default function StaffPage({ portal = 'admin' }: { portal?: 'admin' | 'or
           )}
         </Card>
       </PageState>
+
+      {editing && (
+        <div className="modal-overlay" role="presentation" onClick={() => setEditing(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Edit staff member</h3>
+            <div className="auth-field">
+              <label>Full name</label>
+              <input
+                className="input"
+                value={editing.name}
+                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+              />
+            </div>
+            <div className="auth-field">
+              <label>Email (optional)</label>
+              <input
+                className="input"
+                type="email"
+                value={editing.email}
+                onChange={(e) => setEditing({ ...editing, email: e.target.value })}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!editing.name.trim() || patchStaff.isPending}
+                onClick={handleSaveEdit}
+              >
+                {patchStaff.isPending ? 'Saving…' : 'Save changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <InviteStaffModal
         open={modalOpen}

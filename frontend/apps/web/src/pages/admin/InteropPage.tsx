@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, PageHeader } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
 
@@ -15,7 +16,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB'
  * through an on-site bridge) and the PACS the imaging viewer reads from.
  * A device key is shown once, here, at creation; the server keeps only its hash.
  */
-export default function InteropPage() {
+export default function InteropPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const qc = useQueryClient();
   const devices = useQuery({ queryKey: ['interop', 'analysers'], queryFn: () => apiFetch<{ devices: Device[] }>('/interop/analysers') });
   const pacs = useQuery({ queryKey: ['interop', 'pacs'], queryFn: () => apiFetch<Pacs>('/interop/pacs') });
@@ -56,8 +57,10 @@ export default function InteropPage() {
 
   const current = pacs.data && pacs.data.configured ? pacs.data : null;
 
+  const Shell = portal === 'org' ? OrgPortal : AdminPortal;
+
   return (
-    <AdminPortal activePage="interop" title="Analysers & PACS">
+    <Shell activePage="interop" title="Analysers & PACS">
       <PageHeader title="Analysers & PACS" subtitle="Lab analysers that send results, and the PACS the imaging viewer reads. Results from an analyser still need a person to verify them." />
       {error && (
         <p className="banner banner-warn" role="alert" style={{ marginBottom: 12 }}>
@@ -179,6 +182,6 @@ export default function InteropPage() {
           </button>
         </form>
       </Card>
-    </AdminPortal>
+    </Shell>
   );
 }

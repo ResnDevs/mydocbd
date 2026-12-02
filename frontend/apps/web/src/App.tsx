@@ -338,6 +338,10 @@ export default function App() {
         <Route path="/org/staff" element={<AdminStaff portal="org" />} />
         <Route path="/org/roles" element={<AdminRoles portal="org" />} />
         <Route path="/org/branches" element={<AdminBranches portal="org" />} />
+        <Route path="/org/chambers" element={<AdminChambers portal="org" />} />
+        <Route path="/org/settings" element={<AdminSettings portal="org" />} />
+        <Route path="/org/interop" element={<AdminInterop portal="org" />} />
+        <Route path="/org/audit" element={<AdminAudit portal="org" />} />
         <Route path="/org/billing" element={<OrgBilling />} />
         <Route path="/org/hospital" element={<OrgBedBoard />} />
         <Route path="/org/admissions" element={<OrgAdmissions />} />

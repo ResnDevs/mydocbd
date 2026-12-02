@@ -35,6 +35,15 @@
 
 ## Log
 
+### 2026-12-02 22:48 (UTC+06:00) — Full hospital editing & direct per-staff permission editing inside Hospital Portal (`/org`)
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `backend/packages/db/src/rbac/roles.ts` — granted `chamber:read`, `chamber:administer`, `integration:administer`, and `patient:export` to `LEGACY_ROLE_PRESETS.org_owner` so hospital owners can edit chambers, hospital settings, billing policy, notification outbox, lab analysers, PACS, and data exports from `/org`.
+- ✏️ **Modified** `frontend/apps/web/src/pages/admin/{SettingsPage,ChambersPage,InteropPage,AuditPage}.tsx`, `frontend/packages/ui/src/nav-config.ts`, and `frontend/apps/web/src/App.tsx` — exposed Hospital settings (`/org/settings`), Chambers (`/org/chambers`), Analysers & PACS (`/org/interop`), and Audit logs (`/org/audit`) directly inside the Hospital Portal (`/org`).
+- ✏️ **Modified** `frontend/apps/web/src/hooks/clinical.ts`, `frontend/apps/web/src/pages/admin/StaffPage.tsx`, and `frontend/apps/web/src/pages/admin/RolesPage.tsx` — added inline staff profile editing (name/email) and per-row **Permissions** deep-links (`/org/roles?userId=...`) opening directly on that staff member's access & role grants.
+- ✅ **Verified** — `tsc --noEmit` (API & Web), `npm run build:api`, `npm run build:web`, and `npm test` (227/227).
+
 ### 2026-12-02 22:25 (UTC+06:00) — Hospital-side management of all 14 individual staff roles (`/org/staff`, `/org/roles`, `/org/branches`)
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

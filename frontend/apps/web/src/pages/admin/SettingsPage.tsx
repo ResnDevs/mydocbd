@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { TwoFactorCard } from '../../components/TwoFactorCard';
@@ -18,7 +19,7 @@ type OrgData = {
   counts: { users: number; patients: number; chambers: number };
 };
 
-export default function SettingsPage() {
+export default function SettingsPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const t = usePortalT();
   const { showToast } = useToast();
   const qc = useQueryClient();
@@ -79,20 +80,25 @@ export default function SettingsPage() {
     onError: (e) => showToast(e instanceof Error ? e.message : 'Save failed'),
   });
 
+  const Shell = portal === 'org' ? OrgPortal : AdminPortal;
+
   return (
-    <AdminPortal activePage="settings" title="Settings">
-      <PageHeader title={t('settings.title', 'Platform settings')} subtitle={org ? `${org.name} · Admin console` : 'Admin console'} />
+    <Shell activePage="settings" title={portal === 'org' ? 'Hospital settings' : 'Settings'}>
+      <PageHeader
+        title={portal === 'org' ? 'Hospital settings' : t('settings.title', 'Platform settings')}
+        subtitle={org ? `${org.name} · ${portal === 'org' ? 'Hospital Portal' : 'Admin console'}` : portal === 'org' ? 'Hospital Portal' : 'Admin console'}
+      />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         {org && (
           <div className="grid-2">
             <Card>
               <div className="card-h">
-                <h3>{t('common.clinicGroup', 'Clinic group')}</h3>
+                <h3>{portal === 'org' ? 'Hospital profile' : t('common.clinicGroup', 'Clinic group')}</h3>
                 <Badge>{org.slug}</Badge>
               </div>
               <div style={{ padding: 20 }}>
                 <div className="auth-field">
-                  <label>{t('common.orgName', 'Organization name')}</label>
+                  <label>{portal === 'org' ? 'Hospital name' : t('common.orgName', 'Organization name')}</label>
                   <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
                 </div>
                 <div className="auth-field">
@@ -150,6 +156,6 @@ export default function SettingsPage() {
           </div>
         )}
       </PageState>
-    </AdminPortal>
+    </Shell>
   );
 }

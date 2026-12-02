@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { usePatchChamber } from '../../hooks/clinical';
 import { apiFetch } from '../../lib/api';
@@ -15,7 +16,7 @@ interface ChamberRow {
   doctorName: string | null;
 }
 
-export default function ChambersPage() {
+export default function ChambersPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const patchChamber = usePatchChamber();
@@ -58,8 +59,10 @@ export default function ChambersPage() {
     );
   };
 
+  const Shell = portal === 'org' ? OrgPortal : AdminPortal;
+
   return (
-    <AdminPortal activePage="chambers" title="Chambers">
+    <Shell activePage="chambers" title="Chambers">
       <PageHeader
         title="Chambers &amp; branches"
         subtitle={`${chambers.length} location${chambers.length === 1 ? '' : 's'}`}
@@ -157,6 +160,6 @@ export default function ChambersPage() {
           </div>
         </div>
       )}
-    </AdminPortal>
+    </Shell>
   );
 }

@@ -139,7 +139,9 @@ export const orgNav: NavItem[] = [
   { id: 'staff', label: 'Staff & roles', icon: 'staff', href: '/org/staff' },
   { id: 'roles', label: 'Roles & permissions', icon: 'audit', href: '/org/roles' },
   { id: 'branches', label: 'Branches', icon: 'chambers', href: '/org/branches' },
+  { id: 'chambers', label: 'Chambers', icon: 'chambers', href: '/org/chambers' },
   { id: 'billing', label: 'Subscription', icon: 'rx', href: '/org/billing' },
+  { id: 'settings', label: 'Hospital settings', icon: 'settings', href: '/org/settings' },
   { sec: 'Hospital & Wards' },
   { id: 'hospital', label: 'Bed board', icon: 'queue', href: '/org/hospital' },
   { id: 'admissions', label: 'Admissions', icon: 'patients', href: '/org/admissions' },
@@ -163,6 +165,8 @@ export const orgNav: NavItem[] = [
   { id: 'equipment', label: 'Equipment', icon: 'settings', href: '/org/equipment' },
   { id: 'procurement', label: 'Purchasing', icon: 'billing', href: '/org/procurement' },
   { id: 'incidents', label: 'Quality & incidents', icon: 'audit', href: '/org/incidents' },
+  { id: 'interop', label: 'Analysers & PACS', icon: 'settings', href: '/org/interop' },
+  { id: 'audit', label: 'Audit logs', icon: 'audit', href: '/org/audit' },
 ];
 
 /** Diagnostic bench. Short on purpose — a technologist works one screen. */

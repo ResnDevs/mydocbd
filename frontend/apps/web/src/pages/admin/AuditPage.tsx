@@ -1,5 +1,6 @@
 import { Card, PageHeader } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { useAuditLog } from '../../hooks/clinical';
@@ -13,12 +14,13 @@ function formatTime(iso: string): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
-export default function AuditPage() {
+export default function AuditPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const t = usePortalT();
   const { data: auditEntries = [], isLoading, error, refetch } = useAuditLog(50);
+  const Shell = portal === 'org' ? OrgPortal : AdminPortal;
 
   return (
-    <AdminPortal activePage="audit" title="Audit Log">
+    <Shell activePage="audit" title="Audit Log">
       <PageHeader title={t('audit.title', 'Audit log')} subtitle={t('audit.subtitle', 'All clinical and admin actions · 90-day retention')} />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         <Card>
@@ -57,6 +59,6 @@ export default function AuditPage() {
           )}
         </Card>
       </PageState>
-    </AdminPortal>
+    </Shell>
   );
 }

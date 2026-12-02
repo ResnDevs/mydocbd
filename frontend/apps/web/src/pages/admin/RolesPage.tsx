@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Button,
@@ -63,7 +64,9 @@ function groupByDomain<T extends { domain: string }>(items: T[]) {
 
 export default function RolesPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const t = usePortalT();
-  const [tab, setTab] = useState<Tab>('roles');
+  const [searchParams] = useSearchParams();
+  const initialUserId = searchParams.get('userId');
+  const [tab, setTab] = useState<Tab>(initialUserId ? 'access' : 'roles');
   const Shell = portal === 'org' ? OrgPortal : AdminPortal;
 
   return (
@@ -81,7 +84,7 @@ export default function RolesPage({ portal = 'admin' }: { portal?: 'admin' | 'or
           { id: 'access', label: t('roles.tabAccess', 'Staff access') },
         ]}
       />
-      <div style={{ marginTop: 16 }}>{tab === 'roles' ? <RolesTab /> : <AccessTab />}</div>
+      <div style={{ marginTop: 16 }}>{tab === 'roles' ? <RolesTab /> : <AccessTab initialUserId={initialUserId} />}</div>
     </Shell>
   );
 }
@@ -440,10 +443,10 @@ function RoleEditor({
 
 /* ─────────────────────────────── Access ─────────────────────────────── */
 
-function AccessTab() {
+function AccessTab({ initialUserId }: { initialUserId?: string | null }) {
   const t = usePortalT();
   const { data: staff = [], isLoading, error, refetch } = useStaff();
-  const [userId, setUserId] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(initialUserId ?? null);
 
   return (
     <PageState loading={isLoading} error={error} onRetry={() => refetch()}>

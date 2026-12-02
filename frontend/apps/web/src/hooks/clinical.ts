@@ -408,8 +408,15 @@ export function useStaff() {
 export function usePatchStaffUser() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { id: string; active: boolean }) =>
-      apiFetch(`/admin/users/${payload.id}`, { method: 'PATCH', body: JSON.stringify({ active: payload.active }) }),
+    mutationFn: (payload: { id: string; active?: boolean; name?: string; email?: string | null }) =>
+      apiFetch(`/admin/users/${payload.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...(payload.active !== undefined && { active: payload.active }),
+          ...(payload.name !== undefined && { name: payload.name }),
+          ...(payload.email !== undefined && { email: payload.email }),
+        }),
+      }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin-staff'] });
     },

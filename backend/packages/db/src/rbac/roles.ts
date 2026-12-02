@@ -233,6 +233,7 @@ export const LEGACY_ROLE_PRESETS: Record<string, string[]> = {
     'pricelist:read', 'pricelist:administer', 'invoice:void',
     'inventory:read', 'inventory:adjust', 'inventory:administer', 'inventory:transfer',
     ...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS,
+    'chamber:read', 'chamber:administer', 'integration:administer', 'patient:export',
     'ward:read', 'ward:administer', 'bed:update',
     'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge',
     ...FRONT_DESK, 'queue:checkin',
