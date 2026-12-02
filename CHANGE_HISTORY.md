@@ -35,6 +35,15 @@
 
 ## Log
 
+### 2026-12-02 20:25 (UTC+06:00) — Fix Doctor Dashboard 500 under serverless pool & harden daily queue timezone bounds
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `backend/apps/api/src/services/queue.ts` — hardened `clinicDayBounds()` to fall back cleanly to `Asia/Dhaka` on an invalid/legacy timezone string and compute `YYYY-MM-DD` via `formatToParts` instead of relying on `en-CA` string formatting; streamlined `getQueuePayload()` from 5 queries (including 2 `Promise.all` batches and full `Patient` JSON blobs) down to 1–2 lightweight sequential queries accepting an optional `timeZoneOverride`.
+- ✏️ **Modified** `backend/apps/api/src/routes/dashboard.ts` — switched `GET /dashboard/doctor` to sequential queries (avoiding `connection_limit=1` pool contention on Vercel + Supabase), passed the chamber's clinic timezone directly to `getQueuePayload()`, used `clinicDayBounds()` for today's appointments and Rx counts, and guarded `getQueuePayload()` with error logging + graceful fallback so a queue error never bricks the entire dashboard.
+- ✏️ **Modified** `backend/packages/db/src/index.ts` — added `pool_timeout=25` alongside `connection_limit=1` in `datasourceUrl()` so concurrent page-load bursts don't hit Prisma's default 10s `P2024` pool timeout.
+- ✅ **Verified** — `tsc --noEmit` (API) exit 0; `npm run build:api` exit 0; `npm test` **227/227 passed**.
+
 ### 2026-12-02 20:03 (UTC+06:00) — Blank new prescriptions, print any old prescription for a patient, daily queue serial reset from 1 & daily patient register
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

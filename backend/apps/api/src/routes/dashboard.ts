@@ -4,7 +4,7 @@ import { prisma, Prisma } from '@connected-care/db';
 import { requireRole } from '../plugins/auth-guard.js';
 import { requirePermission } from '../plugins/permissions.js';
 import { isPlatformAdminUser } from '../lib/platform-admin.js';
-import { getQueuePayload } from '../services/queue.js';
+import { clinicDayBounds, getQueuePayload } from '../services/queue.js';
 import { deliver } from '../services/outbox.js';
 import { recordBloodDonationForDonor, syncBloodDonorFromUser } from '../services/blood-support.js';
 import { saveUpload } from '../services/storage.js';
@@ -392,57 +392,61 @@ export async function dashboardRoutes(app: FastifyInstance) {
   app.get('/dashboard/doctor', { preHandler: requireRole('doctor') }, async (request) => {
     const orgId = request.user.orgId;
     const userId = request.user.sub;
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date();
-    endOfDay.setHours(23, 59, 59, 999);
 
-    // Keep this endpoint lean: free-tier Supabase session pool is tiny (15). Prefer
-    // sequential/light queries over a wide Promise.all that exhausts connections.
+    // Keep this endpoint strictly sequential: serverless Prisma uses connection_limit=1
+    // for Supabase's session pool, so parallel queries only queue behind each other.
     const doctor = await prisma.doctorProfile.findUnique({
       where: { userId },
       select: { id: true },
     });
     const chamber = await prisma.chamber.findFirst({
       where: { organizationId: orgId, doctor: { userId } },
-      select: { id: true },
+      select: { id: true, organization: { select: { timezone: true } } },
     });
 
-    const queue = chamber ? await getQueuePayload(chamber.id) : { waiting: [], current: null };
+    const tz = chamber?.organization?.timezone || 'Asia/Dhaka';
+    const { start: startOfDay, end: endOfDay } = clinicDayBounds(tz);
 
-    // Run in two small batches (not 6-wide) to stay under Supabase session pool caps.
-    const [patientCount, pendingAppts, todayRx] = await Promise.all([
-      prisma.patient.count({ where: { organizationId: orgId } }),
-      prisma.appointmentRequest.count({
-        where: { patient: { organizationId: orgId }, status: 'pending' },
-      }),
-      doctor
-        ? prisma.prescription.count({
-            where: { doctorId: doctor.id, createdAt: { gte: startOfDay, lte: endOfDay } },
-          })
-        : Promise.resolve(0),
-    ]);
-    const [todayAppts, refillRows, unreadNotifications] = await Promise.all([
-      doctor
-        ? prisma.appointment.findMany({
-            where: {
-              doctorId: doctor.id,
-              slotAt: { gte: startOfDay, lte: endOfDay },
-              status: { in: ['confirmed', 'pending'] },
-            },
-            include: { patient: { select: { id: true, name: true } } },
-            orderBy: { slotAt: 'asc' },
-            take: 6,
-          })
-        : Promise.resolve([]),
-      prisma.refillRequest.findMany({
-        where: { organizationId: orgId, status: 'pending' },
-        include: { patient: { select: { id: true, name: true, phone: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 4,
-      }),
-      prisma.notification.count({ where: { userId, unread: true } }),
-    ]);
+    let queue: { waiting: Awaited<ReturnType<typeof getQueuePayload>>['waiting']; current: Awaited<ReturnType<typeof getQueuePayload>>['current'] } = {
+      waiting: [],
+      current: null,
+    };
+    if (chamber) {
+      try {
+        queue = await getQueuePayload(chamber.id, tz);
+      } catch (err) {
+        request.log.error(err, 'dashboard/doctor: getQueuePayload failed');
+      }
+    }
+
+    const patientCount = await prisma.patient.count({ where: { organizationId: orgId } });
+    const pendingAppts = await prisma.appointmentRequest.count({
+      where: { patient: { organizationId: orgId }, status: 'pending' },
+    });
+    const todayRx = doctor
+      ? await prisma.prescription.count({
+          where: { doctorId: doctor.id, createdAt: { gte: startOfDay, lt: endOfDay } },
+        })
+      : 0;
+    const todayAppts = doctor
+      ? await prisma.appointment.findMany({
+          where: {
+            doctorId: doctor.id,
+            slotAt: { gte: startOfDay, lt: endOfDay },
+            status: { in: ['confirmed', 'pending'] },
+          },
+          include: { patient: { select: { id: true, name: true } } },
+          orderBy: { slotAt: 'asc' },
+          take: 6,
+        })
+      : [];
+    const refillRows = await prisma.refillRequest.findMany({
+      where: { organizationId: orgId, status: 'pending' },
+      include: { patient: { select: { id: true, name: true, phone: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 4,
+    });
+    const unreadNotifications = await prisma.notification.count({ where: { userId, unread: true } });
 
     let subscription: {
       active: boolean;

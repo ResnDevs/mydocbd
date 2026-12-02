@@ -11,28 +11,50 @@ function mapStatus(s: QueueEntryStatus): 'waiting' | 'in-progress' | 'completed'
 /**
  * Compute the UTC [start, end) bounds for a calendar day (YYYY-MM-DD, or today)
  * in the clinic's IANA timezone (default Asia/Dhaka, UTC+06:00).
+ * Never throws on an invalid/legacy timezone string — falls back to Asia/Dhaka.
  */
 export function clinicDayBounds(timeZone = 'Asia/Dhaka', dateYmd?: string): { date: string; start: Date; end: Date } {
-  const tz = timeZone || 'Asia/Dhaka';
-  const ymd =
-    dateYmd && /^\d{4}-\d{2}-\d{2}$/.test(dateYmd)
-      ? dateYmd
-      : new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+  let tz = (timeZone || 'Asia/Dhaka').trim() || 'Asia/Dhaka';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+  } catch {
+    tz = 'Asia/Dhaka';
+  }
+
+  const partsOf = (d: Date) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).formatToParts(d);
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? '0');
+    return {
+      year: get('year'),
+      month: get('month'),
+      day: get('day'),
+      hour: get('hour') % 24,
+      minute: get('minute'),
+      second: get('second'),
+    };
+  };
+
+  let ymd: string;
+  if (dateYmd && /^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) {
+    ymd = dateYmd;
+  } else {
+    const nowP = partsOf(new Date());
+    ymd = `${String(nowP.year).padStart(4, '0')}-${String(nowP.month).padStart(2, '0')}-${String(nowP.day).padStart(2, '0')}`;
+  }
 
   // Determine the timezone offset at local noon on that date.
   const probe = new Date(`${ymd}T12:00:00Z`);
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(probe);
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? '0');
-  const localAsUtcMs = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'));
+  const p = partsOf(probe);
+  const localAsUtcMs = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
   const offsetMs = localAsUtcMs - probe.getTime();
 
   const startMs = Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)), 0, 0, 0) - offsetMs;
@@ -47,43 +69,34 @@ async function chamberTimezone(chamberId: string): Promise<string> {
   return chamber?.organization?.timezone || 'Asia/Dhaka';
 }
 
-export async function getQueuePayload(chamberId: string) {
+export async function getQueuePayload(chamberId: string, timeZoneOverride?: string) {
   if (!chamberId?.trim()) {
     return { paused: false, nextTokenNumber: 1, current: null, waiting: [] };
   }
 
-  const [state, tz] = await Promise.all([
-    prisma.queueState.findUnique({ where: { chamberId } }),
-    chamberTimezone(chamberId),
-  ]);
+  // Keep queries sequential and minimal so serverless connection_limit=1 never stalls.
+  const state = await prisma.queueState.findUnique({ where: { chamberId } });
+  const tz = timeZoneOverride ?? (await chamberTimezone(chamberId));
   const { start, end } = clinicDayBounds(tz);
 
-  const [entries, todayCount] = await Promise.all([
-    prisma.queueEntry.findMany({
-      where: {
-        chamberId,
-        createdAt: { gte: start, lt: end },
-        status: { in: ['waiting', 'in_progress', 'arrived'] },
-      },
-      include: { patient: true },
-      orderBy: [{ status: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
-    }),
-    prisma.queueEntry.count({
-      where: { chamberId, createdAt: { gte: start, lt: end } },
-    }),
-  ]);
+  // Single query for all of today's entries gives us waiting list, current entry,
+  // and daily serial count without extra round trips or heavy Patient JSON blobs.
+  const todayEntries = await prisma.queueEntry.findMany({
+    where: {
+      chamberId,
+      createdAt: { gte: start, lt: end },
+    },
+    include: { patient: { select: { id: true, name: true } } },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+  });
 
-  const rawCurrent = state?.currentEntryId
-    ? await prisma.queueEntry.findUnique({
-        where: { id: state.currentEntryId },
-        include: { patient: true },
-      })
+  const current = state?.currentEntryId
+    ? (todayEntries.find((e) => e.id === state.currentEntryId) ?? null)
     : null;
-  const current = rawCurrent && rawCurrent.createdAt >= start && rawCurrent.createdAt < end ? rawCurrent : null;
 
   return {
     paused: state?.paused ?? false,
-    nextTokenNumber: todayCount + 1,
+    nextTokenNumber: todayEntries.length + 1,
     current: current
       ? {
           id: current.id,
@@ -97,7 +110,7 @@ export async function getQueuePayload(chamberId: string) {
           textColor: current.textColor,
         }
       : null,
-    waiting: entries
+    waiting: todayEntries
       .filter((e) => e.status === 'waiting' || e.status === 'arrived')
       .map((e) => ({
         id: e.id,
