@@ -229,19 +229,17 @@ export const LEGACY_ROLE_PRESETS: Record<string, string[]> = {
   // decision here, where it belongs: operating the platform is not authority to
   // sign out a patient's result.
   backend_admin: PLATFORM_SUPERUSER,
-  org_owner: [
-    'pricelist:read', 'pricelist:administer', 'invoice:void',
-    'inventory:read', 'inventory:adjust', 'inventory:administer', 'inventory:transfer',
-    ...ORG_ADMIN, ...FINANCE_VIEW, ...VIEW_PATIENTS,
-    'chamber:read', 'chamber:administer', 'integration:administer', 'patient:export',
-    'ward:read', 'ward:administer', 'bed:update',
-    'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge',
-    ...FRONT_DESK, 'queue:checkin',
-    'vitals:read', 'pharmacy:read',
-    'labtest:read', 'laborder:read', 'worklist:read', 'labqc:read',
-    'imaging:read', 'blood:read', 'theatre:read', 'equipment:read',
-    'employee:read', 'attendance:read', 'cashiershift:reconcile', 'incident:create',
-  ],
+  // Hospital owners manage every facility department, workflow, and setting
+  // inside the Hospital Portal (/org). Only cross-tenant platform authority,
+  // external FHIR machine access, and doctor-only prescribing remain withheld.
+  org_owner: PERMISSION_KEYS.filter(
+    (k) =>
+      k !== 'platform:administer' &&
+      k !== 'interop:read' &&
+      k !== 'prescription:create' &&
+      k !== 'prescription:update' &&
+      k !== 'prescription:issue',
+  ),
   admin: [ 'theatre:read', 'theatre:schedule', 'theatre:administer', 'recordshare:read', 'recordshare:create', 'recordshare:revoke', 'recordshare:lookup', 'recordshare:import', 'intake:read', 'intake:review', 'vaccination:read', 'extraction:read', 'extraction:run', 'extraction:correct', 'message:read', 'message:reply', 'review:read', 'review:moderate', 'content:read', 'content:administer', 'blood:read', 'blood:administer', 'chamber:read', 'chamber:administer', 'patient:export', 'medicine:administer','prescription:void', 'prescription:resend',  'slot:administer', 'checkin:administer', 'patient:delete', 'patient:purge','pricelist:read', 'pricelist:administer', 'invoice:void', ...ORG_ADMIN, ...FRONT_DESK, ...CLINICIAN, ...BENCH, ...CASHIER, ...STORES, 'ward:read', 'ward:administer', 'bed:update', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'result:verify', 'result:release', 'labtest:administer', 'integration:administer', 'pharmacy:read', 'pharmacy:dispense', 'inventory:adjust', 'inventory:administer', 'assistant:read', 'assistant:administer'],
   doctor: [ 'chamber:read', 'recordshare:read', 'recordshare:create', 'recordshare:revoke', 'recordshare:lookup', 'recordshare:import', 'intake:read', 'intake:review', 'vaccination:read', 'extraction:read', 'extraction:run', 'extraction:correct', 'message:read', 'message:reply', 'pharmacy:read', 'pharmacy:dispense', 'assistant:read', 'assistant:administer', 'audit:read', 'audit:export', 'inventory:read', 'inventory:adjust', 'inventory:administer',...PRESCRIBING,  'appointment:create', 'appointment:update', 'appointment:cancel', 'slot:administer', 'availability:manage', 'checkin:administer', 'queue:checkin', 'queue:pause','pricelist:read', 'invoice:read', 'invoice:create', 'payment:record', ...CLINICIAN, 'ward:read', 'bed:update', 'result:verify', 'admission:read', 'admission:create', 'admission:transfer', 'admission:discharge', 'labtest:read'],
   assistant: [ 'intake:read', 'intake:review', 'vaccination:read', 'extraction:read', 'extraction:run', 'extraction:correct', 'message:read', 'message:reply', 'refill:read', 'refill:approve', 'queue:checkin', 'availability:manage', 'vitals:read','pricelist:read', ...FRONT_DESK, ...NURSING, 'labtest:read', 'laborder:read', 'laborder:create', 'laborder:update', 'specimen:collect', 'pharmacy:read', 'pharmacy:dispense', 'inventory:read', 'inventory:adjust', 'inventory:administer', 'admission:create', 'admission:transfer', 'admission:discharge', 'report:read'],

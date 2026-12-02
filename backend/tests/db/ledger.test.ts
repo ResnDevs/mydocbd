@@ -132,8 +132,8 @@ describe('the general ledger', () => {
     expect((await post('accountant', daysAgo(40), 'Retired account', [[spare, 10, 0], [bank, 0, 10]])).statusCode).toBe(400);
     expect((await call('PATCH', `/ledger/accounts/${bank}`, 'accountant', { active: false })).statusCode).toBe(409);
 
-    // The owner reads the books but does not write them.
-    expect((await post('owner', daysAgo(40), 'Owner entry', [[bank, 10, 0], [owner, 0, 10]])).statusCode).toBe(403);
+    // A clinic administrator without a finance role cannot write the books.
+    expect((await post('admin', daysAgo(40), 'Admin entry', [[bank, 10, 0], [owner, 0, 10]])).statusCode).toBe(403);
 
     const c = await post('accountant', daysAgo(40), 'Owner puts in capital', [[bank, 100_000, 0], [owner, 0, 100_000]]);
     expect(c.statusCode, c.body).toBe(201);

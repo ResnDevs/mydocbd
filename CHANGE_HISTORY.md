@@ -35,6 +35,14 @@
 
 ## Log
 
+### 2026-12-02 23:06 (UTC+06:00) — Grant full facility operational & management permissions to `org_owner` across all Hospital Portal (`/org`) modules
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `backend/packages/db/src/rbac/roles.ts` — updated `LEGACY_ROLE_PRESETS.org_owner` to include all facility operational and configuration permissions (every permission in `PERMISSION_KEYS` except `platform:administer`, `interop:read`, and doctor-only `prescription:create/update/issue`), unlocking all booking, creation, workflow, and settings controls across `/org/theatre`, `/org/critical-care`, `/org/hospital`, `/org/admissions`, `/org/wards`, `/org/register`, `/org/cashier`, `/org/pharmacy`, `/org/inventory`, `/org/lab`, `/org/lab/tests`, `/org/lab/qc`, `/org/imaging`, `/org/blood-bank`, `/org/ledger`, `/org/hr`, `/org/equipment`, `/org/procurement`, and `/org/incidents`. Because `backend/vercel.json` runs `seed-rbac.ts` on deploy, the updated `legacy_org_owner` preset reconciles automatically in production Postgres on push.
+- ✏️ **Modified** `backend/tests/db/ledger.test.ts` — updated the `POST /ledger/entries` 403 assertion from `owner` to `admin` to match full hospital-owner authority while keeping the `ledger:post` permission guard tested.
+- ✅ **Verified** — `tsc --noEmit` (API), `npm run build:api`, and `npm test` (227/227, including `rbac-catalog.test.ts`).
+
 ### 2026-12-02 22:48 (UTC+06:00) — Full hospital editing & direct per-staff permission editing inside Hospital Portal (`/org`)
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
