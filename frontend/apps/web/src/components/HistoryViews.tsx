@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { HistoryEvent } from '@connected-care/types';
 import { Badge, Card } from '@connected-care/ui';
-import { FileText, Pill, Calendar, AlertTriangle } from 'lucide-react';
+import { FileText, Pill, Calendar, AlertTriangle, Printer } from 'lucide-react';
 
 const doctorNames: Record<string, string> = {
   RA: 'Dr. Rezaul Ahmed',
@@ -10,8 +10,9 @@ const doctorNames: Record<string, string> = {
 };
 
 type View = 'timeline' | 'dossier' | 'chronicle';
+type HistoryEventWithRx = HistoryEvent & { prescriptionId?: string | null };
 
-export function HistoryViewSwitcher({ events }: { events: HistoryEvent[] }) {
+export function HistoryViewSwitcher({ events, onPrintRx }: { events: HistoryEvent[]; onPrintRx?: (prescriptionId: string) => void }) {
   const [view, setView] = useState<View>('timeline');
   const views: View[] = ['timeline', 'dossier', 'chronicle'];
   const viewNum = views.indexOf(view) + 1;
@@ -46,14 +47,14 @@ export function HistoryViewSwitcher({ events }: { events: HistoryEvent[] }) {
           Direction <b style={{ color: 'var(--color-heading)' }}>{viewNum}</b> of 3 · same patient data, three ways to read it
         </div>
       </div>
-      {view === 'timeline' && <TimelineView events={events} />}
-      {view === 'dossier' && <DossierView events={events} />}
-      {view === 'chronicle' && <ChronicleView events={events} />}
+      {view === 'timeline' && <TimelineView events={events as HistoryEventWithRx[]} onPrintRx={onPrintRx} />}
+      {view === 'dossier' && <DossierView events={events as HistoryEventWithRx[]} onPrintRx={onPrintRx} />}
+      {view === 'chronicle' && <ChronicleView events={events as HistoryEventWithRx[]} onPrintRx={onPrintRx} />}
     </>
   );
 }
 
-function TimelineView({ events }: { events: HistoryEvent[] }) {
+function TimelineView({ events, onPrintRx }: { events: HistoryEventWithRx[]; onPrintRx?: (prescriptionId: string) => void }) {
   const months = [...new Set(events.map((e) => e.monFull))];
   return (
     <div className="tl">
@@ -91,6 +92,11 @@ function TimelineView({ events }: { events: HistoryEvent[] }) {
                         </span>
                         {doctorNames[e.doc] ?? e.doc}
                       </span>
+                      {e.cat === 'rx' && e.prescriptionId && onPrintRx && (
+                        <button type="button" className="btn btn-soft btn-sm" style={{ marginLeft: 'auto' }} onClick={() => onPrintRx(e.prescriptionId!)}>
+                          <Printer size={13} /> Print Rx
+                        </button>
+                      )}
                     </div>
                     <div className="tl-summary">{e.summary}</div>
                     {e.chiefComplaints && e.chiefComplaints.length > 0 && (
@@ -149,7 +155,7 @@ function TimelineView({ events }: { events: HistoryEvent[] }) {
   );
 }
 
-function DossierView({ events }: { events: HistoryEvent[] }) {
+function DossierView({ events, onPrintRx }: { events: HistoryEventWithRx[]; onPrintRx?: (prescriptionId: string) => void }) {
   const rx = events.filter((e) => e.cat === 'rx');
   const reports = events.filter((e) => e.cat === 'report' || e.cat === 'scan');
   const visits = events.filter((e) => e.cat === 'appt' || e.cat === 'follow');
@@ -164,8 +170,13 @@ function DossierView({ events }: { events: HistoryEvent[] }) {
         <div style={{ padding: '0 0 8px' }}>
           {rx.map((e) => (
             <div key={e.id} className="dos-item" style={{ padding: '12px 20px', borderBottom: '1px solid var(--color-border)' }}>
-              <div className="dos-date">
-                {e.date} {e.mon} {e.year}
+              <div className="dos-date" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span>{e.date} {e.mon} {e.year}</span>
+                {e.prescriptionId && onPrintRx && (
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => onPrintRx(e.prescriptionId!)}>
+                    <Printer size={13} /> Print
+                  </button>
+                )}
               </div>
               <div className="dos-body">
                 <b>{e.dx}</b>
@@ -225,7 +236,7 @@ function DossierView({ events }: { events: HistoryEvent[] }) {
   );
 }
 
-function ChronicleView({ events }: { events: HistoryEvent[] }) {
+function ChronicleView({ events, onPrintRx }: { events: HistoryEventWithRx[]; onPrintRx?: (prescriptionId: string) => void }) {
   const visits = events.filter((e) => ['rx', 'appt', 'report', 'note'].includes(e.cat));
   return (
     <div className="chron-list" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -238,9 +249,16 @@ function ChronicleView({ events }: { events: HistoryEvent[] }) {
               </div>
               <div className="chron-title">{e.type}</div>
             </div>
-            <Badge variant={e.cat === 'rx' ? 'primary' : e.cat === 'report' ? 'blue' : 'mint'}>
-              {e.cat}
-            </Badge>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {e.cat === 'rx' && e.prescriptionId && onPrintRx && (
+                <button type="button" className="btn btn-soft btn-sm" onClick={() => onPrintRx(e.prescriptionId!)}>
+                  <Printer size={13} /> Print Rx
+                </button>
+              )}
+              <Badge variant={e.cat === 'rx' ? 'primary' : e.cat === 'report' ? 'blue' : 'mint'}>
+                {e.cat}
+              </Badge>
+            </div>
           </div>
           <p className="chron-summary">{e.summary}</p>
           {e.unverified && (

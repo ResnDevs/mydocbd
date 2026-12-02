@@ -180,8 +180,9 @@ export function serializePrescriptionLines(lines: PrescriptionLineRow[]) {
 
 export function serializePatientPrescription(
   rx: PrescriptionRow,
-  doctorName?: string | null,
+  doctor?: string | { name?: string | null; spec?: string | null; bmdc?: string | null; signatureUrl?: string | null } | null,
 ) {
+  const docObj = typeof doctor === 'string' ? { name: doctor } : doctor;
   return {
     id: rx.id,
     patientId: rx.patientId,
@@ -198,7 +199,10 @@ export function serializePatientPrescription(
     issuedAt: rx.issuedAt?.toISOString() ?? null,
     shareToken: rx.shareToken,
     shareUrl: rx.shareToken ? prescriptionShareUrl(rx.shareToken) : null,
-    doctorName: doctorName ?? null,
+    doctorName: docObj?.name ?? null,
+    doctorSpec: docObj?.spec ?? null,
+    doctorBmdc: docObj?.bmdc ?? null,
+    doctorSignatureUrl: docObj?.signatureUrl ?? null,
     status: rx.status,
     createdAt: rx.createdAt.toISOString(),
   };

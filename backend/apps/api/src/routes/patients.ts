@@ -582,13 +582,32 @@ export async function patientRoutes(app: FastifyInstance) {
     ]);
 
     const doctorIds = [...new Set(prescriptions.map((rx) => rx.doctorId))];
-    const doctors = doctorIds.length
-      ? await prisma.doctorProfile.findMany({
-          where: { id: { in: doctorIds } },
-          include: { user: { select: { name: true } } },
-        })
-      : [];
-    const doctorById = new Map(doctors.map((d) => [d.id, d.user.name]));
+    const [doctors, org] = await Promise.all([
+      doctorIds.length
+        ? prisma.doctorProfile.findMany({
+            where: { id: { in: doctorIds } },
+            include: { user: { select: { id: true, name: true } } },
+          })
+        : Promise.resolve([]),
+      doctorIds.length
+        ? prisma.organization.findUnique({ where: { id: request.user.orgId }, select: { settings: true } })
+        : Promise.resolve(null),
+    ]);
+    const settings = (org?.settings ?? {}) as Record<string, unknown>;
+    const doctorById = new Map(
+      doctors.map((d) => {
+        const sigKey = settings[`signature:doctor:${d.user.id}`] as string | undefined;
+        return [
+          d.id,
+          {
+            name: d.user.name,
+            spec: d.spec,
+            bmdc: d.bmdc,
+            signatureUrl: sigKey ? `/api/v1/avatars/${encodeURIComponent(sigKey)}` : null,
+          },
+        ];
+      }),
+    );
 
     const items = prescriptions.map((rx) =>
       serializePatientPrescription(rx, doctorById.get(rx.doctorId) ?? null),

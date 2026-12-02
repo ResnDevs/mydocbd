@@ -10,6 +10,7 @@ import {
   callNext,
   checkInPatient,
   completeCurrent,
+  getDailyQueueRegister,
   getQueuePayload,
   skipCurrent,
   updateQueueDiagnosis,
@@ -46,6 +47,19 @@ export async function queueRoutes(app: FastifyInstance) {
       inConsultation: payload.current ? 1 : 0,
       paused: payload.paused,
     };
+  });
+
+  /** Every day's patient serial log for a chamber (defaults to today in clinic TZ). */
+  app.get('/queue/daily', { preHandler: requireAuth }, async (request, reply) => {
+    const { chamberId, date } = request.query as { chamberId?: string; date?: string };
+    if (!chamberId?.trim()) {
+      return reply.status(400).send({
+        error: { code: 'VALIDATION', message: 'chamberId query param is required' },
+      });
+    }
+    await assertChamberInOrg(request.user.orgId, chamberId);
+    await assertChamberInBranchScope(request, chamberId);
+    return getDailyQueueRegister(chamberId.trim(), date);
   });
 
   app.post('/queue/check-in', { preHandler: requirePermission('queue:checkin') }, async (request) => {

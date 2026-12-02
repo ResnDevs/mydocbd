@@ -9,7 +9,7 @@ import { PreviousRxCard, type PreviousRx } from '../../components/PreviousRxCard
 import { VoiceInput } from '../../components/VoiceInput';
 import { VerifyQr, rxVerifyUrl } from '../../components/VerifyQr';
 import { usePortalT } from '../../context/PortalI18nContext';
-import { EMPTY_SECTIONS, fetchPatientPrescriptionDraft, issuePrescription, savePrescriptionDraft, sectionsFrom, sectionsPayload, type RxSections } from '../../lib/prescriptions';
+import { EMPTY_SECTIONS, fetchPatientPrescriptionDraft, issuePrescription, savePrescriptionDraft, sectionsEmpty, sectionsFrom, sectionsPayload, type PrescriptionDto, type RxSections } from '../../lib/prescriptions';
 import { ComplaintsCard, ExaminationCard, FollowUpCard, HistoryCard, InvestigationsCard } from '../../components/RxSectionCards';
 import { getDrugInteractionWarnings } from '../../lib/drug-interactions';
 import { CLINICAL_NOTE_TEMPLATES, deleteRxTemplate, listRxTemplates, saveRxTemplate } from '../../lib/rx-templates';
@@ -77,6 +77,7 @@ export default function PrescriptionPage() {
   const locked = issued && !correcting;
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [intakeDiagnosis, setIntakeDiagnosis] = useState<string | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<PrescriptionDto | null>(null);
   const doctorUserId = getSession()?.user?.id ?? '';
   const [templates, setTemplates] = useState(() => listRxTemplates(getSession()?.user?.id ?? ''));
   const [templateTitle, setTemplateTitle] = useState('');
@@ -86,11 +87,33 @@ export default function PrescriptionPage() {
   const { data: drugResults = [], isFetching: drugsLoading } = useDrugs(debouncedSearch, 'All', 20);
   const showDrugDropdown = search.trim().length >= 2;
 
+  const resumeSavedDraft = (draft: PrescriptionDto) => {
+    setDraftId(draft.id);
+    setDx(draft.dx?.trim() ?? '');
+    setAdvice(Array.isArray(draft.advice) ? draft.advice : []);
+    setClinicalNote(draft.clinicalNote ?? '');
+    setSections(sectionsFrom(draft));
+    setMeds(
+      draft.lines.map((l, i) => ({
+        id: `${draft.id}-${i}`,
+        name: l.name,
+        generic: l.generic ?? '—',
+        dose: l.dose,
+        timing: l.timing,
+        duration: l.duration,
+      })),
+    );
+    setPendingDraft(null);
+    showToast('Loaded saved draft');
+  };
+
   useEffect(() => {
     if (!activePatientId) return;
     let cancelled = false;
 
     (async () => {
+      // A new prescription always starts blank. Any existing unissued draft or
+      // intake diagnosis is offered explicitly rather than pre-filled.
       setDraftId(undefined);
       setDx('');
       setMeds([]);
@@ -99,10 +122,13 @@ export default function PrescriptionPage() {
       setClinicalNote('');
       setSections(EMPTY_SECTIONS);
       setIssued(false);
+      setCorrecting(false);
+      setAmendReason('');
       setShareUrl(null);
       setLastSaved(null);
       setIntakeDiagnosis(null);
       setLastIssued(null);
+      setPendingDraft(null);
 
       try {
         const { draft, queueInitialDiagnosis, lastIssued: previous } = await fetchPatientPrescriptionDraft(activePatientId);
@@ -122,36 +148,20 @@ export default function PrescriptionPage() {
         if (intakeDx) setIntakeDiagnosis(intakeDx);
 
         if (draft) {
-          setDraftId(draft.id);
-          const hasRxWork = draft.lines.length > 0 || Boolean(draft.clinicalNote?.trim());
-          const savedDx = draft.dx?.trim() ?? '';
-          setDx(intakeDx && !hasRxWork ? intakeDx : savedDx || intakeDx);
-          setAdvice(Array.isArray(draft.advice) ? draft.advice : []);
-          setClinicalNote(draft.clinicalNote ?? '');
-          setSections(sectionsFrom(draft));
-          setMeds(
-            draft.lines.map((l, i) => ({
-              id: `${draft.id}-${i}`,
-              name: l.name,
-              generic: l.generic ?? '—',
-              dose: l.dose,
-              timing: l.timing,
-              duration: l.duration,
-            })),
-          );
-          return;
+          const draftSections = sectionsFrom(draft);
+          const hasContent =
+            Boolean(draft.dx?.trim()) ||
+            draft.lines.length > 0 ||
+            (Array.isArray(draft.advice) && draft.advice.length > 0) ||
+            Boolean(draft.clinicalNote?.trim()) ||
+            !sectionsEmpty(draftSections);
+          if (hasContent) {
+            setPendingDraft(draft);
+          }
         }
-
-        if (intakeDx) {
-          setDx(intakeDx);
-          return;
-        }
-
-        const conditions = patientDetail?.conditions ?? [];
-        if (conditions.length) setDx(conditions.join(', '));
       } catch (e) {
         if (!cancelled) {
-          showToast(e instanceof Error ? e.message : 'Could not load prescription draft');
+          showToast(e instanceof Error ? e.message : 'Could not load prescription info');
         }
       }
     })();
@@ -159,7 +169,7 @@ export default function PrescriptionPage() {
     return () => {
       cancelled = true;
     };
-  }, [activePatientId, patientDetail?.conditions]);
+  }, [activePatientId]);
 
   const doctor = getSession()?.user;
   const { data: doctorProfile } = useDoctorProfile();
@@ -198,8 +208,17 @@ export default function PrescriptionPage() {
     setAdvice((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const hasDraftInput =
+    Boolean(dx.trim()) ||
+    meds.length > 0 ||
+    advice.length > 0 ||
+    Boolean(adviceDraft.trim()) ||
+    Boolean(clinicalNote.trim()) ||
+    !sectionsEmpty(sections);
+
   const persistDraft = useCallback(async () => {
     if (issued || !activePatientId) return;
+    if (!draftId && !hasDraftInput) return;
     const adviceToSave = prepareAdvice();
     setSaving(true);
     try {
@@ -219,7 +238,7 @@ export default function PrescriptionPage() {
     } finally {
       setSaving(false);
     }
-  }, [issued, draftId, activePatientId, dx, meds, clinicalNote, sections, prepareAdvice]);
+  }, [issued, draftId, hasDraftInput, activePatientId, dx, meds, clinicalNote, sections, prepareAdvice]);
 
   useEffect(() => {
     if (issued) return;
@@ -511,6 +530,26 @@ export default function PrescriptionPage() {
               </div>
             </div>
 
+            {pendingDraft && !locked && (
+              <div className="card" style={{ marginBottom: 14, padding: '12px 16px', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', borderLeft: '4px solid var(--color-primary)' }}>
+                <div style={{ fontSize: 13 }}>
+                  <strong>Saved unissued draft found</strong>
+                  <span className="muted">
+                    {' '}— {pendingDraft.lines.length} medicine{pendingDraft.lines.length === 1 ? '' : 's'}
+                    {pendingDraft.dx ? ` · Dx: ${pendingDraft.dx}` : ''}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => resumeSavedDraft(pendingDraft)}>
+                    Resume draft
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPendingDraft(null)}>
+                    Keep blank
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="rxgrid">
               <div>
                 <ComplaintsCard num={1} value={sections} onChange={setSections} locked={locked} />
@@ -521,9 +560,12 @@ export default function PrescriptionPage() {
                   <div className="sec-b">
                     <textarea className="input" rows={3} value={dx} onChange={(e) => setDx(e.target.value)} disabled={locked} placeholder={t('prescription.enterDiagnosis', 'Enter diagnosis…')} />
                     {intakeDiagnosis && !locked && (
-                      <p className="muted rx-hint">
-                        {t('prescription.intakeDxHint', 'Pre-filled from assistant intake — edit, add, or clear before issuing.')}
-                      </p>
+                      <div style={{ marginTop: 6, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>
+                        <span className="muted">Assistant intake Dx: <b>{intakeDiagnosis}</b></span>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDx(intakeDiagnosis)}>
+                          Use intake Dx
+                        </button>
+                      </div>
                     )}
                   </div>
                 </Card>

@@ -3017,7 +3017,7 @@ describe('identifiers taken from a query string or a request body', () => {
   //
   // Routes whose identifiers arrive outside the path are the gap a `:id` sweep
   // cannot see, which is why they have a section of their own.
-  const reads = ['/queue', '/queue/state', '/queue/stats'];
+  const reads = ['/queue', '/queue/state', '/queue/stats', '/queue/daily'];
 
   for (const url of reads) {
     it(`GET ${url}?chamberId=<far> discloses nothing`, async () => {

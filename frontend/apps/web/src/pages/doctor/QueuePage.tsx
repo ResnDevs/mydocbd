@@ -1,19 +1,51 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Badge, Card, PageHeader } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { PageState } from '../../components/PageState';
 import { usePortalT, usePortalLocale } from '../../context/PortalI18nContext';
 import { useChamberId, useQueueActions, useQueueState } from '../../hooks/clinical';
+import { apiFetch } from '../../lib/api';
 import { printQueueTicket } from '../../lib/queue-ticket';
 import { getSession } from '../../lib/session';
+
+type DailyRegister = {
+  date: string;
+  total: number;
+  waiting: number;
+  inProgress: number;
+  completed: number;
+  skipped: number;
+  entries: Array<{
+    id: string;
+    serial: number;
+    token: string;
+    patientId: string;
+    name: string;
+    phone: string;
+    meta: string;
+    initialDiagnosis: string | null;
+    status: 'waiting' | 'in-progress' | 'completed' | 'skipped';
+    checkedInAt: string;
+  }>;
+};
+
+const todayYmd = () => new Date().toLocaleDateString('en-CA');
 
 export default function QueuePage() {
   const t = usePortalT();
   const isBn = usePortalLocale() === 'bn';
-  const { chamberName } = useChamberId();
+  const { chamberId, chamberName } = useChamberId();
   const { data, isLoading, error, refetch } = useQueueState();
   const { callNext, complete, skip } = useQueueActions();
   const doctorName = getSession()?.user?.name;
+  const [registerDate, setRegisterDate] = useState(todayYmd);
+  const daily = useQuery({
+    queryKey: ['queue-daily', chamberId, registerDate],
+    queryFn: () => apiFetch<DailyRegister>(`/queue/daily?chamberId=${encodeURIComponent(chamberId!)}&date=${encodeURIComponent(registerDate)}`),
+    enabled: Boolean(chamberId),
+  });
 
   const current = data?.current;
   const waiting = data?.waiting ?? [];
@@ -113,6 +145,71 @@ export default function QueuePage() {
             })
           )}
         </Card>
+        {chamberId && (
+          <Card style={{ marginTop: 18 }}>
+            <div className="card-h" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div>
+                <h3>{t('queue.dailyRegister', 'Daily patient register')}</h3>
+                {daily.data && (
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    {daily.data.total} total · {daily.data.completed} completed · {daily.data.waiting} waiting · {daily.data.skipped} skipped
+                  </span>
+                )}
+              </div>
+              <input
+                type="date"
+                className="input"
+                aria-label="Register date"
+                style={{ width: 160 }}
+                value={registerDate}
+                onChange={(e) => setRegisterDate(e.target.value)}
+              />
+            </div>
+            {daily.isLoading ? (
+              <p className="text-muted" style={{ padding: 20 }}>Loading…</p>
+            ) : !daily.data?.entries.length ? (
+              <p className="text-muted" style={{ padding: 20 }}>No patients checked in on {registerDate}.</p>
+            ) : (
+              <div className="cc-table-wrap">
+                <table className="cc-table">
+                  <thead>
+                    <tr>
+                      <th>Serial</th>
+                      <th>Patient</th>
+                      <th>Check-in</th>
+                      <th>Status</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {daily.data.entries.map((entry) => (
+                      <tr key={entry.id}>
+                        <td><strong>#{entry.serial}</strong> <span className="muted">({entry.token})</span></td>
+                        <td>
+                          <strong>{entry.name}</strong>
+                          <div className="muted" style={{ fontSize: 12 }}>
+                            {entry.phone} · {entry.meta}
+                            {entry.initialDiagnosis ? ` · Dx: ${entry.initialDiagnosis}` : ''}
+                          </div>
+                        </td>
+                        <td className="muted">{new Date(entry.checkedInAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+                        <td>
+                          <Badge variant={entry.status === 'completed' ? 'success' : entry.status === 'in-progress' ? 'blue' : entry.status === 'waiting' ? 'yellow' : 'muted'}>
+                            {entry.status}
+                          </Badge>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                          <Link to={`/app/patients/${entry.patientId}`} className="btn btn-ghost btn-sm">History</Link>
+                          <Link to={`/app/prescribe/${entry.patientId}`} className="btn btn-soft btn-sm" style={{ marginLeft: 4 }}>Prescribe</Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        )}
       </PageState>
     </DoctorPortal>
   );

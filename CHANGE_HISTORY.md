@@ -35,6 +35,19 @@
 
 ## Log
 
+### 2026-12-02 20:03 (UTC+06:00) — Blank new prescriptions, print any old prescription for a patient, daily queue serial reset from 1 & daily patient register
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `frontend/apps/web/src/pages/doctor/PrescriptionPage.tsx` — new prescriptions at `/app/prescribe/:patientId` now always start completely blank (no auto-loading stale drafts, no auto-filling old conditions or intake Dx, and no auto-saving while untouched). If a non-empty unissued draft exists, a compact **Saved unissued draft found** banner offers explicit **Resume draft** / **Keep blank** buttons; intake Dx is offered as a one-tap **Use intake Dx** chip.
+- ✏️ **Modified** `backend/apps/api/src/lib/patient-medical.ts`, `backend/apps/api/src/routes/patients.ts`, and `backend/apps/api/src/routes/prescriptions.ts` — included the original prescribing doctor's `doctorName`, `doctorSpec`, `doctorBmdc`, and `doctorSignatureUrl` in `GET /patients/:id/prescriptions` and `GET /prescriptions/:id`.
+- ✏️ **Modified** `frontend/apps/web/src/pages/doctor/PatientHistoryPage.tsx` and `frontend/apps/web/src/components/HistoryViews.tsx` — added a **Past prescriptions** card listing every issued prescription for the patient (across all doctors in the clinic) with a **Print** button, plus **Print Rx** buttons on every prescription card in Timeline, Split Dossier, and Visit Chronicle views, rendering `<PrescriptionPrintDoc>` with the original prescribing doctor's credentials and signature.
+- ✏️ **Modified** `backend/apps/api/src/services/queue.ts` and `backend/apps/api/src/routes/queue.ts` — every doctor's chamber now starts daily patient serials from **1** (`A-1`, `A-2`, …) each day in the clinic's timezone (`clinicDayBounds`, row-locked on `QueueState`), live queue/call-next scopes to today's entries, and all previous days' check-ins remain permanently recorded and queryable via `GET /queue/daily?chamberId=...&date=YYYY-MM-DD`.
+- ✏️ **Modified** `frontend/apps/web/src/pages/doctor/QueuePage.tsx` — added the **Daily patient register** card with a date picker showing every day's serial list and status totals.
+- ➕ **Added** `backend/tests/db/queue-daily.test.ts` and updated `backend/tests/db/cross-tenant.test.ts` (`/queue/daily`) and `docs/endpoint-inventory.md` (668 endpoints, 0 unresolved).
+- ✅ **Verified** — `tsc --noEmit` (API & Web) exit 0; `npm run build:api && npm run build:web` exit 0; `vitest` (`queue-daily.test.ts`, `prescription-sections.test.ts`) **5/5 passed** against `cc_check`.
+- ⚠️ **Notes** — Uncommitted and not pushed; commit and push to `resndevs` to deploy to Vercel.
+
 ### 2026-12-02 19:29 (UTC+06:00) — Android equipment downtime parity, regenerated inventories, full repo verification pass
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

@@ -775,7 +775,24 @@ export async function prescriptionRoutes(app: FastifyInstance) {
       },
     });
     if (!rx) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Prescription not found' } });
-    return { ...serializeRx(rx), amends: rx.amends, amendedBy: rx.amendedBy };
+    const [doctor, org] = await Promise.all([
+      prisma.doctorProfile.findUnique({
+        where: { id: rx.doctorId },
+        include: { user: { select: { id: true, name: true } } },
+      }),
+      prisma.organization.findUnique({ where: { id: request.user.orgId }, select: { settings: true } }),
+    ]);
+    const settings = (org?.settings ?? {}) as Record<string, unknown>;
+    const sigKey = doctor?.user ? (settings[`signature:doctor:${doctor.user.id}`] as string | undefined) : undefined;
+    return {
+      ...serializeRx(rx),
+      amends: rx.amends,
+      amendedBy: rx.amendedBy,
+      doctorName: doctor?.user.name ?? null,
+      doctorSpec: doctor?.spec ?? null,
+      doctorBmdc: doctor?.bmdc ?? null,
+      doctorSignatureUrl: sigKey ? `/api/v1/avatars/${encodeURIComponent(sigKey)}` : null,
+    };
   });
 
   // ---------------------------------------------------- Refill requests (clinic side)

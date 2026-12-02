@@ -8,28 +8,82 @@ function mapStatus(s: QueueEntryStatus): 'waiting' | 'in-progress' | 'completed'
   return 'skipped';
 }
 
+/**
+ * Compute the UTC [start, end) bounds for a calendar day (YYYY-MM-DD, or today)
+ * in the clinic's IANA timezone (default Asia/Dhaka, UTC+06:00).
+ */
+export function clinicDayBounds(timeZone = 'Asia/Dhaka', dateYmd?: string): { date: string; start: Date; end: Date } {
+  const tz = timeZone || 'Asia/Dhaka';
+  const ymd =
+    dateYmd && /^\d{4}-\d{2}-\d{2}$/.test(dateYmd)
+      ? dateYmd
+      : new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+
+  // Determine the timezone offset at local noon on that date.
+  const probe = new Date(`${ymd}T12:00:00Z`);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(probe);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? '0');
+  const localAsUtcMs = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'));
+  const offsetMs = localAsUtcMs - probe.getTime();
+
+  const startMs = Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)), 0, 0, 0) - offsetMs;
+  return { date: ymd, start: new Date(startMs), end: new Date(startMs + 86_400_000) };
+}
+
+async function chamberTimezone(chamberId: string): Promise<string> {
+  const chamber = await prisma.chamber.findUnique({
+    where: { id: chamberId },
+    select: { organization: { select: { timezone: true } } },
+  });
+  return chamber?.organization?.timezone || 'Asia/Dhaka';
+}
+
 export async function getQueuePayload(chamberId: string) {
   if (!chamberId?.trim()) {
     return { paused: false, nextTokenNumber: 1, current: null, waiting: [] };
   }
 
-  const state = await prisma.queueState.findUnique({ where: { chamberId } });
-  const entries = await prisma.queueEntry.findMany({
-    where: { chamberId, status: { in: ['waiting', 'in_progress', 'arrived'] } },
-    include: { patient: true },
-    orderBy: [{ status: 'asc' }, { sortOrder: 'asc' }],
-  });
+  const [state, tz] = await Promise.all([
+    prisma.queueState.findUnique({ where: { chamberId } }),
+    chamberTimezone(chamberId),
+  ]);
+  const { start, end } = clinicDayBounds(tz);
 
-  const current = state?.currentEntryId
+  const [entries, todayCount] = await Promise.all([
+    prisma.queueEntry.findMany({
+      where: {
+        chamberId,
+        createdAt: { gte: start, lt: end },
+        status: { in: ['waiting', 'in_progress', 'arrived'] },
+      },
+      include: { patient: true },
+      orderBy: [{ status: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
+    }),
+    prisma.queueEntry.count({
+      where: { chamberId, createdAt: { gte: start, lt: end } },
+    }),
+  ]);
+
+  const rawCurrent = state?.currentEntryId
     ? await prisma.queueEntry.findUnique({
         where: { id: state.currentEntryId },
         include: { patient: true },
       })
     : null;
+  const current = rawCurrent && rawCurrent.createdAt >= start && rawCurrent.createdAt < end ? rawCurrent : null;
 
   return {
     paused: state?.paused ?? false,
-    nextTokenNumber: state?.nextTokenNumber ?? 1,
+    nextTokenNumber: todayCount + 1,
     current: current
       ? {
           id: current.id,
@@ -59,6 +113,39 @@ export async function getQueuePayload(chamberId: string) {
   };
 }
 
+export async function getDailyQueueRegister(chamberId: string, dateYmd?: string) {
+  const tz = await chamberTimezone(chamberId);
+  const { date, start, end } = clinicDayBounds(tz, dateYmd);
+  const rows = await prisma.queueEntry.findMany({
+    where: { chamberId, createdAt: { gte: start, lt: end } },
+    include: { patient: { select: { id: true, name: true, phone: true } } },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+  });
+
+  const entries = rows.map((e, idx) => ({
+    id: e.id,
+    serial: idx + 1,
+    token: e.token,
+    patientId: e.patientId,
+    name: e.patient.name,
+    phone: e.patient.phone,
+    meta: e.meta,
+    initialDiagnosis: e.initialDiagnosis,
+    status: mapStatus(e.status),
+    checkedInAt: e.createdAt.toISOString(),
+  }));
+
+  return {
+    date,
+    total: entries.length,
+    waiting: entries.filter((e) => e.status === 'waiting').length,
+    inProgress: entries.filter((e) => e.status === 'in-progress').length,
+    completed: entries.filter((e) => e.status === 'completed').length,
+    skipped: entries.filter((e) => e.status === 'skipped').length,
+    entries,
+  };
+}
+
 export async function broadcastQueue(chamberId: string) {
   const payload = await getQueuePayload(chamberId);
   await publishQueueUpdate(chamberId, { type: 'queue.updated', payload });
@@ -73,42 +160,60 @@ export async function checkInPatient(
 ) {
   const vitals = options?.vitals;
   const initialDiagnosis = options?.initialDiagnosis;
-  const state = await prisma.queueState.findUnique({ where: { chamberId } });
+  const [state, patient, tz] = await Promise.all([
+    prisma.queueState.findUnique({ where: { chamberId } }),
+    prisma.patient.findFirst({ where: { id: patientId, organizationId: orgId } }),
+    chamberTimezone(chamberId),
+  ]);
   if (!state) throw Object.assign(new Error('Queue not found'), { statusCode: 404 });
-
-  const patient = await prisma.patient.findFirst({ where: { id: patientId, organizationId: orgId } });
   if (!patient) throw Object.assign(new Error('Patient not found'), { statusCode: 404 });
 
-  const token = `A-${state.nextTokenNumber}`;
-  await prisma.$transaction([
-    prisma.queueEntry.create({
+  const { start, end } = clinicDayBounds(tz);
+
+  // Lock the chamber's QueueState row so two concurrent check-ins never take
+  // the same daily serial. Every day starts fresh from serial 1 (A-1, A-2, ...),
+  // while all previous days' QueueEntry rows stay recorded in the database.
+  const token = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "QueueState" WHERE "chamberId" = ${chamberId} FOR UPDATE`;
+    const todayCount = await tx.queueEntry.count({
+      where: { chamberId, createdAt: { gte: start, lt: end } },
+    });
+    const serial = todayCount + 1;
+    const nextToken = `A-${serial}`;
+    await tx.queueEntry.create({
       data: {
         chamberId,
         patientId,
-        token,
+        token: nextToken,
+        sortOrder: serial,
         meta: `${patient.age}${patient.sex} · ${patient.blood}`,
         status: 'waiting',
         vitals: vitals ?? undefined,
         initialDiagnosis: initialDiagnosis ?? undefined,
       },
-    }),
-    prisma.queueState.update({
+    });
+    await tx.queueState.update({
       where: { chamberId },
-      data: { nextTokenNumber: state.nextTokenNumber + 1 },
-    }),
-  ]);
+      data: { nextTokenNumber: serial + 1 },
+    });
+    return nextToken;
+  });
 
   await broadcastQueue(chamberId);
   return { token };
 }
 
 export async function callNext(chamberId: string) {
-  const state = await prisma.queueState.findUnique({ where: { chamberId } });
+  const [state, tz] = await Promise.all([
+    prisma.queueState.findUnique({ where: { chamberId } }),
+    chamberTimezone(chamberId),
+  ]);
   if (!state) throw Object.assign(new Error('Queue not found'), { statusCode: 404 });
 
+  const { start, end } = clinicDayBounds(tz);
   const next = await prisma.queueEntry.findFirst({
-    where: { chamberId, status: 'waiting' },
-    orderBy: { sortOrder: 'asc' },
+    where: { chamberId, status: 'waiting', createdAt: { gte: start, lt: end } },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     include: { patient: true },
   });
   if (!next) return null;

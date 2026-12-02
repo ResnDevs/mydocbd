@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
-import { AlertTriangle, ChevronLeft, Phone, Video } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, Phone, Printer, Video } from 'lucide-react';
 import { Badge, Card, Grid, Row, Stack, useToast } from '@connected-care/ui';
 import { apiFetch } from '../../lib/api';
+import { PrescriptionPrintDoc, printPrescription } from '../../components/PrescriptionPrintDoc';
+import { rxVerifyUrl } from '../../components/VerifyQr';
+import { sectionsFrom, type PrescriptionDto } from '../../lib/prescriptions';
+import { useAuthedImage } from '../../hooks/useAuthedImage';
 
 type IntakeRow = {
   id: string;
@@ -16,7 +20,17 @@ type IntakeRow = {
   status: string;
   createdAt: string;
 };
-import { useAppointments, usePatient, usePatientFamily, usePatientHistory, usePatientMessages, useRecordVitals, useSendPatientMessage, useVitalsHistory } from '../../hooks/clinical';
+
+type IssuedPrescription = PrescriptionDto & {
+  issuedAt?: string | null;
+  createdAt?: string;
+  doctorName?: string | null;
+  doctorSpec?: string | null;
+  doctorBmdc?: string | null;
+  doctorSignatureUrl?: string | null;
+};
+
+import { useAppointments, useChamberId, useDoctorProfile, usePatient, usePatientFamily, usePatientHistory, usePatientMessages, useRecordVitals, useSendPatientMessage, useVitalsHistory } from '../../hooks/clinical';
 import { PageState } from '../../components/PageState';
 import { HistoryViewSwitcher } from '../../components/HistoryViews';
 import { ReferralsConsentsPanel } from '../../components/ReferralsConsentsPanel';
@@ -41,17 +55,42 @@ export default function PatientHistoryPage() {
   const [notes, setNotes] = useState('');
   const [reply, setReply] = useState('');
   const [openReport, setOpenReport] = useState<string | null>(null);
+  const [printingRx, setPrintingRx] = useState<IssuedPrescription | null>(null);
 
   const { data: patient, isLoading: patientLoading, error: patientError } = usePatient(id);
   const { data: familyMembers = [] } = usePatientFamily(id);
   const { data: events = [], isLoading: historyLoading, error: historyError } = usePatientHistory(id);
   const { data: vitalsData } = useVitalsHistory(id);
+  const { data: doctorProfile } = useDoctorProfile();
+  const { letterheadName, letterheadLogoUrl, letterheadAddress } = useChamberId();
+  const letterheadLogoSrc = useAuthedImage(letterheadLogoUrl);
+  const printSigSrc = useAuthedImage(printingRx?.doctorSignatureUrl);
+  const { data: pastPrescriptions = [] } = useQuery<IssuedPrescription[]>({
+    queryKey: ['patient-prescriptions', id],
+    queryFn: async () => {
+      const res = await apiFetch<{ items?: IssuedPrescription[] } | IssuedPrescription[]>(`/patients/${id}/prescriptions?limit=50`);
+      return Array.isArray(res) ? res : (res.items ?? []);
+    },
+  });
   const { data: reports = [] } = useQuery<
     Array<{ id: string; type: string; labSource: string | null; createdAt: string }>
   >({
     queryKey: ['patient-reports', id],
     queryFn: () => apiFetch(`/patients/${id}/reports`),
   });
+
+  const handlePrintOldRx = async (rxOrId: IssuedPrescription | string) => {
+    try {
+      const rx =
+        typeof rxOrId === 'string'
+          ? (pastPrescriptions.find((p) => p.id === rxOrId) ?? (await apiFetch<IssuedPrescription>(`/prescriptions/${rxOrId}`)))
+          : rxOrId;
+      setPrintingRx(rx);
+      requestAnimationFrame(() => setTimeout(() => void printPrescription(), 250));
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not load prescription to print');
+    }
+  };
   const { data: intakeForms = [] } = useQuery<IntakeRow[]>({
     queryKey: ['patient-intake', id],
     queryFn: () => apiFetch<IntakeRow[]>(`/patients/${id}/intake`),
@@ -333,10 +372,81 @@ export default function PatientHistoryPage() {
           </div>
         </Card>
 
+        <Card>
+          <div className="card-h">
+            <h3>{t('patientHistory.pastPrescriptions', 'Past prescriptions')}</h3>
+            <Badge variant="primary">{pastPrescriptions.length}</Badge>
+          </div>
+          {pastPrescriptions.length === 0 ? (
+            <p className="qrow-empty">
+              {t('patientHistory.noPastRx', 'No issued prescriptions yet.')}
+            </p>
+          ) : (
+            <Stack gap={2} className="card-pad">
+              {pastPrescriptions.map((rx) => {
+                const rxDate = rx.issuedAt || rx.createdAt;
+                return (
+                  <div key={rx.id} className="qrow">
+                    <div className="grow">
+                      <div className="nm">
+                        {rx.dx?.trim() || 'Prescription'}
+                        {rx.doctorName ? <span className="muted" style={{ fontWeight: 400 }}> · {rx.doctorName}</span> : null}
+                      </div>
+                      <div className="meta">
+                        {rxDate ? new Date(rxDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}
+                        {rx.lines?.length ? ` · ${rx.lines.map((l) => l.name).join(', ')}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-soft btn-sm" onClick={() => void handlePrintOldRx(rx)}>
+                        <Printer size={14} /> {t('common.print', 'Print')}
+                      </button>
+                      {rx.shareUrl ? (
+                        <a className="btn btn-ghost btn-sm" href={rx.shareUrl} target="_blank" rel="noreferrer">
+                          Verify link
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </Stack>
+          )}
+        </Card>
+
         <PageState loading={patientLoading || historyLoading} error={patientError ?? historyError}>
-          <HistoryViewSwitcher events={events as never[]} />
+          <HistoryViewSwitcher events={events as never[]} onPrintRx={(rxId) => void handlePrintOldRx(rxId)} />
         </PageState>
       </div>
+      {printingRx && patient && (
+        <PrescriptionPrintDoc
+          doctorName={printingRx.doctorName ?? 'Doctor'}
+          doctorSpec={printingRx.doctorSpec ?? 'Physician'}
+          doctorBmdc={printingRx.doctorBmdc ?? undefined}
+          signatureUrl={printSigSrc}
+          clinicName={letterheadName ?? doctorProfile?.organizationName ?? undefined}
+          clinicAddress={letterheadAddress}
+          clinicLogoUrl={letterheadLogoSrc}
+          patientName={patient.name}
+          patientMeta={`${patient.age}y ${patient.sex} · ${patient.blood}`}
+          patientId={id}
+          date={new Date(printingRx.issuedAt || printingRx.createdAt || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+          issuedAt={printingRx.issuedAt ?? null}
+          dx={printingRx.dx ?? ''}
+          meds={(printingRx.lines ?? []).map((l) => ({
+            name: l.name,
+            generic: l.generic ?? undefined,
+            dose: l.dose,
+            timing: l.timing,
+            duration: l.duration,
+          }))}
+          advice={Array.isArray(printingRx.advice) ? printingRx.advice : []}
+          clinicalNote={printingRx.clinicalNote ?? undefined}
+          sections={sectionsFrom(printingRx)}
+          allergies={allergies}
+          verifyUrl={rxVerifyUrl(printingRx.shareUrl)}
+        />
+      )}
     </DoctorPortal>
   );
 }
