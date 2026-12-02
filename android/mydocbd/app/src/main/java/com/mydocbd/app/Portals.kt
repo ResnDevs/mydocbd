@@ -1,8 +1,12 @@
 package com.mydocbd.app
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.Help
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.remember
@@ -274,7 +278,7 @@ fun assistantDestinations(c: AppContainer): List<PortalDestination> = listOf(
     },
     PortalDestination("desk_admissions", "Admissions", Icons.Filled.People) { AdmissionsScreen(c.dynamic) },
 
-    list("desk_billing", "Billing", Icons.Filled.ReceiptLong, ListSpec(
+    list("desk_billing", "Billing", Icons.AutoMirrored.Filled.ReceiptLong, ListSpec(
         path = "desk/billing",
         title = listOf("patient.name", "patientName", "name"),
         subtitle = listOf("status", "method"),
@@ -435,7 +439,7 @@ fun orgDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("org_chambers", "Chambers", Icons.Filled.Store) {
         ChambersScreen(c.dynamic)
     },
-    obj("org_billing", "Subscription", Icons.Filled.ReceiptLong, "org/billing", c),
+    obj("org_billing", "Subscription", Icons.AutoMirrored.Filled.ReceiptLong, "org/billing", c),
     PortalDestination("org_settings", "Hospital settings", Icons.Filled.Settings) {
         HospitalSettingsScreen(c.dynamic)
     },
@@ -506,7 +510,7 @@ fun orgDestinations(c: AppContainer): List<PortalDestination> = listOf(
         meta = listOf("sentAt", "createdAt"),
         emptyTitle = "No queued or sent messages",
     ), c),
-    list("org_audit", "Audit log", Icons.Filled.FactCheck, auditSpec, c),
+    list("org_audit", "Audit log", Icons.AutoMirrored.Filled.FactCheck, auditSpec, c),
 
     PortalDestination("org_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help, section = "Account") {
         HelpScreen(c.dynamic, Portals.ORG)
@@ -528,7 +532,7 @@ fun labDestinations(c: AppContainer): List<PortalDestination> = listOf(
         searchHint = "Test name or code",
         emptyTitle = "Catalogue is empty",
     ), c, bottom = true),
-    list("lab_orders", "All orders", Icons.Filled.ListAlt, labOrdersSpec, c, bottom = true),
+    list("lab_orders", "All orders", Icons.AutoMirrored.Filled.ListAlt, labOrdersSpec, c, bottom = true),
     list("lab_qc", "Quality control", Icons.Filled.Checklist, ListSpec(
         path = "lab/qc/lots",
         collection = "lots",
@@ -547,7 +551,7 @@ fun labDestinations(c: AppContainer): List<PortalDestination> = listOf(
         HospitalBoardScreen(c.dynamic, canWrite = false)
     },
 
-    list("lab_invoices", "Invoices", Icons.Filled.ReceiptLong, ListSpec(
+    list("lab_invoices", "Invoices", Icons.AutoMirrored.Filled.ReceiptLong, ListSpec(
         path = "invoices",
         title = listOf("number", "invoiceNumber", "patient.name"),
         subtitle = listOf("status"),
@@ -642,7 +646,7 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
         trailing = listOf("amountBdt", "amount"),
         emptyTitle = "No payments",
     ), c),
-    list("admin_invoices", "Invoices", Icons.Filled.ReceiptLong, ListSpec(
+    list("admin_invoices", "Invoices", Icons.AutoMirrored.Filled.ReceiptLong, ListSpec(
         path = "invoices",
         title = listOf("number", "invoiceNumber", "patient.name"),
         subtitle = listOf("status"),
@@ -671,7 +675,7 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("admin_admissions", "Admissions", Icons.Filled.Hotel) { AdmissionsScreen(c.dynamic) },
     PortalDestination("admin_wards", "Wards & beds", Icons.Filled.MeetingRoom) { WardsScreen(c.dynamic) },
 
-    list("admin_audit", "Audit log", Icons.Filled.FactCheck, auditSpec, c, section = "Safety"),
+    list("admin_audit", "Audit log", Icons.AutoMirrored.Filled.FactCheck, auditSpec, c, section = "Safety"),
     PortalDestination("admin_flags", "Feature flags", Icons.Filled.Flag) { FeatureFlagsScreen(c.dynamic) },
 
     obj("admin_org", "Organization", Icons.Filled.CorporateFare, "admin/organization", c, section = "System"),
@@ -697,7 +701,7 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
         HospitalSettingsScreen(c.dynamic)
     },
     obj("admin_theme", "Theme & branding", Icons.Filled.Palette, "admin/theme", c),
-    obj("admin_content", "Website content", Icons.Filled.Article, "admin/content", c),
+    obj("admin_content", "Website content", Icons.AutoMirrored.Filled.Article, "admin/content", c),
     obj("admin_apimap", "API map", Icons.Filled.Hub, "admin/api-map", c),
     *hospitalModules(c, "admin", HospitalModule.entries.toSet()).toTypedArray(),
     PortalDestination("admin_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) { HelpScreen(c.dynamic, Portals.ADMIN) },
@@ -803,7 +807,7 @@ fun backendDestinations(c: AppContainer): List<PortalDestination> = listOf(
         AdmissionsScreen(c.dynamic, canWrite = false)
     },
 
-    list("backend_audit", "Audit log", Icons.Filled.FactCheck, auditSpec, c, section = "Safety"),
+    list("backend_audit", "Audit log", Icons.AutoMirrored.Filled.FactCheck, auditSpec, c, section = "Safety"),
     list("backend_logins", "Login logs", Icons.Filled.History, ListSpec(
         path = "platform/login-logs",
         title = listOf("contact", "user.name", "userName", "email", "phone"),

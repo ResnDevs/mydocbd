@@ -35,6 +35,13 @@
 
 ## Log
 
+### 2026-12-03 00:16 (UTC+06:00) — Android 1.6.0 version bump & zero-warning `Portals.kt` AutoMirrored icons
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/Portals.kt` — replaced the remaining 9 deprecated `Icons.Filled.{ReceiptLong,FactCheck,ListAlt,Article}` references with `Icons.AutoMirrored.Filled.*` so `:app:compileDebugKotlin` compiles with zero warnings.
+- ✏️ **Modified** `android/mydocbd/app/build.gradle.kts` — bumped `versionCode` `7` → `8` and `versionName` `"1.5.0"` → `"1.6.0"` for the new signed Hospital Portal release APK (`releases/MyDocBD-1.6.0.apk`).
+
 ### 2026-12-02 23:58 (UTC+06:00) — Native Android Hospital Portal management screens (14-role staff, roles/permissions, settings, branches, chambers) & RBAC/staff tests
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
