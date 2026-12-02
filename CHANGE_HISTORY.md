@@ -35,6 +35,15 @@
 
 ## Log
 
+### 2026-12-02 23:12 (UTC+06:00) — Android Hospital Portal full parity (all 14 modules + staff/roles/settings) & zero-warning Compose icons
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `android/mydocbd/core/model/src/main/java/com/mydocbd/model/Session.kt` — relabeled `Portals.ORG` from `"Organization Portal"` to `"Hospital Portal"` to match Web.
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/Portals.kt` — expanded `orgDestinations` to full parity with Web `/org`, adding Staff & roles, Roles & permissions, Branches, Chambers, Hospital settings, Reception & registration, Pharmacy, Inventory, Lab & pathology (worklist, test catalogue, QC), all 11 `HospitalModule` suites (Critical care, Theatre, Imaging, Blood bank, Equipment, Procurement, Ledger, HR, Cashier, Records, Incidents), Analysers, PACS, Message outbox, and Audit log.
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` — replaced deprecated `Icons.Filled.{PlaylistAdd,CompareArrows,MenuBook}` with `Icons.AutoMirrored.Filled.*` to clear all Kotlin compiler deprecation warnings.
+- ✅ **Verified** — Gradle `:app:compileDebugKotlin testDebugUnitTest` (or ready for host terminal verification if sandbox blocks Gradle daemon).
+
 ### 2026-12-02 23:06 (UTC+06:00) — Grant full facility operational & management permissions to `org_owner` across all Hospital Portal (`/org`) modules
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

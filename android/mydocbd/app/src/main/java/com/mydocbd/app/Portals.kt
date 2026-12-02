@@ -402,10 +402,10 @@ fun patientDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("patient_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) { HelpScreen(c.dynamic, Portals.PATIENT) },
 )
 
-/* ── organization ──────────────────────────────────────────────────────────── */
+/* ── hospital / organization ───────────────────────────────────────────────── */
 
 fun orgDestinations(c: AppContainer): List<PortalDestination> = listOf(
-    obj("org_dashboard", "Dashboard", Icons.Filled.Dashboard, "org/overview", c, section = "Organization", bottom = true),
+    obj("org_dashboard", "Dashboard", Icons.Filled.Dashboard, "org/overview", c, section = "Hospital Management", bottom = true),
     list("org_activity", "Activity", Icons.Filled.BarChart, ListSpec(
         path = "org/activity",
         title = listOf("doctor.name", "doctorName", "name", "label"),
@@ -419,15 +419,101 @@ fun orgDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("org_doctors", "Doctors", Icons.Filled.MedicalServices, showInBottomNav = true) {
         OrgDoctorsScreen(c.dynamic)
     },
-    obj("org_billing", "Billing", Icons.Filled.ReceiptLong, "org/billing", c),
+    PortalDestination("org_staff", "Staff & roles", Icons.Filled.Badge) {
+        AdminStaffScreen(c.dynamic)
+    },
+    list("org_roles", "Roles & permissions", Icons.Filled.AdminPanelSettings, ListSpec(
+        path = "admin/roles",
+        title = listOf("name"),
+        subtitle = listOf("description", "baseRole"),
+        trailing = listOf("holders"),
+        searchable = true,
+        emptyTitle = "No roles configured",
+    ), c),
+    list("org_branches", "Branches", Icons.Filled.Business, ListSpec(
+        path = "branches",
+        collection = "branches",
+        title = listOf("name"),
+        subtitle = listOf("address", "code"),
+        emptyTitle = "No branches configured",
+    ), c),
+    list("org_chambers", "Chambers", Icons.Filled.Store, ListSpec(
+        path = "admin/chambers",
+        title = listOf("name"),
+        subtitle = listOf("address", "city"),
+        meta = listOf("schedule"),
+        emptyTitle = "No chambers configured",
+    ), c),
+    obj("org_billing", "Subscription", Icons.Filled.ReceiptLong, "org/billing", c),
+    obj("org_settings", "Hospital settings", Icons.Filled.Settings, "admin/settings", c),
 
-    PortalDestination("org_hospital", "Bed board", Icons.Filled.Hotel, section = "Hospital", showInBottomNav = true) {
+    PortalDestination("org_hospital", "Bed board", Icons.Filled.Hotel, section = "Wards & Beds", showInBottomNav = true) {
         HospitalBoardScreen(c.dynamic)
     },
     PortalDestination("org_admissions", "Admissions", Icons.Filled.People, showInBottomNav = true) {
         AdmissionsScreen(c.dynamic)
     },
     PortalDestination("org_wards", "Wards & beds", Icons.Filled.MeetingRoom) { WardsScreen(c.dynamic) },
+
+    PortalDestination("org_register", "Reception & registration", Icons.Filled.PersonAdd, section = "Front Desk & Pharmacy") {
+        RegisterPatient(c.dynamic) {}
+    },
+    list("org_pharmacy", "Pharmacy", Icons.Filled.LocalPharmacy, ListSpec(
+        path = "pharmacy/orders",
+        title = listOf("patient.name", "patientName", "name"),
+        subtitle = listOf("status"),
+        trailing = listOf("totalBdt", "total"),
+        emptyTitle = "No pharmacy orders",
+    ), c),
+    list("org_inventory", "Inventory & stores", Icons.Filled.Inventory2, ListSpec(
+        path = "inventory",
+        title = listOf("name"),
+        subtitle = listOf("generic", "category"),
+        trailing = listOf("quantity", "stock"),
+        searchable = true,
+        emptyTitle = "Nothing in stock",
+    ), c),
+
+    PortalDestination("org_lab_worklist", "Lab & pathology", Icons.Filled.Science, section = "Diagnostics") {
+        LabWorklistScreen(c.dynamic)
+    },
+    list("org_lab_tests", "Lab test catalogue", Icons.Filled.Biotech, ListSpec(
+        path = "lab/tests",
+        title = listOf("name"),
+        subtitle = listOf("code", "specimenType", "department"),
+        trailing = listOf("priceBdt", "price"),
+        searchable = true,
+        searchHint = "Test name or code",
+        emptyTitle = "Catalogue is empty",
+    ), c),
+    list("org_lab_qc", "Lab QC", Icons.Filled.Checklist, ListSpec(
+        path = "lab/qc/lots",
+        collection = "lots",
+        title = listOf("test.name", "lotNo"),
+        subtitle = listOf("lotNo", "level"),
+        trailing = listOf("latest.value"),
+        status = listOf("latest.verdict"),
+        emptyTitle = "No QC lots configured",
+    ), c),
+
+    *hospitalModules(c, "org", HospitalModule.entries.toSet()).toTypedArray(),
+
+    list("org_analysers", "Lab analysers", Icons.Filled.Memory, ListSpec(
+        path = "interop/analysers",
+        title = listOf("name"),
+        subtitle = listOf("keyPrefix"),
+        meta = listOf("lastSeenAt", "createdAt"),
+        emptyTitle = "No analysers registered",
+    ), c, section = "Governance"),
+    obj("org_pacs", "PACS connection", Icons.Filled.CameraAlt, "interop/pacs", c),
+    list("org_outbox", "Message outbox", Icons.Filled.Outbox, ListSpec(
+        path = "notifications/outbox",
+        title = listOf("channel", "eventKey"),
+        subtitle = listOf("recipient", "lastError"),
+        meta = listOf("sentAt", "createdAt"),
+        emptyTitle = "No queued or sent messages",
+    ), c),
+    list("org_audit", "Audit log", Icons.Filled.FactCheck, auditSpec, c),
 
     PortalDestination("org_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help, section = "Account") {
         HelpScreen(c.dynamic, Portals.ORG)

@@ -1,6 +1,9 @@
 package com.mydocbd.app
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mydocbd.data.AppContainer
@@ -400,7 +403,7 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         add(moduleList(
             "${prefix}_requisitions",
             "Requisitions",
-            Icons.Filled.PlaylistAdd,
+            Icons.AutoMirrored.Filled.PlaylistAdd,
             ListSpec(
                 path = "procurement/requisitions",
                 collection = "requisitions",
@@ -422,7 +425,7 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             meta = listOf("createdAt"),
             emptyTitle = "No counts",
         ), c, section()))
-        add(moduleList("${prefix}_stock_transfers", "Stock transfers", Icons.Filled.CompareArrows, ListSpec(
+        add(moduleList("${prefix}_stock_transfers", "Stock transfers", Icons.AutoMirrored.Filled.CompareArrows, ListSpec(
             path = "inventory/transfers",
             collection = "transfers",
             title = listOf("fromItem.name"),
@@ -453,7 +456,7 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         add(objOf("${prefix}_payables", "Supplier payables", Icons.Filled.Payments, "procurement/payables", c, section()))
     }
     if (HospitalModule.LEDGER in modules) {
-        add(moduleList("${prefix}_journal", "Journal", Icons.Filled.MenuBook, ListSpec(
+        add(moduleList("${prefix}_journal", "Journal", Icons.AutoMirrored.Filled.MenuBook, ListSpec(
             path = "ledger/entries",
             collection = "entries",
             title = listOf("memo"),

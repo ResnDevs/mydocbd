@@ -44,7 +44,7 @@ object Portals {
         ASSISTANT -> "Assistant Portal"
         ADMIN -> "Admin Console"
         PATIENT -> "Patient Portal"
-        ORG -> "Organization Portal"
+        ORG -> "Hospital Portal"
         BACKEND -> "Backend Console"
         LAB -> "Diagnostic Lab"
         else -> "MyDocBD"
