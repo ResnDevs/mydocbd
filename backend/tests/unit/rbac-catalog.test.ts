@@ -171,4 +171,40 @@ describe('role presets', () => {
       }
     }
   });
+
+  it('gives org_owner full hospital operational and management permissions while withholding platform and doctor-only prescribing', () => {
+    const withheld = new Set([
+      'platform:administer',
+      'interop:read',
+      'prescription:create',
+      'prescription:update',
+      'prescription:issue',
+    ]);
+    const held = new Set(LEGACY_ROLE_PRESETS.org_owner);
+    for (const key of withheld) {
+      expect(held.has(key), `org_owner should not hold ${key}`).toBe(false);
+    }
+    const expectedHospitalPerms = [
+      'org:administer',
+      'user:administer',
+      'role:administer',
+      'theatre:schedule',
+      'theatre:administer',
+      'theatre:checklist',
+      'vitals:create',
+      'ledger:post',
+      'payroll:approve',
+      'labtest:administer',
+      'result:verify',
+      'blood:release',
+      'incident:review',
+      'equipment:administer',
+      'requisition:approve',
+    ];
+    for (const key of expectedHospitalPerms) {
+      expect(held.has(key), `org_owner should hold ${key}`).toBe(true);
+    }
+    const missing = PERMISSION_KEYS.filter((k) => !withheld.has(k) && !held.has(k));
+    expect(missing).toEqual([]);
+  });
 });

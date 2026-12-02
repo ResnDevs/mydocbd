@@ -264,7 +264,7 @@ separation of duties.
 | UserRole | permissions |
 |---|---:|
 | `backend_admin` | 140 |
-| `org_owner` | 38 |
+| `org_owner` | 142 |
 | `admin` | 106 |
 | `doctor` | 77 |
 | `assistant` | 49 |

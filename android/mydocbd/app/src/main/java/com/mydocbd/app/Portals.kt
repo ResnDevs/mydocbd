@@ -9,7 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mydocbd.data.AppContainer
 import com.mydocbd.feature.admin.AdminStaffScreen
+import com.mydocbd.feature.admin.BranchesScreen
+import com.mydocbd.feature.admin.ChambersScreen
 import com.mydocbd.feature.admin.FeatureFlagsScreen
+import com.mydocbd.feature.admin.HospitalSettingsScreen
+import com.mydocbd.feature.admin.RolesPermissionsScreen
 import com.mydocbd.feature.assistant.DeskQueueScreen
 import com.mydocbd.feature.assistant.DeskUploadScreen
 import com.mydocbd.feature.assistant.RegisterPatient
@@ -422,30 +426,19 @@ fun orgDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("org_staff", "Staff & roles", Icons.Filled.Badge) {
         AdminStaffScreen(c.dynamic)
     },
-    list("org_roles", "Roles & permissions", Icons.Filled.AdminPanelSettings, ListSpec(
-        path = "admin/roles",
-        title = listOf("name"),
-        subtitle = listOf("description", "baseRole"),
-        trailing = listOf("holders"),
-        searchable = true,
-        emptyTitle = "No roles configured",
-    ), c),
-    list("org_branches", "Branches", Icons.Filled.Business, ListSpec(
-        path = "branches",
-        collection = "branches",
-        title = listOf("name"),
-        subtitle = listOf("address", "code"),
-        emptyTitle = "No branches configured",
-    ), c),
-    list("org_chambers", "Chambers", Icons.Filled.Store, ListSpec(
-        path = "admin/chambers",
-        title = listOf("name"),
-        subtitle = listOf("address", "city"),
-        meta = listOf("schedule"),
-        emptyTitle = "No chambers configured",
-    ), c),
+    PortalDestination("org_roles", "Roles & permissions", Icons.Filled.AdminPanelSettings) {
+        RolesPermissionsScreen(c.dynamic)
+    },
+    PortalDestination("org_branches", "Branches", Icons.Filled.Business) {
+        BranchesScreen(c.dynamic)
+    },
+    PortalDestination("org_chambers", "Chambers", Icons.Filled.Store) {
+        ChambersScreen(c.dynamic)
+    },
     obj("org_billing", "Subscription", Icons.Filled.ReceiptLong, "org/billing", c),
-    obj("org_settings", "Hospital settings", Icons.Filled.Settings, "admin/settings", c),
+    PortalDestination("org_settings", "Hospital settings", Icons.Filled.Settings) {
+        HospitalSettingsScreen(c.dynamic)
+    },
 
     PortalDestination("org_hospital", "Bed board", Icons.Filled.Hotel, section = "Wards & Beds", showInBottomNav = true) {
         HospitalBoardScreen(c.dynamic)
@@ -596,13 +589,12 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "No doctors yet",
     ), c, bottom = true),
     PortalDestination("admin_staff", "Staff & Roles", Icons.Filled.Badge) { AdminStaffScreen(c.dynamic) },
-    list("admin_chambers", "Chambers", Icons.Filled.Business, ListSpec(
-        path = "admin/chambers",
-        title = listOf("name"),
-        subtitle = listOf("address", "city"),
-        meta = listOf("schedule"),
-        emptyTitle = "No chambers",
-    ), c),
+    PortalDestination("admin_roles", "Roles & permissions", Icons.Filled.AdminPanelSettings) {
+        RolesPermissionsScreen(c.dynamic)
+    },
+    PortalDestination("admin_chambers", "Chambers", Icons.Filled.Business) {
+        ChambersScreen(c.dynamic)
+    },
     list("admin_drugs", "Medicine catalog", Icons.Filled.Medication, drugsSpec, c),
     list("admin_reviews", "Patient reviews", Icons.Filled.StarRate, ListSpec(
         path = "admin/reviews",
@@ -683,13 +675,9 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("admin_flags", "Feature flags", Icons.Filled.Flag) { FeatureFlagsScreen(c.dynamic) },
 
     obj("admin_org", "Organization", Icons.Filled.CorporateFare, "admin/organization", c, section = "System"),
-    list("admin_branches", "Branches", Icons.Filled.Business, ListSpec(
-        path = "branches",
-        collection = "branches",
-        title = listOf("name"),
-        subtitle = listOf("address", "code"),
-        emptyTitle = "No branches configured",
-    ), c),
+    PortalDestination("admin_branches", "Branches", Icons.Filled.Business) {
+        BranchesScreen(c.dynamic)
+    },
     list("admin_outbox", "Message outbox", Icons.Filled.Outbox, ListSpec(
         path = "notifications/outbox",
         title = listOf("channel", "eventKey"),
@@ -705,7 +693,9 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "No analysers registered",
     ), c),
     obj("admin_pacs", "PACS connection", Icons.Filled.CameraAlt, "interop/pacs", c),
-    obj("admin_settings", "Settings", Icons.Filled.Settings, "admin/settings", c),
+    PortalDestination("admin_settings", "Settings", Icons.Filled.Settings) {
+        HospitalSettingsScreen(c.dynamic)
+    },
     obj("admin_theme", "Theme & branding", Icons.Filled.Palette, "admin/theme", c),
     obj("admin_content", "Website content", Icons.Filled.Article, "admin/content", c),
     obj("admin_apimap", "API map", Icons.Filled.Hub, "admin/api-map", c),

@@ -417,3 +417,64 @@ describe("the organisation's settings blob does not cross the API whole", () => 
     expect(stored.integrations.payment.storePassword).toBe(SECRET);
   });
 });
+
+describe('POST /admin/staff hospital role preset creation stays bounded', () => {
+  it('creates an assistant with AssistantProfile and UserAccessRole grant for cashier preset', async () => {
+    const phone = `0179${Date.now().toString().slice(-7)}`;
+    const res = await call('POST', '/admin/staff', {
+      name: 'Hospital Cashier',
+      phone,
+      password: 'Password123!',
+      role: 'assistant',
+      presetSlug: 'cashier',
+    });
+    expect(res.statusCode).toBe(201);
+    const created = res.json();
+    expect(created.role).toBe('assistant');
+    expect(created.presetSlug).toBe('cashier');
+
+    const profile = await prisma.assistantProfile.findUnique({ where: { userId: created.id } });
+    expect(profile).not.toBeNull();
+    const grants = await prisma.userAccessRole.findMany({
+      where: { userId: created.id },
+      include: { role: { select: { slug: true } } },
+    });
+    expect(grants.map((g) => g.role.slug)).toContain('cashier');
+  });
+
+  it('creates a lab_tech with UserAccessRole grant for pathologist preset', async () => {
+    const phone = `0178${Date.now().toString().slice(-7)}`;
+    const res = await call('POST', '/admin/staff', {
+      name: 'Hospital Pathologist',
+      phone,
+      password: 'Password123!',
+      role: 'lab_tech',
+      presetSlug: 'pathologist',
+    });
+    expect(res.statusCode).toBe(201);
+    const created = res.json();
+    expect(created.role).toBe('lab_tech');
+    expect(created.presetSlug).toBe('pathologist');
+  });
+
+  it('refuses creating staff with system_owner or legacy_* presets', async () => {
+    const stamp = Date.now().toString().slice(-7);
+    const sysRes = await call('POST', '/admin/staff', {
+      name: 'Escalated Staff',
+      phone: `0177${stamp}`,
+      password: 'Password123!',
+      role: 'admin',
+      presetSlug: 'system_owner',
+    });
+    expect(sysRes.statusCode).toBe(403);
+
+    const legacyRes = await call('POST', '/admin/staff', {
+      name: 'Legacy Staff',
+      phone: `0176${stamp}`,
+      password: 'Password123!',
+      role: 'admin',
+      presetSlug: 'legacy_admin',
+    });
+    expect(legacyRes.statusCode).toBe(400);
+  });
+});

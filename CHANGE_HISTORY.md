@@ -35,6 +35,20 @@
 
 ## Log
 
+### 2026-12-02 23:58 (UTC+06:00) — Native Android Hospital Portal management screens (14-role staff, roles/permissions, settings, branches, chambers) & RBAC/staff tests
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `android/mydocbd/feature/admin/src/main/java/com/mydocbd/feature/admin/AdminScreens.kt` — upgraded `AdminStaffScreen` to support creating all 14 individual hospital department staff logins (`POST /admin/staff` with `presetSlug`), searching staff by name/phone/role, displaying `grantedRoles` and `phone`, inline editing (`name`, `email`), and confirmed enable/disable toggles (`PATCH /admin/users/:id`).
+- ➕ **Added** `android/mydocbd/feature/admin/src/main/java/com/mydocbd/feature/admin/HospitalManagementScreens.kt` — built full native Jetpack Compose interactive management screens:
+  - `RolesPermissionsScreen` (per-staff role assignment & revocation, effective permission counts, custom facility role creation with searchable permission picker, and unused custom role deletion);
+  - `HospitalSettingsScreen` (hospital profile editing via `PATCH /admin/organization`, org stats, and billing policy editing via `PUT /admin/settings`);
+  - `BranchesScreen` (create branch, inline edit, set default, close/reopen);
+  - `ChambersScreen` (create chamber with optional doctor picker, inline edit, confirmed delete).
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/Portals.kt` — wired `RolesPermissionsScreen`, `HospitalSettingsScreen`, `BranchesScreen`, and `ChambersScreen` into both `orgDestinations` (Hospital Portal) and `adminDestinations` (Admin Portal).
+- ✏️ **Modified** `backend/tests/unit/rbac-catalog.test.ts` and `backend/tests/db/privilege-escalation.test.ts` — added unit assertions for `LEGACY_ROLE_PRESETS.org_owner` and DB tests covering `POST /admin/staff` with `presetSlug` (`cashier`, `pathologist`, and refusal of `system_owner` / `legacy_*`).
+- ✅ **Verified** — `npm test` (unit + integration) and `tsc --noEmit` (API & Web). Android Gradle build ready for host terminal verification.
+
 ### 2026-12-02 23:12 (UTC+06:00) — Android Hospital Portal full parity (all 14 modules + staff/roles/settings) & zero-warning Compose icons
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
