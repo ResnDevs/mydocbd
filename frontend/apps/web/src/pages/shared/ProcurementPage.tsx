@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { apiFetch } from '../../lib/api';
 import { ControlledDrugsTab, StockTransfersTab, SupplierPerformanceTab } from '../../components/StoresReports';
 import { useMyPermissions } from '../../hooks/roles';
@@ -35,9 +36,12 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'n
 const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 const ORDER_BADGE = { draft: 'muted', issued: 'yellow', partially_received: 'blue', received: 'success', cancelled: 'muted' } as const;
 
-function Frame({ portal, children }: { portal: 'admin' | 'desk'; children: ReactNode }) {
+type Portal = 'admin' | 'desk' | 'org';
+function Frame({ portal, children }: { portal: Portal; children: ReactNode }) {
   const props = { activePage: 'procurement', title: 'Purchasing' };
-  return portal === 'admin' ? <AdminPortal {...props}>{children}</AdminPortal> : <AssistantPortal {...props}>{children}</AssistantPortal>;
+  if (portal === 'admin') return <AdminPortal {...props}>{children}</AdminPortal>;
+  if (portal === 'org') return <OrgPortal {...props}>{children}</OrgPortal>;
+  return <AssistantPortal {...props}>{children}</AssistantPortal>;
 }
 
 function useItems(enabled: boolean) {
@@ -863,7 +867,7 @@ function PayablesTab() {
   );
 }
 
-export default function ProcurementPage({ portal }: { portal: 'admin' | 'desk' }) {
+export default function ProcurementPage({ portal }: { portal: Portal }) {
   const { can, isLoading } = useMyPermissions();
   const tabs = (
     [

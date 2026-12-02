@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
 
@@ -272,7 +273,7 @@ function ReturnForm({ order, onDone }: { order: PharmacyOrder; onDone: () => voi
   );
 }
 
-export default function PharmacyOrdersPage() {
+export default function PharmacyOrdersPage({ portal = 'desk' }: { portal?: 'desk' | 'org' }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const { can } = useMyPermissions();
@@ -320,8 +321,10 @@ export default function PharmacyOrdersPage() {
   const open = orders.filter((o) => o.status !== 'dispensed' && o.status !== 'cancelled');
   const done = orders.filter((o) => o.status === 'dispensed' || o.status === 'cancelled');
 
+  const Shell = portal === 'org' ? OrgPortal : AssistantPortal;
+
   return (
-    <AssistantPortal activePage="pharmacy" title="Pharmacy">
+    <Shell activePage="pharmacy" title="Pharmacy">
       <PageHeader title="Pharmacy queue" subtitle="Issued prescriptions · prepare → ready → dispense" />
       <Card>
         <div className="card-h">
@@ -429,6 +432,6 @@ export default function PharmacyOrdersPage() {
           </div>
         </Card>
       )}
-    </AssistantPortal>
+    </Shell>
   );
 }

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FilePen, Lock, Save, Send, ShieldCheck, TriangleAlert, XCircle } from 'lucide-react';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { LabPortal } from '../../layouts/LabPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
@@ -75,7 +76,7 @@ const when = (iso: string) => new Date(iso).toLocaleString();
  * report waiting. A signed report is never edited; a wrong one is corrected by
  * a new version that says why, and the version it replaced stays on this page.
  */
-export default function LabOrderPage() {
+export default function LabOrderPage({ portal = 'lab' }: { portal?: 'lab' | 'org' }) {
   const { id = '' } = useParams();
   const qc = useQueryClient();
   const { showToast } = useToast();
@@ -197,8 +198,8 @@ export default function LabOrderPage() {
   const filled = draft.filter((d) => d.value.trim()).length;
   const sampleRejected = Boolean(data && data.specimens.length > 0 && data.specimens.every((s) => s.rejectedAt));
 
-  return (
-    <LabPortal activePage="worklist" title="Lab order" breadcrumb="Worklist > Order">
+  const worklistPath = portal === 'org' ? '/org/lab' : '/lab';
+  const body = (
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         {data && (
           <>
@@ -209,7 +210,7 @@ export default function LabOrderPage() {
               }`}
               actions={
                 <>
-                  <Link to="/lab" className="btn btn-ghost">
+                  <Link to={worklistPath} className="btn btn-ghost">
                     Back to worklist
                   </Link>
                   {!verified && (
@@ -506,6 +507,18 @@ export default function LabOrderPage() {
           </>
         )}
       </PageState>
+  );
+
+  if (portal === 'org') {
+    return (
+      <OrgPortal activePage="worklist" title="Lab order">
+        {body}
+      </OrgPortal>
+    );
+  }
+  return (
+    <LabPortal activePage="worklist" title="Lab order" breadcrumb="Worklist > Order">
+      {body}
     </LabPortal>
   );
 }

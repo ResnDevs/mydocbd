@@ -35,6 +35,17 @@
 
 ## Log
 
+### 2026-12-02 21:20 (UTC+06:00) — Consolidate all 14 hospital department modules inside the Hospital Portal (`/org`)
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `backend/packages/db/src/rbac/roles.ts` — extended `LEGACY_ROLE_PRESETS.org_owner` with hospital department operational/read permissions (`inventory:transfer`, `queue:checkin`, `vitals:read`, `pharmacy:read`, `labtest:read`, `laborder:read`, `worklist:read`, `labqc:read`, `imaging:read`, `blood:read`, `theatre:read`, `equipment:read`, `employee:read`, `attendance:read`, `cashiershift:reconcile`, `incident:create`) while preserving separation-of-duties exclusions (`ledger:post`, `fiscalperiod:close`, `platform:administer`).
+- ✏️ **Modified** `frontend/packages/ui/src/nav-config.ts` and `frontend/apps/web/src/layouts/OrgPortal.tsx` — relabeled `/org` as **Hospital Portal** and organized all 14 hospital modules in `orgNav` across *Organization*, *Hospital & Wards*, *Front Desk & Pharmacy*, *Diagnostics & Blood*, and *Operations & Governance*.
+- ➕ **Added** `frontend/apps/web/src/pages/org/OrgReceptionPage.tsx` (`/org/register`) and `frontend/apps/web/src/pages/org/OrgCashierPage.tsx` (`/org/cashier`) — standalone Reception & Registration (search, duplicate check, chamber selector, queue check-in) and Cashier & Billing (shift + invoices) inside `<OrgPortal>`.
+- ✏️ **Modified** `frontend/apps/web/src/pages/shared/{CriticalCarePage,TheatrePage,ImagingPage,BloodBankPage,EquipmentPage,IncidentsPage,ProcurementPage,HrPage}.tsx`, `frontend/apps/web/src/pages/admin/LedgerPage.tsx`, `frontend/apps/web/src/pages/assistant/PharmacyOrdersPage.tsx`, `frontend/apps/web/src/pages/doctor/InventoryPage.tsx`, and `frontend/apps/web/src/pages/lab/{WorklistPage,OrderPage,TestsPage,QcPage}.tsx` — added `portal="org"` support wrapping each module in `<OrgPortal>` with `/org/lab` internal links.
+- ✏️ **Modified** `frontend/apps/web/src/App.tsx` — wired all 17 new `/org/*` routes inside `<PortalAuthLayout role="org" />`.
+- ✅ **Verified** — `tsc --noEmit` (API & Web), `npm run build:api`, `npm run build:web`, and `npm test` (227/227).
+
 ### 2026-12-02 20:25 (UTC+06:00) — Fix Doctor Dashboard 500 under serverless pool & harden daily queue timezone bounds
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

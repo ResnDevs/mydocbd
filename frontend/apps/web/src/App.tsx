@@ -109,6 +109,8 @@ const OrgAnnouncements = lazy(() => import('./pages/org/AnnouncementsPage'));
 const OrgBedBoard = lazy(() => import('./pages/org/BedBoardPage'));
 const OrgAdmissions = lazy(() => import('./pages/org/AdmissionsPage'));
 const OrgWards = lazy(() => import('./pages/org/WardsPage'));
+const OrgReception = lazy(() => import('./pages/org/OrgReceptionPage'));
+const OrgCashier = lazy(() => import('./pages/org/OrgCashierPage'));
 const AdminDashboard = lazy(() => import('./pages/admin/DashboardPage'));
 const AdminAnalytics = lazy(() => import('./pages/admin/AnalyticsPage'));
 const AdminBilling = lazy(() => import('./pages/admin/BillingPage'));
@@ -337,6 +339,23 @@ export default function App() {
         <Route path="/org/hospital" element={<OrgBedBoard />} />
         <Route path="/org/admissions" element={<OrgAdmissions />} />
         <Route path="/org/wards" element={<OrgWards />} />
+        <Route path="/org/critical-care" element={<CriticalCarePage portal="org" />} />
+        <Route path="/org/theatre" element={<TheatrePage portal="org" />} />
+        <Route path="/org/register" element={<OrgReception />} />
+        <Route path="/org/cashier" element={<OrgCashier />} />
+        <Route path="/org/pharmacy" element={<AssistantPharmacy portal="org" />} />
+        <Route path="/org/inventory" element={<InventoryPage portal="org" />} />
+        <Route path="/org/lab" element={<LabWorklist portal="org" />} />
+        <Route path="/org/lab/orders/:id" element={<LabOrder portal="org" />} />
+        <Route path="/org/lab/tests" element={<LabTests portal="org" />} />
+        <Route path="/org/lab/qc" element={<LabQc portal="org" />} />
+        <Route path="/org/imaging" element={<ImagingPage portal="org" />} />
+        <Route path="/org/blood-bank" element={<BloodBankPage portal="org" />} />
+        <Route path="/org/ledger" element={<LedgerPage portal="org" />} />
+        <Route path="/org/hr" element={<HrPage portal="org" />} />
+        <Route path="/org/equipment" element={<EquipmentPage portal="org" />} />
+        <Route path="/org/procurement" element={<ProcurementPage portal="org" />} />
+        <Route path="/org/incidents" element={<IncidentsPage portal="org" />} />
         <Route path="/org/*" element={<Navigate to="/org" replace />} />
       </Route>
 

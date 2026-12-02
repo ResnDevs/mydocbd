@@ -5,6 +5,7 @@ import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { LabPortal } from '../../layouts/LabPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
 import { HaemovigilanceTab, SplitForm, StorageTab, StoreForm } from './BloodBankExtras';
@@ -66,12 +67,13 @@ const STATUS_BADGE: Record<Status, 'yellow' | 'success' | 'blue' | 'muted' | 'da
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
-type Portal = 'admin' | 'desk' | 'doctor' | 'lab';
+type Portal = 'admin' | 'desk' | 'doctor' | 'lab' | 'org';
 function Frame({ portal, children }: { portal: Portal; children: ReactNode }) {
   const props = { activePage: 'blood-bank', title: 'Blood bank' };
   if (portal === 'admin') return <AdminPortal {...props}>{children}</AdminPortal>;
   if (portal === 'doctor') return <DoctorPortal {...props}>{children}</DoctorPortal>;
   if (portal === 'lab') return <LabPortal {...props}>{children}</LabPortal>;
+  if (portal === 'org') return <OrgPortal {...props}>{children}</OrgPortal>;
   return <AssistantPortal {...props}>{children}</AssistantPortal>;
 }
 

@@ -12,8 +12,8 @@ export function OrgPortal(props: Props) {
       role="org"
       onLogout={logout}
       navItems={orgNav}
-      portalLabel="Organization Portal"
-      userRole={user?.organizationName ?? 'Organization'}
+      portalLabel="Hospital Portal"
+      userRole={user?.organizationName ?? 'Hospital'}
       topActions={<BranchSwitcher />}
       {...portalUser}
       {...props}

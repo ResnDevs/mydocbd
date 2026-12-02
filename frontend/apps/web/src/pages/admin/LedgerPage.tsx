@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
 
@@ -1014,7 +1015,7 @@ function BankTab({ canPost }: { canPost: boolean }) {
   );
 }
 
-export default function LedgerPage() {
+export default function LedgerPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const { can, isLoading } = useMyPermissions();
   const [tab, setTab] = useState<'accounts' | 'journal' | 'trial' | 'statements' | 'centres' | 'budgets' | 'bank' | 'receivables' | 'period'>('journal');
   const tabs = [
@@ -1029,8 +1030,10 @@ export default function LedgerPage() {
     ['period', 'Period'],
   ] as const;
 
+  const Shell = portal === 'org' ? OrgPortal : AdminPortal;
+
   return (
-    <AdminPortal activePage="ledger" title="Accounts">
+    <Shell activePage="ledger" title="Accounts">
       <PageHeader
         title="Accounts"
         subtitle="General ledger: double-entry journals, the chart of accounts and the trial balance"
@@ -1071,6 +1074,6 @@ export default function LedgerPage() {
       ) : (
         <PeriodTab canClose={can('fiscalperiod:close')} />
       )}
-    </AdminPortal>
+    </Shell>
   );
 }

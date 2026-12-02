@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { apiFetch, getApiToken } from '../../lib/api';
 import { TaxCertificate } from '../../components/TaxCertificate';
 import { useMyPermissions } from '../../hooks/roles';
@@ -75,16 +76,11 @@ const taka = (n: number) => `৳${n.toLocaleString('en-BD')}`;
 const todayIso = () => new Date().toLocaleDateString('en-CA');
 const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
-function Frame({ portal, children }: { portal: 'admin' | 'desk'; children: ReactNode }) {
-  return portal === 'admin' ? (
-    <AdminPortal activePage="hr" title="People">
-      {children}
-    </AdminPortal>
-  ) : (
-    <AssistantPortal activePage="hr" title="People">
-      {children}
-    </AssistantPortal>
-  );
+type Portal = 'admin' | 'desk' | 'org';
+function Frame({ portal, children }: { portal: Portal; children: ReactNode }) {
+  if (portal === 'admin') return <AdminPortal activePage="hr" title="People">{children}</AdminPortal>;
+  if (portal === 'org') return <OrgPortal activePage="hr" title="People">{children}</OrgPortal>;
+  return <AssistantPortal activePage="hr" title="People">{children}</AssistantPortal>;
 }
 
 const blankPay = { payMethod: 'cash' as PayMethod, bankName: '', bankBranch: '', bankAccountName: '', bankAccountNumber: '', bankRoutingNumber: '', walletNumber: '', taxCategory: 'general' as TaxCategory, rebate: '' };
@@ -913,7 +909,7 @@ function PayrollTab({ canRun, canApprove }: { canRun: boolean; canApprove: boole
   );
 }
 
-export default function HrPage({ portal }: { portal: 'admin' | 'desk' }) {
+export default function HrPage({ portal }: { portal: Portal }) {
   const { can, isLoading } = useMyPermissions();
   const tabs = (
     [

@@ -4,6 +4,7 @@ import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
 
@@ -117,11 +118,12 @@ const STATUS_BADGE = { scheduled: 'yellow', in_progress: 'blue', completed: 'suc
 const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
-type Portal = 'admin' | 'desk' | 'doctor';
+type Portal = 'admin' | 'desk' | 'doctor' | 'org';
 function Frame({ portal, children }: { portal: Portal; children: ReactNode }) {
   const props = { activePage: 'theatre', title: 'Operation theatre' };
   if (portal === 'admin') return <AdminPortal {...props}>{children}</AdminPortal>;
   if (portal === 'doctor') return <DoctorPortal {...props}>{children}</DoctorPortal>;
+  if (portal === 'org') return <OrgPortal {...props}>{children}</OrgPortal>;
   return <AssistantPortal {...props}>{children}</AssistantPortal>;
 }
 

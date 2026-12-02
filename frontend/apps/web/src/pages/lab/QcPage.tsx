@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { LabPortal } from '../../layouts/LabPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
@@ -195,7 +196,7 @@ function LotDetail({ lot, canRecord }: { lot: Lot; canRecord: boolean }) {
  * that test's orders; deciding what happens to patient results in the
  * meantime belongs to the laboratory director.
  */
-export default function LabQcPage() {
+export default function LabQcPage({ portal = 'lab' }: { portal?: 'lab' | 'org' }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { can } = useMyPermissions();
@@ -235,8 +236,8 @@ export default function LabQcPage() {
   const ready = form.testId && form.lotNo.trim() && Number.isFinite(Number(form.mean)) && form.mean !== '' && Number(form.sd) > 0;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  return (
-    <LabPortal activePage="qc" title="Quality control" breadcrumb="Quality control">
+  const body = (
+    <>
       <PageHeader
         title="Quality control"
         subtitle={rows.length === 0 ? 'No control lots set up' : `${rows.length} lot${rows.length === 1 ? '' : 's'} · ${out === 0 ? 'none out of control' : `${out} out of control`}`}
@@ -375,6 +376,19 @@ export default function LabQcPage() {
           </Card>
         )}
       </PageState>
+    </>
+  );
+
+  if (portal === 'org') {
+    return (
+      <OrgPortal activePage="qc" title="Lab quality control">
+        {body}
+      </OrgPortal>
+    );
+  }
+  return (
+    <LabPortal activePage="qc" title="Quality control" breadcrumb="Quality control">
+      {body}
     </LabPortal>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { LabPortal } from '../../layouts/LabPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
@@ -22,7 +23,7 @@ type LabTestItem = {
  * Laboratory test catalogue (`/lab/tests`), linked from the bench menu.
  * Lists all active tests and panels and lets administrators add new tests.
  */
-export default function LabTestsPage() {
+export default function LabTestsPage({ portal = 'lab' }: { portal?: 'lab' | 'org' }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const { can } = useMyPermissions();
@@ -74,8 +75,8 @@ export default function LabTestsPage() {
   const ready = form.code.trim().length > 0 && form.name.trim().length > 0 && Number.isFinite(Number(form.priceBdt || 0));
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  return (
-    <LabPortal activePage="catalogue" title="Test catalogue" breadcrumb="Test catalogue">
+  const body = (
+    <>
       <PageHeader
         title="Test catalogue"
         subtitle={`${all.length} test${all.length === 1 ? '' : 's'} and panel${all.length === 1 ? '' : 's'}`}
@@ -187,6 +188,19 @@ export default function LabTestsPage() {
           </Card>
         )}
       </PageState>
+    </>
+  );
+
+  if (portal === 'org') {
+    return (
+      <OrgPortal activePage="catalogue" title="Lab test catalogue">
+        {body}
+      </OrgPortal>
+    );
+  }
+  return (
+    <LabPortal activePage="catalogue" title="Test catalogue" breadcrumb="Test catalogue">
+      {body}
     </LabPortal>
   );
 }

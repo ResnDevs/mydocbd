@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Card, PageHeader, useToast } from "@connected-care/ui";
 import { AdminPortal } from "../../layouts/AdminPortal";
 import { AssistantPortal } from "../../layouts/AssistantPortal";
+import { OrgPortal } from "../../layouts/OrgPortal";
 import { apiFetch } from "../../lib/api";
 import { useMyPermissions } from "../../hooks/roles";
 
@@ -57,22 +58,17 @@ const nowLocal = () => {
   return d.toISOString().slice(0, 16);
 };
 
+type Portal = "admin" | "desk" | "org";
 function Frame({
   portal,
   children,
 }: {
-  portal: "admin" | "desk";
+  portal: Portal;
   children: ReactNode;
 }) {
-  return portal === "admin" ? (
-    <AdminPortal activePage="incidents" title="Incidents">
-      {children}
-    </AdminPortal>
-  ) : (
-    <AssistantPortal activePage="incidents" title="Incidents">
-      {children}
-    </AssistantPortal>
-  );
+  if (portal === "admin") return <AdminPortal activePage="incidents" title="Incidents">{children}</AdminPortal>;
+  if (portal === "org") return <OrgPortal activePage="incidents" title="Incidents">{children}</OrgPortal>;
+  return <AssistantPortal activePage="incidents" title="Incidents">{children}</AssistantPortal>;
 }
 
 function Review({ incident }: { incident: Incident }) {
@@ -160,7 +156,7 @@ function Review({ incident }: { incident: Incident }) {
 export default function IncidentsPage({
   portal,
 }: {
-  portal: "admin" | "desk";
+  portal: Portal;
 }) {
   const { showToast } = useToast();
   const qc = useQueryClient();

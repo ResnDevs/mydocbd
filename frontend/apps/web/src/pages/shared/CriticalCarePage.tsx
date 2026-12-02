@@ -4,6 +4,7 @@ import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
 
@@ -39,11 +40,12 @@ const RISK_BADGE = { low: 'success', 'low-medium': 'yellow', medium: 'orange', h
 const RISK_LABEL = { low: 'Low', 'low-medium': 'Low–medium (single red score)', medium: 'Medium: urgent review', high: 'High: emergency response' } as const;
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-type Portal = 'admin' | 'desk' | 'doctor';
+type Portal = 'admin' | 'desk' | 'doctor' | 'org';
 function Frame({ portal, children }: { portal: Portal; children: ReactNode }) {
   const props = { activePage: 'critical-care', title: 'Critical care' };
   if (portal === 'admin') return <AdminPortal {...props}>{children}</AdminPortal>;
   if (portal === 'doctor') return <DoctorPortal {...props}>{children}</DoctorPortal>;
+  if (portal === 'org') return <OrgPortal {...props}>{children}</OrgPortal>;
   return <AssistantPortal {...props}>{children}</AssistantPortal>;
 }
 

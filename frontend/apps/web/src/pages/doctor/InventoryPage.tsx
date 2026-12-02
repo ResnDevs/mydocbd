@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { useMyPermissions } from '../../hooks/roles';
 import { apiFetch } from '../../lib/api';
 
@@ -155,7 +156,7 @@ function StockDetail({ itemId, unit }: { itemId: string; unit: string }) {
   );
 }
 
-export default function InventoryPage() {
+export default function InventoryPage({ portal = 'doctor' }: { portal?: 'doctor' | 'org' }) {
   const { showToast } = useToast();
   const { can } = useMyPermissions();
   const qc = useQueryClient();
@@ -249,8 +250,10 @@ export default function InventoryPage() {
 
   const items = data?.items ?? [];
 
+  const Shell = portal === 'org' ? OrgPortal : DoctorPortal;
+
   return (
-    <DoctorPortal activePage="inventory" title="Inventory">
+    <Shell activePage="inventory" title="Inventory">
       <PageHeader
         title="Clinic inventory"
         subtitle="Chamber pharmacy & consumables · low-stock alerts"
@@ -425,6 +428,6 @@ export default function InventoryPage() {
           )}
         </div>
       </Card>
-    </DoctorPortal>
+    </Shell>
   );
 }

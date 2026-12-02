@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Barcode, TriangleAlert } from 'lucide-react';
 import { Badge, PageHeader, Tabs, useToast } from '@connected-care/ui';
 import { LabPortal } from '../../layouts/LabPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
 
@@ -53,7 +54,7 @@ const STATUS_VARIANT: Record<string, 'blue' | 'orange' | 'yellow' | 'success' | 
  * that has waited longest is the thing that is late. Defaults to open work — a
  * lab screen listing yesterday's released orders is a screen nobody reads.
  */
-export default function LabWorklistPage() {
+export default function LabWorklistPage({ portal = 'lab' }: { portal?: 'lab' | 'org' }) {
   const qc = useQueryClient();
   const { showToast } = useToast();
   const [filter, setFilter] = useState<FilterId>('open');
@@ -74,8 +75,9 @@ export default function LabWorklistPage() {
     onError: (e) => showToast(e instanceof Error ? e.message : 'Could not accession this sample'),
   });
 
-  return (
-    <LabPortal activePage="worklist" title="Worklist" breadcrumb="Worklist">
+  const orderBase = portal === 'org' ? '/org/lab/orders' : '/lab/orders';
+  const body = (
+    <>
       <PageHeader
         title="Bench worklist"
         subtitle={`${data.length} order${data.length === 1 ? '' : 's'} · oldest first`}
@@ -170,7 +172,7 @@ export default function LabWorklistPage() {
                         <Barcode size={14} aria-hidden /> Accession
                       </button>
                     ) : (
-                      <Link to={`/lab/orders/${row.id}`} className="btn btn-soft btn-sm">
+                      <Link to={`${orderBase}/${row.id}`} className="btn btn-soft btn-sm">
                         {row.verifiedAt ? 'View' : 'Enter results'}
                       </Link>
                     )}
@@ -181,6 +183,19 @@ export default function LabWorklistPage() {
           </table>
         </div>
       </PageState>
+    </>
+  );
+
+  if (portal === 'org') {
+    return (
+      <OrgPortal activePage="worklist" title="Lab & pathology">
+        {body}
+      </OrgPortal>
+    );
+  }
+  return (
+    <LabPortal activePage="worklist" title="Worklist" breadcrumb="Worklist">
+      {body}
     </LabPortal>
   );
 }

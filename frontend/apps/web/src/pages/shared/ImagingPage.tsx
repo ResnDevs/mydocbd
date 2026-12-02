@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { DoctorPortal } from '../../layouts/DoctorPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
 import { StudyFiles, uploadStudyFile, type StudyFile } from '../../components/StudyFiles';
@@ -53,16 +54,11 @@ const STATUS_LABEL: Record<Status, string> = {
 type Template = { id: string; modality: string; name: string; findings: string; impression: string; active: boolean };
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-function Frame({ portal, children }: { portal: 'doctor' | 'desk'; children: ReactNode }) {
-  return portal === 'doctor' ? (
-    <DoctorPortal activePage="imaging" title="Imaging">
-      {children}
-    </DoctorPortal>
-  ) : (
-    <AssistantPortal activePage="imaging" title="Imaging">
-      {children}
-    </AssistantPortal>
-  );
+type Portal = 'doctor' | 'desk' | 'org';
+function Frame({ portal, children }: { portal: Portal; children: ReactNode }) {
+  if (portal === 'doctor') return <DoctorPortal activePage="imaging" title="Imaging">{children}</DoctorPortal>;
+  if (portal === 'org') return <OrgPortal activePage="imaging" title="Imaging">{children}</OrgPortal>;
+  return <AssistantPortal activePage="imaging" title="Imaging">{children}</AssistantPortal>;
 }
 
 /**
@@ -277,7 +273,7 @@ function StudyActions({ study, can }: { study: Study; can: (key: string) => bool
   );
 }
 
-export default function ImagingPage({ portal }: { portal: 'doctor' | 'desk' }) {
+export default function ImagingPage({ portal }: { portal: Portal }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const { can, isLoading: permsLoading } = useMyPermissions();

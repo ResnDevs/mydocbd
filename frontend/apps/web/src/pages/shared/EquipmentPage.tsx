@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
 import { ContractsTab, DowntimeTab, ItemContracts, WorkOrdersTab, type Contract } from './EquipmentExtras';
@@ -37,16 +38,11 @@ const STATUS_LABEL: Record<Equipment['status'], string> = {
 };
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-function Frame({ portal, children }: { portal: 'admin' | 'desk'; children: ReactNode }) {
-  return portal === 'admin' ? (
-    <AdminPortal activePage="equipment" title="Equipment">
-      {children}
-    </AdminPortal>
-  ) : (
-    <AssistantPortal activePage="equipment" title="Equipment">
-      {children}
-    </AssistantPortal>
-  );
+type Portal = 'admin' | 'desk' | 'org';
+function Frame({ portal, children }: { portal: Portal; children: ReactNode }) {
+  if (portal === 'admin') return <AdminPortal activePage="equipment" title="Equipment">{children}</AdminPortal>;
+  if (portal === 'org') return <OrgPortal activePage="equipment" title="Equipment">{children}</OrgPortal>;
+  return <AssistantPortal activePage="equipment" title="Equipment">{children}</AssistantPortal>;
 }
 
 /** One item's history, and the engineer's service form. */
@@ -191,7 +187,7 @@ function EquipmentDetail({ id, canService }: { id: string; canService: boolean }
   );
 }
 
-export default function EquipmentPage({ portal }: { portal: 'admin' | 'desk' }) {
+export default function EquipmentPage({ portal }: { portal: Portal }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const { can } = useMyPermissions();
