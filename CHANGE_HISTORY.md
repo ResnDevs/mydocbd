@@ -35,6 +35,17 @@
 
 ## Log
 
+### 2026-12-03 00:26 (UTC+06:00) — Native Android operational screens for Operation Theatre, Cashier Shifts, Incidents & Facility Work Orders
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `android/mydocbd/feature/org/src/main/java/com/mydocbd/feature/org/HospitalOpsScreens.kt` — four native Jetpack Compose interactive operational screens for Hospital Portal, Admin, Desk, and Doctor modules:
+  - `TheatreScheduleScreen`: add operating theatres (`POST /theatres`), book surgery cases with theatre/patient pickers and duration (`POST /theatre/cases`), and cancel scheduled bookings (`POST /theatre/cases/:id/cancel`);
+  - `CashierShiftScreen`: open a cash shift with opening float (`POST /cashier/shifts`), view live cash/card/expected totals, and close/reconcile the shift with counted cash (`POST /cashier/shifts/:id/close`);
+  - `IncidentsScreen`: report incidents (`POST /incidents`) and record two-person incident reviews (`POST /incidents/:id/review`);
+  - `WorkOrdersScreen`: create facility work orders (`POST /work-orders`) and run the start/done/verify-close/cancel lifecycle (`POST /work-orders/:id/{start,done,close,cancel}`).
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` — replaced the read-only list/object placeholders for `theatre`, `my_shift`, `work_orders`, and `incidents` with the new interactive screens.
+
 ### 2026-12-03 00:16 (UTC+06:00) — Android 1.6.0 version bump & zero-warning `Portals.kt` AutoMirrored icons
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

@@ -7,6 +7,10 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mydocbd.data.AppContainer
+import com.mydocbd.feature.org.CashierShiftScreen
+import com.mydocbd.feature.org.IncidentsScreen
+import com.mydocbd.feature.org.TheatreScheduleScreen
+import com.mydocbd.feature.org.WorkOrdersScreen
 import com.mydocbd.navigation.PortalDestination
 import com.mydocbd.ui.ActionField
 import com.mydocbd.ui.ActionSpec
@@ -217,16 +221,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         ))
     }
     if (HospitalModule.THEATRE in modules) {
-        add(moduleList("${prefix}_theatre", "Theatre schedule", Icons.Filled.MedicalServices, ListSpec(
-            path = "theatre/cases",
-            collection = "cases",
-            title = listOf("procedure"),
-            subtitle = listOf("patient.name", "surgeonName"),
-            meta = listOf("scheduledStart"),
-            trailing = listOf("theatre.name"),
-            header = READ_ONLY,
-            emptyTitle = "Nothing booked",
-        ), c, section()))
+        add(PortalDestination("${prefix}_theatre", "Theatre schedule", Icons.Filled.MedicalServices, section(), showInBottomNav = false) {
+            TheatreScheduleScreen(c.dynamic)
+        })
         add(moduleList("${prefix}_theatre_utilisation", "Theatre utilisation", Icons.Filled.Balance, ListSpec(
             path = "theatre/utilisation",
             collection = "theatres",
@@ -257,9 +254,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         ), c, section()))
     }
     if (HospitalModule.CASHIER in modules) {
-        // The drawer itself is opened and counted at the web counter; the app shows it.
-        add(objOf("${prefix}_my_shift", "My cash shift", Icons.Filled.Payments, "cashier/shifts/current", c, section(),
-            intro = "Your open shift: the float, the cash taken and what the drawer should hold."))
+        add(PortalDestination("${prefix}_my_shift", "My cash shift", Icons.Filled.Payments, section(), showInBottomNav = false) {
+            CashierShiftScreen(c.dynamic)
+        })
         add(moduleList("${prefix}_cashier_shifts", "Cashier shifts", Icons.Filled.AccountBalanceWallet, ListSpec(
             path = "cashier/shifts",
             collection = "shifts",
@@ -368,27 +365,14 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             header = "Last 90 days: total downtime hours per active item.",
             emptyTitle = "No active equipment",
         ), c, section()))
-        add(moduleList("${prefix}_work_orders", "Work orders", Icons.Filled.Engineering, ListSpec(
-            path = "work-orders",
-            title = listOf("title", "summary"),
-            subtitle = listOf("equipment.name", "location"),
-            meta = listOf("createdAt"),
-            trailing = listOf("priority"),
-            header = READ_ONLY,
-            emptyTitle = "No open work orders",
-        ), c, section()))
+        add(PortalDestination("${prefix}_work_orders", "Work orders", Icons.Filled.Engineering, section(), showInBottomNav = false) {
+            WorkOrdersScreen(c.dynamic)
+        })
     }
     if (HospitalModule.INCIDENTS in modules) {
-        add(moduleList("${prefix}_incidents", "Incidents", Icons.Filled.ReportProblem, ListSpec(
-            path = "incidents",
-            collection = "incidents",
-            title = listOf("kind", "summary"),
-            subtitle = listOf("location", "reporterName"),
-            meta = listOf("occurredAt", "createdAt"),
-            trailing = listOf("severity"),
-            header = READ_ONLY,
-            emptyTitle = "No incidents reported",
-        ), c, section()))
+        add(PortalDestination("${prefix}_incidents", "Incidents", Icons.Filled.ReportProblem, section(), showInBottomNav = false) {
+            IncidentsScreen(c.dynamic)
+        })
     }
     if (HospitalModule.PROCUREMENT in modules) {
         add(moduleList("${prefix}_purchase_orders", "Purchase orders", Icons.Filled.ShoppingCart, ListSpec(
