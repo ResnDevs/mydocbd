@@ -1,21 +1,29 @@
 package com.mydocbd.feature.doctor
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.mydocbd.data.DynamicRepository
 import com.mydocbd.designsystem.CcSpace
 import com.mydocbd.designsystem.CcType
+import com.mydocbd.model.Patient
 import com.mydocbd.ui.*
 
 @Composable
@@ -104,9 +112,16 @@ fun DoctorDashboardScreen(vm: DashboardViewModel) {
 }
 
 @Composable
-fun DoctorPatientsScreen(vm: PatientsViewModel) {
+fun DoctorPatientsScreen(vm: PatientsViewModel, repo: DynamicRepository) {
     val s by vm.state.collectAsState()
     val q by vm.query.collectAsState()
+    var selected by remember { mutableStateOf<Patient?>(null) }
+
+    selected?.let { patient ->
+        PatientNotesScreen(patient = patient, repo = repo, onBack = { selected = null })
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = q,
@@ -122,12 +137,26 @@ fun DoctorPatientsScreen(vm: PatientsViewModel) {
             } else {
                 LazyColumn {
                     items(list, key = { it.id }) { p ->
-                        Column(Modifier.fillMaxWidth().padding(horizontal = CcSpace.s4, vertical = CcSpace.s3)) {
-                            Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = CcType.base)
-                            Text(
-                                "${p.age}${p.sex} · ${p.blood} · ${p.phone}",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = CcType.sm,
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { selected = p }
+                                .padding(horizontal = CcSpace.s4, vertical = CcSpace.s3),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(CcSpace.s2),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = CcType.base)
+                                Text(
+                                    "${p.age}${p.sex} · ${p.blood} · ${p.phone}",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = CcType.sm,
+                                )
+                            }
+                            Icon(
+                                Icons.Filled.ChevronRight,
+                                contentDescription = "Open clinical notes",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)

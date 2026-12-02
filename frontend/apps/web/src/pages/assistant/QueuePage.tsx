@@ -13,7 +13,7 @@ export default function QueuePage() {
   const { activeDoctorName, activeChamberName, context, isLoading: sessionLoading } = useAssistantSession();
   const chamberId = context?.chamberId;
   const { data, isLoading, error, refetch } = useQueueState(chamberId);
-  const pageLoading = isLoading || sessionLoading || !chamberId;
+  const pageLoading = sessionLoading || (Boolean(chamberId) && isLoading);
   const { setDiagnosis: saveQueueDiagnosis } = useQueueActions(chamberId);
   const waiting = data?.waiting ?? [];
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -39,8 +39,22 @@ export default function QueuePage() {
     <AssistantPortal activePage="queue" title="Queue">
       <PageHeader
         title={t('queue.title', 'Reception queue')}
-        subtitle={`${waiting.length} ${t('common.waitingCount', 'waiting')} · ${activeDoctorName} · ${activeChamberName}`}
+        subtitle={
+          chamberId
+            ? `${waiting.length} ${t('common.waitingCount', 'waiting')} · ${activeDoctorName} · ${activeChamberName}`
+            : t('queue.noChamberSubtitle', 'No chamber linked to your account')
+        }
       />
+      {!sessionLoading && !chamberId ? (
+        <Card>
+          <p className="muted desk-empty">
+            {t(
+              'queue.noChamberAssigned',
+              'No chamber is linked to your account yet. Ask a clinic administrator to link you to a doctor and chamber before managing the reception queue.',
+            )}
+          </p>
+        </Card>
+      ) : (
       <PageState loading={pageLoading} error={error} onRetry={() => refetch()}>
         {data?.current && (
           <div className="card desk-current">
@@ -146,6 +160,7 @@ export default function QueuePage() {
           )}
         </Card>
       </PageState>
+      )}
     </AssistantPortal>
   );
 }

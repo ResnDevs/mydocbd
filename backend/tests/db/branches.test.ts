@@ -13,6 +13,7 @@ import { hrRoutes } from '../../apps/api/src/routes/hr.js';
 import { hrLoanRoutes } from '../../apps/api/src/routes/hr-loans.js';
 import { hrRosterRoutes } from '../../apps/api/src/routes/hr-roster.js';
 import { adminMgmtRoutes } from '../../apps/api/src/routes/admin-mgmt.js';
+import { dashboardRoutes } from '../../apps/api/src/routes/dashboard.js';
 import { queueRoutes } from '../../apps/api/src/routes/queue.js';
 import { deleteOrganization } from '../../apps/api/src/lib/organization.js';
 
@@ -59,7 +60,7 @@ beforeAll(async () => {
   });
   await app.register(
     async (api) => {
-      for (const r of [branchRoutes, inventoryRoutes, equipmentRoutes, hospitalRoutes, theatreRoutes, cashierRoutes, hrRoutes, hrLoanRoutes, hrRosterRoutes, adminMgmtRoutes, queueRoutes]) await r(api);
+      for (const r of [branchRoutes, inventoryRoutes, equipmentRoutes, hospitalRoutes, theatreRoutes, cashierRoutes, hrRoutes, hrLoanRoutes, hrRosterRoutes, adminMgmtRoutes, dashboardRoutes, queueRoutes]) await r(api);
     },
     { prefix: '/api/v1' },
   );
@@ -306,6 +307,19 @@ describe('whole-clinic work and branch administration', () => {
     expect((await call('whole', { method: 'PUT', url: `/users/${users.owner}/branches`, payload: { branchIds: [branchA] } })).statusCode).toBe(400);
     const cleared = await call('whole', { method: 'PUT', url: `/users/${users.clerk}/branches`, payload: { branchIds: [] } });
     expect(cleared.json().everyBranch).toBe(true);
+  });
+
+  it('includes lab_tech users in /admin/staff so they can be assigned to branches', async () => {
+    const tech = await prisma.user.create({ data: { organizationId: orgId, phone: `0176${stamp.slice(-6)}${++seq}`, role: 'lab_tech', name: mark('labtech') } });
+    const otherTech = await prisma.user.create({ data: { organizationId: otherOrgId, phone: `0175${stamp.slice(-6)}${++seq}`, role: 'lab_tech', name: mark('other-labtech') } });
+    const res = await call('whole', { method: 'GET', url: '/admin/staff' });
+    expect(res.statusCode, res.body).toBe(200);
+    const staff = res.json() as Array<{ id: string; role: string }>;
+    expect(staff).toContainEqual(expect.objectContaining({ id: tech.id, role: 'lab_tech' }));
+    expect(staff.some((s) => s.id === otherTech.id)).toBe(false);
+    const assign = await call('whole', { method: 'PUT', url: `/users/${tech.id}/branches`, payload: { branchIds: [branchA] } });
+    expect(assign.statusCode, assign.body).toBe(200);
+    expect(await prisma.userBranch.findMany({ where: { userId: tech.id }, select: { branchId: true } })).toEqual([{ branchId: branchA }]);
   });
 
   it('the default branch cannot be closed, and moving the default leaves exactly one', async () => {

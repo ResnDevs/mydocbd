@@ -28,6 +28,7 @@ class TokenStore(context: Context) {
 
     private var memoryToken: String? = null
     private var memoryUser: String? = null
+    private var memoryBranchId: String? = null
 
     var token: String?
         get() = prefs?.getString(KEY, null) ?: memoryToken
@@ -52,13 +53,23 @@ class TokenStore(context: Context) {
             prefs?.edit()?.apply { if (value == null) remove(USER_KEY) else putString(USER_KEY, value) }?.apply()
         }
 
+    /** Active branch picked by a staff user; sent as `x-branch-id` on list queries and cleared at sign-out. */
+    var branchId: String?
+        get() = prefs?.getString(BRANCH_KEY, null) ?: memoryBranchId
+        set(value) {
+            memoryBranchId = value
+            prefs?.edit()?.apply { if (value.isNullOrBlank()) remove(BRANCH_KEY) else putString(BRANCH_KEY, value) }?.apply()
+        }
+
     fun clear() {
         token = null
         cachedUser = null
+        branchId = null
     }
 
     private companion object {
         const val KEY = "access_token"
         const val USER_KEY = "cached_user"
+        const val BRANCH_KEY = "branch_id"
     }
 }

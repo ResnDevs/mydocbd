@@ -401,10 +401,42 @@ export function RosterTab({ canWrite }: { canWrite: boolean }) {
   );
 }
 
-/** The caller's own loans and the next four weeks of their shifts. */
+/** The caller's own loans (with self-service request) and the next four weeks of their shifts. */
 export function MyLoansAndShifts() {
+  const { showToast } = useToast();
+  const qc = useQueryClient();
   const loans = useQuery({ queryKey: ['my-loans'], queryFn: () => apiFetch<{ linked: boolean; loans: Loan[] }>('/me/loans') });
   const shifts = useQuery({ queryKey: ['my-roster'], queryFn: () => apiFetch<{ linked: boolean; shifts: Shift[] }>('/me/roster') });
+  const [requesting, setRequesting] = useState(false);
+  const [form, setForm] = useState({ kind: 'loan' as 'loan' | 'advance', principal: '', instalment: '', reason: '', payoutMethod: 'cash' });
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const requestLoan = useMutation({
+    mutationFn: () =>
+      apiFetch('/me/loans', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: form.kind,
+          principalBdt: Number(form.principal),
+          ...(form.kind === 'loan' ? { instalmentBdt: Number(form.instalment) } : {}),
+          reason: form.reason.trim(),
+          payoutMethod: form.payoutMethod,
+        }),
+      }),
+    onSuccess: () => {
+      showToast('Loan request submitted for approval');
+      setRequesting(false);
+      setForm({ kind: 'loan', principal: '', instalment: '', reason: '', payoutMethod: 'cash' });
+      void qc.invalidateQueries({ queryKey: ['my-loans'] });
+    },
+    onError: fail(showToast, 'Could not submit loan request'),
+  });
+
+  const ready =
+    Number(form.principal) > 0 &&
+    (form.kind === 'advance' || (Number(form.instalment) > 0 && Number(form.instalment) <= Number(form.principal))) &&
+    form.reason.trim().length >= 3;
+
   return (
     <>
       <Card style={{ marginBottom: 16 }}>
@@ -422,15 +454,43 @@ export function MyLoansAndShifts() {
           ))}
         </div>
       </Card>
-      {loans.data && loans.data.loans.length > 0 ? (
+      {loans.data?.linked ? (
         <Card style={{ marginBottom: 16 }}>
-          <div className="card-h">
+          <div className="card-h" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <h3>My loans and advances</h3>
+            <button type="button" className={`btn btn-sm ${requesting ? 'btn-ghost' : 'btn-soft'}`} onClick={() => setRequesting((v) => !v)}>
+              {requesting ? 'Cancel' : '+ Request loan / advance'}
+            </button>
           </div>
+          {requesting ? (
+            <div style={{ padding: '12px 16px', borderTop: '1px solid var(--color-border)', borderBottom: '1px solid var(--color-border)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+              <select className="input" style={{ width: 120 }} aria-label="Kind" value={form.kind} onChange={set('kind')}>
+                <option value="loan">Loan</option>
+                <option value="advance">Advance</option>
+              </select>
+              <input className="input" style={{ width: 110 }} type="number" min={1} placeholder="Amount ৳" aria-label="Amount" value={form.principal} onChange={set('principal')} />
+              {form.kind === 'loan' ? (
+                <input className="input" style={{ width: 130 }} type="number" min={1} placeholder="Per month ৳" aria-label="Monthly instalment" value={form.instalment} onChange={set('instalment')} />
+              ) : (
+                <span className="muted">repaid from the next pay</span>
+              )}
+              <select className="input" style={{ width: 110 }} aria-label="Paid out by" value={form.payoutMethod} onChange={set('payoutMethod')}>
+                {['cash', 'bank', 'bkash', 'nagad'].map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+              <input className="input" style={{ flex: '1 1 180px' }} placeholder="Reason" aria-label="Reason" maxLength={300} value={form.reason} onChange={set('reason')} />
+              <button type="button" className="btn btn-primary btn-sm" disabled={!ready || requestLoan.isPending} onClick={() => requestLoan.mutate()}>
+                Submit request
+              </button>
+            </div>
+          ) : null}
           <div style={{ padding: 12, display: 'grid', gap: 4, fontSize: 13 }}>
+            {loans.data.loans.length === 0 ? <span className="muted">No loans or advances</span> : null}
             {loans.data.loans.map((l) => (
               <div key={l.id}>
                 {l.kind} of {taka(l.principalBdt)} · <Badge variant={LOAN_BADGE[l.status]}>{l.status}</Badge> · {taka(l.outstandingBdt)} outstanding · {taka(l.instalmentBdt)} a month
+                {l.decisionNote ? <span className="muted"> · {l.decisionNote}</span> : null}
               </div>
             ))}
           </div>

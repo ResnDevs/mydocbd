@@ -26,6 +26,7 @@ object ApiClient {
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder().apply {
                     tokenStore.token?.let { header("Authorization", "Bearer $it") }
+                    tokenStore.branchId?.takeIf { it.isNotBlank() }?.let { header("x-branch-id", it) }
                     header("Accept", "application/json")
                 }.build()
                 val res = chain.proceed(req)

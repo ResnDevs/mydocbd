@@ -48,8 +48,19 @@ private val DURATIONS = listOf("3 days", "5 days", "7 days", "10 days", "14 days
 @Composable
 fun DoctorPrescribeScreen(repo: DynamicRepository) {
     var patient by remember { mutableStateOf<JsonObject?>(null) }
+    var complaints by remember { mutableStateOf("") }
+    var bp by remember { mutableStateOf("") }
+    var pulse by remember { mutableStateOf("") }
+    var tempF by remember { mutableStateOf("") }
+    var spo2 by remember { mutableStateOf("") }
+    var weightKg by remember { mutableStateOf("") }
+    var examNotes by remember { mutableStateOf("") }
+    var history by remember { mutableStateOf("") }
+    var investigations by remember { mutableStateOf("") }
     var dx by remember { mutableStateOf("") }
     var advice by remember { mutableStateOf("") }
+    var followUpDays by remember { mutableStateOf("") }
+    var followUpNote by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val lines = remember { mutableStateListOf<RxLine>() }
     var rxId by remember { mutableStateOf<String?>(null) }
@@ -62,12 +73,28 @@ fun DoctorPrescribeScreen(repo: DynamicRepository) {
     }
 
     val save = rememberAction {
+        val ccList = complaints.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val ixList = investigations.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val exam = buildJsonObject {
+            bp.trim().takeIf { it.isNotEmpty() }?.let { put("bp", it) }
+            pulse.trim().toIntOrNull()?.let { put("pulse", it) }
+            tempF.trim().toDoubleOrNull()?.let { put("tempF", it) }
+            spo2.trim().toIntOrNull()?.let { put("spo2", it) }
+            weightKg.trim().toDoubleOrNull()?.let { put("weightKg", it) }
+            examNotes.trim().takeIf { it.isNotEmpty() }?.let { put("notes", it) }
+        }
         repo.post(
             "prescriptions",
             buildJsonObject {
                 put("patientId", chosen.firstText("id") ?: "")
+                if (ccList.isNotEmpty()) put("chiefComplaints", buildJsonArray { ccList.forEach { add(it) } })
+                if (exam.isNotEmpty()) put("examination", exam)
+                if (history.isNotBlank()) put("history", history.trim())
+                if (ixList.isNotEmpty()) put("investigations", buildJsonArray { ixList.forEach { add(it) } })
                 if (dx.isNotBlank()) put("dx", dx.trim())
                 if (note.isNotBlank()) put("clinicalNote", note.trim())
+                followUpDays.trim().toIntOrNull()?.let { put("followUpDays", it) }
+                if (followUpNote.isNotBlank()) put("followUpNote", followUpNote.trim())
                 put("advice", buildJsonArray { advice.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { add(it) } })
                 put("lines", buildJsonArray {
                     lines.forEach { l ->
@@ -152,12 +179,35 @@ fun DoctorPrescribeScreen(repo: DynamicRepository) {
         }
 
         MdCard {
-            MdCardHeader("Notes")
+            MdCardHeader("C/C, O/E & Investigations")
+            Column(Modifier.padding(CcSpace.s4), verticalArrangement = Arrangement.spacedBy(CcSpace.s3)) {
+                MdVoiceField("Chief complaints (C/C) — one per line", complaints, { complaints = it }, lines = 2, placeholder = "Fever for 3 days\nCough")
+                Row(horizontalArrangement = Arrangement.spacedBy(CcSpace.s2)) {
+                    MdField("BP (e.g. 120/80)", bp, { bp = it }, Modifier.weight(1f))
+                    MdField("Pulse (/min)", pulse, { pulse = it }, Modifier.weight(1f), numeric = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(CcSpace.s2)) {
+                    MdField("Temp (°F)", tempF, { tempF = it }, Modifier.weight(1f), numeric = true)
+                    MdField("SpO2 (%)", spo2, { spo2 = it }, Modifier.weight(1f), numeric = true)
+                    MdField("Weight (kg)", weightKg, { weightKg = it }, Modifier.weight(1f), numeric = true)
+                }
+                MdVoiceField("Examination notes (O/E)", examNotes, { examNotes = it }, lines = 2, placeholder = "Chest clear, no organomegaly")
+                MdVoiceField("History", history, { history = it }, lines = 2, placeholder = "HTN for 5 years, NKDA")
+                MdVoiceField("Investigations (Ix) — one per line", investigations, { investigations = it }, lines = 2, placeholder = "CBC\nFBS")
+            }
+        }
+
+        MdCard {
+            MdCardHeader("Diagnosis, Advice & Follow-up")
             Column(Modifier.padding(CcSpace.s4), verticalArrangement = Arrangement.spacedBy(CcSpace.s3)) {
                 // Dictation, because this is the part of the pad that is typed
                 // prose and the consultation it interrupts is ~48 seconds long.
                 MdVoiceField("Diagnosis", dx, { dx = it }, placeholder = "e.g. Acute pharyngitis")
                 MdVoiceField("Advice — one per line", advice, { advice = it }, lines = 3, placeholder = "Plenty of fluids\nRest for two days")
+                Row(horizontalArrangement = Arrangement.spacedBy(CcSpace.s2)) {
+                    MdField("Follow-up (days)", followUpDays, { followUpDays = it }, Modifier.weight(1f), numeric = true, placeholder = "7")
+                    MdField("Follow-up note", followUpNote, { followUpNote = it }, Modifier.weight(2f), placeholder = "With CBC report")
+                }
                 MdVoiceField("Clinical note (private)", note, { note = it }, lines = 3)
             }
         }

@@ -753,7 +753,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
   app.get('/admin/staff', { preHandler: requirePermission('user:read') }, async (request) => {
     const [users, orgChambers] = await Promise.all([
       prisma.user.findMany({
-        where: { organizationId: request.user.orgId, role: { in: ['doctor', 'assistant', 'admin'] } },
+        where: { organizationId: request.user.orgId, role: { in: ['doctor', 'assistant', 'admin', 'lab_tech'] } },
         include: {
           doctorProfile: { include: { chambers: { take: 1, orderBy: { name: 'asc' } } } },
           assistantProfile: { include: { context: true } },

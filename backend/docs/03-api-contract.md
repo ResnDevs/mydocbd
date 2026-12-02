@@ -1,168 +1,46 @@
 # 03 — API Contract
 
-Base URL: `/api/v1`  
-Auth: `Authorization: Bearer <access_token>`  
-Tenant: `orgId` in JWT (no `X-Org-Id` after login)
+> Updated 2026-12-01. For the complete, generated list of all **665 endpoints** across **63 route files** (with exact guards, parameter sources, models, and source line links), see [`docs/endpoint-inventory.md`](../../docs/endpoint-inventory.md).
 
-## Auth
+## Conventions
 
-| Method | Path | Body | Response |
-|--------|------|------|----------|
-| POST | `/auth/otp/send` | `{ phone }` | `{ ok: true, expiresIn: 300 }` |
-| POST | `/auth/otp/verify` | `{ phone, code, role? }` | `{ accessToken, user }` |
-| POST | `/auth/login` | `{ phone, password, role? }` | `{ accessToken, user }` |
-| POST | `/auth/logout` | — | `{ ok: true }` |
-| GET | `/auth/me` | — | `{ user, context? }` |
-
-`user`: `{ id, orgId, role, name, phone }`  
-`context` (assistant): `{ doctorId, chamberId, permissions[] }`
-
-## CMS (public read)
-
-| Method | Path | Query | Response |
-|--------|------|-------|----------|
-| GET | `/content` | `locale`, `namespace?`, `keys?` | `{ entries: Record<string,string> }` |
-| GET | `/theme` | `orgSlug?` | `ThemeTokens JSON` |
-
-## Admin — CMS write
-
-| Method | Path | Body |
-|--------|------|------|
-| GET | `/admin/content` | query: `locale`, `namespace` |
-| PUT | `/admin/content/:key` | `{ locale, value, type? }` |
-| GET | `/admin/settings` | — |
-| PUT | `/admin/settings` | `{ settings: object }` |
-| GET | `/admin/theme` | — |
-| PUT | `/admin/theme` | `{ tokens: object }` |
-| GET | `/admin/feature-flags` | — |
-| PUT | `/admin/feature-flags` | `{ flags: object }` |
-
-## Patients
-
-| Method | Path | Notes |
-|--------|------|-------|
-| GET | `/patients` | List (doctor, assistant with register perm) |
-| GET | `/patients/:id` | Single patient |
-| GET | `/patients/search` | `?q=` phone, name, id |
-| POST | `/patients` | Create (assistant register) |
-| GET | `/patients/:id/history` | `HistoryEvent[]` |
-
-## Queue
-
-| Method | Path | Body | Replaces mock |
-|--------|------|------|---------------|
-| GET | `/queue` | `?chamberId=` | `fetchQueue` |
-| GET | `/queue/state` | `?chamberId=` | `fetchQueueState` |
-| GET | `/queue/stats` | `?chamberId=` | `fetchQueueStats` |
-| POST | `/queue/check-in` | `{ arrivedIndex, vitals? }` | `checkInPatient` |
-| POST | `/queue/call-next` | `{ chamberId }` | `callNext` |
-| POST | `/queue/complete` | `{ chamberId }` | `completeCurrent` |
-| POST | `/queue/skip` | `{ chamberId }` | `skipCurrent` |
-| POST | `/queue/pause` | `{ chamberId, paused }` | `pauseQueue` |
-| POST | `/queue/reorder` | `{ chamberId, index, direction }` | `reorderQueue` |
-| DELETE | `/queue/:entryId` | — | `removeQueueEntry` |
-
-## WebSocket
-
-`WS /api/v1/ws/queue?chamberId=&token=`  
-Messages: `{ type: 'queue.updated', payload: QueueState }`
-
-## Appointments
-
-| Method | Path |
-|--------|------|
-| GET | `/appointments` |
-| GET | `/appointments/requests` |
-| POST | `/appointments/requests/:id/approve` |
-| POST | `/appointments/requests/:id/decline` |
-| POST | `/appointments/requests` (patient) |
-
-## Prescriptions
-
-| Method | Path |
-|--------|------|
-| GET | `/prescriptions` |
-| GET | `/prescriptions/:id` |
-| POST | `/prescriptions` |
-| PUT | `/prescriptions/:id` |
-| POST | `/prescriptions/:id/issue` |
-
-## Drugs
-
-| Method | Path |
-|--------|------|
-| GET | `/drugs` | `?q=` |
-| GET | `/drugs/prices` |
-| POST | `/drugs/:id/favorite` |
-
-## Notifications
-
-| Method | Path |
-|--------|------|
-| GET | `/notifications` |
-| GET | `/notifications/unread-count` |
-| PATCH | `/notifications/:id/read` |
-| POST | `/notifications/read-all` |
-
-## Dashboards
-
-| Method | Path |
-|--------|------|
-| GET | `/dashboard/doctor` |
-| GET | `/dashboard/assistant` |
-| GET | `/dashboard/admin` |
-
-## RBAC
-
-| Method | Path |
-|--------|------|
-| GET | `/chambers` |
-| POST | `/chambers` |
-| PUT | `/chambers/:id` |
-| GET | `/assistants` |
-| POST | `/assistants/invites` |
-| PATCH | `/assistants/:id` |
-| POST | `/assistants/:id/revoke` |
-| GET | `/assistants/context` |
-| PUT | `/assistants/context` |
-| GET | `/permissions/defs` |
-| GET | `/audit` | `?limit=30` |
-
-## Patient app (`/me`)
-
-| Method | Path |
-|--------|------|
-| GET | `/me` |
-| GET | `/me/medicines` |
-| POST | `/me/medicines/:doseId/taken` |
-| GET | `/me/history` |
-| GET | `/me/alerts` |
-| GET | `/me/appointments` |
-| POST | `/me/appointments/request` |
-
-## Uploads & AI
-
-| Method | Path |
-|--------|------|
-| POST | `/reports/upload` | multipart |
-| POST | `/ai/chat` | `{ message, sessionId? }` |
-
-## Admin staff
-
-| Method | Path |
-|--------|------|
-| GET | `/admin/staff` |
-| POST | `/admin/staff/invite` |
-
-## Error format
+- **Base URL:** `/api/v1` (except `/health` and key-gated `/setup/*`).
+- **Authentication:**
+  - Users: `Authorization: Bearer <access_token>` (JWT containing `sub`, `orgId`, `role`).
+  - Lab analysers: `Authorization: Device <raw_key>` on `POST /api/v1/integrations/analyser/results`.
+  - Scheduled jobs: `Authorization: Bearer <CRON_SECRET>` on `GET /api/v1/internal/cron/reminders`.
+- **Branch scoping:** Optional `x-branch-id: <branchId>` header narrows list/board endpoints to one branch the caller is allowed to access (returns 404 if not theirs).
+- **Error format:**
 
 ```json
 {
   "error": {
     "code": "FORBIDDEN",
-    "message": "Assistant lacks permission: queue"
+    "message": "Missing required permission: invoice:void"
   }
 }
 ```
 
-HTTP codes: 400 validation, 401 unauthenticated, 403 forbidden/tenant, 404 not found, 409 conflict.
+Standard status codes: `400` validation error (Zod), `401` unauthenticated, `403` forbidden / self-approval / escalation refused, `404` not found or cross-tenant / cross-branch masked, `409` state conflict or concurrency claim lost, `429` rate limited, `503` unconfigured production integration (storage, teleconsult, backups).
+
+## Route Groups Overview
+
+| Group | Base Paths | Highlights |
+|---|---|---|
+| **Health & Setup** | `/health`, `/setup/*`, `/internal/cron/reminders` | Commit `revision`, DB/storage readiness, secret-gated setup & cron |
+| **Auth & 2FA** | `/auth/*` | Login, OTP, Firebase PNV, registration, password reset, TOTP 2FA |
+| **RBAC & Branches** | `/admin/roles*`, `/admin/permissions`, `/admin/users/:id/roles*`, `/branches*`, `/users/:id/branches` | 147 permissions, 91 presets, non-escalating delegation, branch switcher & assignments |
+| **Patients & Registry** | `/patients*`, `/me*` | Search, phonetic duplicate check (`/patients/similar`, `/patients/duplicates`), merge & alias resolution, vitals, reports, OCR extraction (`/reports/:id/extraction`) |
+| **Clinical Records** | `/prescriptions*`, `/rx/:token`, `/patients/:id/notes`, `/notes/:id*`, `/patients/:id/{referrals,certificates,consents}` | Draft/issue/amend/void Rx with C/C, O/E, history, Ix, follow-up; draft/sign/amend clinical notes |
+| **Scheduling & Queue** | `/appointments*`, `/appointment-slots*`, `/queue*`, `/ws/queue`, `/public/checkin/:token` | Slot/time booking with advisory locks, live queue & authenticated WebSocket |
+| **Laboratory & QC** | `/lab-orders*`, `/lab/orders/:id*`, `/lab/tests*`, `/lab/worklist`, `/lab/qc/*` | Specimen collect/receive/reject, results, split verify/release, versioned amendments, Westgard QC lots & runs |
+| **Radiology & PACS** | `/imaging/orders*`, `/imaging/templates*`, `/me/imaging*` | Order/perform/report/sign, image attachments, templates, DICOMweb QIDO-RS/WADO-RS proxy |
+| **Pharmacy & Inventory** | `/pharmacy/orders*`, `/inventory*`, `/drugs*` | FEFO dispense lines, patient returns, stock batches & ledger, transfers, controlled-drug register, approved stock counts |
+| **Procurement** | `/procurement/{suppliers,requisitions,quotations,orders,contracts,payables}*` | Two-person requisition approval, sealed tenders, POs, goods-in inspection, supplier returns & payments, performance |
+| **Billing & Cashier** | `/invoices*`, `/cashier/shifts*`, `/billing/*`, `/desk/billing*` | Invoices, payments, credit notes with threshold approvals & refunds, cashier shifts, SaaS subscription & gateway IPN |
+| **General Ledger** | `/ledger/*` | Chart of accounts, balanced journals & reversals, trial balance, statements, receivables, cost centres, budgets, bank reconciliation, period close |
+| **HR & Payroll** | `/hr/*`, `/me/{leave,roster,loans,payslips,tax-certificate}` | Employees, attendance, leave allowances, monthly payroll & two-person approval, bank CSV, annual tax & withholding, loans, gratuity, shift rosters |
+| **Hospital, OT & ICU** | `/org/hospital/*`, `/observations/*`, `/admissions/:id/*`, `/wards/:id/on-call*`, `/theatres*`, `/theatre/*` | Wards/beds/admissions, NEWS2 board & escalations, fluids/ventilator/infusions, OT booking, pre-op gate, WHO checklist, implants, Modified Aldrete recovery |
+| **Blood Bank** | `/blood/*`, `/admin/blood/*` | Units, 5-test screening, component splitting, ABO/Rh compatibility, cold-chain fridges & holds, haemovigilance, public donor directory |
+| **Equipment & Safety** | `/equipment*`, `/work-orders*`, `/incidents*` | Register, faults, service with spare parts, maintenance contracts, facility work orders, incident reporting & review |
+| **Comms & Interop** | `/notifications*`, `/messages*`, `/interop/*`, `/integrations/analyser/results`, `/fhir/r4/*`, `/platform/*` | In-app notifications, outbox & retry, HL7/ASTM ingest, read-only FHIR R4, platform admin console |

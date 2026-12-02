@@ -59,6 +59,7 @@ fun PortalShell(
     destinations: List<PortalDestination>,
     chrome: PortalChrome,
     onLogout: () -> Unit,
+    topBarExtra: (@Composable () -> Unit)? = null,
 ) {
     val nav = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -111,6 +112,7 @@ fun PortalShell(
                     onSearch = searchRoute?.let { r -> { go(r) } },
                     onBell = bellRoute?.let { r -> { go(r) } },
                     onProfile = profileRoute?.let { r -> { go(r) } },
+                    extra = topBarExtra,
                 )
             },
             bottomBar = {
@@ -157,6 +159,7 @@ private fun PortalTopBar(
     onSearch: (() -> Unit)?,
     onBell: (() -> Unit)?,
     onProfile: (() -> Unit)?,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     TopAppBar(
         title = { Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -164,6 +167,7 @@ private fun PortalTopBar(
             IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Open menu") }
         },
         actions = {
+            extra?.invoke()
             onSearch?.let { IconButton(onClick = it) { Icon(Icons.Filled.Search, contentDescription = "Search") } }
             onBell?.let {
                 Box {

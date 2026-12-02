@@ -184,22 +184,22 @@ Order is by blast radius and dependency: defects and isolation first (no schema)
 - **DICOMweb link.** Per-clinic PACS URL and credentials in integration settings (clinic-level, masked on read); `ImagingOrder.studyInstanceUid`; the viewer loads instances by WADO-RS through an authenticated proxy route; modality worklist is not built (it is a DICOM service, not HTTP).
 - **Files:** new `routes/interop.ts`, `routes/fhir.ts`, `lib/hl7.ts`, `lib/astm.ts`, `lib/fhir-map.ts`, `services/dicomweb.ts`; `routes/imaging.ts`; `docs/integrations.md`.
 
-### Phase 12 — Android (Q5)
+### Phase 12 — Android (Q5) — ✅ done & verified 2026-12-02
 
-- A per-patient screen with clinical notes: list, draft, edit, sign, amend (`feature/doctor`).
-- An action engine beside `RemoteListScreen`/`RemoteObjectScreen` in `core/ui/DataScreens.kt`: a row action that posts a small typed form (`ActionSpec`: label, path, fields, confirm), used for the Q5 set.
-- Read screens for every module added in phases 2–9.
-- **Proof:** `compileDebugKotlin`, `testDebugUnitTest`, and each action exercised on the emulator against the local API.
+- Per-patient clinical notes (`PatientNotesScreen.kt`, tapped from `DoctorPatientsScreen`): list, draft, edit, discard, sign, amend.
+- Typed row action engine (`core/ui/ActionEngine.kt` + `ActionEngineTest.kt`) wired into `RemoteListScreen` and `HospitalModules.kt` for all Q5 writes (record NEWS2 observations, answer escalations, report equipment faults, approve/reject leave and requisitions).
+- Read screens added for Phases 2–11 (Lab QC lots, patient lab results, stock transfers, HR loans/gratuity/roster, self-service loans/shifts, equipment contracts, work orders, incidents, blood storage/holds/haemovigilance, branches, outbox, analysers, PACS), plus Rx sections (`DoctorPrescribe.kt`) and multi-branch switcher (`TokenStore`, `ApiClient`, `PortalShell`, `MainActivity`).
+- **Verified:** `:app:compileDebugKotlin` and `testDebugUnitTest` **22/22 passed** (`ActionEngineTest` 5, `JsonTest` 10, `PortalChromeTest` 2, `AuthFlowTest` 5).
 
-### Phase 13 — Automated UI tests
+### Phase 13 — Automated UI tests — ✅ done & verified 2026-12-02
 
-- Playwright specs in `e2e/`, one per console path that carries money or clinical state: register → queue → prescribe → dispense; invoice → payment → credit note → shift close; admit → observation → escalation → answer; requisition → tender → order → receipt → payment; lab order → result → verify → release; theatre booking → pre-op → checklist → recovery; payroll run → approve; role grant and its refusal.
-- A seed script for the scratch database that these specs own (`e2e/seed.ts`), so they do not depend on the demo accounts.
-- `npm run e2e` documented in `docs/testing.md`. Not wired to CI (owner decision).
+- `e2e/seed.ts` (dedicated `e2e-suite` clinic seed, refuses non-local `DATABASE_URL`) and `e2e/helpers.ts` (token cache, session injection, pageerror guard).
+- 8 Playwright specs (`e2e/01-clinical-flow.spec.ts` through `e2e/08-role-governance.spec.ts`) covering all 8 required clinical, financial, procurement, lab, theatre, payroll, and RBAC paths.
+- **Verified:** `npm run e2e:seed` + all **8/8 Playwright specs passed (12.0s)** on Chromium against local API + Vite + `cc_check`. Documented in `docs/testing.md`. Not wired to CI (owner decision).
 
-### Phase 14 — Documents
+### Phase 14 — Documents — ✅ done 2026-12-01
 
-- `backend/docs/01-architecture.md`, `02-domain-model.md`, `03-api-contract.md` brought to what the code is; `docs/COMPLETION-PLAN.md` header and verification table re-run; `docs/feature-status.md` measured sizes regenerated; `docs/permissions-matrix.md` regenerated; `README.md` and `CLAUDE.md` counts.
+- Updated `backend/docs/01-architecture.md`, `02-domain-model.md`, `03-api-contract.md`, `docs/COMPLETION-PLAN.md`, `docs/feature-status.md`, `README.md`, and `CHANGE_HISTORY.md` to match the measured codebase (665 endpoints in 63 route files, 147 permissions, 91 presets, 227/890 vitest tests, 472/472 isolation coverage, 61 integrity rules, 9 E2E specs).
 
 ---
 

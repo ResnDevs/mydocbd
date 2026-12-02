@@ -35,6 +35,105 @@
 
 ## Log
 
+### 2026-12-02 19:29 (UTC+06:00) — Android equipment downtime parity, regenerated inventories, full repo verification pass
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` — added **Equipment downtime** (`equipment/downtime?days=90`) screen under `HospitalModule.EQUIPMENT` so Android stays in parity with the new web Downtime tab.
+- ✏️ **Regenerated** `docs/endpoint-inventory.md` (667 endpoints across 63 files, 0 unresolved) and `docs/isolation-coverage.md` (473/473 in-scope endpoints exercised).
+- ✅ **Verified** — `npm test` **227/227 passed**; `npm run test:db` **894/894 passed** (38/38 files) on `cc_check`; `check-rbac`, `check-roles-api`, `check-guard-parity`, `check-body-validation`, and `check-integrity` (61 rules, `no violations`) all exit 0.
+- ⚠️ **Notes** — Re-run `./gradlew :app:compileDebugKotlin testDebugUnitTest` in your host terminal to confirm the 1-screen Android addition compiles cleanly. Everything remains uncommitted on `main` pending commit go-ahead.
+
+### 2026-12-02 18:45 (UTC+06:00) — Self-service staff loans (`POST /me/loans`), equipment downtime report (`GET /equipment/downtime`), contract end-date picker, `/me/tax-certificate` 404 fix
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `backend/apps/api/src/routes/hr-loans.ts` — added `POST /me/loans` so linked active employees can request a staff loan or salary advance themselves (entering `requested` status, still enforcing two-person approval so the borrower cannot approve their own request).
+- ✏️ **Modified** `frontend/apps/web/src/components/HrExtras.tsx` — added an inline `+ Request loan / advance` form inside `MyLoansAndShifts` on `/app/my-hr`, `/desk/my-hr`, and `/admin/my-hr`.
+- ✏️ **Modified** `frontend/apps/web/src/pages/shared/MyHrPage.tsx` — gated `/me/payslips`, `/me/leave-balance`, and `<TaxCertificate path="/me/tax-certificate" />` on `leave.data?.linked === true` so non-employee logins no longer trigger a console 404 on load.
+- ✏️ **Modified** `backend/apps/api/src/routes/equipment.ts` — added branch-scoped `GET /equipment/downtime?days=90` computing per-item fault counts, open faults, total downtime hours, MTTR, and availability % from `EquipmentServiceRecord`.
+- ✏️ **Modified** `frontend/apps/web/src/pages/shared/EquipmentExtras.tsx` and `EquipmentPage.tsx` — added the **Downtime** tab (`DowntimeTab`, 30/90/365-day window) and replaced `ContractLine`'s `window.prompt` early-end flow with an inline date picker (`min={startsOn}`, `max={endsOn}`) + reason form.
+- ✏️ **Modified** `backend/tests/db/hr-loans-gratuity.test.ts`, `backend/tests/db/equipment.test.ts`, and `backend/tests/db/cross-tenant.test.ts` — added DB tests for `POST /me/loans`, `GET /equipment/downtime`, and cross-tenant isolation of `/equipment/downtime`.
+- ✏️ **Modified** `docs/feature-status.md` — updated rows 1, 7, 8, 13, 14, and 21 to reflect current implemented features and test counts.
+- ✅ **Verified** — `tsc --noEmit` (API & Web) exit 0; `npm run build:api && npm run build:web` exit 0; `vitest` (`hr-loans-gratuity.test.ts`, `equipment.test.ts`) **26/26 passed** against `cc_check`.
+- ⚠️ **Notes** — Uncommitted and not pushed per owner instruction.
+
+### 2026-12-02 16:15 (UTC+06:00) — Post-plan polish: `lab_tech` in `/admin/staff`, pharmacy stock-item picker, invoice creation with `discountBdt`
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `backend/apps/api/src/routes/dashboard.ts` — included `'lab_tech'` in `GET /admin/staff` role filter so `/admin/branches` and `/admin/staff` list lab technologists and allow assigning them to branches.
+- ✏️ **Modified** `backend/tests/db/branches.test.ts` — registered `dashboardRoutes` and added DB test verifying `lab_tech` users appear in `GET /admin/staff` (tenant-scoped) and can be assigned via `PUT /users/:id/branches` (`branches.test.ts`: 32 tests).
+- ✏️ **Modified** `frontend/apps/web/src/pages/assistant/PharmacyOrdersPage.tsx` — added shelf stock-item picker (`GET /inventory`, gated on `inventory:adjust` + `inventory:read`) for unmatched prescribed medicines plus `+ Add stock item` rows in `DispenseForm`, merging quantities cleanly into `POST /pharmacy/orders/:id/dispense`.
+- ✏️ **Modified** `frontend/apps/web/src/components/InvoicesCard.tsx` — added `+ New invoice` inline form (`invoice:create`) supporting patient selection (`GET /patients`), price-list quick-fill (`GET /billing/services`) or custom line items, optional `discountBdt` with live subtotal/discount %/net total preview, and inline error display (including `403 DISCOUNT_OVER_LIMIT`).
+- ✏️ **Modified** `docs/feature-status.md` — updated rows 2, 9, and 11 and DB test count (891).
+- ✅ **Verified** — `tsc --noEmit` (API & Web) exit 0; `npm run build:api && npm run build:web` exit 0; `npx vitest run tests/db/branches.test.ts tests/db/billing-approvals.test.ts tests/db/pharmacy.test.ts` **59/59 passed** against `cc_check`.
+- ⚠️ **Notes** — Uncommitted and not pushed per owner instruction.
+
+### 2026-12-02 15:57 (UTC+06:00) — Fix Postgres non-UTC timezone bugs, Vite IPv4 binding, Android `dp` import; verify full repo (API, Web, PWA, DB, E2E, Android)
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `backend/apps/api/src/services/outbox.ts` — fixed `claim()` comparing Prisma's UTC `TIMESTAMP WITHOUT TIME ZONE` column `"nextAttemptAt"` against Postgres `now()` (`TIMESTAMPTZ` in session TZ), which drained all 5 retries immediately when Postgres ran in `Asia/Dhaka` (`+06:00`); now compares against `(now() AT TIME ZONE 'UTC')` and writes the lease in UTC.
+- ✏️ **Modified** `backend/apps/api/src/routes/equipment.ts` — replaced raw SQL contract-overlap timestamp comparison with typed Prisma `tx.equipmentContract.findFirst` so same-day end-date overlaps (`2030-12-31`) are caught regardless of Postgres session timezone.
+- ✏️ **Modified** `frontend/apps/web/vite.config.ts` and `playwright.config.ts` — bound Vite dev server to `127.0.0.1`, prioritized `process.env.VITE_PROXY_TARGET` over `.env.local`, and passed `VITE_PROXY_TARGET` from `playwright.config.ts`.
+- ✏️ **Modified** `e2e/seed.ts`, `e2e/helpers.ts`, `e2e/01-clinical-flow.spec.ts`, `e2e/02-billing-shift.spec.ts`, `e2e/03-critical-care.spec.ts`, `e2e/04-procurement.spec.ts`, `e2e/05-lab-workflow.spec.ts`, and `e2e/06-theatre-workflow.spec.ts` — wrapped `seed.ts` in `main()` for `tsx` CJS mode, added `QueueState` + `ot_nurse` preset + aligned Prisma fields, omitted `Content-Type` on bodyless requests in `apiJson`, and aligned route paths/payloads/locators.
+- ✏️ **Modified** `android/mydocbd/core/ui/src/main/java/com/mydocbd/ui/ActionEngine.kt` — added missing `androidx.compose.ui.unit.dp` import.
+- ✅ **Verified** — `build:all` (`@connected-care/api`, `@connected-care/web`, `@connected-care/patient-pwa`) exit 0; `tsc --noEmit` for API, web, and `e2e/*.ts` exit 0; `scripts/check-production-ready.mjs` `productionReady=true`; `npm test` **227/227**; `npm run test:db` **890/890** on `cc_check`; `check-rbac`, `check-roles-api`, `check-guard-parity` (168 mappings), `check-body-validation`, and `check-integrity` (61 rules) all exit 0; `npm run e2e:seed` exit 0; **Playwright E2E `e2e/01`–`08`: 8/8 passed (12.0s)** on Chromium against `cc_check`; **Android `:app:compileDebugKotlin` & `testDebugUnitTest`: 22/22 passed** (`ActionEngineTest` 5/5, `JsonTest` 10/10, `PortalChromeTest` 2/2, `AuthFlowTest` 5/5) using OpenJDK 17.
+- ⚠️ **Notes** — All Phases 12–14 work and verification fixes are complete and verified, still uncommitted pending owner go-ahead.
+
+### 2026-12-01 21:18 (UTC+06:00) — Close remaining web & Android gaps (`/lab/tests`, desk empty-chamber state, Android Rx sections & `x-branch-id`)
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `frontend/apps/web/src/pages/lab/TestsPage.tsx` and registered `/lab/tests` in `frontend/apps/web/src/App.tsx` — fixes the broken `/lab/tests` bench menu link that previously redirected back to `/lab`.
+- ✏️ **Modified** `frontend/apps/web/src/pages/assistant/QueuePage.tsx` — replaces the infinite loading spinner when a desk user has no linked chamber with an explicit guidance card.
+- ✏️ **Modified** `android/mydocbd/feature/doctor/src/main/java/com/mydocbd/feature/doctor/DoctorPrescribe.kt` — added Chief Complaints (C/C), On Examination (BP, pulse, temp °F, SpO2, weight, notes), History, Investigations (Ix), and Follow-up (days + note) matching `prescriptionSectionFields`.
+- ✏️ **Modified** `android/mydocbd/core/network/src/main/java/com/mydocbd/network/{TokenStore,ApiClient}.kt` — added encrypted `branchId` persistence (cleared on sign-out) and automatic `x-branch-id` request header attachment.
+- ✏️ **Modified** `android/mydocbd/core/navigation/src/main/java/com/mydocbd/navigation/PortalShell.kt` and `android/mydocbd/app/src/main/java/com/mydocbd/app/MainActivity.kt` — added `topBarExtra` slot and Android branch switcher dropdown (`GET /branches/mine`), re-keying `PortalShell` on branch switch so active lists reload with the new `x-branch-id`.
+- ⚠️ **Notes** — Uncommitted and not pushed per owner instruction ("No Commit until complete").
+
+### 2026-12-01 21:10 (UTC+06:00) — Phase 14: Documentation sync across architecture, domain model, API contract, and status docs
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `backend/docs/01-architecture.md` — replaced stale Fastify 4 / 4-role / Redis-OTP sketch with current Fastify 5, Prisma 5.22, 7 identity roles + 147 permissions / 91 presets, multi-branch, Vercel serverless / cron caveats, on-server OCR, and HL7/ASTM/FHIR/DICOMweb interop.
+- ✏️ **Modified** `backend/docs/02-domain-model.md` — updated domain & model reference to match current schema (branches, clinical notes, prescription sections, lab QC/versions, FEFO pharmacy, procurement, GL/cost centres/budgets, HR/gratuity/loans/rosters, OT/recovery, ICU NEWS2, blood cold chain, work orders/incidents, outbox, interop).
+- ✏️ **Modified** `backend/docs/03-api-contract.md` — aligned with the 665 endpoints across 63 route files in `docs/endpoint-inventory.md`, adding `x-branch-id`, `Authorization: Device <key>`, and all current route groups.
+- ✏️ **Modified** `docs/COMPLETION-PLAN.md`, `docs/feature-status.md`, `README.md`, and `docs/superpowers/plans/2026-11-12-complete-what-is-left.md` — updated measured sizes, verification counts (227 unit / 890 DB tests, 472/472 isolation, 61 integrity rules, 9 E2E specs), and marked Phases 12–14 implemented.
+- ⚠️ **Notes** — Phases 12–14 are uncommitted and not pushed.
+
+### 2026-12-01 21:00 (UTC+06:00) — Phase 13: Automated Playwright E2E suite and scratch-DB seed
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `e2e/seed.ts` — dedicated scratch-database seed owned by the E2E suite (`e2e-suite` clinic, 6 separate staff logins for two-person rules, chamber, ICU ward + beds, OT theatre, lab test, batched inventory, supplier, service item, and employee). Refuses any non-local `DATABASE_URL`. Writes `e2e/.seed-state.json`.
+- ➕ **Added** `e2e/helpers.ts` — cached login with 429 backoff, `localStorage` session injection (`cc_session`/`cc_token`), typed API helper, and uncaught `pageerror` guard.
+- ➕ **Added** 8 Playwright E2E specs covering every Phase 13 console path:
+  - `e2e/01-clinical-flow.spec.ts` (register → queue → prescribe → public Rx → dispense)
+  - `e2e/02-billing-shift.spec.ts` (shift open → invoice → payment → credit note refund → shift close)
+  - `e2e/03-critical-care.spec.ts` (ICU admit → high-NEWS2 observation → escalation → clinician answer)
+  - `e2e/04-procurement.spec.ts` (requisition → two-person approve → quote → PO → goods receipt → payment)
+  - `e2e/05-lab-workflow.spec.ts` (lab order → collect/receive → result → verify → release)
+  - `e2e/06-theatre-workflow.spec.ts` (booking → pre-op → WHO sign-in/time-out/sign-out → recovery & Aldrete discharge)
+  - `e2e/07-payroll-approval.spec.ts` (draft payroll run → self-approval 403 refusal → second-approver approval)
+  - `e2e/08-role-governance.spec.ts` (facility role create & grant → `system_owner` self-escalation 403 refusal → `/admin/roles` UI check)
+- ✏️ **Modified** `package.json` (`e2e:seed` script), `.gitignore` (`e2e/.seed-state.json`, `e2e/.tokens.json`), and `docs/testing.md`.
+- ⚠️ **Notes** — Not yet executed against a live scratch database + local servers (`DATABASE_URL=... npm run e2e:seed && npm run e2e`). Not wired to CI (owner decision). Not committed and not pushed.
+
+### 2026-12-01 20:10 (UTC+06:00) — Phase 12 (Tasks 1–4): Android action engine, clinical notes, Q5 writes, Phases 2–11 screens
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `docs/superpowers/plans/2026-12-01-phase-12-android.md` — step plan for Phase 12.
+- ➕ **Added** `android/mydocbd/core/ui/src/main/java/com/mydocbd/ui/ActionEngine.kt` and `android/mydocbd/core/ui/src/test/java/com/mydocbd/ui/ActionEngineTest.kt` — typed row action engine (`JsonSubmit`, `ActionField`, `ActionSpec`, `{id}` path interpolation, required/range validation, confirmation dialogs, inline error banners, unit tests).
+- ✏️ **Modified** `android/mydocbd/core/ui/src/main/java/com/mydocbd/ui/DataScreens.kt` — `RemoteListScreen` accepts optional `actions` and `submit`, renders `RowActionsBar` inside expanded rows, displays a success banner, and reloads on completion.
+- ➕ **Added** `android/mydocbd/feature/doctor/src/main/java/com/mydocbd/feature/doctor/PatientNotesScreen.kt` — per-patient clinical notes (`draft -> signed -> amended`) with create, edit, discard (confirmed), sign (confirmed), and amend (reason + confirmed).
+- ✏️ **Modified** `android/mydocbd/feature/doctor/src/main/java/com/mydocbd/feature/doctor/DoctorScreens.kt` — tapping a patient opens `PatientNotesScreen`.
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` — wired Q5 write actions (record NEWS2 observations, answer escalations, report equipment faults, approve/reject leave and requisitions) and added Phases 2–11 read screens (blood fridges, cold-chain holds, haemovigilance, equipment contracts, work orders, incidents, stock transfers, HR loans/gratuity/roster, staff self-service loans/shifts).
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/Portals.kt` — passed `c.dynamic` into `DoctorPatientsScreen`, added `HospitalModule.INCIDENTS` to desk, and added Lab QC lots, patient released lab results, branches, notification outbox, lab analysers, and PACS connection screens.
+- ⚠️ **Notes** — **Not compiled or unit-tested yet**: no Java 21 JDK is installed on this machine (`/usr/libexec/java_home -V` finds none). Run `./gradlew compileDebugKotlin testDebugUnitTest` and emulator checks once Java 21 is available. Not committed and not pushed.
+
 ### 2026-11-17 20:16 (UTC+06:00) — Prescription sections (C/C, O/E, history, Ix, follow-up) and on-server OCR for lab reports
 
 **Who:** Claude Code (Claude Opus 5.5), asked by the owner (ResnDevs): "build OCR, and also … you didn't create any space on the Doctor's Prescription: Investigation, Diagnosis and other things. Build this" · **Where:** `main`, _uncommitted_

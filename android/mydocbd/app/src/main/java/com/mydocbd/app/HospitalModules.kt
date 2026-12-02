@@ -5,59 +5,213 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mydocbd.data.AppContainer
 import com.mydocbd.navigation.PortalDestination
+import com.mydocbd.ui.ActionField
+import com.mydocbd.ui.ActionSpec
 import com.mydocbd.ui.ListSpec
 import com.mydocbd.ui.RemoteListScreen
 import com.mydocbd.ui.RemoteObjectScreen
+import com.mydocbd.ui.firstText
 
 /**
  * The hospital modules built on the web since 2026-11-03 — equipment, radiology,
- * the ledger, HR and payroll, the blood bank, the theatre, critical care and
- * procurement — read on the phone through the same list and object engines as
- * the rest of the app. They are read-only here: every action (booking a theatre,
- * approving payroll, releasing blood, answering an escalation) stays on the web,
- * where the forms, the two-person rules and their confirmations live.
+ * the ledger, HR and payroll, the blood bank, the theatre, critical care,
+ * procurement and incidents — exposed on the phone through the shared list,
+ * object and typed action engines.
  *
- * Each list is gated by the server, not by this file: a portal shows the entry,
- * and someone without the permission sees the server's refusal, not a blank.
+ * Writes here follow the bounded Q5 set: answering an escalation, recording a
+ * NEWS2 observation set, reporting an equipment fault, and approving/rejecting
+ * leave or requisitions. Money, blood release, theatre checklist and payroll
+ * approval stay web-only.
+ *
+ * Each list and action is gated by the server, not by this file: a portal shows
+ * the entry, and someone without the permission sees the server's refusal.
  */
 
-enum class HospitalModule { EQUIPMENT, IMAGING, LEDGER, HR, BLOOD, THEATRE, CRITICAL_CARE, PROCUREMENT, CASHIER, RECORDS }
+enum class HospitalModule { EQUIPMENT, IMAGING, LEDGER, HR, BLOOD, THEATRE, CRITICAL_CARE, PROCUREMENT, CASHIER, RECORDS, INCIDENTS }
 
-private fun moduleList(route: String, label: String, icon: ImageVector, spec: ListSpec, c: AppContainer, section: String? = null) =
-    PortalDestination(route, label, icon, section, showInBottomNav = false) { RemoteListScreen(spec, c.dynamic::get) }
+private fun moduleList(
+    route: String,
+    label: String,
+    icon: ImageVector,
+    spec: ListSpec,
+    c: AppContainer,
+    section: String? = null,
+    actions: List<ActionSpec> = emptyList(),
+) = PortalDestination(route, label, icon, section, showInBottomNav = false) {
+    RemoteListScreen(
+        spec = spec,
+        fetch = c.dynamic::get,
+        actions = actions,
+        submit = if (actions.isNotEmpty()) c.dynamic::post else null,
+    )
+}
 
 private fun objOf(route: String, label: String, icon: ImageVector, path: String, c: AppContainer, section: String? = null, intro: String? = null) =
     PortalDestination(route, label, icon, section, showInBottomNav = false) { RemoteObjectScreen(path, c.dynamic::get, intro = intro) }
 
 private const val READ_ONLY = "Read-only on the phone; act on the web."
 
+private val recordObservationAction = ActionSpec(
+    label = "Record observations",
+    path = "admissions/{admissionId}/observations",
+    fields = listOf(
+        ActionField.IntField("respiratoryRate", "Respiratory rate (/min)", placeholder = "16", min = 0, max = 80),
+        ActionField.IntField("spo2", "SpO2 (%)", placeholder = "98", min = 50, max = 100),
+        ActionField.Toggle("onOxygen", "On supplemental oxygen", defaultValue = false),
+        ActionField.IntField("systolicBp", "Systolic BP (mmHg)", placeholder = "120", min = 30, max = 300),
+        ActionField.IntField("heartRate", "Heart rate (bpm)", placeholder = "76", min = 10, max = 300),
+        ActionField.Choice(
+            key = "consciousness",
+            label = "Consciousness (ACVPU)",
+            options = listOf("A", "C", "V", "P", "U"),
+            optionLabels = mapOf(
+                "A" to "A · Alert",
+                "C" to "C · Confusion",
+                "V" to "V · Voice",
+                "P" to "P · Pain",
+                "U" to "U · Unresponsive",
+            ),
+            defaultValue = "A",
+        ),
+        ActionField.DecimalField("temperature", "Temperature (°C)", placeholder = "36.8", min = 25.0, max = 45.0),
+    ),
+    submitLabel = "Save observations",
+    successMessage = "Observation set recorded and scored with NEWS2.",
+)
+
+private val answerEscalationAction = ActionSpec(
+    label = "Answer",
+    path = "observations/escalations/{id}/acknowledge",
+    fields = listOf(
+        ActionField.Multiline(
+            key = "response",
+            label = "Clinical response",
+            placeholder = "What you assessed, ordered or plan to do",
+            minLength = 3,
+            maxLength = 1000,
+            lines = 3,
+        ),
+    ),
+    confirmTitle = "Answer escalation",
+    confirmBody = "Record your clinical response. An escalation can be answered once.",
+    submitLabel = "Record answer",
+    successMessage = "Escalation answered.",
+    whenRow = { it.firstText("acknowledgedAt") == null },
+)
+
+private val reportFaultAction = ActionSpec(
+    label = "Report fault",
+    path = "equipment/{id}/faults",
+    fields = listOf(
+        ActionField.Multiline(
+            key = "notes",
+            label = "Fault description",
+            placeholder = "What failed or looks unsafe",
+            minLength = 3,
+            maxLength = 1000,
+            lines = 3,
+        ),
+    ),
+    confirmTitle = "Report equipment fault?",
+    confirmBody = "This marks the equipment under maintenance and takes it out of service immediately.",
+    submitLabel = "Report fault",
+    successMessage = "Fault reported; equipment moved to under maintenance.",
+    whenRow = { !it.firstText("status").equals("retired", ignoreCase = true) },
+)
+
+private val approveLeaveAction = ActionSpec(
+    label = "Approve",
+    path = "hr/leave/{id}/approve",
+    fields = listOf(
+        ActionField.Text("note", "Decision note (optional)", required = false, maxLength = 300),
+    ),
+    confirmTitle = "Approve leave request?",
+    confirmBody = "Approved leave updates the employee's attendance for those dates. You cannot decide your own leave.",
+    submitLabel = "Approve",
+    successMessage = "Leave request approved.",
+    primary = true,
+    whenRow = { it.firstText("status").equals("pending", ignoreCase = true) },
+)
+
+private val rejectLeaveAction = ActionSpec(
+    label = "Reject",
+    path = "hr/leave/{id}/reject",
+    fields = listOf(
+        ActionField.Text("note", "Reason (optional)", required = false, maxLength = 300),
+    ),
+    confirmTitle = "Reject leave request?",
+    confirmBody = "The request will be marked rejected.",
+    submitLabel = "Reject",
+    successMessage = "Leave request rejected.",
+    primary = false,
+    whenRow = { it.firstText("status").equals("pending", ignoreCase = true) },
+)
+
+private val approveRequisitionAction = ActionSpec(
+    label = "Approve",
+    path = "procurement/requisitions/{id}/approve",
+    confirmTitle = "Approve requisition?",
+    confirmBody = "Once approved, purchasing can collect quotes or raise a purchase order. You cannot decide your own requisition.",
+    submitLabel = "Approve",
+    successMessage = "Requisition approved.",
+    primary = true,
+    whenRow = { it.firstText("status").equals("pending", ignoreCase = true) },
+)
+
+private val rejectRequisitionAction = ActionSpec(
+    label = "Reject",
+    path = "procurement/requisitions/{id}/reject",
+    confirmTitle = "Reject requisition?",
+    confirmBody = "The requisition will be marked rejected.",
+    submitLabel = "Reject",
+    successMessage = "Requisition rejected.",
+    primary = false,
+    whenRow = { it.firstText("status").equals("pending", ignoreCase = true) },
+)
+
 fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule>): List<PortalDestination> = buildList {
     var first = true
     fun section(): String? = if (first) { first = false; "Hospital" } else null
 
     if (HospitalModule.CRITICAL_CARE in modules) {
-        add(moduleList("${prefix}_critical_board", "Critical care board", Icons.Filled.MonitorHeart, ListSpec(
-            path = "observations/board",
-            collection = "patients",
-            title = listOf("patient.name"),
-            subtitle = listOf("ward", "bed"),
-            meta = listOf("latest.recordedAt"),
-            trailing = listOf("latest.news2"),
-            status = listOf("latest.risk"),
-            header = "Ranked by the latest NEWS2. $READ_ONLY",
-            emptyTitle = "Nobody in ICU, CCU or HDU",
-        ), c, section()))
-        add(moduleList("${prefix}_escalations", "Escalations", Icons.Filled.NotificationImportant, ListSpec(
-            path = "observations/escalations",
-            collection = "escalations",
-            title = listOf("patient.name"),
-            subtitle = listOf("ward", "bed"),
-            meta = listOf("createdAt"),
-            trailing = listOf("news2"),
-            status = listOf("risk"),
-            header = "Waiting for a clinician's answer. Answer on the web.",
-            emptyTitle = "No escalation waiting",
-        ), c, section()))
+        add(moduleList(
+            "${prefix}_critical_board",
+            "Critical care board",
+            Icons.Filled.MonitorHeart,
+            ListSpec(
+                path = "observations/board",
+                collection = "patients",
+                title = listOf("patient.name"),
+                subtitle = listOf("ward", "bed"),
+                meta = listOf("latest.recordedAt"),
+                trailing = listOf("latest.news2"),
+                status = listOf("latest.risk"),
+                header = "Ranked by the latest NEWS2. Tap a patient to record observations.",
+                emptyTitle = "Nobody in ICU, CCU or HDU",
+            ),
+            c,
+            section(),
+            actions = listOf(recordObservationAction),
+        ))
+        add(moduleList(
+            "${prefix}_escalations",
+            "Escalations",
+            Icons.Filled.NotificationImportant,
+            ListSpec(
+                path = "observations/escalations",
+                collection = "escalations",
+                title = listOf("patient.name"),
+                subtitle = listOf("ward", "bed"),
+                meta = listOf("createdAt"),
+                trailing = listOf("news2"),
+                status = listOf("risk"),
+                header = "Waiting for a clinician's answer. Tap a row to respond.",
+                emptyTitle = "No escalation waiting",
+            ),
+            c,
+            section(),
+            actions = listOf(answerEscalationAction),
+        ))
     }
     if (HospitalModule.THEATRE in modules) {
         add(moduleList("${prefix}_theatre", "Theatre schedule", Icons.Filled.MedicalServices, ListSpec(
@@ -152,15 +306,85 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             trailing = listOf("units"),
             emptyTitle = "Nothing issuable",
         ), c, section()))
+        add(moduleList("${prefix}_blood_fridges", "Blood storage", Icons.Filled.Kitchen, ListSpec(
+            path = "blood/fridges",
+            collection = "fridges",
+            title = listOf("name"),
+            subtitle = listOf("kind"),
+            meta = listOf("lastReading.recordedAt"),
+            trailing = listOf("lastReading.tempC"),
+            header = READ_ONLY,
+            emptyTitle = "No blood fridges registered",
+        ), c, section()))
+        add(moduleList("${prefix}_blood_holds", "Cold-chain holds", Icons.Filled.WarningAmber, ListSpec(
+            path = "blood/holds",
+            collection = "holds",
+            title = listOf("unit.unitNo"),
+            subtitle = listOf("fridge.name", "reason"),
+            meta = listOf("createdAt"),
+            header = READ_ONLY,
+            emptyTitle = "No units on hold",
+        ), c, section()))
+        add(objOf("${prefix}_haemovigilance", "Haemovigilance", Icons.Filled.MonitorHeart, "blood/haemovigilance", c, section(),
+            intro = "Transfusion reactions and rates for the period. $READ_ONLY"))
     }
     if (HospitalModule.EQUIPMENT in modules) {
-        add(moduleList("${prefix}_equipment", "Equipment", Icons.Filled.Build, ListSpec(
-            path = "equipment",
-            title = listOf("name"),
-            subtitle = listOf("location", "model"),
-            meta = listOf("nextServiceDue"),
+        add(moduleList(
+            "${prefix}_equipment",
+            "Equipment",
+            Icons.Filled.Build,
+            ListSpec(
+                path = "equipment",
+                title = listOf("name"),
+                subtitle = listOf("location", "model"),
+                meta = listOf("nextServiceDue"),
+                header = "Tap an item to report a fault. Service records stay on the web.",
+                emptyTitle = "No equipment registered",
+            ),
+            c,
+            section(),
+            actions = listOf(reportFaultAction),
+        ))
+        add(moduleList("${prefix}_equipment_contracts", "Maintenance contracts", Icons.Filled.Description, ListSpec(
+            path = "equipment/contracts",
+            collection = "contracts",
+            title = listOf("equipment.name", "vendor"),
+            subtitle = listOf("vendor", "kind"),
+            meta = listOf("endsOn"),
+            trailing = listOf("costBdt"),
+            status = listOf("state"),
             header = READ_ONLY,
-            emptyTitle = "No equipment registered",
+            emptyTitle = "No maintenance contracts",
+        ), c, section()))
+        add(moduleList("${prefix}_equipment_downtime", "Equipment downtime", Icons.Filled.Timer, ListSpec(
+            path = "equipment/downtime?days=90",
+            title = listOf("name"),
+            subtitle = listOf("category", "location"),
+            trailing = listOf("downtimeHours"),
+            status = listOf("status"),
+            header = "Last 90 days: total downtime hours per active item.",
+            emptyTitle = "No active equipment",
+        ), c, section()))
+        add(moduleList("${prefix}_work_orders", "Work orders", Icons.Filled.Engineering, ListSpec(
+            path = "work-orders",
+            title = listOf("title", "summary"),
+            subtitle = listOf("equipment.name", "location"),
+            meta = listOf("createdAt"),
+            trailing = listOf("priority"),
+            header = READ_ONLY,
+            emptyTitle = "No open work orders",
+        ), c, section()))
+    }
+    if (HospitalModule.INCIDENTS in modules) {
+        add(moduleList("${prefix}_incidents", "Incidents", Icons.Filled.ReportProblem, ListSpec(
+            path = "incidents",
+            collection = "incidents",
+            title = listOf("kind", "summary"),
+            subtitle = listOf("location", "reporterName"),
+            meta = listOf("occurredAt", "createdAt"),
+            trailing = listOf("severity"),
+            header = READ_ONLY,
+            emptyTitle = "No incidents reported",
         ), c, section()))
     }
     if (HospitalModule.PROCUREMENT in modules) {
@@ -173,14 +397,23 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             header = READ_ONLY,
             emptyTitle = "No purchase orders",
         ), c, section()))
-        add(moduleList("${prefix}_requisitions", "Requisitions", Icons.Filled.PlaylistAdd, ListSpec(
-            path = "procurement/requisitions",
-            collection = "requisitions",
-            title = listOf("requestedByName"),
-            subtitle = listOf("note"),
-            meta = listOf("createdAt"),
-            emptyTitle = "No requisitions",
-        ), c, section()))
+        add(moduleList(
+            "${prefix}_requisitions",
+            "Requisitions",
+            Icons.Filled.PlaylistAdd,
+            ListSpec(
+                path = "procurement/requisitions",
+                collection = "requisitions",
+                title = listOf("requestedByName"),
+                subtitle = listOf("note"),
+                meta = listOf("createdAt"),
+                header = "Tap a pending requisition to approve or reject it.",
+                emptyTitle = "No requisitions",
+            ),
+            c,
+            section(),
+            actions = listOf(approveRequisitionAction, rejectRequisitionAction),
+        ))
         add(moduleList("${prefix}_stock_counts", "Stock counts", Icons.Filled.Checklist, ListSpec(
             path = "inventory/counts",
             collection = "counts",
@@ -188,6 +421,16 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             subtitle = listOf("note"),
             meta = listOf("createdAt"),
             emptyTitle = "No counts",
+        ), c, section()))
+        add(moduleList("${prefix}_stock_transfers", "Stock transfers", Icons.Filled.CompareArrows, ListSpec(
+            path = "inventory/transfers",
+            collection = "transfers",
+            title = listOf("fromItem.name"),
+            subtitle = listOf("toItem.name", "note"),
+            meta = listOf("createdAt"),
+            trailing = listOf("quantity"),
+            header = READ_ONLY,
+            emptyTitle = "No stock transfers",
         ), c, section()))
         add(moduleList("${prefix}_controlled_register", "Controlled drugs", Icons.Filled.Inventory, ListSpec(
             path = "inventory/controlled/register",
@@ -223,6 +466,8 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         add(objOf("${prefix}_receivables", "Receivables", Icons.Filled.RequestQuote, "ledger/receivables", c, section()))
     }
     if (HospitalModule.HR in modules) {
+        val today = java.time.LocalDate.now()
+        val rosterTo = today.plusDays(14)
         add(moduleList("${prefix}_employees", "Employees", Icons.Filled.Badge, ListSpec(
             path = "hr/employees",
             collection = "employees",
@@ -232,14 +477,51 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             searchable = true,
             emptyTitle = "No employees",
         ), c, section()))
-        add(moduleList("${prefix}_leave_requests", "Leave requests", Icons.Filled.EventBusy, ListSpec(
-            path = "hr/leave",
-            collection = "requests",
+        add(moduleList(
+            "${prefix}_leave_requests",
+            "Leave requests",
+            Icons.Filled.EventBusy,
+            ListSpec(
+                path = "hr/leave",
+                collection = "requests",
+                title = listOf("employee.name"),
+                subtitle = listOf("kind", "reason"),
+                meta = listOf("fromDate"),
+                trailing = listOf("days"),
+                header = "Tap a pending request to approve or reject it.",
+                emptyTitle = "No leave requests",
+            ),
+            c,
+            section(),
+            actions = listOf(approveLeaveAction, rejectLeaveAction),
+        ))
+        add(moduleList("${prefix}_hr_loans", "Staff loans", Icons.Filled.Payments, ListSpec(
+            path = "hr/loans",
+            collection = "loans",
             title = listOf("employee.name"),
             subtitle = listOf("kind", "reason"),
-            meta = listOf("fromDate"),
-            trailing = listOf("days"),
-            emptyTitle = "No leave requests",
+            meta = listOf("createdAt"),
+            trailing = listOf("principalBdt"),
+            header = READ_ONLY,
+            emptyTitle = "No staff loans",
+        ), c, section()))
+        add(moduleList("${prefix}_hr_gratuity", "Gratuity", Icons.Filled.Savings, ListSpec(
+            path = "hr/gratuity",
+            collection = "employees",
+            title = listOf("name"),
+            subtitle = listOf("designation"),
+            trailing = listOf("earnedBdt", "providedBdt"),
+            header = READ_ONLY,
+            emptyTitle = "No gratuity records",
+        ), c, section()))
+        add(moduleList("${prefix}_hr_roster", "Shift roster", Icons.Filled.CalendarMonth, ListSpec(
+            path = "hr/roster?from=$today&to=$rosterTo",
+            collection = "shifts",
+            title = listOf("employee.name"),
+            subtitle = listOf("shift", "ward.name"),
+            meta = listOf("date"),
+            header = "Next 14 days. $READ_ONLY",
+            emptyTitle = "No shifts rostered",
         ), c, section()))
         add(moduleList("${prefix}_payroll", "Payroll", Icons.Filled.AccountBalanceWallet, ListSpec(
             path = "hr/payroll/runs",
@@ -252,7 +534,7 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
     }
 }
 
-/** A staff member's own leave, payslips and tax certificate, in every staff portal. */
+/** A staff member's own leave, shifts, loans, payslips and tax certificate, in every staff portal. */
 fun staffSelfService(c: AppContainer, prefix: String): List<PortalDestination> {
     val d = java.time.LocalDate.now()
     val taxYear = if (d.monthValue >= 7) d.year else d.year - 1
@@ -266,6 +548,23 @@ fun staffSelfService(c: AppContainer, prefix: String): List<PortalDestination> {
             trailing = listOf("days"),
             emptyTitle = "No leave requested",
         ), c, "My work"),
+        moduleList("${prefix}_my_roster", "My shifts", Icons.Filled.CalendarMonth, ListSpec(
+            path = "me/roster",
+            collection = "shifts",
+            title = listOf("shift"),
+            subtitle = listOf("ward.name", "note"),
+            meta = listOf("date"),
+            emptyTitle = "No upcoming shifts",
+        ), c),
+        moduleList("${prefix}_my_loans", "My loans", Icons.Filled.Payments, ListSpec(
+            path = "me/loans",
+            collection = "loans",
+            title = listOf("kind"),
+            subtitle = listOf("reason"),
+            meta = listOf("createdAt"),
+            trailing = listOf("principalBdt"),
+            emptyTitle = "No loans or advances",
+        ), c),
         moduleList("${prefix}_my_payslips", "My payslips", Icons.Filled.Receipt, ListSpec(
             path = "me/payslips",
             collection = "payslips",

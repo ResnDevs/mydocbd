@@ -156,6 +156,32 @@ export async function hrLoanRoutes(app: FastifyInstance) {
     return { linked: true, loans: rows.map(serializeLoan) };
   });
 
+  /** An employee requests a loan or salary advance for themselves; someone else approves and pays it out. */
+  app.post('/me/loans', { preHandler: [requireRole(...STAFF), requireActiveSubscription] }, async (request, reply) => {
+    const body = z
+      .object({
+        kind: z.enum(['loan', 'advance']).default('loan'),
+        principalBdt: z.number().int().min(1).max(10_000_000),
+        instalmentBdt: z.number().int().min(1).max(10_000_000).optional(),
+        reason: z.string().trim().min(3).max(300),
+        payoutMethod: z.enum(METHODS).default('cash'),
+      })
+      .parse(request.body);
+    const orgId = request.user.orgId;
+    const employee = await prisma.employee.findFirst({ where: { userId: request.user.sub, organizationId: orgId }, select: { id: true, active: true } });
+    if (!employee) throw notFound('Employee record');
+    if (!employee.active) throw conflict('Your employee record is no longer active');
+    const instalment = body.kind === 'advance' ? body.principalBdt : body.instalmentBdt;
+    if (!instalment) throw badRequest('Say how much is repaid each month');
+    if (instalment > body.principalBdt) throw badRequest('The instalment is larger than the loan');
+    const who = actor(request);
+    const loan = await prisma.employeeLoan.create({
+      data: { organizationId: orgId, employeeId: employee.id, kind: body.kind, principalBdt: body.principalBdt, instalmentBdt: instalment, reason: body.reason, payoutMethod: body.payoutMethod, requestedById: who.id, requestedByName: who.name },
+      include: loanInclude,
+    });
+    return reply.status(201).send(serializeLoan(loan));
+  });
+
   // ---- Gratuity ---------------------------------------------------------------
 
   app.get('/hr/gratuity-policy', { preHandler: [requireAnyPermission('employee:read', 'payroll:approve'), requireActiveSubscription] }, async (request) => ({

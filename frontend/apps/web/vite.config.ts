@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
   // Lets `.env.local` (VITE_PROXY_TARGET=...) redirect the API proxy without env vars,
   // so the managed preview server can point at an API on a non-default port.
   const env = loadEnv(mode, root, '');
-  const apiTarget = env.VITE_PROXY_TARGET ?? process.env.VITE_PROXY_TARGET ?? 'http://localhost:3000';
+  const apiTarget = process.env.VITE_PROXY_TARGET || env.VITE_PROXY_TARGET || 'http://localhost:3000';
   return {
   plugins: [react(), patientAliasPlugin()],
   resolve: {
@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => {
     dedupe: ['react', 'react-dom', 'i18next', 'react-i18next'],
   },
   server: {
+    host: '127.0.0.1',
     port: 5173,
     /** Fail fast if :5173 is taken — avoids silent port bump while docs/links still say 5173 */
     strictPort: true,

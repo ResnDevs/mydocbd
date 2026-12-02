@@ -5,7 +5,7 @@ import { AdminPortal } from '../../layouts/AdminPortal';
 import { AssistantPortal } from '../../layouts/AssistantPortal';
 import { apiFetch } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/roles';
-import { ContractsTab, ItemContracts, WorkOrdersTab, type Contract } from './EquipmentExtras';
+import { ContractsTab, DowntimeTab, ItemContracts, WorkOrdersTab, type Contract } from './EquipmentExtras';
 
 type Equipment = {
   id: string;
@@ -196,7 +196,7 @@ export default function EquipmentPage({ portal }: { portal: 'admin' | 'desk' }) 
   const qc = useQueryClient();
   const { can } = useMyPermissions();
   const canAdminister = can('equipment:administer');
-  const [tab, setTab] = useState<'items' | 'contracts' | 'work'>('items');
+  const [tab, setTab] = useState<'items' | 'contracts' | 'work' | 'downtime'>('items');
   const [filter, setFilter] = useState<'all' | 'due'>('all');
   const [open, setOpen] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -262,12 +262,13 @@ export default function EquipmentPage({ portal }: { portal: 'admin' | 'desk' }) 
         }
       />
 
-      <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
         {(
           [
             ['items', 'Equipment'],
             ['contracts', 'Contracts'],
             ['work', 'Work orders'],
+            ['downtime', 'Downtime'],
           ] as const
         ).map(([k, label]) => (
           <button key={k} type="button" className={`btn btn-sm ${tab === k ? 'btn-primary' : 'btn-soft'}`} onClick={() => setTab(k)}>
@@ -278,6 +279,7 @@ export default function EquipmentPage({ portal }: { portal: 'admin' | 'desk' }) 
 
       {tab === 'contracts' ? <ContractsTab canAdminister={canAdminister} /> : null}
       {tab === 'work' ? <WorkOrdersTab canAdminister={canAdminister} equipment={items.filter((e) => e.status !== 'retired').map((e) => ({ id: e.id, name: e.name }))} /> : null}
+      {tab === 'downtime' ? <DowntimeTab /> : null}
 
       {tab === 'items' && canAdminister ? (
         <Card style={{ marginBottom: 16 }}>

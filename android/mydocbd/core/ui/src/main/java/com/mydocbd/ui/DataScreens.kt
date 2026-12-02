@@ -142,12 +142,15 @@ fun RemoteListScreen(
     spec: ListSpec,
     fetch: JsonFetch,
     modifier: Modifier = Modifier,
+    actions: List<ActionSpec> = emptyList(),
+    submit: JsonSubmit? = null,
     rowAction: (@Composable (JsonObject) -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
 ) {
     val paged = rememberPagedRows(spec, fetch)
     var query by remember(spec.path) { mutableStateOf("") }
     var open by remember(spec.path) { mutableStateOf<Int?>(null) }
+    var notice by remember(spec.path) { mutableStateOf<String?>(null) }
 
     // Stats come off the first page's envelope, so they are fetched separately
     // only when a screen actually declares them.
@@ -156,6 +159,11 @@ fun RemoteListScreen(
     } else null
 
     Column(modifier.fillMaxSize()) {
+        notice?.let { msg ->
+            Box(Modifier.padding(horizontal = CcSpace.s4, vertical = CcSpace.s2)) {
+                MdBanner(msg, MdTone.Success, onDismiss = { notice = null })
+            }
+        }
         if (spec.searchable) {
             Box(Modifier.padding(horizontal = CcSpace.s4, vertical = CcSpace.s3)) {
                 MdSearchField(query, { query = it }, spec.searchHint)
@@ -224,6 +232,19 @@ fun RemoteListScreen(
                             detail = {
                                 Column(verticalArrangement = Arrangement.spacedBy(CcSpace.s1)) {
                                     row.scalarPairs(limit = 40).forEach { (k, v) -> MdKeyValue(k, v) }
+                                    if (actions.isNotEmpty() && submit != null) {
+                                        Spacer(Modifier.height(CcSpace.s2))
+                                        RowActionsBar(
+                                            row = row,
+                                            actions = actions,
+                                            submit = submit,
+                                            onSuccess = { msg ->
+                                                notice = msg
+                                                open = null
+                                                paged.reload()
+                                            },
+                                        )
+                                    }
                                     rowAction?.let {
                                         Spacer(Modifier.height(CcSpace.s2))
                                         it(row)

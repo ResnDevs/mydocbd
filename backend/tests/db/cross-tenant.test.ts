@@ -2655,6 +2655,10 @@ describe('by-id reads, each proved against its own clinic as well', () => {
       const id = await maintenanceContractIn(t);
       return { url: '/equipment/contracts', text: (await prisma.equipmentContract.findUniqueOrThrow({ where: { id } })).vendor };
     } },
+    { label: 'the equipment downtime report', role: 'admin', seed: async (t) => {
+      const id = await equipmentIn(t);
+      return { url: '/equipment/downtime?days=30', text: (await prisma.equipment.findUniqueOrThrow({ where: { id } })).name };
+    } },
     { label: 'the open work orders', role: 'admin', seed: async (t) => {
       const id = await workOrderIn(t);
       return { url: '/work-orders?status=open', text: (await prisma.workOrder.findUniqueOrThrow({ where: { id } })).title };

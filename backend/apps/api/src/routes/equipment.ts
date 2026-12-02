@@ -130,6 +130,92 @@ export async function equipmentRoutes(app: FastifyInstance) {
     return { contracts: rows.map((c) => ({ ...serializeContract(c), equipment: c.equipment })) };
   });
 
+  /**
+   * Equipment downtime report over the last N days (default 90).
+   * Pairs each fault record with the next service record after it (or now if
+   * the item is currently out of service), clamped to the requested window.
+   */
+  app.get('/equipment/downtime', { preHandler: READ }, async (request) => {
+    const q = z.object({ days: z.coerce.number().int().min(1).max(3650).default(90) }).parse(request.query);
+    const now = new Date();
+    const since = new Date(now.getTime() - q.days * 86_400_000);
+    const windowMs = q.days * 86_400_000;
+
+    const equipment = await prisma.equipment.findMany({
+      where: { organizationId: request.user.orgId, status: { not: 'retired' }, ...(await branchWhere(request)) },
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        location: true,
+        status: true,
+        records: { orderBy: { performedAt: 'asc' }, select: { kind: true, performedAt: true } },
+      },
+      orderBy: { name: 'asc' },
+      take: 500,
+    });
+
+    const items = equipment.map((eq) => {
+      let faultStart: Date | null = null;
+      let faultCount = 0;
+      let resolvedCount = 0;
+      let resolvedMs = 0;
+      let totalMs = 0;
+
+      for (const r of eq.records) {
+        if (r.kind === 'fault') {
+          if (!faultStart) faultStart = r.performedAt;
+        } else if (faultStart) {
+          const end = r.performedAt;
+          if (end > since && faultStart < now) {
+            const clampedStart = faultStart < since ? since : faultStart;
+            const clampedEnd = end > now ? now : end;
+            if (clampedEnd > clampedStart) {
+              totalMs += clampedEnd.getTime() - clampedStart.getTime();
+              resolvedMs += clampedEnd.getTime() - clampedStart.getTime();
+              faultCount += 1;
+              resolvedCount += 1;
+            }
+          }
+          faultStart = null;
+        }
+      }
+
+      const openFault = Boolean(faultStart && (eq.status === 'under_maintenance' || eq.status === 'out_of_service'));
+      if (openFault && faultStart && faultStart < now) {
+        const clampedStart = faultStart < since ? since : faultStart;
+        totalMs += Math.max(0, now.getTime() - clampedStart.getTime());
+        faultCount += 1;
+      }
+
+      const downtimeHours = Math.round((totalMs / 3_600_000) * 10) / 10;
+      const mttrHours = resolvedCount > 0 ? Math.round((resolvedMs / resolvedCount / 3_600_000) * 10) / 10 : null;
+      const availabilityPct = Math.round(Math.max(0, (1 - totalMs / windowMs) * 100) * 10) / 10;
+
+      return {
+        id: eq.id,
+        name: eq.name,
+        category: eq.category,
+        location: eq.location,
+        status: eq.status,
+        faultCount,
+        openFault,
+        downtimeHours,
+        mttrHours,
+        availabilityPct,
+      };
+    });
+
+    items.sort((a, b) => b.downtimeHours - a.downtimeHours || b.faultCount - a.faultCount || a.name.localeCompare(b.name));
+    return {
+      days: q.days,
+      totalFaults: items.reduce((s, i) => s + i.faultCount, 0),
+      openFaults: items.filter((i) => i.openFault).length,
+      totalDowntimeHours: Math.round(items.reduce((s, i) => s + i.downtimeHours, 0) * 10) / 10,
+      items,
+    };
+  });
+
   /** A contract on one item. Never two over the same days: checked under the item's row lock. */
   app.post('/equipment/:id/contracts', { preHandler: ADMINISTER }, async (request, reply) => {
     const { id } = z.object({ id: z.string() }).parse(request.params);
@@ -156,11 +242,18 @@ export async function equipmentRoutes(app: FastifyInstance) {
       if (!item) throw Object.assign(new Error('Equipment not found'), { statusCode: 404 });
       if (item.status === 'retired') throw Object.assign(new Error('This equipment is retired'), { statusCode: 409 });
       // Overlap counts the days a contract actually ran, so one ended early frees the rest of its term.
-      const clash = await tx.$queryRaw<Array<{ vendor: string }>>`
-        SELECT "vendor" FROM "EquipmentContract"
-        WHERE "equipmentId" = ${id} AND "startsOn" <= ${endsOn} AND COALESCE("endedOn", "endsOn") >= ${startsOn}
-        LIMIT 1`;
-      if (clash[0]) throw Object.assign(new Error(`Overlaps the contract with ${clash[0].vendor}`), { statusCode: 409 });
+      const clash = await tx.equipmentContract.findFirst({
+        where: {
+          equipmentId: id,
+          startsOn: { lte: endsOn },
+          OR: [
+            { endedOn: { gte: startsOn } },
+            { endedOn: null, endsOn: { gte: startsOn } },
+          ],
+        },
+        select: { vendor: true },
+      });
+      if (clash) throw Object.assign(new Error(`Overlaps the contract with ${clash.vendor}`), { statusCode: 409 });
       return tx.equipmentContract.create({
         data: { organizationId: orgId, equipmentId: id, kind: body.kind, vendor: body.vendor, reference: body.reference ?? null, startsOn, endsOn, costBdt: body.costBdt, coversParts: body.coversParts, createdById: request.user.sub },
       });

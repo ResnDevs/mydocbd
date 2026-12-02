@@ -144,7 +144,7 @@ fun doctorDestinations(c: AppContainer): List<PortalDestination> = listOf(
         DoctorQueueScreen(c.dynamic)
     },
     PortalDestination("doctor_patients", "Patients", Icons.Filled.People, showInBottomNav = true) {
-        DoctorPatientsScreen(vm = remember { PatientsViewModel(c.clinic) })
+        DoctorPatientsScreen(vm = remember { PatientsViewModel(c.clinic) }, repo = c.dynamic)
     },
     list("doctor_appointments", "Appointments", Icons.Filled.CalendarMonth, appointmentsSpec, c, bottom = true),
     list("doctor_requests", "Appointment requests", Icons.Filled.PendingActions, ListSpec(
@@ -281,7 +281,7 @@ fun assistantDestinations(c: AppContainer): List<PortalDestination> = listOf(
 
     obj("desk_profile", "My profile", Icons.Filled.Person, "assistants/profile", c, section = "Account"),
     obj("desk_settings", "Settings", Icons.Filled.Settings, "assistants/prefs", c),
-    *hospitalModules(c, "desk", setOf(HospitalModule.CRITICAL_CARE, HospitalModule.THEATRE, HospitalModule.IMAGING, HospitalModule.BLOOD, HospitalModule.EQUIPMENT, HospitalModule.PROCUREMENT, HospitalModule.HR, HospitalModule.CASHIER, HospitalModule.RECORDS)).toTypedArray(),
+    *hospitalModules(c, "desk", setOf(HospitalModule.CRITICAL_CARE, HospitalModule.THEATRE, HospitalModule.IMAGING, HospitalModule.BLOOD, HospitalModule.EQUIPMENT, HospitalModule.PROCUREMENT, HospitalModule.HR, HospitalModule.CASHIER, HospitalModule.RECORDS, HospitalModule.INCIDENTS)).toTypedArray(),
     *staffSelfService(c, "desk").toTypedArray(),
     PortalDestination("desk_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help) { HelpScreen(c.dynamic, Portals.ASSISTANT) },
 )
@@ -317,6 +317,13 @@ fun patientDestinations(c: AppContainer): List<PortalDestination> = listOf(
         title = listOf("status", "accession"),
         subtitle = listOf("createdAt"),
         emptyTitle = "No lab orders",
+    ), c),
+    list("patient_lab_results", "Lab results", Icons.Filled.Biotech, ListSpec(
+        path = "me/lab-results",
+        collection = "reports",
+        title = listOf("tests"),
+        subtitle = listOf("releasedAt"),
+        emptyTitle = "No released lab reports yet",
     ), c),
     list("patient_vaccines", "Vaccinations", Icons.Filled.Vaccines, ListSpec(
         path = "me/vaccinations",
@@ -443,6 +450,15 @@ fun labDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "Catalogue is empty",
     ), c, bottom = true),
     list("lab_orders", "All orders", Icons.Filled.ListAlt, labOrdersSpec, c, bottom = true),
+    list("lab_qc", "Quality control", Icons.Filled.Checklist, ListSpec(
+        path = "lab/qc/lots",
+        collection = "lots",
+        title = listOf("test.name", "lotNo"),
+        subtitle = listOf("lotNo", "level"),
+        trailing = listOf("latest.value"),
+        status = listOf("latest.verdict"),
+        emptyTitle = "No QC lots configured",
+    ), c),
     PortalDestination("lab_inpatients", "Inpatients", Icons.Filled.Hotel, section = "Wards") {
         // Read-only: a technologist needs the ward and bed to collect a sample,
         // and nothing more. The server refuses writes for this role anyway.
@@ -581,6 +597,28 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("admin_flags", "Feature flags", Icons.Filled.Flag) { FeatureFlagsScreen(c.dynamic) },
 
     obj("admin_org", "Organization", Icons.Filled.CorporateFare, "admin/organization", c, section = "System"),
+    list("admin_branches", "Branches", Icons.Filled.Business, ListSpec(
+        path = "branches",
+        collection = "branches",
+        title = listOf("name"),
+        subtitle = listOf("address", "code"),
+        emptyTitle = "No branches configured",
+    ), c),
+    list("admin_outbox", "Message outbox", Icons.Filled.Outbox, ListSpec(
+        path = "notifications/outbox",
+        title = listOf("channel", "eventKey"),
+        subtitle = listOf("recipient", "lastError"),
+        meta = listOf("sentAt", "createdAt"),
+        emptyTitle = "No queued or sent messages",
+    ), c),
+    list("admin_analysers", "Lab analysers", Icons.Filled.Memory, ListSpec(
+        path = "interop/analysers",
+        title = listOf("name"),
+        subtitle = listOf("keyPrefix"),
+        meta = listOf("lastSeenAt", "createdAt"),
+        emptyTitle = "No analysers registered",
+    ), c),
+    obj("admin_pacs", "PACS connection", Icons.Filled.CameraAlt, "interop/pacs", c),
     obj("admin_settings", "Settings", Icons.Filled.Settings, "admin/settings", c),
     obj("admin_theme", "Theme & branding", Icons.Filled.Palette, "admin/theme", c),
     obj("admin_content", "Website content", Icons.Filled.Article, "admin/content", c),

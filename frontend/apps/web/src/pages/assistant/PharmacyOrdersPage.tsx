@@ -29,16 +29,36 @@ const STATUS_LABEL: Record<string, string> = {
 const box = { padding: 14, border: '1px solid var(--color-border)', borderRadius: 10, display: 'grid', gap: 8 } as const;
 const whole = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : 0);
 
+type StockItem = { id: string; name: string; generic: string | null; quantity: number; unit: string; controlled: boolean };
+
 /**
  * Handing an order over. The pharmacist says how many of each stock item were
  * given; that many come off the shelf, first expiry first, or -- if the shelf
  * is short of any of them -- nothing does and the order stays open.
  */
-function DispenseForm({ order, canMoveStock, onDone }: { order: PharmacyOrder; canMoveStock: boolean; onDone: () => void }) {
+function DispenseForm({ order, canMoveStock, stockItems, onDone }: { order: PharmacyOrder; canMoveStock: boolean; stockItems: StockItem[]; onDone: () => void }) {
   const { showToast } = useToast();
   const [qty, setQty] = useState<Record<string, string>>({});
-  const matched = order.suggested.filter((s): s is Suggested & { itemId: string } => s.itemId !== null);
-  const lines = matched.map((s) => ({ itemId: s.itemId, quantity: whole(qty[s.itemId] ?? '') })).filter((l) => l.quantity > 0);
+  const [picked, setPicked] = useState<Record<number, { itemId: string; qty: string }>>({});
+  const [extras, setExtras] = useState<Array<{ key: number; itemId: string; qty: string }>>([]);
+  const [nextExtraKey, setNextExtraKey] = useState(1);
+
+  const stockById = new Map(stockItems.map((i) => [i.id, i]));
+  const totals = new Map<string, number>();
+  for (const s of order.suggested) {
+    if (!s.itemId) continue;
+    const n = whole(qty[s.itemId] ?? '');
+    if (n > 0) totals.set(s.itemId, (totals.get(s.itemId) ?? 0) + n);
+  }
+  for (const p of Object.values(picked)) {
+    const n = whole(p.qty);
+    if (p.itemId && n > 0) totals.set(p.itemId, (totals.get(p.itemId) ?? 0) + n);
+  }
+  for (const ex of extras) {
+    const n = whole(ex.qty);
+    if (ex.itemId && n > 0) totals.set(ex.itemId, (totals.get(ex.itemId) ?? 0) + n);
+  }
+  const lines = Array.from(totals.entries()).map(([itemId, quantity]) => ({ itemId, quantity }));
 
   const dispense = useMutation({
     mutationFn: (withStock: boolean) =>
@@ -55,32 +75,121 @@ function DispenseForm({ order, canMoveStock, onDone }: { order: PharmacyOrder; c
       {canMoveStock ? (
         <>
           <div style={{ fontSize: 13, fontWeight: 600 }}>What was handed over?</div>
-          {order.suggested.map((s, i) => (
-            <label key={`${s.medicine}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
-              <span style={{ flex: '1 1 180px' }}>
-                {s.medicine}
+          {order.suggested.map((s, i) => {
+            const p = picked[i] ?? { itemId: '', qty: '' };
+            const chosen = p.itemId ? stockById.get(p.itemId) : undefined;
+            return (
+              <div key={`${s.medicine}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
+                <span style={{ flex: '1 1 180px' }}>
+                  {s.medicine}
+                  {s.itemId ? (
+                    <span className="muted">
+                      {' '}
+                      · {s.item}, {s.onHand} {s.unit} on hand
+                    </span>
+                  ) : chosen ? (
+                    <span className="muted">
+                      {' '}
+                      · {chosen.quantity} {chosen.unit} on hand
+                    </span>
+                  ) : stockItems.length === 0 ? (
+                    <span className="muted"> · not on the stock list: nothing to take off the shelf</span>
+                  ) : (
+                    <span className="muted"> · not auto-matched</span>
+                  )}
+                </span>
                 {s.itemId ? (
-                  <span className="muted">
-                    {' '}
-                    · {s.item}, {s.onHand} {s.unit} on hand
-                  </span>
-                ) : (
-                  <span className="muted"> · not on the stock list: nothing to take off the shelf</span>
-                )}
-              </span>
-              {s.itemId && (
-                <input
-                  className="input"
-                  inputMode="numeric"
-                  style={{ width: 96 }}
-                  placeholder="How many"
-                  aria-label={`Quantity of ${s.medicine} handed over`}
-                  value={qty[s.itemId] ?? ''}
-                  onChange={(e) => setQty((q) => ({ ...q, [s.itemId as string]: e.target.value }))}
-                />
-              )}
-            </label>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    style={{ width: 96 }}
+                    placeholder="How many"
+                    aria-label={`Quantity of ${s.medicine} handed over`}
+                    value={qty[s.itemId] ?? ''}
+                    onChange={(e) => setQty((q) => ({ ...q, [s.itemId as string]: e.target.value }))}
+                  />
+                ) : stockItems.length > 0 ? (
+                  <>
+                    <select
+                      className="input"
+                      style={{ flex: '1 1 200px', maxWidth: 280 }}
+                      aria-label={`Stock item for ${s.medicine}`}
+                      value={p.itemId}
+                      onChange={(e) => setPicked((prev) => ({ ...prev, [i]: { itemId: e.target.value, qty: prev[i]?.qty ?? '' } }))}
+                    >
+                      <option value="">Pick stock item…</option>
+                      {stockItems.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                          {item.generic ? ` (${item.generic})` : ''} — {item.quantity} {item.unit}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className="input"
+                      inputMode="numeric"
+                      style={{ width: 96 }}
+                      placeholder="How many"
+                      aria-label={`Quantity of ${chosen?.name ?? s.medicine} handed over`}
+                      disabled={!p.itemId}
+                      value={p.qty}
+                      onChange={(e) => setPicked((prev) => ({ ...prev, [i]: { itemId: prev[i]?.itemId ?? '', qty: e.target.value } }))}
+                    />
+                  </>
+                ) : null}
+              </div>
+            );
+          })}
+          {extras.map((ex) => (
+            <div key={ex.key} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
+              <select
+                className="input"
+                style={{ flex: '1 1 220px' }}
+                aria-label="Additional stock item"
+                value={ex.itemId}
+                onChange={(e) => setExtras((rows) => rows.map((r) => (r.key === ex.key ? { ...r, itemId: e.target.value } : r)))}
+              >
+                <option value="">Pick stock item…</option>
+                {stockItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                    {item.generic ? ` (${item.generic})` : ''} — {item.quantity} {item.unit}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="input"
+                inputMode="numeric"
+                style={{ width: 96 }}
+                placeholder="How many"
+                aria-label="Additional stock item quantity"
+                disabled={!ex.itemId}
+                value={ex.qty}
+                onChange={(e) => setExtras((rows) => rows.map((r) => (r.key === ex.key ? { ...r, qty: e.target.value } : r)))}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setExtras((rows) => rows.filter((r) => r.key !== ex.key))}
+              >
+                Remove
+              </button>
+            </div>
           ))}
+          {stockItems.length > 0 && (
+            <div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setExtras((rows) => [...rows, { key: nextExtraKey, itemId: '', qty: '' }]);
+                  setNextExtraKey((k) => k + 1);
+                }}
+              >
+                + Add stock item
+              </button>
+            </div>
+          )}
           <p className="muted" style={{ fontSize: 12, margin: 0 }}>
             The soonest-expiring batch goes first, never an expired one. If the shelf is short of any item, nothing is dispensed.
           </p>
@@ -168,6 +277,7 @@ export default function PharmacyOrdersPage() {
   const qc = useQueryClient();
   const { can } = useMyPermissions();
   const canMoveStock = can('inventory:adjust');
+  const canReadStock = can('inventory:read');
   const [dispensing, setDispensing] = useState<string | null>(null);
   const [returning, setReturning] = useState<string | null>(null);
 
@@ -179,10 +289,19 @@ export default function PharmacyOrdersPage() {
     },
     refetchInterval: 20_000,
   });
+  const { data: stockItems = [] } = useQuery({
+    queryKey: ['pharmacy-stock'],
+    queryFn: async () => {
+      const res = await apiFetch<{ items: StockItem[] }>('/inventory');
+      return res.items;
+    },
+    enabled: canMoveStock && canReadStock,
+  });
   const refresh = () => {
     setDispensing(null);
     setReturning(null);
     void qc.invalidateQueries({ queryKey: ['pharmacy-orders'] });
+    void qc.invalidateQueries({ queryKey: ['pharmacy-stock'] });
   };
 
   const update = useMutation({
@@ -263,7 +382,7 @@ export default function PharmacyOrdersPage() {
                     </button>
                   )}
                 </div>
-                {dispensing === o.id && <DispenseForm order={o} canMoveStock={canMoveStock} onDone={refresh} />}
+                {dispensing === o.id && <DispenseForm order={o} canMoveStock={canMoveStock} stockItems={stockItems} onDone={refresh} />}
               </div>
             ))
           )}

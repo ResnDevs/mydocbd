@@ -217,6 +217,28 @@ describe('staff loans and advances', () => {
     expect((await prisma.employeeLoan.findUniqueOrThrow({ where: { id: loanId } })).status).toBe('requested');
     await prisma.ledgerPeriod.deleteMany({ where: { organizationId: orgId } });
   });
+
+  it('can be requested by the employee themselves via /me/loans, and approved by someone else', async () => {
+    await clearPayroll();
+    // Unlinked account gets 404
+    expect((await call('POST', '/me/loans', 'nurse', { kind: 'advance', principalBdt: 2000, reason: 'Urgent rent' })).statusCode).toBe(404);
+    const empId = await employee({ userId: users.nurse });
+    const req = await call('POST', '/me/loans', 'nurse', { kind: 'loan', principalBdt: 5000, instalmentBdt: 2500, reason: 'Medical expense', payoutMethod: 'bkash' });
+    expect(req.statusCode, req.body).toBe(201);
+    const loanId = req.json().id as string;
+    expect(req.json()).toMatchObject({ status: 'requested', principalBdt: 5000, instalmentBdt: 2500, employee: { id: empId } });
+    // Borrower cannot approve their own request
+    expect((await call('POST', `/hr/loans/${loanId}/approve`, 'nurse')).statusCode).toBe(403);
+    // Payroll approver can approve it
+    const approved = await call('POST', `/hr/loans/${loanId}/approve`, 'hr2');
+    expect(approved.statusCode, approved.body).toBe(200);
+    expect(approved.json().status).toBe('active');
+    // Inactive employee cannot request
+    await prisma.employee.update({ where: { id: empId }, data: { active: false } });
+    expect((await call('POST', '/me/loans', 'nurse', { kind: 'advance', principalBdt: 1000, reason: 'After leaving' })).statusCode).toBe(409);
+    // Unlink so later tests can link users.nurse cleanly
+    await prisma.employee.update({ where: { id: empId }, data: { userId: null } });
+  });
 });
 
 describe('gratuity', () => {

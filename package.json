@@ -27,6 +27,7 @@
     "check:production-ready": "node scripts/check-production-ready.mjs",
     "start:api:ci": "node scripts/ci-start-api.mjs",
     "e2e": "playwright test",
+    "e2e:seed": "tsx e2e/seed.ts",
     "test": "vitest run --root backend tests/unit tests/integration",
     "test:db": "vitest run --root backend tests/db",
     "test:watch": "vitest --root backend",

@@ -68,6 +68,7 @@ const SelfCheckIn = lazy(() => import('./pages/public/SelfCheckInPage'));
 const LabWorklist = lazy(() => import('./pages/lab/WorklistPage'));
 const LabOrder = lazy(() => import('./pages/lab/OrderPage'));
 const LabQc = lazy(() => import('./pages/lab/QcPage'));
+const LabTests = lazy(() => import('./pages/lab/TestsPage'));
 const DoctorPatients = lazy(() => import('./pages/doctor/PatientsPage'));
 const PatientHistoryPage = lazy(() => import('./pages/doctor/PatientHistoryPage'));
 const PrescriptionPage = lazy(() => import('./pages/doctor/PrescriptionPage'));
@@ -321,6 +322,7 @@ export default function App() {
       <Route element={<PortalAuthLayout role="lab" loginRole="lab_tech" />}>
         <Route path="/lab" element={<LabWorklist />} />
         <Route path="/lab/orders/:id" element={<LabOrder />} />
+        <Route path="/lab/tests" element={<LabTests />} />
         <Route path="/lab/qc" element={<LabQc />} />
         <Route path="/lab/blood-bank" element={<BloodBankPage portal="lab" />} />
         <Route path="/lab/*" element={<Navigate to="/lab" replace />} />

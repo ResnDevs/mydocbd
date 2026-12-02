@@ -58,6 +58,10 @@ function ContractLine({
 }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
+  const defaultEnd = today() < c.startsOn ? c.startsOn : today() > c.endsOn ? c.endsOn : today();
+  const [ending, setEnding] = useState(false);
+  const [endedOn, setEndedOn] = useState(defaultEnd);
+  const [endReason, setEndReason] = useState("");
   const end = useMutation({
     mutationFn: (body: { endedOn: string; reason: string }) =>
       apiFetch(`/equipment/contracts/${c.id}/end`, {
@@ -66,58 +70,87 @@ function ContractLine({
       }),
     onSuccess: () => {
       showToast("Contract ended");
+      setEnding(false);
+      setEndReason("");
       void qc.invalidateQueries({ queryKey: ["equipment"] });
     },
     onError: (e) =>
       showToast(e instanceof Error ? e.message : "Could not end the contract"),
   });
   return (
-    <div
-      style={{
-        display: "flex",
-        gap: 8,
-        flexWrap: "wrap",
-        alignItems: "center",
-        fontSize: 13,
-      }}
-    >
-      {showItem && c.equipment ? <strong>{c.equipment.name}</strong> : null}
-      <span>{KIND_LABEL[c.kind]}</span>
-      <span className="muted">
-        {c.vendor}
-        {c.reference ? ` · ${c.reference}` : ""}
-      </span>
-      <span className="muted">
-        {ymd(c.startsOn)} – {ymd(c.endedOn ?? c.endsOn)}
-      </span>
-      {c.costBdt ? (
-        <span className="muted">৳{c.costBdt.toLocaleString("en-BD")}</span>
-      ) : null}
-      {c.coversParts ? <span className="muted">parts covered</span> : null}
-      <Badge variant={c.state === "expiring" ? "danger" : undefined}>
-        {STATE_LABEL[c.state]}
-      </Badge>
-      {c.endReason ? (
-        <span className="muted">ended early: {c.endReason}</span>
-      ) : null}
-      {canAdminister && !c.endedOn && c.state !== "ended" ? (
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          disabled={end.isPending}
-          onClick={() => {
-            const reason = window.prompt(
-              `Why end the ${c.vendor} contract early?`,
-            );
-            if (reason && reason.trim().length >= 3)
-              end.mutate({
-                endedOn: today() < c.startsOn ? c.startsOn : today(),
-                reason: reason.trim(),
-              });
-          }}
-        >
-          End early
-        </button>
+    <div style={{ display: "grid", gap: 6 }}>
+      <div
+        style={{
+          display: "flex",
+          gap: 8,
+          flexWrap: "wrap",
+          alignItems: "center",
+          fontSize: 13,
+        }}
+      >
+        {showItem && c.equipment ? <strong>{c.equipment.name}</strong> : null}
+        <span>{KIND_LABEL[c.kind]}</span>
+        <span className="muted">
+          {c.vendor}
+          {c.reference ? ` · ${c.reference}` : ""}
+        </span>
+        <span className="muted">
+          {ymd(c.startsOn)} – {ymd(c.endedOn ?? c.endsOn)}
+        </span>
+        {c.costBdt ? (
+          <span className="muted">৳{c.costBdt.toLocaleString("en-BD")}</span>
+        ) : null}
+        {c.coversParts ? <span className="muted">parts covered</span> : null}
+        <Badge variant={c.state === "expiring" ? "danger" : undefined}>
+          {STATE_LABEL[c.state]}
+        </Badge>
+        {c.endReason ? (
+          <span className="muted">ended early: {c.endReason}</span>
+        ) : null}
+        {canAdminister && !c.endedOn && c.state !== "ended" ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={end.isPending}
+            onClick={() => {
+              setEndedOn(defaultEnd);
+              setEnding((v) => !v);
+            }}
+          >
+            {ending ? "Cancel" : "End early"}
+          </button>
+        ) : null}
+      </div>
+      {ending ? (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 13 }}>
+          <input
+            className="input"
+            type="date"
+            aria-label="Contract end date"
+            style={{ width: 155 }}
+            min={c.startsOn}
+            max={c.endsOn}
+            value={endedOn}
+            onChange={(e) => setEndedOn(e.target.value)}
+          />
+          <input
+            className="input"
+            aria-label="Reason for ending early"
+            style={{ flex: "1 1 200px" }}
+            placeholder={`Why end the ${c.vendor} contract early?`}
+            maxLength={300}
+            value={endReason}
+            onChange={(e) => setEndReason(e.target.value)}
+          />
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={!endedOn || endReason.trim().length < 3 || end.isPending}
+            onClick={() => end.mutate({ endedOn, reason: endReason.trim() })}
+          >
+            Confirm end
+          </button>
+        </div>
       ) : null}
     </div>
   );
@@ -657,5 +690,101 @@ export function WorkOrdersTab({
         </div>
       </Card>
     </div>
+  );
+}
+
+type DowntimeItem = {
+  id: string;
+  name: string;
+  category: string;
+  location: string | null;
+  status: string;
+  faultCount: number;
+  openFault: boolean;
+  downtimeHours: number;
+  mttrHours: number | null;
+  availabilityPct: number;
+};
+
+/** Equipment downtime, fault count, MTTR, and availability over a selectable period. */
+export function DowntimeTab() {
+  const [days, setDays] = useState(90);
+  const q = useQuery({
+    queryKey: ["equipment", "downtime", days],
+    queryFn: () =>
+      apiFetch<{
+        days: number;
+        totalFaults: number;
+        openFaults: number;
+        totalDowntimeHours: number;
+        items: DowntimeItem[];
+      }>(`/equipment/downtime?days=${days}`),
+  });
+  const rows = q.data?.items ?? [];
+
+  return (
+    <Card>
+      <div className="card-h" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div>
+          <h3>Downtime &amp; reliability</h3>
+          {q.data ? (
+            <span className="muted" style={{ fontSize: 12 }}>
+              {q.data.totalFaults} fault{q.data.totalFaults === 1 ? "" : "s"} · {q.data.openFaults} open · {q.data.totalDowntimeHours}h total downtime
+            </span>
+          ) : null}
+        </div>
+        <select className="input" style={{ width: 140 }} aria-label="Downtime window" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          <option value={30}>Last 30 days</option>
+          <option value={90}>Last 90 days</option>
+          <option value={365}>Last 365 days</option>
+        </select>
+      </div>
+      <div style={{ padding: 12 }}>
+        {q.isLoading ? <p className="muted">Loading…</p> : null}
+        {!q.isLoading && rows.length === 0 ? (
+          <p className="muted" style={{ textAlign: "center", padding: 24 }}>
+            No active equipment recorded.
+          </p>
+        ) : null}
+        {rows.length > 0 ? (
+          <div className="cc-table-wrap">
+            <table className="cc-table">
+              <thead>
+                <tr>
+                  <th>Equipment</th>
+                  <th>Faults</th>
+                  <th>Downtime</th>
+                  <th>MTTR</th>
+                  <th>Availability</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <strong>{r.name}</strong>
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {r.category}
+                        {r.location ? ` · ${r.location}` : ""}
+                      </div>
+                    </td>
+                    <td>{r.faultCount}</td>
+                    <td>{r.downtimeHours}h</td>
+                    <td>{r.mttrHours !== null ? `${r.mttrHours}h` : "—"}</td>
+                    <td>{r.availabilityPct}%</td>
+                    <td>
+                      <Badge variant={r.openFault ? "danger" : undefined}>
+                        {r.openFault ? "Open fault" : "In service"}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </div>
+    </Card>
   );
 }

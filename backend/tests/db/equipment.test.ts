@@ -120,4 +120,28 @@ describe('equipment and maintenance', () => {
     const list = (await call('GET', '/equipment', nurseToken)).json().items.map((i: { id: string }) => i.id);
     expect(list).not.toContain(ventilator);
   });
+
+  it('reports equipment downtime, fault counts, MTTR, and availability', async () => {
+    const made = await call('POST', '/equipment', engineerToken, { name: 'Monitor M-10', category: 'icu' });
+    expect(made.statusCode).toBe(201);
+    const monId = made.json().id as string;
+    const faultAt = new Date(Date.now() - 10 * 3_600_000);
+    const repairAt = new Date(Date.now() - 4 * 3_600_000);
+    await prisma.equipmentServiceRecord.create({
+      data: { organizationId: orgId, equipmentId: monId, kind: 'fault', performedAt: faultAt, notes: 'Screen blank', recordedById: 'test' },
+    });
+    await prisma.equipmentServiceRecord.create({
+      data: { organizationId: orgId, equipmentId: monId, kind: 'repair', performedAt: repairAt, notes: 'Replaced cable', recordedById: 'test' },
+    });
+    const res = await call('GET', '/equipment/downtime?days=30', nurseToken);
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json() as { totalFaults: number; openFaults: number; items: Array<{ id: string; faultCount: number; openFault: boolean; downtimeHours: number; mttrHours: number | null; availabilityPct: number }> };
+    const row = body.items.find((i) => i.id === monId);
+    expect(row).toBeDefined();
+    expect(row!.faultCount).toBe(1);
+    expect(row!.openFault).toBe(false);
+    expect(row!.downtimeHours).toBe(6);
+    expect(row!.mttrHours).toBe(6);
+    expect(row!.availabilityPct).toBeLessThan(100);
+  });
 });

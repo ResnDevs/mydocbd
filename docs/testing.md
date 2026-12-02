@@ -113,7 +113,8 @@ Treat the table below as the ceiling of current confidence.
 | `scripts/check-production-ready.mjs` | — | pre-release configuration checks |
 | `scripts/smoke-test.mjs` | — | smoke pass against a running deployment |
 | `e2e/critical-path.spec.ts` | 1 spec, 55 lines | Playwright, one critical path |
-| Android | 3 Kotlin test files | `JsonTest`, `PortalChromeTest`, `AuthFlowTest` |
+| `e2e/01-*.spec.ts` – `08-*.spec.ts` | 8 specs + `e2e/seed.ts` | Phase 13 Playwright E2E suite: clinical flow, billing/credit/shift, critical care escalation, procurement, lab verify/release, theatre checklist/recovery, two-person payroll approval, and role grant/escalation refusal |
+| Android | 4 Kotlin test files | `JsonTest`, `ActionEngineTest`, `PortalChromeTest`, `AuthFlowTest` |
 
 ### Running them
 

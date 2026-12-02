@@ -1,129 +1,37 @@
 # 02 — Domain Model
 
-## Tenancy
+> Updated 2026-12-01 to match `backend/packages/db/prisma/schema.prisma`. For the authoritative table/column definitions and partial unique indexes, read `schema.prisma` and `backend/packages/db/prisma/migrations/`.
 
-Every business table includes `organizationId` (UUID). Platform-level tables (`PlatformContent`, `PlatformTheme`) have no org scope.
+## Tenancy & Branches
 
-## Enums
+Every clinical, operational, and financial table is scoped to `Organization` (`organizationId`), except `Prescription`, which is tenant-scoped through its `Patient`. Nullable tenant keys (such as `Drug.organizationId`, where `null` means the shared global drug catalogue) use `onDelete: Cascade` so deleting a clinic never promotes private rows to the global catalogue.
 
-```typescript
-PortalRole = 'doctor' | 'assistant' | 'admin' | 'patient'
-PermissionKey = 'appts' | 'register' | 'queue' | 'rxdraft' | 'billing' | 'reports' | 'admin'
-LinkStatus = 'active' | 'pending' | 'revoked'
-QueueStatus = 'arrived' | 'waiting' | 'in-progress' | 'completed' | 'skipped'
-AppointmentStatus = 'pending' | 'confirmed' | 'declined' | 'completed' | 'cancelled'
-AppointmentType = 'in-person' | 'video'
-HistoryCategory = 'rx' | 'report' | 'appt' | 'scan'
-NotificationCategory = 'report' | 'appt' | 'followup' | 'billing' | 'system'
-ContentType = 'text' | 'html' | 'json'
-Locale = 'en' | 'bn'
-```
+`Branch` sits under `Organization` (with a partial unique index ensuring at most one default branch per clinic and database triggers assigning/enforcing same-clinic branches). `Chamber`, `Ward`, `Theatre`, `InventoryItem`, `CashierShift`, `Equipment`, and `Employee` carry `branchId`; `UserBranch` restricts staff to specific branches.
 
-## Entity reference
+## Identity Roles & RBAC
 
-### Tenant
+- **7 Identity Roles:** `doctor`, `assistant`, `admin` (clinic administrator), `patient`, `lab_tech`, `org_owner`, `backend_admin` (platform operator).
+- **RBAC Tables:** `Permission` (147 keys), `AccessRole` (91 presets + clinic-defined facility roles), `AccessRolePermission`, `UserAccessRole` (optional ward/department scope and expiry). See `docs/permissions-matrix.md`.
+- **Auth & Security:** `User`, `UserTwoFactor` (TOTP secrets & replay protection), `LoginLog`, `AuditLog`, `DoctorProfile`, `AssistantProfile`, `PatientProfile`.
 
-| Entity | Fields (key) |
-|--------|----------------|
-| `Organization` | id, slug, name, supportPhone, timezone, createdAt |
-| `OrganizationSettings` | orgId, settings JSON (queue, compliance, billing) |
-| `ThemeTokens` | orgId, tokens JSON (maps to CSS variables) |
-| `FeatureFlags` | orgId, flags JSON |
+## Core Domains & Models
 
-### CMS
-
-| Entity | Fields (key) |
-|--------|----------------|
-| `ContentEntry` | id, orgId (nullable), locale, key, value, type, version, publishedAt |
-| `FaqItem` | orgId, order, questionKey, answerKey, locale |
-| `NotificationTemplate` | orgId, eventType, locale, subject, body (supports `{{vars}}`) |
-
-### Identity
-
-| Entity | Fields (key) |
-|--------|----------------|
-| `User` | id, orgId, phone, passwordHash, role, active |
-| `DoctorProfile` | userId, name, spec, bmdc, init, grad |
-| `AssistantProfile` | userId, name, email, init, grad |
-| `PatientProfile` | userId, patientId |
-| `Session` | userId, refreshToken, expiresAt |
-| `OtpChallenge` | phone, code, expiresAt (Redis) |
-
-### RBAC
-
-| Entity | Fields (key) |
-|--------|----------------|
-| `Chamber` | id, orgId, name, city, address, schedule, doctorId |
-| `DoctorAssistantLink` | doctorId, assistantId, chamberIds[], perms[], status |
-| `AuditLog` | orgId, actorId, actorRole, action, target, detail, at |
-
-### Clinical
-
-| Entity | Fields (key) |
-|--------|----------------|
-| `Patient` | id, orgId, name, nameBn, init, age, sex, blood, phone |
-| `PatientVitals` | patientId, bp, pulse, bmi, hba1c, recordedAt |
-| `Allergy` | patientId, substance |
-| `Condition` | patientId, name, duration |
-| `HistoryEvent` | patientId, type, cat, date, doc, summary, payload JSON |
-| `Prescription` | patientId, doctorId, chamberId, dx, status draft/issued |
-| `PrescriptionLine` | prescriptionId, drugId, dose, timing, duration |
-| `ReportUpload` | patientId, uploadedBy, type, labSource, storageKey |
-
-### Operations
-
-| Entity | Fields (key) |
-|--------|----------------|
-| `QueueState` | chamberId, currentEntryId, nextTokenNumber, paused |
-| `QueueEntry` | chamberId, patientId, token, status, vitals JSON |
-| `Appointment` | patientId, doctorId, chamberId, slotAt, type, status |
-| `AppointmentRequest` | patientId, doctorId, reason, preferredSlot, status |
-| `FollowUp` | patientId, doctorId, dueAt, status, smsSentAt |
-
-### Formulary
-
-| Entity | Fields (key) |
-|--------|----------------|
-| `Drug` | orgId (nullable for platform), name, generic, strength, form, manufacturer |
-| `DrugPrice` | drugId, priceBdt |
-| `DoctorFavoriteDrug` | doctorId, drugId |
-
-### Billing
-
-| Entity | Fields (key) |
-|--------|----------------|
-| `SubscriptionPlan` | orgId, name, priceBdt, features JSON |
-| `OrganizationSubscription` | orgId, planId, status, renewsAt |
-| `Invoice` | orgId, chamberId, amount, status, patientId? |
-| `Payment` | invoiceId, amount, method, paidAt |
-
-### Comms
-
-| Entity | Fields (key) |
-|--------|----------------|
-| `Notification` | userId, cat, text, meta, unread, href |
-| `SmsLog` | orgId, to, template, status |
-| `AiChatSession` | patientId, messages JSON |
-
-## RBAC matrix
-
-| Permission | Assistant routes |
-|------------|------------------|
-| `register` | `/desk/register` |
-| `queue` | `/desk/queue` |
-| `appts` | `/desk/appointments` |
-| `reports` | `/desk/upload` |
-| `billing` | `/desk/billing` |
-| `rxdraft` | (future assistant Rx draft) |
-| `admin` | org admin actions |
-
-API enforces permissions; frontend hides nav items but backend is source of truth.
-
-## Demo seed organization
-
-- Slug: `popular-diagnostics`
-- Name: Popular Diagnostics Group
-- Demo doctor: Dr. Rezaul Ahmed (`d-ahmed`)
-- Demo assistant: Md. Rahim Uddin (`a-rahim`)
-- Demo patient: Md. Shahidul Islam (`P-1042`)
-- Chambers: Dhanmondi, Uttara, Gazipur, Narayanganj, Agrabad
+| Domain | Key Prisma Models & Invariants |
+|---|---|
+| **Organization & CMS** | `Organization`, `Branch`, `UserBranch`, `ContentEntry`, `FaqItem`, `Announcement`, `BackupRun` |
+| **Patient Registry** | `Patient` (human-readable `P-XXXXXXXX` ID, `nameKey`/`nameKeyFor` phonetic matching), `PatientAlias` (post-merge resolution), `VitalReading`, `HistoryEvent`, `IntakeForm`, `VaccinationRecord`, `PatientRecordShare`, `DirectMessage` |
+| **Scheduling & Queue** | `Chamber`, `QueueState`, `QueueEntry`, `Appointment`, `AppointmentSlot`, `AppointmentRequest`, `DoctorAvailability`, `DoctorDayOverride`, `DoctorReview` |
+| **Prescriptions & Notes** | `Prescription` (`draft -> issued -> amended | voided`, `amendsId` unique, C/C, O/E, history, Ix, follow-up), `PrescriptionLine`, `ClinicalNote` (`draft -> signed -> amended`, `amendsId` unique), `ReferralLetter`, `MedicalCertificate`, `ConsentLog`, `MedicationReminder`, `MedicationDoseLog`, `RefillRequest` |
+| **Reports & OCR** | `ReportUpload`, `ReportExtraction` (raw OCR/vision text + review state), `ReportValue` |
+| **Laboratory (LIS)** | `LabTest`, `LabOrder` (`reportVersion`, `verifiedAt`, `deliveredAt`), `LabOrderItem`, `LabResult` (`version`, `supersededAt`), `LabReportAmendment`, `Specimen` (unique `accession`, collect/receive/reject), `LabQcLot`, `LabQcRun` (Westgard verdicts) |
+| **Radiology & PACS** | `ImagingOrder` (`ordered -> performed -> reported -> signed`, `studyInstanceUid`), `ImagingImage`, `ReportTemplate`, `PacsConnection` |
+| **Pharmacy & Inventory** | `Drug`, `DoctorFavoriteDrug`, `PharmacyOrder`, `PharmacyDispenseLine`, `PharmacyReturn`, `PharmacyReturnLine`, `InventoryItem` (`controlled`, `controlledSince`), `StockBatch`, `StockMovement` (immutable ledger), `StockCount`, `StockCountLine`, `StockTransfer` |
+| **Procurement** | `Supplier`, `SupplierContract`, `PurchaseRequisition` (optional sealed tender `quotesDueAt`), `PurchaseRequisitionLine`, `SupplierQuotation`, `SupplierQuotationLine`, `PurchaseOrder`, `PurchaseOrderLine`, `GoodsReceipt`, `GoodsReceiptLine` (`rejectedQty`, `rejectReason`), `SupplierPayment`, `PurchaseReturn`, `PurchaseReturnLine` |
+| **Billing & Cashier** | `ServiceItem`, `Invoice`, `InvoiceLine`, `InvoicePayment` (negative for refunds), `CreditNote` (`pending -> approved | rejected`), `CashierShift` (one open shift per cashier via partial unique index), `SubscriptionPlan`, `OrganizationSubscription`, `DoctorSubscription`, `Payment` |
+| **General Ledger** | `LedgerAccount`, `JournalEntry` (balanced, immutable, reversed once), `JournalLine`, `LedgerPeriod` (forward-only close), `CostCentre`, `BankStatementLine`, `Budget` |
+| **HR & Payroll** | `Employee`, `AttendanceRecord`, `LeavePolicy`, `LeaveRequest`, `PayrollRun`, `Payslip`, `TaxPolicy`, `EmployeeLoan`, `LoanRepayment`, `GratuityPolicy`, `GratuityAccrual`, `GratuitySettlement`, `ShiftRoster` |
+| **Wards & Critical Care** | `Department`, `Ward`, `Bed` (partial unique index: one active admission per bed/patient), `Admission` (`spo2Scale`), `Observation` (NEWS2), `EscalationAlert`, `WardOnCall`, `FluidEntry`, `VentilatorSetting`, `Infusion`, `InfusionRate` |
+| **Operation Theatre** | `Theatre`, `SurgeryCase`, `PreOpAssessment`, `SurgeryChecklist`, `AnaesthesiaRecord`, `AnaesthesiaReading`, `SurgeryConsumable`, `SurgeryImplant`, `RecoveryRecord`, `RecoveryScore` (Modified Aldrete) |
+| **Blood Bank & Support** | `BloodDonor`, `BloodRequest`, `BloodContactSubmission`, `BloodEmailLog`, `BloodUnit` (`parentUnitId`, `fridgeId`), `BloodCrossmatch`, `BloodIssue`, `BloodTransfusion`, `BloodFridge`, `BloodFridgeReading`, `BloodColdChainHold` |
+| **Equipment & Safety** | `Equipment`, `EquipmentServiceRecord`, `EquipmentPartUse`, `EquipmentContract`, `WorkOrder`, `Incident` (unique per transfusion reaction) |
+| **Notifications & Interop** | `Notification`, `NotificationOutbox` (idempotent `eventKey`, retry/park), `PushToken`, `AnalyserDevice` (SHA-256 `keyHash`) |

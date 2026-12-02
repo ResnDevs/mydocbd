@@ -35,8 +35,9 @@ export default function MyHrPage({ portal }: { portal: 'doctor' | 'desk' | 'admi
   const { showToast } = useToast();
   const qc = useQueryClient();
   const leave = useQuery({ queryKey: ['my-leave'], queryFn: () => apiFetch<{ linked: boolean; requests: Leave[] }>('/me/leave') });
-  const pay = useQuery({ queryKey: ['my-payslips'], queryFn: () => apiFetch<{ linked: boolean; payslips: Payslip[] }>('/me/payslips') });
-  const balance = useQuery({ queryKey: ['my-leave-balance'], queryFn: () => apiFetch<{ year: number; balances: Array<{ kind: string; allowed: number; taken: number; pending: number; remaining: number }> }>('/me/leave-balance') });
+  const linked = leave.data?.linked === true;
+  const pay = useQuery({ queryKey: ['my-payslips'], queryFn: () => apiFetch<{ linked: boolean; payslips: Payslip[] }>('/me/payslips'), enabled: linked });
+  const balance = useQuery({ queryKey: ['my-leave-balance'], queryFn: () => apiFetch<{ year: number; balances: Array<{ kind: string; allowed: number; taken: number; pending: number; remaining: number }> }>('/me/leave-balance'), enabled: linked });
   const [kind, setKind] = useState('casual');
   const [fromDate, setFrom] = useState(todayIso());
   const [toDate, setTo] = useState(todayIso());
@@ -61,11 +62,16 @@ export default function MyHrPage({ portal }: { portal: 'doctor' | 'desk' | 'admi
     onError: (e) => showToast(e instanceof Error ? e.message : 'Could not withdraw the request'),
   });
 
-  const linked = leave.data?.linked ?? true;
   return (
     <Frame portal={portal}>
       <PageHeader title="Leave & pay" subtitle="Your own leave requests and payslips" />
-      {!linked ? (
+      {leave.isLoading ? (
+        <Card>
+          <p className="muted" style={{ padding: 24, textAlign: 'center' }}>
+            Loading…
+          </p>
+        </Card>
+      ) : !linked ? (
         <Card>
           <p className="muted" style={{ padding: 24, textAlign: 'center' }}>
             Your account is not linked to an employee record yet. Ask HR to link it.

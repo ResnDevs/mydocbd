@@ -26,6 +26,7 @@ export default defineConfig({
           url: WEB,
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
+          env: { ...process.env, VITE_PROXY_TARGET: API },
         },
       ],
 });

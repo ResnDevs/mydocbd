@@ -83,17 +83,17 @@ async function claim(limit: number, keys?: string[]): Promise<Row[]> {
     const due = keys
       ? await tx.$queryRaw<Array<{ id: string }>>`
           SELECT "id" FROM "NotificationOutbox"
-          WHERE "status" = 'pending' AND ("attempts" = 0 OR "nextAttemptAt" <= now()) AND "eventKey" = ANY(${keys}::text[])
+          WHERE "status" = 'pending' AND ("attempts" = 0 OR "nextAttemptAt" <= (now() AT TIME ZONE 'UTC')) AND "eventKey" = ANY(${keys}::text[])
           ORDER BY "nextAttemptAt" LIMIT ${limit} FOR UPDATE SKIP LOCKED`
       : await tx.$queryRaw<Array<{ id: string }>>`
           SELECT "id" FROM "NotificationOutbox"
-          WHERE "status" = 'pending' AND ("attempts" = 0 OR "nextAttemptAt" <= now())
+          WHERE "status" = 'pending' AND ("attempts" = 0 OR "nextAttemptAt" <= (now() AT TIME ZONE 'UTC'))
           ORDER BY "nextAttemptAt" LIMIT ${limit} FOR UPDATE SKIP LOCKED`;
     if (due.length === 0) return [];
     const ids = due.map((d) => d.id);
     const lease = new Date(Date.now() + LEASE_MS);
     return tx.$queryRaw<Row[]>`
-      UPDATE "NotificationOutbox" SET "attempts" = "attempts" + 1, "nextAttemptAt" = ${lease}
+      UPDATE "NotificationOutbox" SET "attempts" = "attempts" + 1, "nextAttemptAt" = (${lease}::timestamptz AT TIME ZONE 'UTC')
       WHERE "id" = ANY(${ids}::text[])
       RETURNING "id", "channel", "recipient", "subject", "body", "attempts"`;
   });
