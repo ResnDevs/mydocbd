@@ -755,12 +755,20 @@ export async function dashboardRoutes(app: FastifyInstance) {
   });
 
   app.get('/admin/staff', { preHandler: requirePermission('user:read') }, async (request) => {
+    const now = new Date();
     const [users, orgChambers] = await Promise.all([
       prisma.user.findMany({
         where: { organizationId: request.user.orgId, role: { in: ['doctor', 'assistant', 'admin', 'lab_tech'] } },
         include: {
           doctorProfile: { include: { chambers: { take: 1, orderBy: { name: 'asc' } } } },
           assistantProfile: { include: { context: true } },
+          accessRoles: {
+            where: {
+              OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+              role: { active: true },
+            },
+            include: { role: { select: { name: true, slug: true } } },
+          },
         },
         orderBy: { name: 'asc' },
       }),
@@ -776,11 +784,16 @@ export async function dashboardRoutes(app: FastifyInstance) {
         (u.assistantProfile?.context?.chamberId
           ? (chamberNameById[u.assistantProfile.context.chamberId] ?? '—')
           : '—');
+      const grantedRoles = u.accessRoles
+        .filter((g) => !g.role.slug?.startsWith('legacy_'))
+        .map((g) => g.role.name);
       return {
         id: u.id,
         name: u.name,
+        phone: u.phone,
         email: u.email,
         role: u.role,
+        grantedRoles,
         branch,
         lastActive: formatTimeAgo(u.updatedAt),
         active: u.active,

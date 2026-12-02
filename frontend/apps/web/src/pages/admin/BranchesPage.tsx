@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Card, PageHeader } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { apiFetch } from '../../lib/api';
 
@@ -28,7 +29,7 @@ const ALL = { headers: { 'x-branch-id': '' } };
  * works at all of them; ticking one confines them to it. Only staff who work at
  * every branch can change either -- the server refuses anyone else.
  */
-export default function BranchesPage() {
+export default function BranchesPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const qc = useQueryClient();
   const branches = useQuery({ queryKey: ['branches', 'all'], queryFn: () => apiFetch<{ branches: Branch[] }>('/branches', ALL) });
   const staff = useQuery({ queryKey: ['admin', 'staff', 'for-branches'], queryFn: () => apiFetch<Staff[]>('/admin/staff', ALL) });
@@ -82,8 +83,10 @@ export default function BranchesPage() {
     assign.mutate({ userId, branchIds: next });
   };
 
+  const Shell = portal === 'org' ? OrgPortal : AdminPortal;
+
   return (
-    <AdminPortal activePage="branches" title="Branches">
+    <Shell activePage="branches" title="Branches">
       <PageHeader title="Branches" subtitle="Sites of this clinic, and which staff work at each. Patients and their records are shared by every branch." />
       {error && (
         <p className="banner banner-warn" role="alert" style={{ marginBottom: 12 }}>
@@ -221,6 +224,6 @@ export default function BranchesPage() {
           </Card>
         )}
       </PageState>
-    </AdminPortal>
+    </Shell>
   );
 }

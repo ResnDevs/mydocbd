@@ -1,12 +1,14 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Badge, Card, PageHeader, useToast } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { InviteStaffModal, type InviteStaffFormData } from '../../components/InviteStaffModal';
 import { useAdminChambers, useAdminDoctors, useInviteStaff, usePatchStaffUser, useStaff } from '../../hooks/clinical';
 
-export default function StaffPage() {
+export default function StaffPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const t = usePortalT();
   const [modalOpen, setModalOpen] = useState(false);
   const { data: staff = [], isLoading, error, refetch } = useStaff();
@@ -18,11 +20,16 @@ export default function StaffPage() {
 
   const handleInvite = async (data: InviteStaffFormData) => {
     try {
-      const res = await inviteStaff.mutateAsync(data as unknown as Record<string, unknown>) as { inviteUrl?: string };
+      const res = (await inviteStaff.mutateAsync(data as unknown as Record<string, unknown>)) as {
+        inviteUrl?: string;
+        presetName?: string | null;
+      };
       setModalOpen(false);
       if (res.inviteUrl) {
         void navigator.clipboard?.writeText(res.inviteUrl);
         showToast(`Invite link copied for ${data.name}`);
+      } else if (res.presetName) {
+        showToast(`${data.name} added as ${res.presetName}`);
       } else {
         showToast(`${data.name} added as clinic admin`);
       }
@@ -31,21 +38,35 @@ export default function StaffPage() {
     }
   };
 
+  const Shell = portal === 'org' ? OrgPortal : AdminPortal;
+  const rolesPath = portal === 'org' ? '/org/roles' : '/admin/roles';
+
   return (
-    <AdminPortal activePage="staff" title="Staff & Roles">
+    <Shell activePage="staff" title="Staff & Roles">
       <PageHeader
         title={t('staff.title', 'Staff & roles')}
-        subtitle={t('staff.subtitle', 'Doctors, assistants, and clinic admins')}
+        subtitle={
+          portal === 'org'
+            ? 'Manage all individual hospital department staff, logins, and role assignments'
+            : t('staff.subtitle', 'Doctors, assistants, and clinic admins')
+        }
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
-            + {t('common.inviteStaff', 'Invite staff')}
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Link to={rolesPath} className="btn btn-soft">
+              Roles &amp; permissions
+            </Link>
+            <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
+              + {t('common.inviteStaff', 'Add / invite staff')}
+            </button>
+          </div>
         }
       />
       <PageState loading={isLoading} error={error} onRetry={() => refetch()}>
         <Card>
           {staff.length === 0 ? (
-            <p className="muted" style={{ padding: 20 }}>{t('staff.noStaff', 'No staff yet — invite an assistant or admin.')}</p>
+            <p className="muted" style={{ padding: 20 }}>
+              {t('staff.noStaff', 'No staff yet — add a hospital department role or invite an assistant.')}
+            </p>
           ) : (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
               <thead>
@@ -68,12 +89,29 @@ export default function StaffPage() {
                         </div>
                         <div>
                           <div style={{ fontWeight: 600 }}>{s.name}</div>
-                          <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>{s.email ?? '—'}</div>
+                          <div style={{ fontSize: 12, color: 'var(--color-muted)' }}>
+                            {[s.phone, s.email].filter(Boolean).join(' · ') || '—'}
+                          </div>
                         </div>
                       </div>
                     </td>
                     <td>
-                      <Badge variant="blue">{s.role}</Badge>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        {s.grantedRoles && s.grantedRoles.length > 0 ? (
+                          s.grantedRoles.map((r) => (
+                            <Badge key={r} variant="blue">
+                              {r}
+                            </Badge>
+                          ))
+                        ) : (
+                          <Badge variant="blue">{s.role}</Badge>
+                        )}
+                        {s.grantedRoles && s.grantedRoles.length > 0 && (
+                          <span className="muted" style={{ fontSize: 11.5 }}>
+                            ({s.role})
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td>{s.branch}</td>
                     <td className="muted">{s.lastActive}</td>
@@ -111,7 +149,8 @@ export default function StaffPage() {
         doctors={doctors.map((d) => ({ id: d.id, name: d.name }))}
         chambers={chambers.map((c) => ({ id: c.id, name: c.name, city: c.city }))}
         loading={inviteStaff.isPending}
+        defaultMode={portal === 'org' ? 'hospital_role' : 'assistant'}
       />
-    </AdminPortal>
+    </Shell>
   );
 }

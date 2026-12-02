@@ -35,6 +35,16 @@
 
 ## Log
 
+### 2026-12-02 22:25 (UTC+06:00) — Hospital-side management of all 14 individual staff roles (`/org/staff`, `/org/roles`, `/org/branches`)
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ✏️ **Modified** `backend/packages/shared/src/schemas.ts` and `backend/apps/api/src/routes/admin-mgmt.ts` — extended `POST /admin/staff` to create individual hospital staff logins (`assistant`, `lab_tech`, or `admin`) with an optional `presetSlug` (auto-creating `AssistantProfile` for desk staff and granting the matching `AccessRole` preset in the same transaction, while enforcing `role:administer` and blocking `platform:*` delegation).
+- ✏️ **Modified** `backend/apps/api/src/routes/dashboard.ts` — included `phone` and active `grantedRoles` in `GET /admin/staff` so the hospital staff directory shows each person's phone and individual department role.
+- ✏️ **Modified** `frontend/apps/web/src/components/InviteStaffModal.tsx` and `frontend/apps/web/src/hooks/clinical.ts` — added a **Hospital role** creation mode covering all 14 individual department roles (Receptionist, Cashier, ICU Staff Nurse, Pharmacist, Lab Technologist, Pathologist, Radiology Tech, Accountant/CFO, HR Manager, Biomedical Engineer, Blood Bank Officer, Procurement, Quality & Infection Control, OT Nurse) with their target portals.
+- ✏️ **Modified** `frontend/apps/web/src/pages/admin/{StaffPage,RolesPage,BranchesPage}.tsx`, `frontend/packages/ui/src/nav-config.ts`, and `frontend/apps/web/src/App.tsx` — exposed Staff & roles (`/org/staff`), Roles & permissions (`/org/roles`), and Branches (`/org/branches`) directly inside the Hospital Portal (`/org`).
+- ✅ **Verified** — `tsc --noEmit` (API & Web), `npm run build:api`, `npm run build:web`, and `npm test` (227/227).
+
 ### 2026-12-02 21:20 (UTC+06:00) — Consolidate all 14 hospital department modules inside the Hospital Portal (`/org`)
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

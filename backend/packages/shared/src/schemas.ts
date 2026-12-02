@@ -299,7 +299,8 @@ export const adminCreateStaffSchema = z.object({
   phone: phoneSchema,
   email: emailSchema.optional(),
   password: z.string().min(6),
-  role: z.enum(['admin']),
+  role: z.enum(['admin', 'assistant', 'lab_tech']).default('admin'),
+  presetSlug: z.string().trim().min(1).max(80).optional(),
 });
 
 export const adminInviteAssistantSchema = inviteAssistantBaseSchema.extend({

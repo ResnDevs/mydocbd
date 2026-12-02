@@ -14,6 +14,7 @@ import {
   useToast,
 } from '@connected-care/ui';
 import { AdminPortal } from '../../layouts/AdminPortal';
+import { OrgPortal } from '../../layouts/OrgPortal';
 import { PageState } from '../../components/PageState';
 import { usePortalT } from '../../context/PortalI18nContext';
 import { useStaff } from '../../hooks/clinical';
@@ -60,12 +61,13 @@ function groupByDomain<T extends { domain: string }>(items: T[]) {
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
 
-export default function RolesPage() {
+export default function RolesPage({ portal = 'admin' }: { portal?: 'admin' | 'org' }) {
   const t = usePortalT();
   const [tab, setTab] = useState<Tab>('roles');
+  const Shell = portal === 'org' ? OrgPortal : AdminPortal;
 
   return (
-    <AdminPortal activePage="roles" title="Roles & permissions">
+    <Shell activePage="roles" title="Roles & permissions">
       <PageHeader
         title={t('roles.title', 'Roles & permissions')}
         subtitle={t('roles.subtitle', 'What each role allows, and who holds it')}
@@ -80,7 +82,7 @@ export default function RolesPage() {
         ]}
       />
       <div style={{ marginTop: 16 }}>{tab === 'roles' ? <RolesTab /> : <AccessTab />}</div>
-    </AdminPortal>
+    </Shell>
   );
 }
 

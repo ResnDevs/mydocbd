@@ -149,23 +149,79 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
 
   app.post('/admin/staff', { preHandler: requirePermission('user:administer') }, async (request, reply) => {
     const body = adminCreateStaffSchema.parse(request.body);
-    const existing = await prisma.user.findFirst({
-      where: { organizationId: request.user.orgId, phone: body.phone, role: UserRole.admin },
-    });
-    if (existing) {
-      return reply.status(409).send({ error: { code: 'DUPLICATE', message: 'An admin with this phone already exists' } });
+
+    let presetRole: { id: string; slug: string | null; name: string; baseRole: UserRole | null; permissions: Array<{ permission: { key: string } }> } | null = null;
+    if (body.presetSlug) {
+      const { permissions: callerPerms } = await effectivePermissions(request);
+      if (!callerPerms.has('role:administer')) {
+        return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'role:administer is required to assign a role preset' } });
+      }
+      presetRole = await prisma.accessRole.findFirst({
+        where: { slug: body.presetSlug, preset: true, active: true },
+        include: { permissions: { select: { permission: { select: { key: true } } } } },
+      });
+      if (!presetRole || presetRole.slug?.startsWith('legacy_')) {
+        return reply.status(400).send({ error: { code: 'BAD_ROLE', message: 'Unknown or non-assignable role preset' } });
+      }
+      const hasPlatform = presetRole.permissions.some((p) => p.permission.key.startsWith('platform:'));
+      if (hasPlatform && !callerPerms.has('platform:administer')) {
+        return reply.status(403).send({ error: { code: 'NOT_DELEGABLE', message: 'Platform permissions cannot be conferred by a facility' } });
+      }
     }
 
+    const portalRole: UserRole =
+      presetRole?.baseRole && ['admin', 'assistant', 'lab_tech'].includes(presetRole.baseRole)
+        ? presetRole.baseRole
+        : (body.role as UserRole);
+
+    const existing = await prisma.user.findFirst({
+      where: { organizationId: request.user.orgId, phone: body.phone, role: portalRole },
+    });
+    if (existing) {
+      return reply.status(409).send({ error: { code: 'DUPLICATE', message: `A ${portalRole} account with this phone already exists` } });
+    }
+
+    const init = body.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((p) => p[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase() || 'ST';
     const pwd = await buildPasswordFields(body.password);
-    const user = await prisma.user.create({
-      data: {
-        organizationId: request.user.orgId,
-        phone: body.phone,
-        ...pwd,
-        role: UserRole.admin,
-        name: body.name,
-        email: body.email,
-      },
+
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          organizationId: request.user.orgId,
+          phone: body.phone,
+          ...pwd,
+          role: portalRole,
+          name: body.name,
+          email: body.email,
+          ...(portalRole === UserRole.assistant
+            ? {
+                assistantProfile: {
+                  create: {
+                    init,
+                    grad: 'linear-gradient(135deg, #A6CCC1, #3F7A68)',
+                  },
+                },
+              }
+            : {}),
+        },
+      });
+      if (presetRole) {
+        await tx.userAccessRole.create({
+          data: {
+            userId: created.id,
+            roleId: presetRole.id,
+            grantedById: request.user.sub,
+            reason: 'Assigned on hospital staff creation',
+          },
+        });
+      }
+      return created;
     });
 
     await prisma.auditLog.create({
@@ -173,14 +229,21 @@ export async function adminMgmtRoutes(app: FastifyInstance) {
         organizationId: request.user.orgId,
         actorId: request.user.sub,
         actorName: request.user.name,
-        actorRole: 'admin',
+        actorRole: request.user.role,
         action: 'staff.create',
         target: user.id,
-        detail: `${body.name} · ${body.role}`,
+        detail: presetRole ? `${body.name} · ${presetRole.name} (${portalRole})` : `${body.name} · ${portalRole}`,
       },
     });
 
-    return reply.status(201).send({ id: user.id, name: user.name, phone: user.phone, role: user.role });
+    return reply.status(201).send({
+      id: user.id,
+      name: user.name,
+      phone: user.phone,
+      role: user.role,
+      presetSlug: presetRole?.slug ?? null,
+      presetName: presetRole?.name ?? null,
+    });
   });
 
   app.post('/admin/staff/invites', { preHandler: requirePermission('user:administer') }, async (request, reply) => {

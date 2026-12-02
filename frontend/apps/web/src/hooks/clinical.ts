@@ -399,7 +399,7 @@ export function useStaff() {
   return useQuery({
     queryKey: ['admin-staff'],
     queryFn: () =>
-      apiFetch<Array<{ id: string; name: string; email: string; role: string; branch: string; lastActive: string; active: boolean; avatarColors: string[] }>>(
+      apiFetch<Array<{ id: string; name: string; phone?: string; email: string | null; role: string; grantedRoles?: string[]; branch: string; lastActive: string; active: boolean; avatarColors: string[] }>>(
         '/admin/staff',
       ),
   });
@@ -509,8 +509,10 @@ export function useDeactivateDoctor() {
 export function useInviteStaff() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: Record<string, unknown>) => {
-      if (body.role === 'admin') {
+    mutationFn: async (
+      body: Record<string, unknown>,
+    ): Promise<{ inviteUrl?: string; id?: string; name?: string; phone?: string; role?: string; presetName?: string | null }> => {
+      if (body.role === 'admin' || body.role === 'hospital_role') {
         return apiFetch('/admin/staff', {
           method: 'POST',
           body: JSON.stringify({
@@ -518,11 +520,12 @@ export function useInviteStaff() {
             phone: body.phone,
             email: body.email || undefined,
             password: body.password,
-            role: 'admin',
+            role: body.role === 'hospital_role' ? (body.portalRole ?? 'assistant') : 'admin',
+            presetSlug: body.role === 'hospital_role' ? body.presetSlug : undefined,
           }),
         });
       }
-      return apiFetch<{ inviteUrl?: string }>('/admin/staff/invites', {
+      return apiFetch('/admin/staff/invites', {
         method: 'POST',
         body: JSON.stringify({
           name: body.name,
