@@ -35,6 +35,18 @@
 
 ## Log
 
+### 2026-12-03 06:36 (UTC+06:00) — Native Android screens for Imaging, Blood Storage, Lab QC & Staff Self-Service (Leave/Loans), v1.6.2
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `android/mydocbd/feature/org/src/main/java/com/mydocbd/feature/org/HospitalDiagnosticsScreens.kt` — five native Jetpack Compose interactive screens:
+  - `ImagingOrdersScreen`: order imaging studies (`POST /imaging/orders`), mark performed (`POST /imaging/orders/:id/perform`), write/update reports (`PUT /imaging/orders/:id/report`), sign & release (`POST /imaging/orders/:id/sign`), and cancel (`POST /imaging/orders/:id/cancel`);
+  - `BloodStorageScreen`: register blood fridges (`POST /blood/fridges`) and record cold-chain temperature readings (`POST /blood/fridges/:id/readings`, auto-holding units on breach);
+  - `LabQcScreen`: view active QC lots and record Westgard-judged QC runs (`POST /lab/qc/runs`);
+  - `MyLeaveScreen` & `MyLoansScreen`: staff self-service leave requests & withdrawal (`POST /me/leave`, `POST /me/leave/:id/cancel`) and loan/salary advance requests (`POST /me/loans`).
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` and `Portals.kt` — wired all five interactive screens across Hospital, Admin, Desk, Doctor, and Lab portals.
+- ✏️ **Modified** `android/mydocbd/app/build.gradle.kts` — bumped `versionCode` `9` → `10` and `versionName` `"1.6.1"` → `"1.6.2"`.
+
 ### 2026-12-03 00:26 (UTC+06:00) — Native Android operational screens for Operation Theatre, Cashier Shifts, Incidents & Facility Work Orders
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

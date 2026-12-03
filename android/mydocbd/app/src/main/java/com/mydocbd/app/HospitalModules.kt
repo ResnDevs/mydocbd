@@ -7,8 +7,12 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mydocbd.data.AppContainer
+import com.mydocbd.feature.org.BloodStorageScreen
 import com.mydocbd.feature.org.CashierShiftScreen
+import com.mydocbd.feature.org.ImagingOrdersScreen
 import com.mydocbd.feature.org.IncidentsScreen
+import com.mydocbd.feature.org.MyLeaveScreen
+import com.mydocbd.feature.org.MyLoansScreen
 import com.mydocbd.feature.org.TheatreScheduleScreen
 import com.mydocbd.feature.org.WorkOrdersScreen
 import com.mydocbd.navigation.PortalDestination
@@ -235,15 +239,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         ), c, section()))
     }
     if (HospitalModule.IMAGING in modules) {
-        add(moduleList("${prefix}_imaging", "Imaging", Icons.Filled.CameraAlt, ListSpec(
-            path = "imaging/orders",
-            collection = "orders",
-            title = listOf("studyName"),
-            subtitle = listOf("patient.name", "modality"),
-            meta = listOf("orderedAt", "createdAt"),
-            header = READ_ONLY,
-            emptyTitle = "No imaging ordered",
-        ), c, section()))
+        add(PortalDestination("${prefix}_imaging", "Imaging", Icons.Filled.CameraAlt, section(), showInBottomNav = false) {
+            ImagingOrdersScreen(c.dynamic)
+        })
         add(moduleList("${prefix}_report_templates", "Report templates", Icons.Filled.Description, ListSpec(
             path = "imaging/templates",
             collection = "templates",
@@ -306,16 +304,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             trailing = listOf("units"),
             emptyTitle = "Nothing issuable",
         ), c, section()))
-        add(moduleList("${prefix}_blood_fridges", "Blood storage", Icons.Filled.Kitchen, ListSpec(
-            path = "blood/fridges",
-            collection = "fridges",
-            title = listOf("name"),
-            subtitle = listOf("kind"),
-            meta = listOf("lastReading.recordedAt"),
-            trailing = listOf("lastReading.tempC"),
-            header = READ_ONLY,
-            emptyTitle = "No blood fridges registered",
-        ), c, section()))
+        add(PortalDestination("${prefix}_blood_fridges", "Blood storage", Icons.Filled.Kitchen, section(), showInBottomNav = false) {
+            BloodStorageScreen(c.dynamic)
+        })
         add(moduleList("${prefix}_blood_holds", "Cold-chain holds", Icons.Filled.WarningAmber, ListSpec(
             path = "blood/holds",
             collection = "holds",
@@ -526,15 +517,9 @@ fun staffSelfService(c: AppContainer, prefix: String): List<PortalDestination> {
     val d = java.time.LocalDate.now()
     val taxYear = if (d.monthValue >= 7) d.year else d.year - 1
     return listOf(
-        moduleList("${prefix}_my_leave", "My leave", Icons.Filled.BeachAccess, ListSpec(
-            path = "me/leave",
-            collection = "requests",
-            title = listOf("kind"),
-            subtitle = listOf("reason"),
-            meta = listOf("fromDate"),
-            trailing = listOf("days"),
-            emptyTitle = "No leave requested",
-        ), c, "My work"),
+        PortalDestination("${prefix}_my_leave", "My leave", Icons.Filled.BeachAccess, section = "My work", showInBottomNav = false) {
+            MyLeaveScreen(c.dynamic)
+        },
         moduleList("${prefix}_my_roster", "My shifts", Icons.Filled.CalendarMonth, ListSpec(
             path = "me/roster",
             collection = "shifts",
@@ -543,15 +528,9 @@ fun staffSelfService(c: AppContainer, prefix: String): List<PortalDestination> {
             meta = listOf("date"),
             emptyTitle = "No upcoming shifts",
         ), c),
-        moduleList("${prefix}_my_loans", "My loans", Icons.Filled.Payments, ListSpec(
-            path = "me/loans",
-            collection = "loans",
-            title = listOf("kind"),
-            subtitle = listOf("reason"),
-            meta = listOf("createdAt"),
-            trailing = listOf("principalBdt"),
-            emptyTitle = "No loans or advances",
-        ), c),
+        PortalDestination("${prefix}_my_loans", "My loans", Icons.Filled.Payments, showInBottomNav = false) {
+            MyLoansScreen(c.dynamic)
+        },
         moduleList("${prefix}_my_payslips", "My payslips", Icons.Filled.Receipt, ListSpec(
             path = "me/payslips",
             collection = "payslips",

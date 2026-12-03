@@ -28,6 +28,7 @@ import com.mydocbd.feature.doctor.*
 import com.mydocbd.feature.lab.LabWorklistScreen
 import com.mydocbd.feature.org.AdmissionsScreen
 import com.mydocbd.feature.org.HospitalBoardScreen
+import com.mydocbd.feature.org.LabQcScreen
 import com.mydocbd.feature.org.OrgAnnouncementsScreen
 import com.mydocbd.feature.org.OrgDoctorsScreen
 import com.mydocbd.feature.org.WardsScreen
@@ -483,15 +484,9 @@ fun orgDestinations(c: AppContainer): List<PortalDestination> = listOf(
         searchHint = "Test name or code",
         emptyTitle = "Catalogue is empty",
     ), c),
-    list("org_lab_qc", "Lab QC", Icons.Filled.Checklist, ListSpec(
-        path = "lab/qc/lots",
-        collection = "lots",
-        title = listOf("test.name", "lotNo"),
-        subtitle = listOf("lotNo", "level"),
-        trailing = listOf("latest.value"),
-        status = listOf("latest.verdict"),
-        emptyTitle = "No QC lots configured",
-    ), c),
+    PortalDestination("org_lab_qc", "Lab QC", Icons.Filled.Checklist) {
+        LabQcScreen(c.dynamic)
+    },
 
     *hospitalModules(c, "org", HospitalModule.entries.toSet()).toTypedArray(),
 
@@ -533,15 +528,9 @@ fun labDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "Catalogue is empty",
     ), c, bottom = true),
     list("lab_orders", "All orders", Icons.AutoMirrored.Filled.ListAlt, labOrdersSpec, c, bottom = true),
-    list("lab_qc", "Quality control", Icons.Filled.Checklist, ListSpec(
-        path = "lab/qc/lots",
-        collection = "lots",
-        title = listOf("test.name", "lotNo"),
-        subtitle = listOf("lotNo", "level"),
-        trailing = listOf("latest.value"),
-        status = listOf("latest.verdict"),
-        emptyTitle = "No QC lots configured",
-    ), c),
+    PortalDestination("lab_qc", "Quality control", Icons.Filled.Checklist) {
+        LabQcScreen(c.dynamic)
+    },
     PortalDestination("lab_inpatients", "Inpatients", Icons.Filled.Hotel, section = "Wards") {
         // Read-only: a technologist needs the ward and bed to collect a sample,
         // and nothing more. The server refuses writes for this role anyway.
