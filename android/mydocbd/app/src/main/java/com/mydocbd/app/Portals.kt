@@ -325,12 +325,9 @@ fun patientDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "No reports uploaded",
         emptyBody = "Reports your chamber uploads for you appear here.",
     ), c, section = "Records"),
-    list("patient_labs", "Lab orders", Icons.Filled.Science, ListSpec(
-        path = "me/lab-orders",
-        title = listOf("status", "accession"),
-        subtitle = listOf("createdAt"),
-        emptyTitle = "No lab orders",
-    ), c),
+    PortalDestination("patient_labs", "Lab orders", Icons.Filled.Science) {
+        PatientLabOrdersScreen(c.dynamic)
+    },
     list("patient_lab_results", "Lab results", Icons.Filled.Biotech, ListSpec(
         path = "me/lab-results",
         collection = "reports",
@@ -338,12 +335,9 @@ fun patientDestinations(c: AppContainer): List<PortalDestination> = listOf(
         subtitle = listOf("releasedAt"),
         emptyTitle = "No released lab reports yet",
     ), c),
-    list("patient_vaccines", "Vaccinations", Icons.Filled.Vaccines, ListSpec(
-        path = "me/vaccinations",
-        title = listOf("vaccine", "name"),
-        subtitle = listOf("status", "dueAt", "givenAt"),
-        emptyTitle = "Nothing recorded",
-    ), c),
+    PortalDestination("patient_vaccines", "Vaccinations", Icons.Filled.Vaccines) {
+        PatientVaccinationsScreen(c.dynamic)
+    },
     list("patient_problems", "Conditions", Icons.Filled.Healing, ListSpec(
         path = "me/conditions",
         title = listOf("name", "label", "condition"),
@@ -351,19 +345,12 @@ fun patientDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "Nothing on record",
     ), c),
 
-    list("patient_refills", "Refill requests", Icons.Filled.Autorenew, ListSpec(
-        path = "me/refills",
-        title = listOf("medicine", "name"),
-        subtitle = listOf("status"),
-        meta = listOf("createdAt"),
-        emptyTitle = "No refill requested",
-    ), c, section = "Care"),
-    list("patient_reminders", "Reminders", Icons.Filled.Alarm, ListSpec(
-        path = "me/reminders",
-        title = listOf("title", "name", "medicine"),
-        subtitle = listOf("time", "at", "schedule"),
-        emptyTitle = "No reminders set",
-    ), c),
+    PortalDestination("patient_refills", "Refill requests", Icons.Filled.Autorenew, section = "Care") {
+        PatientRefillsScreen(c.dynamic)
+    },
+    PortalDestination("patient_reminders", "Reminders", Icons.Filled.Alarm) {
+        PatientRemindersScreen(c.dynamic)
+    },
     list("patient_doctors", "My doctors", Icons.Filled.MedicalServices, ListSpec(
         path = "me/doctors",
         title = listOf("name"),
@@ -371,28 +358,15 @@ fun patientDestinations(c: AppContainer): List<PortalDestination> = listOf(
         meta = listOf("organizationName", "chamber"),
         emptyTitle = "No doctor linked yet",
     ), c),
-    list("patient_messages", "Messages", Icons.AutoMirrored.Filled.Chat, ListSpec(
-        path = "me/messages",
-        title = listOf("doctor.name", "doctorName", "from", "sender"),
-        subtitle = listOf("body", "message", "text"),
-        meta = listOf("createdAt"),
-        emptyTitle = "No messages",
-    ), c),
-    list("patient_family", "Family", Icons.Filled.FamilyRestroom, ListSpec(
-        path = "me/family",
-        title = listOf("name"),
-        subtitle = listOf("relation", "relationship"),
-        meta = listOf("phone"),
-        emptyTitle = "Nobody linked",
-        emptyBody = "Link a family member to manage their appointments too.",
-    ), c),
-    list("patient_shares", "Shared records", Icons.Filled.Share, ListSpec(
-        path = "me/record-shares",
-        title = listOf("withName", "doctorName", "name", "id"),
-        subtitle = listOf("expiresAt", "createdAt"),
-        emptyTitle = "Nothing shared",
-        emptyBody = "A share gives one doctor time-limited access to your records.",
-    ), c),
+    PortalDestination("patient_messages", "Messages", Icons.AutoMirrored.Filled.Chat) {
+        PatientMessagesScreen(c.dynamic)
+    },
+    PortalDestination("patient_family", "Family", Icons.Filled.FamilyRestroom) {
+        PatientFamilyScreen(c.dynamic)
+    },
+    PortalDestination("patient_shares", "Shared records", Icons.Filled.Share) {
+        PatientRecordSharesScreen(c.dynamic)
+    },
 
     PortalDestination("patient_admission", "My bed", Icons.Filled.Hotel, section = "Records") {
         MyAdmissionScreen(c.dynamic)

@@ -35,6 +35,21 @@
 
 ## Log
 
+### 2026-12-03 07:24 (UTC+06:00) — Native Android v2.3.0: Full Interactive Patient Portal (Messages, Reminders, Refills, EPI Vaccines, Lab Orders, Family & Record Sharing)
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `android/mydocbd/feature/patient/src/main/java/com/mydocbd/feature/patient/PatientCareScreens.kt` — seven native Jetpack Compose interactive screens for the Patient Portal:
+  - `PatientMessagesScreen`: read clinic conversation (`GET /me/messages`) and send messages (`POST /me/messages`);
+  - `PatientRemindersScreen`: add medicine reminders (`POST /me/reminders`), log doses taken today (`POST /me/reminders/:id/taken`), pause/resume (`PATCH /me/reminders/:id`), and delete (`DELETE /me/reminders/:id`);
+  - `PatientRefillsScreen`: request prescription refills (`POST /me/refills`) and track approval status (`GET /me/refills`);
+  - `PatientVaccinationsScreen`: generate a child's 14-dose Bangladesh EPI schedule (`POST /me/vaccinations/schedule`) and mark doses given (`PATCH /vaccinations/:id`);
+  - `PatientLabOrdersScreen`: request lab tests with home-collection option (`POST /me/lab-orders`) and track order status (`GET /me/lab-orders`);
+  - `PatientFamilyScreen`: link family members & emergency contacts (`POST /me/family`) and remove members (`DELETE /me/family/:id`);
+  - `PatientRecordSharesScreen`: generate time-limited medical record share codes (`POST /me/record-shares`) and revoke active codes (`DELETE /me/record-shares/:shareId`).
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/Portals.kt` — wired all seven interactive screens into `patientDestinations`.
+- ✏️ **Modified** `android/mydocbd/app/build.gradle.kts` — bumped `versionCode` `16` → `17` and `versionName` `"2.2.0"` → `"2.3.0"`.
+
 ### 2026-12-03 07:18 (UTC+06:00) — Native Android v2.2.0: Appointments Actions, Lab Orders, Clinic Messages, EPI Vaccinations & Equipment Maintenance Contracts
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
