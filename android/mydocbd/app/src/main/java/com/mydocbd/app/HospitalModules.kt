@@ -8,7 +8,11 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mydocbd.data.AppContainer
 import com.mydocbd.feature.org.BloodStorageScreen
+import com.mydocbd.feature.org.BloodUnitsScreen
 import com.mydocbd.feature.org.CashierShiftScreen
+import com.mydocbd.feature.org.EquipmentRegisterScreen
+import com.mydocbd.feature.org.HrEmployeesScreen
+import com.mydocbd.feature.org.HrRosterScreen
 import com.mydocbd.feature.org.ImagingOrdersScreen
 import com.mydocbd.feature.org.InvoicesDueScreen
 import com.mydocbd.feature.org.IncidentsScreen
@@ -207,6 +211,31 @@ private val decideBloodHoldAction = ActionSpec(
     successMessage = "Cold-chain hold decision recorded.",
 )
 
+private val approveLoanAction = ActionSpec(
+    label = "Approve & pay out",
+    path = "hr/loans/{id}/approve",
+    confirmTitle = "Approve staff loan?",
+    confirmBody = "This approves the loan and posts the payout to the general ledger immediately.",
+    submitLabel = "Approve",
+    successMessage = "Loan approved and posted to ledger.",
+    primary = true,
+    whenRow = { it.firstText("status").equals("requested", ignoreCase = true) },
+)
+
+private val rejectLoanAction = ActionSpec(
+    label = "Reject",
+    path = "hr/loans/{id}/reject",
+    fields = listOf(
+        ActionField.Text("note", "Rejection reason (min 3 chars)", minLength = 3, maxLength = 300),
+    ),
+    confirmTitle = "Reject staff loan?",
+    confirmBody = "The loan request will be marked rejected.",
+    submitLabel = "Reject",
+    successMessage = "Loan request rejected.",
+    primary = false,
+    whenRow = { it.firstText("status").equals("requested", ignoreCase = true) },
+)
+
 fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule>): List<PortalDestination> = buildList {
     var first = true
     fun section(): String? = if (first) { first = false; "Hospital" } else null
@@ -308,16 +337,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         ), c, section()))
     }
     if (HospitalModule.BLOOD in modules) {
-        add(moduleList("${prefix}_blood_units", "Blood units", Icons.Filled.Bloodtype, ListSpec(
-            path = "blood/units",
-            collection = "units",
-            title = listOf("unitNo"),
-            subtitle = listOf("component", "bloodGroup"),
-            meta = listOf("expiresAt"),
-            trailing = listOf("bloodGroup"),
-            header = READ_ONLY,
-            emptyTitle = "No units in stock",
-        ), c, section()))
+        add(PortalDestination("${prefix}_blood_units", "Blood units", Icons.Filled.Bloodtype, section(), showInBottomNav = false) {
+            BloodUnitsScreen(c.dynamic)
+        })
         add(moduleList("${prefix}_blood_stock", "Blood stock", Icons.Filled.Inventory, ListSpec(
             path = "blood/stock",
             collection = "stock",
@@ -351,22 +373,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             intro = "Transfusion reactions and rates for the period. $READ_ONLY"))
     }
     if (HospitalModule.EQUIPMENT in modules) {
-        add(moduleList(
-            "${prefix}_equipment",
-            "Equipment",
-            Icons.Filled.Build,
-            ListSpec(
-                path = "equipment",
-                title = listOf("name"),
-                subtitle = listOf("location", "model"),
-                meta = listOf("nextServiceDue"),
-                header = "Tap an item to report a fault. Service records stay on the web.",
-                emptyTitle = "No equipment registered",
-            ),
-            c,
-            section(),
-            actions = listOf(reportFaultAction),
-        ))
+        add(PortalDestination("${prefix}_equipment", "Equipment", Icons.Filled.Build, section(), showInBottomNav = false) {
+            EquipmentRegisterScreen(c.dynamic)
+        })
         add(moduleList("${prefix}_equipment_contracts", "Maintenance contracts", Icons.Filled.Description, ListSpec(
             path = "equipment/contracts",
             collection = "contracts",
@@ -475,17 +484,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         add(objOf("${prefix}_receivables", "Receivables", Icons.Filled.RequestQuote, "ledger/receivables", c, section()))
     }
     if (HospitalModule.HR in modules) {
-        val today = java.time.LocalDate.now()
-        val rosterTo = today.plusDays(14)
-        add(moduleList("${prefix}_employees", "Employees", Icons.Filled.Badge, ListSpec(
-            path = "hr/employees",
-            collection = "employees",
-            title = listOf("name"),
-            subtitle = listOf("designation", "department"),
-            meta = listOf("joinedAt"),
-            searchable = true,
-            emptyTitle = "No employees",
-        ), c, section()))
+        add(PortalDestination("${prefix}_employees", "Employees", Icons.Filled.Badge, section(), showInBottomNav = false) {
+            HrEmployeesScreen(c.dynamic)
+        })
         add(moduleList(
             "${prefix}_leave_requests",
             "Leave requests",
@@ -504,16 +505,24 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             section(),
             actions = listOf(approveLeaveAction, rejectLeaveAction),
         ))
-        add(moduleList("${prefix}_hr_loans", "Staff loans", Icons.Filled.Payments, ListSpec(
-            path = "hr/loans",
-            collection = "loans",
-            title = listOf("employee.name"),
-            subtitle = listOf("kind", "reason"),
-            meta = listOf("createdAt"),
-            trailing = listOf("principalBdt"),
-            header = READ_ONLY,
-            emptyTitle = "No staff loans",
-        ), c, section()))
+        add(moduleList(
+            "${prefix}_hr_loans",
+            "Staff loans",
+            Icons.Filled.Payments,
+            ListSpec(
+                path = "hr/loans",
+                collection = "loans",
+                title = listOf("employee.name"),
+                subtitle = listOf("kind", "reason"),
+                meta = listOf("createdAt"),
+                trailing = listOf("principalBdt"),
+                header = "Tap a requested loan to approve (posts to ledger) or reject.",
+                emptyTitle = "No staff loans",
+            ),
+            c,
+            section(),
+            actions = listOf(approveLoanAction, rejectLoanAction),
+        ))
         add(moduleList("${prefix}_hr_gratuity", "Gratuity", Icons.Filled.Savings, ListSpec(
             path = "hr/gratuity",
             collection = "employees",
@@ -523,15 +532,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             header = READ_ONLY,
             emptyTitle = "No gratuity records",
         ), c, section()))
-        add(moduleList("${prefix}_hr_roster", "Shift roster", Icons.Filled.CalendarMonth, ListSpec(
-            path = "hr/roster?from=$today&to=$rosterTo",
-            collection = "shifts",
-            title = listOf("employee.name"),
-            subtitle = listOf("shift", "ward.name"),
-            meta = listOf("date"),
-            header = "Next 14 days. $READ_ONLY",
-            emptyTitle = "No shifts rostered",
-        ), c, section()))
+        add(PortalDestination("${prefix}_hr_roster", "Shift roster", Icons.Filled.CalendarMonth, section(), showInBottomNav = false) {
+            HrRosterScreen(c.dynamic)
+        })
         add(moduleList("${prefix}_payroll", "Payroll", Icons.Filled.AccountBalanceWallet, ListSpec(
             path = "hr/payroll/runs",
             collection = "runs",

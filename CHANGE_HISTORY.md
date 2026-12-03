@@ -35,6 +35,18 @@
 
 ## Log
 
+### 2026-12-03 06:48 (UTC+06:00) — Native Android v1.8.0: HR Employees, Shift Roster, Loan Approval, Blood Units & Biomedical Equipment Register
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `android/mydocbd/feature/org/src/main/java/com/mydocbd/feature/org/HospitalHrBloodEquipScreens.kt` — four native Jetpack Compose interactive screens:
+  - `HrEmployeesScreen`: add employees (`POST /hr/employees`), search directory, and deactivate/reactivate (`PATCH /hr/employees/:id`);
+  - `HrRosterScreen`: assign morning/evening/night shifts (`POST /hr/roster`) and remove shifts (`DELETE /hr/roster/:id`);
+  - `BloodUnitsScreen`: receive blood units into quarantine (`POST /blood/units`), record mandatory 5-test all-negative screening (`POST /blood/units/:id/screen`), and discard units (`POST /blood/units/:id/discard`);
+  - `EquipmentRegisterScreen`: register biomedical equipment (`POST /equipment`), report faults (`POST /equipment/:id/faults`), and record preventive/repair/calibration service (`POST /equipment/:id/service`).
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` — wired all four screens plus `approveLoanAction` / `rejectLoanAction` (`POST /hr/loans/{id}/{approve,reject}`).
+- ✏️ **Modified** `android/mydocbd/app/build.gradle.kts` — bumped `versionCode` `11` → `12` and `versionName` `"1.7.0"` → `"1.8.0"`.
+
 ### 2026-12-03 06:42 (UTC+06:00) — Native Android v1.7.0: Invoices & Payments, Pharmacy Dispensing, Inventory Movements, Lab Catalogue & Cold-Chain Hold Decisions
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
