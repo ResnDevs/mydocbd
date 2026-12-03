@@ -29,7 +29,11 @@ import com.mydocbd.feature.lab.LabWorklistScreen
 import com.mydocbd.feature.org.AdmissionsScreen
 import com.mydocbd.feature.org.AnalysersScreen
 import com.mydocbd.feature.org.AppointmentRequestsScreen
+import com.mydocbd.feature.org.AppointmentsScreen
+import com.mydocbd.feature.org.ClinicLabOrdersScreen
+import com.mydocbd.feature.org.ClinicMessagesScreen
 import com.mydocbd.feature.org.HospitalBoardScreen
+import com.mydocbd.feature.org.VaccinationsScreen
 import com.mydocbd.feature.org.OutboxScreen
 import com.mydocbd.feature.org.InventoryScreen
 import com.mydocbd.feature.org.InvoicesDueScreen
@@ -165,11 +169,15 @@ fun doctorDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("doctor_patients", "Patients", Icons.Filled.People, showInBottomNav = true) {
         DoctorPatientsScreen(vm = remember { PatientsViewModel(c.clinic) }, repo = c.dynamic)
     },
-    list("doctor_appointments", "Appointments", Icons.Filled.CalendarMonth, appointmentsSpec, c, bottom = true),
+    PortalDestination("doctor_appointments", "Appointments", Icons.Filled.CalendarMonth, showInBottomNav = true) {
+        AppointmentsScreen(c.dynamic)
+    },
     PortalDestination("doctor_requests", "Appointment requests", Icons.Filled.PendingActions) {
         AppointmentRequestsScreen(c.dynamic)
     },
-    list("doctor_messages", "Messages", Icons.AutoMirrored.Filled.Chat, messagesSpec, c),
+    PortalDestination("doctor_messages", "Messages", Icons.AutoMirrored.Filled.Chat) {
+        ClinicMessagesScreen(c.dynamic)
+    },
 
     PortalDestination("doctor_solo", "Solo Console", Icons.Filled.PersonPin, section = "Care") {
         DoctorSoloScreen(c.dynamic)
@@ -182,7 +190,9 @@ fun doctorDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("doctor_refills", "Refill requests", Icons.Filled.Autorenew) {
         RefillRequestsScreen(c.dynamic)
     },
-    list("doctor_labs", "Lab orders", Icons.Filled.Science, labOrdersSpec, c),
+    PortalDestination("doctor_labs", "Lab orders", Icons.Filled.Science) {
+        ClinicLabOrdersScreen(c.dynamic)
+    },
     list("doctor_alerts", "Vitals alerts", Icons.Filled.MonitorHeart, ListSpec(
         path = "vitals/alerts",
         title = listOf("patient.name", "patientName", "name"),
@@ -244,25 +254,28 @@ fun assistantDestinations(c: AppContainer): List<PortalDestination> = listOf(
         RegisterPatient(c.dynamic) {}
     },
     PortalDestination("desk_queue", "Queue", Icons.Filled.Groups, showInBottomNav = true) { DeskQueueScreen(c.dynamic) },
-    list("desk_appointments", "Appointments", Icons.Filled.CalendarMonth, appointmentsSpec, c, bottom = true),
+    PortalDestination("desk_appointments", "Appointments", Icons.Filled.CalendarMonth, showInBottomNav = true) {
+        AppointmentsScreen(c.dynamic)
+    },
     PortalDestination("desk_requests", "Appointment requests", Icons.Filled.PendingActions) {
         AppointmentRequestsScreen(c.dynamic)
     },
-    list("desk_messages", "Messages", Icons.AutoMirrored.Filled.Chat, messagesSpec, c),
+    PortalDestination("desk_messages", "Messages", Icons.AutoMirrored.Filled.Chat) {
+        ClinicMessagesScreen(c.dynamic)
+    },
 
     PortalDestination("desk_upload", "Upload Reports", Icons.Filled.UploadFile, section = "Records", showInBottomNav = true) {
         DeskUploadScreen(c.dynamic)
     },
-    list("desk_labs", "Lab orders", Icons.Filled.Science, labOrdersSpec, c),
+    PortalDestination("desk_labs", "Lab orders", Icons.Filled.Science) {
+        ClinicLabOrdersScreen(c.dynamic)
+    },
     PortalDestination("desk_pharmacy", "Pharmacy", Icons.Filled.LocalPharmacy) {
         PharmacyOrdersScreen(c.dynamic)
     },
-    list("desk_vaccines", "Vaccines", Icons.Filled.Vaccines, ListSpec(
-        path = "vaccinations",
-        title = listOf("patient.name", "patientName", "vaccine", "name"),
-        subtitle = listOf("dueAt", "scheduledAt", "status"),
-        emptyTitle = "Nothing scheduled",
-    ), c),
+    PortalDestination("desk_vaccines", "Vaccines", Icons.Filled.Vaccines) {
+        VaccinationsScreen(c.dynamic)
+    },
     list("desk_patients", "Patient Directory", Icons.Filled.People, patientsSpec, c),
 
     PortalDestination("desk_ward", "Bed board", Icons.Filled.Hotel, section = "Ward") {
@@ -491,7 +504,9 @@ fun labDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("lab_catalogue", "Test catalogue", Icons.Filled.Biotech, showInBottomNav = true) {
         LabTestsScreen(c.dynamic)
     },
-    list("lab_orders", "All orders", Icons.AutoMirrored.Filled.ListAlt, labOrdersSpec, c, bottom = true),
+    PortalDestination("lab_orders", "All orders", Icons.AutoMirrored.Filled.ListAlt, showInBottomNav = true) {
+        ClinicLabOrdersScreen(c.dynamic)
+    },
     PortalDestination("lab_qc", "Quality control", Icons.Filled.Checklist) {
         LabQcScreen(c.dynamic)
     },
@@ -519,7 +534,9 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
     obj("admin_analytics", "Analytics", Icons.Filled.BarChart, "dashboard/admin/analytics", c),
 
     list("admin_patients", "Patients", Icons.Filled.People, patientsSpec, c, section = "Clinic", bottom = true),
-    list("admin_appointments", "Appointments", Icons.Filled.CalendarMonth, appointmentsSpec, c, bottom = true),
+    PortalDestination("admin_appointments", "Appointments", Icons.Filled.CalendarMonth, showInBottomNav = true) {
+        AppointmentsScreen(c.dynamic)
+    },
     list("admin_queue", "Queue", Icons.Filled.Groups, ListSpec(
         path = "queue",
         title = listOf("name", "patient.name"),

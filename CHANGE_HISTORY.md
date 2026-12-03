@@ -35,6 +35,19 @@
 
 ## Log
 
+### 2026-12-03 07:18 (UTC+06:00) — Native Android v2.2.0: Appointments Actions, Lab Orders, Clinic Messages, EPI Vaccinations & Equipment Maintenance Contracts
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `android/mydocbd/feature/org/src/main/java/com/mydocbd/feature/org/HospitalClinicCommsScreens.kt` — five native Jetpack Compose interactive screens:
+  - `AppointmentsScreen`: filter & search clinic appointments (`GET /appointments`) with confirmed complete (`POST /appointments/:id/complete`), no-show (`POST /appointments/:id/no-show`), and cancel (`POST /appointments/:id/cancel`) actions;
+  - `ClinicLabOrdersScreen`: place new lab orders with patient search, test catalogue quick-chips, and home-collection toggle (`POST /lab-orders`) and advance order statuses (`PATCH /lab-orders/:id`);
+  - `ClinicMessagesScreen`: view patient message inbox (`GET /messages/inbox`), open full patient conversations (`GET /patients/:patientId/messages`), and send replies (`POST /patients/:patientId/messages`);
+  - `VaccinationsScreen`: view due/overdue EPI vaccine doses (`GET /vaccinations`) and record doses given (`PATCH /vaccinations/:id`);
+  - `EquipmentContractsScreen`: create AMC/CMC/warranty/calibration contracts (`POST /equipment/:id/contracts`) and end contracts early (`POST /equipment/contracts/:contractId/end`).
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` and `Portals.kt` — wired all five screens across Doctor, Desk, Lab, Admin, and Hospital portals.
+- ✏️ **Modified** `android/mydocbd/app/build.gradle.kts` — bumped `versionCode` `15` → `16` and `versionName` `"2.1.0"` → `"2.2.0"`.
+
 ### 2026-12-03 07:05 (UTC+06:00) — Native Android v2.1.0: Purchase Orders & Suppliers, Service Charges, Appointment Requests & Prescription Refills
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

@@ -10,6 +10,7 @@ import com.mydocbd.data.AppContainer
 import com.mydocbd.feature.org.BloodStorageScreen
 import com.mydocbd.feature.org.BloodUnitsScreen
 import com.mydocbd.feature.org.CashierShiftScreen
+import com.mydocbd.feature.org.EquipmentContractsScreen
 import com.mydocbd.feature.org.EquipmentRegisterScreen
 import com.mydocbd.feature.org.HrEmployeesScreen
 import com.mydocbd.feature.org.HrRosterScreen
@@ -378,17 +379,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         add(PortalDestination("${prefix}_equipment", "Equipment", Icons.Filled.Build, section(), showInBottomNav = false) {
             EquipmentRegisterScreen(c.dynamic)
         })
-        add(moduleList("${prefix}_equipment_contracts", "Maintenance contracts", Icons.Filled.Description, ListSpec(
-            path = "equipment/contracts",
-            collection = "contracts",
-            title = listOf("equipment.name", "vendor"),
-            subtitle = listOf("vendor", "kind"),
-            meta = listOf("endsOn"),
-            trailing = listOf("costBdt"),
-            status = listOf("state"),
-            header = READ_ONLY,
-            emptyTitle = "No maintenance contracts",
-        ), c, section()))
+        add(PortalDestination("${prefix}_equipment_contracts", "Maintenance contracts", Icons.Filled.Description, section(), showInBottomNav = false) {
+            EquipmentContractsScreen(c.dynamic)
+        })
         add(moduleList("${prefix}_equipment_downtime", "Equipment downtime", Icons.Filled.Timer, ListSpec(
             path = "equipment/downtime?days=90",
             title = listOf("name"),
