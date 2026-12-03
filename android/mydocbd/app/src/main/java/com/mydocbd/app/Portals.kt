@@ -28,7 +28,11 @@ import com.mydocbd.feature.doctor.*
 import com.mydocbd.feature.lab.LabWorklistScreen
 import com.mydocbd.feature.org.AdmissionsScreen
 import com.mydocbd.feature.org.HospitalBoardScreen
+import com.mydocbd.feature.org.InventoryScreen
+import com.mydocbd.feature.org.InvoicesDueScreen
 import com.mydocbd.feature.org.LabQcScreen
+import com.mydocbd.feature.org.LabTestsScreen
+import com.mydocbd.feature.org.PharmacyOrdersScreen
 import com.mydocbd.feature.org.OrgAnnouncementsScreen
 import com.mydocbd.feature.org.OrgDoctorsScreen
 import com.mydocbd.feature.org.WardsScreen
@@ -259,13 +263,9 @@ fun assistantDestinations(c: AppContainer): List<PortalDestination> = listOf(
         DeskUploadScreen(c.dynamic)
     },
     list("desk_labs", "Lab orders", Icons.Filled.Science, labOrdersSpec, c),
-    list("desk_pharmacy", "Pharmacy", Icons.Filled.LocalPharmacy, ListSpec(
-        path = "pharmacy/orders",
-        title = listOf("patient.name", "patientName", "name"),
-        subtitle = listOf("status"),
-        trailing = listOf("totalBdt", "total"),
-        emptyTitle = "No pharmacy orders",
-    ), c),
+    PortalDestination("desk_pharmacy", "Pharmacy", Icons.Filled.LocalPharmacy) {
+        PharmacyOrdersScreen(c.dynamic)
+    },
     list("desk_vaccines", "Vaccines", Icons.Filled.Vaccines, ListSpec(
         path = "vaccinations",
         title = listOf("patient.name", "patientName", "vaccine", "name"),
@@ -456,34 +456,19 @@ fun orgDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("org_register", "Reception & registration", Icons.Filled.PersonAdd, section = "Front Desk & Pharmacy") {
         RegisterPatient(c.dynamic) {}
     },
-    list("org_pharmacy", "Pharmacy", Icons.Filled.LocalPharmacy, ListSpec(
-        path = "pharmacy/orders",
-        title = listOf("patient.name", "patientName", "name"),
-        subtitle = listOf("status"),
-        trailing = listOf("totalBdt", "total"),
-        emptyTitle = "No pharmacy orders",
-    ), c),
-    list("org_inventory", "Inventory & stores", Icons.Filled.Inventory2, ListSpec(
-        path = "inventory",
-        title = listOf("name"),
-        subtitle = listOf("generic", "category"),
-        trailing = listOf("quantity", "stock"),
-        searchable = true,
-        emptyTitle = "Nothing in stock",
-    ), c),
+    PortalDestination("org_pharmacy", "Pharmacy", Icons.Filled.LocalPharmacy) {
+        PharmacyOrdersScreen(c.dynamic)
+    },
+    PortalDestination("org_inventory", "Inventory & stores", Icons.Filled.Inventory2) {
+        InventoryScreen(c.dynamic)
+    },
 
     PortalDestination("org_lab_worklist", "Lab & pathology", Icons.Filled.Science, section = "Diagnostics") {
         LabWorklistScreen(c.dynamic)
     },
-    list("org_lab_tests", "Lab test catalogue", Icons.Filled.Biotech, ListSpec(
-        path = "lab/tests",
-        title = listOf("name"),
-        subtitle = listOf("code", "specimenType", "department"),
-        trailing = listOf("priceBdt", "price"),
-        searchable = true,
-        searchHint = "Test name or code",
-        emptyTitle = "Catalogue is empty",
-    ), c),
+    PortalDestination("org_lab_tests", "Lab test catalogue", Icons.Filled.Biotech) {
+        LabTestsScreen(c.dynamic)
+    },
     PortalDestination("org_lab_qc", "Lab QC", Icons.Filled.Checklist) {
         LabQcScreen(c.dynamic)
     },
@@ -518,15 +503,9 @@ fun labDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("lab_worklist", "Worklist", Icons.Filled.Science, section = "Bench", showInBottomNav = true) {
         LabWorklistScreen(c.dynamic)
     },
-    list("lab_catalogue", "Test catalogue", Icons.Filled.Biotech, ListSpec(
-        path = "lab/tests",
-        title = listOf("name"),
-        subtitle = listOf("code", "specimenType", "department"),
-        trailing = listOf("priceBdt", "price"),
-        searchable = true,
-        searchHint = "Test name or code",
-        emptyTitle = "Catalogue is empty",
-    ), c, bottom = true),
+    PortalDestination("lab_catalogue", "Test catalogue", Icons.Filled.Biotech, showInBottomNav = true) {
+        LabTestsScreen(c.dynamic)
+    },
     list("lab_orders", "All orders", Icons.AutoMirrored.Filled.ListAlt, labOrdersSpec, c, bottom = true),
     PortalDestination("lab_qc", "Quality control", Icons.Filled.Checklist) {
         LabQcScreen(c.dynamic)
@@ -540,13 +519,9 @@ fun labDestinations(c: AppContainer): List<PortalDestination> = listOf(
         HospitalBoardScreen(c.dynamic, canWrite = false)
     },
 
-    list("lab_invoices", "Invoices", Icons.AutoMirrored.Filled.ReceiptLong, ListSpec(
-        path = "invoices",
-        title = listOf("number", "invoiceNumber", "patient.name"),
-        subtitle = listOf("status"),
-        trailing = listOf("totalBdt", "total", "dueBdt"),
-        emptyTitle = "No invoices",
-    ), c, section = "Money"),
+    PortalDestination("lab_invoices", "Invoices", Icons.AutoMirrored.Filled.ReceiptLong, section = "Money") {
+        InvoicesDueScreen(c.dynamic)
+    },
     PortalDestination("lab_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help, section = "Account") {
         HelpScreen(c.dynamic, Portals.LAB)
     },

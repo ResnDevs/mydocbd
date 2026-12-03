@@ -10,6 +10,7 @@ import com.mydocbd.data.AppContainer
 import com.mydocbd.feature.org.BloodStorageScreen
 import com.mydocbd.feature.org.CashierShiftScreen
 import com.mydocbd.feature.org.ImagingOrdersScreen
+import com.mydocbd.feature.org.InvoicesDueScreen
 import com.mydocbd.feature.org.IncidentsScreen
 import com.mydocbd.feature.org.MyLeaveScreen
 import com.mydocbd.feature.org.MyLoansScreen
@@ -180,6 +181,32 @@ private val rejectRequisitionAction = ActionSpec(
     whenRow = { it.firstText("status").equals("pending", ignoreCase = true) },
 )
 
+private val decideBloodHoldAction = ActionSpec(
+    label = "Decide hold",
+    path = "blood/holds/{id}/decide",
+    fields = listOf(
+        ActionField.Choice(
+            key = "decision",
+            label = "Decision",
+            options = listOf("keep", "discard"),
+            optionLabels = mapOf("keep" to "Keep unit", "discard" to "Discard unit"),
+            defaultValue = "keep",
+        ),
+        ActionField.Multiline(
+            key = "note",
+            label = "Justification (min 3 chars)",
+            placeholder = "Reason for keeping or discarding this unit",
+            minLength = 3,
+            maxLength = 300,
+            lines = 2,
+        ),
+    ),
+    confirmTitle = "Confirm cold-chain decision?",
+    confirmBody = "Discarding permanently removes the unit from stock.",
+    submitLabel = "Record decision",
+    successMessage = "Cold-chain hold decision recorded.",
+)
+
 fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule>): List<PortalDestination> = buildList {
     var first = true
     fun section(): String? = if (first) { first = false; "Hospital" } else null
@@ -265,14 +292,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             header = READ_ONLY,
             emptyTitle = "No shifts in the last 7 days",
         ), c, section()))
-        add(moduleList("${prefix}_invoices_due", "Invoices due", Icons.Filled.RequestQuote, ListSpec(
-            path = "invoices?status=due",
-            title = listOf("number"),
-            subtitle = listOf("patient.name", "status"),
-            trailing = listOf("dueBdt"),
-            header = "Take payments and issue credit notes at the web counter.",
-            emptyTitle = "Nothing due",
-        ), c, section()))
+        add(PortalDestination("${prefix}_invoices_due", "Invoices & payments", Icons.Filled.RequestQuote, section(), showInBottomNav = false) {
+            InvoicesDueScreen(c.dynamic)
+        })
     }
     if (HospitalModule.RECORDS in modules) {
         add(moduleList("${prefix}_duplicates", "Possible duplicates", Icons.Filled.Badge, ListSpec(
@@ -307,15 +329,24 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         add(PortalDestination("${prefix}_blood_fridges", "Blood storage", Icons.Filled.Kitchen, section(), showInBottomNav = false) {
             BloodStorageScreen(c.dynamic)
         })
-        add(moduleList("${prefix}_blood_holds", "Cold-chain holds", Icons.Filled.WarningAmber, ListSpec(
-            path = "blood/holds",
-            collection = "holds",
-            title = listOf("unit.unitNo"),
-            subtitle = listOf("fridge.name", "reason"),
-            meta = listOf("createdAt"),
-            header = READ_ONLY,
-            emptyTitle = "No units on hold",
-        ), c, section()))
+        add(moduleList(
+            "${prefix}_blood_holds",
+            "Cold-chain holds",
+            Icons.Filled.WarningAmber,
+            ListSpec(
+                path = "blood/holds",
+                collection = "holds",
+                title = listOf("unit.unitNo"),
+                subtitle = listOf("fridge", "readingNote"),
+                meta = listOf("readAt"),
+                trailing = listOf("celsius"),
+                header = "Tap a held unit to keep or discard it.",
+                emptyTitle = "No units on hold",
+            ),
+            c,
+            section(),
+            actions = listOf(decideBloodHoldAction),
+        ))
         add(objOf("${prefix}_haemovigilance", "Haemovigilance", Icons.Filled.MonitorHeart, "blood/haemovigilance", c, section(),
             intro = "Transfusion reactions and rates for the period. $READ_ONLY"))
     }

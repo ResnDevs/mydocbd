@@ -35,6 +35,18 @@
 
 ## Log
 
+### 2026-12-03 06:42 (UTC+06:00) — Native Android v1.7.0: Invoices & Payments, Pharmacy Dispensing, Inventory Movements, Lab Catalogue & Cold-Chain Hold Decisions
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `android/mydocbd/feature/org/src/main/java/com/mydocbd/feature/org/HospitalFinanceInventoryScreens.kt` — four native Jetpack Compose interactive screens:
+  - `InvoicesDueScreen`: issue invoices with searchable patient picker & price-list quick-fill (`POST /invoices`), filter due/all/paid/void, record payments across Cash/bKash/Nagad/Rocket/Card (`POST /invoices/:id/payments`), and void unpaid invoices (`POST /invoices/:id/void`);
+  - `PharmacyOrdersScreen`: filter open/dispensed orders, mark preparing/ready (`PATCH /pharmacy/orders/:id`), and dispense orders (`POST /pharmacy/orders/:id/dispense`);
+  - `InventoryScreen`: add stock items (`POST /inventory`), filter low stock, and record stock movements with reason (`POST /inventory/:id/movements`, enforcing controlled-drug guard);
+  - `LabTestsScreen`: add lab tests to the catalogue (`POST /lab/tests`) and search tests by name/code/department.
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` and `Portals.kt` — wired `InvoicesDueScreen`, `PharmacyOrdersScreen`, `InventoryScreen`, `LabTestsScreen`, and `decideBloodHoldAction` (`POST /blood/holds/{id}/decide`) across Hospital, Admin, Desk, and Lab portals.
+- ✏️ **Modified** `android/mydocbd/app/build.gradle.kts` — bumped `versionCode` `10` → `11` and `versionName` `"1.6.2"` → `"1.7.0"`.
+
 ### 2026-12-03 06:36 (UTC+06:00) — Native Android screens for Imaging, Blood Storage, Lab QC & Staff Self-Service (Leave/Loans), v1.6.2
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
