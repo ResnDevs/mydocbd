@@ -34,6 +34,7 @@ import com.mydocbd.feature.org.InventoryScreen
 import com.mydocbd.feature.org.InvoicesDueScreen
 import com.mydocbd.feature.org.LabQcScreen
 import com.mydocbd.feature.org.LabTestsScreen
+import com.mydocbd.feature.org.PacsConnectionScreen
 import com.mydocbd.feature.org.PharmacyOrdersScreen
 import com.mydocbd.feature.org.OrgAnnouncementsScreen
 import com.mydocbd.feature.org.OrgDoctorsScreen
@@ -480,7 +481,9 @@ fun orgDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("org_analysers", "Lab analysers", Icons.Filled.Memory, section = "Governance") {
         AnalysersScreen(c.dynamic)
     },
-    obj("org_pacs", "PACS connection", Icons.Filled.CameraAlt, "interop/pacs", c),
+    PortalDestination("org_pacs", "PACS connection", Icons.Filled.CameraAlt) {
+        PacsConnectionScreen(c.dynamic)
+    },
     PortalDestination("org_outbox", "Message outbox", Icons.Filled.Outbox) {
         OutboxScreen(c.dynamic)
     },
@@ -646,7 +649,9 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("admin_analysers", "Lab analysers", Icons.Filled.Memory) {
         AnalysersScreen(c.dynamic)
     },
-    obj("admin_pacs", "PACS connection", Icons.Filled.CameraAlt, "interop/pacs", c),
+    PortalDestination("admin_pacs", "PACS connection", Icons.Filled.CameraAlt) {
+        PacsConnectionScreen(c.dynamic)
+    },
     PortalDestination("admin_settings", "Settings", Icons.Filled.Settings) {
         HospitalSettingsScreen(c.dynamic)
     },

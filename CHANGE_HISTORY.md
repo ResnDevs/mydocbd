@@ -35,6 +35,18 @@
 
 ## Log
 
+### 2026-12-03 06:59 (UTC+06:00) — Native Android v2.0.0: PACS Config, Radiology Report Templates, Physical Stock Counts & Purchase Requisitions
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `android/mydocbd/feature/org/src/main/java/com/mydocbd/feature/org/HospitalProcurementInteropScreens.kt` — four native Jetpack Compose interactive screens:
+  - `PacsConnectionScreen`: configure clinic DICOMweb PACS URL & credentials (`PUT /interop/pacs`);
+  - `ReportTemplatesScreen`: create radiology report templates per modality (`POST /imaging/templates`) and retire templates (`PATCH /imaging/templates/:id`);
+  - `StockCountsScreen`: submit physical shelf counts (`POST /inventory/counts`) and run two-person approval/rejection (`POST /inventory/counts/:id/{approve,reject}`);
+  - `RequisitionsScreen`: raise purchase requisitions (`POST /procurement/requisitions`) and run two-person approval/rejection (`POST /procurement/requisitions/:id/{approve,reject}`).
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` and `Portals.kt` — wired all four screens across Hospital, Admin, Desk, and Doctor portals.
+- ✏️ **Modified** `android/mydocbd/app/build.gradle.kts` — bumped `versionCode` `13` → `14` and `versionName` `"1.9.0"` → `"2.0.0"`.
+
 ### 2026-12-03 06:54 (UTC+06:00) — Native Android v1.9.0: Stock Transfers, HR Payroll, General Ledger Journal, Message Outbox & Lab Analysers
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_

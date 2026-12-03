@@ -17,6 +17,9 @@ import com.mydocbd.feature.org.ImagingOrdersScreen
 import com.mydocbd.feature.org.InvoicesDueScreen
 import com.mydocbd.feature.org.LedgerJournalScreen
 import com.mydocbd.feature.org.PayrollRunsScreen
+import com.mydocbd.feature.org.ReportTemplatesScreen
+import com.mydocbd.feature.org.RequisitionsScreen
+import com.mydocbd.feature.org.StockCountsScreen
 import com.mydocbd.feature.org.StockTransfersScreen
 import com.mydocbd.feature.org.IncidentsScreen
 import com.mydocbd.feature.org.MyLeaveScreen
@@ -301,14 +304,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         add(PortalDestination("${prefix}_imaging", "Imaging", Icons.Filled.CameraAlt, section(), showInBottomNav = false) {
             ImagingOrdersScreen(c.dynamic)
         })
-        add(moduleList("${prefix}_report_templates", "Report templates", Icons.Filled.Description, ListSpec(
-            path = "imaging/templates",
-            collection = "templates",
-            title = listOf("name"),
-            subtitle = listOf("modality", "impression"),
-            header = READ_ONLY,
-            emptyTitle = "No report templates",
-        ), c, section()))
+        add(PortalDestination("${prefix}_report_templates", "Report templates", Icons.Filled.Description, section(), showInBottomNav = false) {
+            ReportTemplatesScreen(c.dynamic)
+        })
     }
     if (HospitalModule.CASHIER in modules) {
         add(PortalDestination("${prefix}_my_shift", "My cash shift", Icons.Filled.Payments, section(), showInBottomNav = false) {
@@ -418,31 +416,12 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             header = READ_ONLY,
             emptyTitle = "No purchase orders",
         ), c, section()))
-        add(moduleList(
-            "${prefix}_requisitions",
-            "Requisitions",
-            Icons.AutoMirrored.Filled.PlaylistAdd,
-            ListSpec(
-                path = "procurement/requisitions",
-                collection = "requisitions",
-                title = listOf("requestedByName"),
-                subtitle = listOf("note"),
-                meta = listOf("createdAt"),
-                header = "Tap a pending requisition to approve or reject it.",
-                emptyTitle = "No requisitions",
-            ),
-            c,
-            section(),
-            actions = listOf(approveRequisitionAction, rejectRequisitionAction),
-        ))
-        add(moduleList("${prefix}_stock_counts", "Stock counts", Icons.Filled.Checklist, ListSpec(
-            path = "inventory/counts",
-            collection = "counts",
-            title = listOf("countedByName"),
-            subtitle = listOf("note"),
-            meta = listOf("createdAt"),
-            emptyTitle = "No counts",
-        ), c, section()))
+        add(PortalDestination("${prefix}_requisitions", "Requisitions", Icons.AutoMirrored.Filled.PlaylistAdd, section(), showInBottomNav = false) {
+            RequisitionsScreen(c.dynamic)
+        })
+        add(PortalDestination("${prefix}_stock_counts", "Stock counts", Icons.Filled.Checklist, section(), showInBottomNav = false) {
+            StockCountsScreen(c.dynamic)
+        })
         add(PortalDestination("${prefix}_stock_transfers", "Stock transfers", Icons.AutoMirrored.Filled.CompareArrows, section(), showInBottomNav = false) {
             StockTransfersScreen(c.dynamic)
         })
