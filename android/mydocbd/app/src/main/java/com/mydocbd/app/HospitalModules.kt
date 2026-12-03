@@ -17,6 +17,7 @@ import com.mydocbd.feature.org.ImagingOrdersScreen
 import com.mydocbd.feature.org.InvoicesDueScreen
 import com.mydocbd.feature.org.LedgerJournalScreen
 import com.mydocbd.feature.org.PayrollRunsScreen
+import com.mydocbd.feature.org.PurchaseOrdersScreen
 import com.mydocbd.feature.org.ReportTemplatesScreen
 import com.mydocbd.feature.org.RequisitionsScreen
 import com.mydocbd.feature.org.StockCountsScreen
@@ -407,15 +408,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         })
     }
     if (HospitalModule.PROCUREMENT in modules) {
-        add(moduleList("${prefix}_purchase_orders", "Purchase orders", Icons.Filled.ShoppingCart, ListSpec(
-            path = "procurement/orders",
-            collection = "orders",
-            title = listOf("supplier.name"),
-            subtitle = listOf("note"),
-            trailing = listOf("totalBdt"),
-            header = READ_ONLY,
-            emptyTitle = "No purchase orders",
-        ), c, section()))
+        add(PortalDestination("${prefix}_purchase_orders", "Purchase orders", Icons.Filled.ShoppingCart, section(), showInBottomNav = false) {
+            PurchaseOrdersScreen(c.dynamic)
+        })
         add(PortalDestination("${prefix}_requisitions", "Requisitions", Icons.AutoMirrored.Filled.PlaylistAdd, section(), showInBottomNav = false) {
             RequisitionsScreen(c.dynamic)
         })

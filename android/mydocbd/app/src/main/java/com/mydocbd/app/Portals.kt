@@ -28,6 +28,7 @@ import com.mydocbd.feature.doctor.*
 import com.mydocbd.feature.lab.LabWorklistScreen
 import com.mydocbd.feature.org.AdmissionsScreen
 import com.mydocbd.feature.org.AnalysersScreen
+import com.mydocbd.feature.org.AppointmentRequestsScreen
 import com.mydocbd.feature.org.HospitalBoardScreen
 import com.mydocbd.feature.org.OutboxScreen
 import com.mydocbd.feature.org.InventoryScreen
@@ -36,6 +37,8 @@ import com.mydocbd.feature.org.LabQcScreen
 import com.mydocbd.feature.org.LabTestsScreen
 import com.mydocbd.feature.org.PacsConnectionScreen
 import com.mydocbd.feature.org.PharmacyOrdersScreen
+import com.mydocbd.feature.org.RefillRequestsScreen
+import com.mydocbd.feature.org.ServiceChargesScreen
 import com.mydocbd.feature.org.OrgAnnouncementsScreen
 import com.mydocbd.feature.org.OrgDoctorsScreen
 import com.mydocbd.feature.org.WardsScreen
@@ -163,12 +166,9 @@ fun doctorDestinations(c: AppContainer): List<PortalDestination> = listOf(
         DoctorPatientsScreen(vm = remember { PatientsViewModel(c.clinic) }, repo = c.dynamic)
     },
     list("doctor_appointments", "Appointments", Icons.Filled.CalendarMonth, appointmentsSpec, c, bottom = true),
-    list("doctor_requests", "Appointment requests", Icons.Filled.PendingActions, ListSpec(
-        path = "appointments/requests",
-        title = listOf("patient.name", "patientName", "name"),
-        subtitle = listOf("preferredAt", "requestedAt", "createdAt"),
-        emptyTitle = "No requests waiting",
-    ), c),
+    PortalDestination("doctor_requests", "Appointment requests", Icons.Filled.PendingActions) {
+        AppointmentRequestsScreen(c.dynamic)
+    },
     list("doctor_messages", "Messages", Icons.AutoMirrored.Filled.Chat, messagesSpec, c),
 
     PortalDestination("doctor_solo", "Solo Console", Icons.Filled.PersonPin, section = "Care") {
@@ -179,13 +179,9 @@ fun doctorDestinations(c: AppContainer): List<PortalDestination> = listOf(
     },
     PortalDestination("doctor_drugs", "Drug Search", Icons.Filled.Medication) { DrugSearchScreen(c.dynamic) },
     PortalDestination("doctor_followups", "Follow-up Center", Icons.Filled.Update) { FollowUpsScreen(c.dynamic) },
-    list("doctor_refills", "Refill requests", Icons.Filled.Autorenew, ListSpec(
-        path = "refills",
-        title = listOf("patient.name", "patientName", "name", "medicine"),
-        subtitle = listOf("status"),
-        meta = listOf("createdAt", "requestedAt"),
-        emptyTitle = "No refill requests",
-    ), c),
+    PortalDestination("doctor_refills", "Refill requests", Icons.Filled.Autorenew) {
+        RefillRequestsScreen(c.dynamic)
+    },
     list("doctor_labs", "Lab orders", Icons.Filled.Science, labOrdersSpec, c),
     list("doctor_alerts", "Vitals alerts", Icons.Filled.MonitorHeart, ListSpec(
         path = "vitals/alerts",
@@ -195,14 +191,9 @@ fun doctorDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "No vitals out of range",
         emptyBody = "Readings your patients record at home are checked against their ranges.",
     ), c),
-    list("doctor_inventory", "Inventory", Icons.Filled.Inventory2, ListSpec(
-        path = "inventory",
-        title = listOf("name"),
-        subtitle = listOf("generic", "category"),
-        trailing = listOf("quantity", "stock"),
-        searchable = true,
-        emptyTitle = "Nothing in stock",
-    ), c),
+    PortalDestination("doctor_inventory", "Inventory", Icons.Filled.Inventory2) {
+        InventoryScreen(c.dynamic)
+    },
     PortalDestination("doctor_teleconsult", "Teleconsult", Icons.Filled.Videocam) { TeleconsultScreen(c.dynamic) },
 
     PortalDestination("doctor_ward", "Bed board", Icons.Filled.Hotel, section = "Ward") {
@@ -254,12 +245,9 @@ fun assistantDestinations(c: AppContainer): List<PortalDestination> = listOf(
     },
     PortalDestination("desk_queue", "Queue", Icons.Filled.Groups, showInBottomNav = true) { DeskQueueScreen(c.dynamic) },
     list("desk_appointments", "Appointments", Icons.Filled.CalendarMonth, appointmentsSpec, c, bottom = true),
-    list("desk_requests", "Appointment requests", Icons.Filled.PendingActions, ListSpec(
-        path = "appointments/requests",
-        title = listOf("patient.name", "patientName", "name"),
-        subtitle = listOf("preferredAt", "createdAt"),
-        emptyTitle = "No requests waiting",
-    ), c),
+    PortalDestination("desk_requests", "Appointment requests", Icons.Filled.PendingActions) {
+        AppointmentRequestsScreen(c.dynamic)
+    },
     list("desk_messages", "Messages", Icons.AutoMirrored.Filled.Chat, messagesSpec, c),
 
     PortalDestination("desk_upload", "Upload Reports", Icons.Filled.UploadFile, section = "Records", showInBottomNav = true) {
@@ -607,13 +595,9 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
         trailing = listOf("amountBdt", "amount"),
         emptyTitle = "No payments",
     ), c),
-    list("admin_invoices", "Invoices", Icons.AutoMirrored.Filled.ReceiptLong, ListSpec(
-        path = "invoices",
-        title = listOf("number", "invoiceNumber", "patient.name"),
-        subtitle = listOf("status"),
-        trailing = listOf("totalBdt", "total"),
-        emptyTitle = "No invoices",
-    ), c),
+    PortalDestination("admin_invoices", "Invoices", Icons.AutoMirrored.Filled.ReceiptLong) {
+        InvoicesDueScreen(c.dynamic)
+    },
     list("admin_dues", "Outstanding dues", Icons.Filled.MoneyOff, ListSpec(
         path = "billing/dues",
         title = listOf("patient.name", "patientName", "name"),
@@ -622,13 +606,9 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
         emptyTitle = "Nothing outstanding",
     ), c),
     obj("admin_gateway", "Payment gateway", Icons.Filled.AccountBalance, "billing/gateway", c),
-    list("admin_services", "Service charges", Icons.Filled.Sell, ListSpec(
-        path = "billing/services",
-        title = listOf("name", "label"),
-        subtitle = listOf("category"),
-        trailing = listOf("priceBdt", "price"),
-        emptyTitle = "No services priced",
-    ), c),
+    PortalDestination("admin_services", "Service charges", Icons.Filled.Sell) {
+        ServiceChargesScreen(c.dynamic)
+    },
 
     PortalDestination("admin_hospital", "Bed board", Icons.Filled.Hotel, section = "Hospital") {
         HospitalBoardScreen(c.dynamic)

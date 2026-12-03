@@ -35,6 +35,18 @@
 
 ## Log
 
+### 2026-12-03 07:05 (UTC+06:00) — Native Android v2.1.0: Purchase Orders & Suppliers, Service Charges, Appointment Requests & Prescription Refills
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `android/mydocbd/feature/org/src/main/java/com/mydocbd/feature/org/HospitalOrdersClinicScreens.kt` — four native Jetpack Compose interactive screens:
+  - `PurchaseOrdersScreen`: add suppliers (`POST /procurement/suppliers`), create draft purchase orders (`POST /procurement/orders`), issue POs (`POST /procurement/orders/:id/issue`), cancel POs (`POST /procurement/orders/:id/cancel`), and record supplier payments (`POST /procurement/orders/:id/payments`);
+  - `ServiceChargesScreen`: add service price-list items (`POST /billing/services`) and search the clinic/hospital service catalogue (`GET /billing/services`);
+  - `AppointmentRequestsScreen`: review pending booking requests (`GET /appointments/requests`) with confirmed approve (`POST /appointments/requests/:id/approve`) and decline (`POST /appointments/requests/:id/decline`) actions;
+  - `RefillRequestsScreen`: review patient prescription refill requests (`GET /refills`) with approve-into-draft (`POST /refills/:id/approve`) and decline (`POST /refills/:id/decline`) actions.
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` and `Portals.kt` — wired `PurchaseOrdersScreen`, `ServiceChargesScreen`, `AppointmentRequestsScreen`, `RefillRequestsScreen`, `InventoryScreen` (Doctor), and `InvoicesDueScreen` (Admin) across Hospital, Admin, Desk, and Doctor portals.
+- ✏️ **Modified** `android/mydocbd/app/build.gradle.kts` — bumped `versionCode` `14` → `15` and `versionName` `"2.0.0"` → `"2.1.0"`.
+
 ### 2026-12-03 06:59 (UTC+06:00) — Native Android v2.0.0: PACS Config, Radiology Report Templates, Physical Stock Counts & Purchase Requisitions
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
