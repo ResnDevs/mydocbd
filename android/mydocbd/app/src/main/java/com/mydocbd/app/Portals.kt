@@ -27,7 +27,9 @@ import com.mydocbd.feature.backend.PlatformUsersScreen
 import com.mydocbd.feature.doctor.*
 import com.mydocbd.feature.lab.LabWorklistScreen
 import com.mydocbd.feature.org.AdmissionsScreen
+import com.mydocbd.feature.org.AnalysersScreen
 import com.mydocbd.feature.org.HospitalBoardScreen
+import com.mydocbd.feature.org.OutboxScreen
 import com.mydocbd.feature.org.InventoryScreen
 import com.mydocbd.feature.org.InvoicesDueScreen
 import com.mydocbd.feature.org.LabQcScreen
@@ -475,21 +477,13 @@ fun orgDestinations(c: AppContainer): List<PortalDestination> = listOf(
 
     *hospitalModules(c, "org", HospitalModule.entries.toSet()).toTypedArray(),
 
-    list("org_analysers", "Lab analysers", Icons.Filled.Memory, ListSpec(
-        path = "interop/analysers",
-        title = listOf("name"),
-        subtitle = listOf("keyPrefix"),
-        meta = listOf("lastSeenAt", "createdAt"),
-        emptyTitle = "No analysers registered",
-    ), c, section = "Governance"),
+    PortalDestination("org_analysers", "Lab analysers", Icons.Filled.Memory, section = "Governance") {
+        AnalysersScreen(c.dynamic)
+    },
     obj("org_pacs", "PACS connection", Icons.Filled.CameraAlt, "interop/pacs", c),
-    list("org_outbox", "Message outbox", Icons.Filled.Outbox, ListSpec(
-        path = "notifications/outbox",
-        title = listOf("channel", "eventKey"),
-        subtitle = listOf("recipient", "lastError"),
-        meta = listOf("sentAt", "createdAt"),
-        emptyTitle = "No queued or sent messages",
-    ), c),
+    PortalDestination("org_outbox", "Message outbox", Icons.Filled.Outbox) {
+        OutboxScreen(c.dynamic)
+    },
     list("org_audit", "Audit log", Icons.AutoMirrored.Filled.FactCheck, auditSpec, c),
 
     PortalDestination("org_help", "Help & FAQ", Icons.AutoMirrored.Filled.Help, section = "Account") {
@@ -646,20 +640,12 @@ fun adminDestinations(c: AppContainer): List<PortalDestination> = listOf(
     PortalDestination("admin_branches", "Branches", Icons.Filled.Business) {
         BranchesScreen(c.dynamic)
     },
-    list("admin_outbox", "Message outbox", Icons.Filled.Outbox, ListSpec(
-        path = "notifications/outbox",
-        title = listOf("channel", "eventKey"),
-        subtitle = listOf("recipient", "lastError"),
-        meta = listOf("sentAt", "createdAt"),
-        emptyTitle = "No queued or sent messages",
-    ), c),
-    list("admin_analysers", "Lab analysers", Icons.Filled.Memory, ListSpec(
-        path = "interop/analysers",
-        title = listOf("name"),
-        subtitle = listOf("keyPrefix"),
-        meta = listOf("lastSeenAt", "createdAt"),
-        emptyTitle = "No analysers registered",
-    ), c),
+    PortalDestination("admin_outbox", "Message outbox", Icons.Filled.Outbox) {
+        OutboxScreen(c.dynamic)
+    },
+    PortalDestination("admin_analysers", "Lab analysers", Icons.Filled.Memory) {
+        AnalysersScreen(c.dynamic)
+    },
     obj("admin_pacs", "PACS connection", Icons.Filled.CameraAlt, "interop/pacs", c),
     PortalDestination("admin_settings", "Settings", Icons.Filled.Settings) {
         HospitalSettingsScreen(c.dynamic)

@@ -15,6 +15,9 @@ import com.mydocbd.feature.org.HrEmployeesScreen
 import com.mydocbd.feature.org.HrRosterScreen
 import com.mydocbd.feature.org.ImagingOrdersScreen
 import com.mydocbd.feature.org.InvoicesDueScreen
+import com.mydocbd.feature.org.LedgerJournalScreen
+import com.mydocbd.feature.org.PayrollRunsScreen
+import com.mydocbd.feature.org.StockTransfersScreen
 import com.mydocbd.feature.org.IncidentsScreen
 import com.mydocbd.feature.org.MyLeaveScreen
 import com.mydocbd.feature.org.MyLoansScreen
@@ -440,16 +443,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
             meta = listOf("createdAt"),
             emptyTitle = "No counts",
         ), c, section()))
-        add(moduleList("${prefix}_stock_transfers", "Stock transfers", Icons.AutoMirrored.Filled.CompareArrows, ListSpec(
-            path = "inventory/transfers",
-            collection = "transfers",
-            title = listOf("fromItem.name"),
-            subtitle = listOf("toItem.name", "note"),
-            meta = listOf("createdAt"),
-            trailing = listOf("quantity"),
-            header = READ_ONLY,
-            emptyTitle = "No stock transfers",
-        ), c, section()))
+        add(PortalDestination("${prefix}_stock_transfers", "Stock transfers", Icons.AutoMirrored.Filled.CompareArrows, section(), showInBottomNav = false) {
+            StockTransfersScreen(c.dynamic)
+        })
         add(moduleList("${prefix}_controlled_register", "Controlled drugs", Icons.Filled.Inventory, ListSpec(
             path = "inventory/controlled/register",
             collection = "register",
@@ -471,15 +467,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         add(objOf("${prefix}_payables", "Supplier payables", Icons.Filled.Payments, "procurement/payables", c, section()))
     }
     if (HospitalModule.LEDGER in modules) {
-        add(moduleList("${prefix}_journal", "Journal", Icons.AutoMirrored.Filled.MenuBook, ListSpec(
-            path = "ledger/entries",
-            collection = "entries",
-            title = listOf("memo"),
-            subtitle = listOf("postedByName"),
-            meta = listOf("entryDate"),
-            trailing = listOf("total"),
-            emptyTitle = "Nothing posted",
-        ), c, section()))
+        add(PortalDestination("${prefix}_journal", "Journal", Icons.AutoMirrored.Filled.MenuBook, section(), showInBottomNav = false) {
+            LedgerJournalScreen(c.dynamic)
+        })
         add(objOf("${prefix}_trial_balance", "Trial balance", Icons.Filled.Balance, "ledger/trial-balance", c, section()))
         add(objOf("${prefix}_receivables", "Receivables", Icons.Filled.RequestQuote, "ledger/receivables", c, section()))
     }
@@ -535,14 +525,9 @@ fun hospitalModules(c: AppContainer, prefix: String, modules: Set<HospitalModule
         add(PortalDestination("${prefix}_hr_roster", "Shift roster", Icons.Filled.CalendarMonth, section(), showInBottomNav = false) {
             HrRosterScreen(c.dynamic)
         })
-        add(moduleList("${prefix}_payroll", "Payroll", Icons.Filled.AccountBalanceWallet, ListSpec(
-            path = "hr/payroll/runs",
-            collection = "runs",
-            title = listOf("period"),
-            subtitle = listOf("preparedByName", "approvedByName"),
-            trailing = listOf("netBdt"),
-            emptyTitle = "No payroll prepared",
-        ), c, section()))
+        add(PortalDestination("${prefix}_payroll", "Payroll", Icons.Filled.AccountBalanceWallet, section(), showInBottomNav = false) {
+            PayrollRunsScreen(c.dynamic)
+        })
     }
 }
 

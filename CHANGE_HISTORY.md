@@ -35,6 +35,19 @@
 
 ## Log
 
+### 2026-12-03 06:54 (UTC+06:00) — Native Android v1.9.0: Stock Transfers, HR Payroll, General Ledger Journal, Message Outbox & Lab Analysers
+
+**Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
+
+- ➕ **Added** `android/mydocbd/feature/org/src/main/java/com/mydocbd/feature/org/HospitalGovernanceLedgerScreens.kt` — five native Jetpack Compose interactive screens:
+  - `StockTransfersScreen`: transfer stock between inventory items (`POST /inventory/transfers`) and inspect recent transfers;
+  - `PayrollRunsScreen`: prepare monthly payroll drafts (`POST /hr/payroll/runs`), recalculate drafts (`POST /hr/payroll/runs/:id/recalculate`), and run two-person payroll approval (`POST /hr/payroll/runs/:id/approve`);
+  - `LedgerJournalScreen`: import invoice payments (`POST /ledger/import-payments`), post balanced double-entry manual journal entries (`POST /ledger/entries`), and reverse posted entries (`POST /ledger/entries/:id/reverse`);
+  - `OutboxScreen`: inspect Sent/Pending/Parked counts and retry parked notifications (`POST /notifications/outbox/:id/retry`);
+  - `AnalysersScreen`: register HL7/ASTM lab analysers with one-time `mdbd_...` device key display (`POST /interop/analysers`) and revoke active device keys (`POST /interop/analysers/:id/revoke`).
+- ✏️ **Modified** `android/mydocbd/app/src/main/java/com/mydocbd/app/HospitalModules.kt` and `Portals.kt` — wired all five screens across Hospital, Admin, and Desk portals.
+- ✏️ **Modified** `android/mydocbd/app/build.gradle.kts` — bumped `versionCode` `12` → `13` and `versionName` `"1.8.0"` → `"1.9.0"`.
+
 ### 2026-12-03 06:48 (UTC+06:00) — Native Android v1.8.0: HR Employees, Shift Roster, Loan Approval, Blood Units & Biomedical Equipment Register
 
 **Who:** Gemini, asked by the owner (ResnDevs) · **Where:** `main`, _uncommitted_
